@@ -4,6 +4,8 @@
 //   npm run mcp -- get_page
 //   npm run mcp -- run_js '{"code": "return document.title"}'
 //   npm run mcp -- batch '[{"tool": "list_tabs"}, {"tool": "screenshot"}]'   (one connection, in order)
+// TamperAgent Cloud instead of the local bridge:
+//   TAMPERAGENT_MCP_URL=https://api.tamperagent.com/mcp TAMPERAGENT_TOKEN=ta_agent_… npm run mcp -- status
 // Screenshots are saved as JPEG files and their paths printed (set TAMPERAGENT_OUT to choose the folder).
 import fs from 'node:fs';
 import os from 'node:os';
@@ -15,7 +17,8 @@ const [tool = 'list', args = '{}'] = process.argv.slice(2);
 const url = new URL(process.env.TAMPERAGENT_MCP_URL || 'http://127.0.0.1:8799/mcp');
 const outDir = process.env.TAMPERAGENT_OUT || os.tmpdir();
 const client = new Client({ name: 'tamperagent-cli', version: '0.3.0' });
-await client.connect(new StreamableHTTPClientTransport(url));
+const token = process.env.TAMPERAGENT_TOKEN;
+await client.connect(new StreamableHTTPClientTransport(url, token ? { requestInit: { headers: { authorization: `Bearer ${token}` } } } : undefined));
 
 async function call(name, input) {
   const result = await client.callTool({ name, arguments: input }, undefined, { timeout: 310000 });
