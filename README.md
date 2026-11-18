@@ -4,7 +4,7 @@ Change any website by asking. TamperAgent is a Chrome extension and a small host
 let your AI agent read, operate and permanently restyle the pages you use, in your own signed-in
 browser, with every action logged and revocable.
 
-![The keybind menu over a page](docs/screenshots/menu.png)
+![tamperagent.com: the crew stomping a sidebar ad off a page](docs/screenshots/landing.png)
 
 - **Ask from anywhere.** Press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd> on any page for a
   small menu: ask for a change, or switch this site's changes on and off. The side panel has the
@@ -25,8 +25,10 @@ browser, with every action logged and revocable.
 | ![Sites](docs/screenshots/sites.png) | ![Activity](docs/screenshots/activity.png) |
 | **Every address that touched your account** | **Sessions, browsers and tokens** |
 | ![IPs](docs/screenshots/ips.png) | ![Security](docs/screenshots/security.png) |
-| **Connect any agent** | **The side panel** |
-| ![Connect](docs/screenshots/connect.png) | <img src="docs/screenshots/panel.png" alt="The side panel" width="320"> |
+| **Connect any agent** | **The keybind menu** |
+| ![Connect](docs/screenshots/connect.png) | ![The keybind menu](docs/screenshots/menu.png) |
+| **The side panel** | |
+| <img src="docs/screenshots/panel.png" alt="The side panel" width="320"> | |
 
 ## How it works
 
@@ -45,21 +47,22 @@ result back. Messages you type in the menu or panel reach the agent's `wait_for_
 
 ## Get started
 
-1. **Install the extension.** Clone this repo, run `npm install`, then in Chrome open
-   `chrome://extensions`, turn on Developer mode, choose **Load unpacked** and pick `extension/`.
-   On its Details page, turn on **Allow User Scripts**.
-2. **Link it.** Open the TamperAgent side panel (toolbar button) → settings → **Link this
-   browser**, and approve the code on tamperagent.com (you sign in with an emailed code).
-3. **Connect an agent.** On the dashboard's Connect page, create a token and copy the setup line
-   for your agent. For Claude Code:
-   ```
-   claude mcp add --scope user --transport http tamperagent https://api.tamperagent.com/mcp \
-     --header "Authorization: Bearer ta_agent_…"
-   ```
-   Claude.ai and ChatGPT: add a custom connector with the URL `https://api.tamperagent.com/mcp`;
-   they sign in with OAuth.
-4. **Ask.** "Hide the Shorts shelf on YouTube", "make Hacker News dark", "why does this page's
-   checkout button do nothing? check the console and network".
+Sign in at [tamperagent.com](https://tamperagent.com) with your email. The dashboard opens on
+**Setup**, a checklist that ticks itself off as you go:
+
+1. **Add the extension.** Download it from Setup (it isn't in the Chrome Web Store yet), unzip it,
+   and in `chrome://extensions` turn on Developer mode and choose **Load unpacked**. On first run
+   it opens a page to link itself to your account: check the code and approve.
+2. **Turn on Allow User Scripts** on the extension's Details page, so saved changes can run.
+3. **Paste one prompt into your agent.** **Copy setup prompt** creates a token and copies a prompt
+   that tells Claude Code, Codex, Gemini CLI or Cursor how to add TamperAgent to its own config,
+   restart, and check the connection with the `status` tool. Claude.ai and ChatGPT add a custom
+   connector with the URL `https://api.tamperagent.com/mcp` and sign in with OAuth.
+4. **Ask.** <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd> on any page, or tell your agent: "hide the
+   Shorts shelf on YouTube", "make Hacker News dark", "why does this page's checkout button do
+   nothing? check the console and network".
+
+![Setup](docs/screenshots/setup.png)
 
 No account? Settings also offers **Claude, with your own API key** (the panel calls the Claude API
 directly) and a **local bridge** for offline development (`npm run bridge`).
@@ -97,4 +100,13 @@ npm test                       # bridge, cloud end-to-end and server API tests
 npm --prefix server run dev    # API on 127.0.0.1:8787, emails printed to the console
 npm --prefix web run dev:mock  # the site on demo data, no server needed
 npm run deploy                 # tests, then ship the API and site
+node scripts/pack-extension.mjs   # zip extension/ for the site's download (web's build runs it)
 ```
+
+## Credits
+
+The little Clawds on the site and in the extension are the ClaudeAnimationBase sprite sheets
+(MIT, `web/public/crew/LICENSE-ClaudeAnimationBase.txt`). Design passes used Anthropic's
+[frontend-design](https://github.com/anthropics/skills) skill, [unslop](https://github.com/heydamir/unslop)
+by Damir Sokolovsky (CC BY 4.0), Vercel's [Web Interface Guidelines](https://github.com/vercel-labs/web-interface-guidelines)
+and Apple's Human Interface Guidelines via [apple-hig-skills](https://github.com/raintree-technology/apple-hig-skills).

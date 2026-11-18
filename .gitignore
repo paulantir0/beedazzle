@@ -9,3 +9,4 @@ web/dist/
 .claude/
 .DS_Store
 *.log
+web/public/download/

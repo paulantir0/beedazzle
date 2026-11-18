@@ -69,6 +69,16 @@ function summarize(name, args, result) {
 }
 
 export function createMcp({ sec, tokens, relay, limit }) {
+  // What to tell the agent (and through it, the user) about getting ready.
+  function statusHint(browsers) {
+    const setup = `${config.webUrl}/dashboard/setup`;
+    const live = browsers.filter((b) => b.connected);
+    if (!browsers.length) return `No browser is linked yet. Ask the user to add the TamperAgent extension to Chrome and link it: the steps are at ${setup}.`;
+    if (!live.length) return 'No linked browser is connected right now. Ask the user to open Chrome (the extension connects on its own).';
+    if (live.every((b) => b.user_scripts === false)) return `Connected, but saved mods can't run: Chrome's "Allow User Scripts" switch is off for TamperAgent. Reading and acting work. Tell the user to turn it on (chrome://extensions, TamperAgent, Details); ${setup} shows how.`;
+    return 'Ready. Page tools act on the user\'s current tab unless you pass tab_id.';
+  }
+
   async function runTool(auth, name, args, ctx, depth = 0) {
     const tool = TOOL_BY_NAME.get(name);
     if (!tool) return text(`Unknown tool "${name}". Call tools/list to see what's available.`, true);
@@ -85,7 +95,7 @@ export function createMcp({ sec, tokens, relay, limit }) {
           you: { actor: auth.actor.type, name: auth.actor.name, permissions: auth.scopes },
           browsers,
           ready: browsers.some((b) => b.connected),
-          hint: browsers.some((b) => b.connected) ? 'Ready. Page tools act on the user\'s current tab unless you pass tab_id.' : 'No browser connected. Ask the user to open Chrome with TamperAgent linked.',
+          hint: statusHint(browsers),
         }));
         break;
       }

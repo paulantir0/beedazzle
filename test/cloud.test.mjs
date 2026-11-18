@@ -72,6 +72,7 @@ const area = (name) => ({
 const tab = { id: 7, windowId: 1, active: true, url: 'https://example.com/page', title: 'Example', lastAccessed: Date.now() };
 const registered = new Map();
 const cdpCalls = [];
+const opened = [];
 const onUpdated = event();
 const debuggerEvent = event();
 const runtimeMessage = event();
@@ -93,7 +94,7 @@ globalThis.chrome = {
   tabs: {
     query: async (q) => (q.url ? ([].concat(q.url).some((p) => p.includes('example.com')) ? [tab] : []) : [tab]),
     get: async (id) => (id === tab.id ? tab : Promise.reject(new Error(`No tab with id: ${id}`))),
-    create: async ({ url }) => ({ id: 8, windowId: 1, active: true, url, title: '' }),
+    create: async ({ url }) => (opened.push(url), { id: 8, windowId: 1, active: true, url, title: '' }),
     update: async (id, props) => {
       setTimeout(() => onUpdated.fns.forEach((f) => f(id, { status: 'complete' })), 10);
       return { ...tab, id, ...props };
@@ -155,6 +156,12 @@ try {
   assert.ok(status.ready, 'the extension connects to the cloud');
   assert.equal(store.session.bridgeStatus.email, 'owner@example.com');
   step('the extension connected over WebSocket and knows its account');
+
+  assert.match(status.hint, /^Ready/);
+  assert.equal(status.browsers[0].user_scripts, true, 'the extension reports Allow User Scripts');
+  const setup = (await web('GET', '/api/setup')).body;
+  assert.deepEqual([setup.extension.linked, setup.extension.connected, setup.extension.user_scripts, setup.agent.used], [true, true, true, true]);
+  step('the setup checklist sees the linked browser, its user-scripts switch and the agent');
 
   assert.equal(json(await call('list_tabs')).currentTabId, 7);
   assert.match((await call('get_page', { mode: 'text' })).text, /This domain is for use in examples/);
@@ -233,6 +240,11 @@ try {
   assert.equal(store.local.cloudToken, undefined, 'the extension forgets its token');
   assert.equal(store.session.bridgeStatus.linked, false);
   step('unlinking from the dashboard disconnects the browser and it forgets its token');
+
+  for (const f of chrome.runtime.onInstalled.fns) f({ reason: 'install' });
+  for (let i = 0; i < 40 && !opened.some((u) => u.includes('/link?code=')); i++) await wait(50);
+  assert.ok(opened.some((u) => /\/link\?code=[A-Z]{4}-[A-Z]{4}$/.test(u)), `a fresh install opens the link page (opened: ${opened.join(', ')})`);
+  step('a fresh install opens the page that links it to an account');
   console.log('all passed');
 } catch (e) {
   failed = true;

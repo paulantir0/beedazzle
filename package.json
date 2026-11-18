@@ -1,6 +1,6 @@
 {
   "name": "tamperagent",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "description": "Chat with Claude in a Chrome side panel to change any website you visit.",

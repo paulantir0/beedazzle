@@ -36,6 +36,7 @@
   const listeners = [];
   window.chrome = {
     runtime: {
+      getURL: (p) => `../../extension/${p}`,
       onMessage: { addListener: (f) => listeners.push(f) },
       sendMessage: async (msg) => {
         if (msg.type === 'tamperagent-palette-state') {

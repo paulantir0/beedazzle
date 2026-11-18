@@ -19,6 +19,9 @@ Conventions: JSON in and out; timestamps are epoch milliseconds; ids are prefixe
 - `GET /api/me` → `{ user: { id, email, created_at }, settings: { alert_new_ip: bool, alert_new_browser: bool } }` or 401 `{ code: "signed_out" }`.
 - `PATCH /api/settings` `{ alert_new_ip?, alert_new_browser? }` → `{ settings }`.
 
+### Setup checklist
+- `GET /api/setup` → `{ extension: { linked, connected, user_scripts: bool | null, browser: { id, name } | null }, agent: { tokens, used, name, last_used_at }, mods, done }`. `user_scripts` is Chrome's "Allow User Scripts" switch as the extension last reported it (null when unknown); `agent.used` is true once any agent or OAuth token has called the API. The dashboard's `/dashboard` opens Setup until `done`.
+
 ### Sites (mods synced from the extension)
 - `GET /api/sites` → `{ sites: [ { domain, mods: [ { id, name, description, matches: string[], enabled, kinds: ("css"|"js")[], browser: { id, name } | null, created_at, updated_at } ], updated_at } ] }`, sites sorted by most recently changed.
 - `GET /api/mods/:id` → `{ mod: { …above, css, js } }` (the code, for viewing).
@@ -33,10 +36,10 @@ Conventions: JSON in and out; timestamps are epoch milliseconds; ids are prefixe
 ### Sessions, browsers, tokens (security)
 - `GET /api/sessions` → `{ sessions: [ { id, current: bool, ip, user_agent, created_at, last_seen_at } ] }`
 - `DELETE /api/sessions/:id` → revoke one. `POST /api/sessions/revoke-others` → revoke every session but this one.
-- `GET /api/browsers` → `{ browsers: [ { id, name, user_agent, connected: bool, last_ip, last_seen_at, created_at } ] }`
+- `GET /api/browsers` → `{ browsers: [ { id, name, user_agent, connected: bool, version, user_scripts: bool | null, last_ip, last_seen_at, created_at } ] }`
 - `DELETE /api/browsers/:id` → unlink a browser (its token dies and its socket is closed).
 - `GET /api/tokens` → `{ tokens: [ { id, name, prefix, kind: "agent"|"oauth", client: string | null, scopes: string[], created_at, last_used_at, last_ip, expires_at } ] }` (active only)
-- `POST /api/tokens` `{ name, scopes?: string[] }` → `{ token: { …above }, secret: "ta_agent_…", setup: { claude_code, codex, gemini, cursor, generic_url } }` (secret shown once)
+- `POST /api/tokens` `{ name, scopes?: string[] }` → `{ token: { …above }, secret: "ta_agent_…", setup: { claude_code, codex, gemini, cursor, generic_url, agent_prompt } }` (secret shown once). `agent_prompt` is one prompt to paste into any agent: it adds the MCP server to that agent's config, asks for a restart, then calls `status`.
 - `DELETE /api/tokens/:id` → revoke. `POST /api/panic` → revoke every agent and OAuth token and unlink every browser (their tokens die; link again from the extension).
 - Scopes: `read` (pages, tabs, screenshots), `act` (click/type/navigate/tabs), `mods` (save/delete mods), `code` (run_js, raw DevTools protocol), `network` (network and console logs), `sensitive` (cookies). The default for a new token is all of them.
 
@@ -52,7 +55,7 @@ Conventions: JSON in and out; timestamps are epoch milliseconds; ids are prefixe
 - `POST /v1/device/start` `{ browser_name }` → `{ device_code, user_code: "ABCD-EFGH", verification_uri: "https://tamperagent.com/link?code=ABCD-EFGH", interval: 3, expires_in: 900 }`
 - `POST /v1/device/poll` `{ device_code }` → `{ status: "pending" }` | `{ status: "denied" | "expired" }` | `{ status: "approved", token: "ta_browser_…", browser_id }`
 - `GET wss://api.tamperagent.com/v1/browser` messages (JSON text frames):
-  - extension → server: `{ type: "hello", token, version, browser_name }` (first message, within 10 s), `{ type: "result", id, content, isError, image? }`, `{ type: "chat", text, url, title, mods, errors }`, `{ type: "mods", mods: [ Mod ] }` (full list on connect and after each change), `{ type: "pong" }`
+  - extension → server: `{ type: "hello", token, version, browser_name, user_scripts }` (first message, within 10 s), `{ type: "state", user_scripts }` (when Allow User Scripts changes), `{ type: "result", id, content, isError, image? }`, `{ type: "chat", text, url, title, mods, errors }`, `{ type: "mods", mods: [ Mod ] }` (full list on connect and after each change), `{ type: "pong" }`
   - server → extension: `{ type: "ready", browser_id, user_email }`, `{ type: "call", id, tool, input }`, `{ type: "reply", id, text }`, `{ type: "agent", listening: bool }`, `{ type: "ping" }`, `{ type: "bye", reason }`
 
 ## Agent endpoint

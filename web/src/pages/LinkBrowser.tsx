@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router'
 import { api, ApiError, type DeviceRequest, type Me } from '../api'
 import { Ago, Until } from '../components/Ago'
 import { PixelLoader } from '../components/Loader'
+import { Clawd } from '../components/Clawd'
 import { Solo } from '../components/Solo'
 import { setTitle } from '../lib/title'
 
@@ -115,13 +116,14 @@ export function LinkBrowser() {
   if (state.kind === 'approved') {
     return (
       <Solo foot={foot}>
+        <Clawd sheet="captain" anim="cheer" size={64} className="solo-clawd" />
         <h1 className="solo-title">Browser linked</h1>
         <p className="solo-body">
-          <strong>{state.name}</strong> is connected to your account. You can close this tab; the extension takes it from here.
+          <strong>{state.name}</strong> is connected to your account. Next, turn on Allow User Scripts and connect your agent: setup walks you through both.
         </p>
         <div className="solo-actions">
-          <Link className="btn btn-primary" to="/dashboard/security">
-            Open dashboard
+          <Link className="btn btn-primary" to="/dashboard/setup">
+            Continue setup
           </Link>
         </div>
       </Solo>

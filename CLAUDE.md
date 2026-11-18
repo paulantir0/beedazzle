@@ -17,7 +17,10 @@ docs/API.md is the contract between the parts; docs/SECURITY.md is the security 
   device.js (browser linking), relay.js (browser WebSockets), mcp.js + tools.js (the MCP endpoint
   and tool list), dashboard.js (website API), security.js (audit log, IP tracking, alert emails).
 - `web/`: Vite + React 19 site and dashboard (dense, hairline, warm-neutral design system). `VITE_MOCK=1` runs it on
-  demo data with no server.
+  demo data with no server (`?fresh` / `?fresh=install` on /dashboard/setup shows a half-set-up account; `#scene=3.3`
+  on the landing freezes the crew animation at that second). The crew sprites are in web/public/crew (MIT); the
+  extension carries two of them in extension/crew.
+- `scripts/pack-extension.mjs`: zips extension/ for the site's download (web's prebuild runs it).
 - `bridge/`: the older local MCP bridge for offline development (`npm run bridge`).
 - `ops/`: provision.sh and deploy.sh (Lightsail + Caddy + systemd), Porkbun DNS, Resend setup.
 

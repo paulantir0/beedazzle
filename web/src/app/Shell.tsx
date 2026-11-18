@@ -13,6 +13,7 @@ import { Count, RouteView, TNavLink, reducedMotion } from './motion'
 import '../styles/app.css'
 
 const NAV: { to: string; icon: IconName; label: string }[] = [
+  { to: '/dashboard/setup', icon: 'listChecks', label: 'Setup' },
   { to: '/dashboard/sites', icon: 'globe', label: 'Sites' },
   { to: '/dashboard/activity', icon: 'activity', label: 'Activity' },
   { to: '/dashboard/ips', icon: 'network', label: 'IPs' },

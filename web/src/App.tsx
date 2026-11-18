@@ -1,9 +1,11 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
+import { BrowserRouter, Route, Routes } from 'react-router'
 import { ActivityView } from './app/ActivityView'
 import { ConnectView } from './app/ConnectView'
 import { IpsView } from './app/IpsView'
 import { SecurityView } from './app/SecurityView'
 import { SettingsView } from './app/SettingsView'
+import { SetupView } from './app/SetupView'
+import { DashboardHome } from './app/DashboardHome'
 import { Shell } from './app/Shell'
 import { SitesView } from './app/SitesView'
 import { DashboardNotFound } from './app/DashboardNotFound'
@@ -22,7 +24,8 @@ export function App() {
         <Route path="/link" element={<LinkBrowser />} />
         <Route path="/oauth/consent" element={<Consent />} />
         <Route path="/dashboard" element={<Shell />}>
-          <Route index element={<Navigate to="sites" replace />} />
+          <Route index element={<DashboardHome />} />
+          <Route path="setup" element={<SetupView />} />
           <Route path="sites" element={<SitesView />} />
           <Route path="activity" element={<ActivityView />} />
           <Route path="ips" element={<IpsView />} />

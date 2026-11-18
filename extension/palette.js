@@ -62,6 +62,11 @@
   .ghost { height: 28px; padding: 0 8px; border: 1px solid transparent; border-radius: 4px; background: transparent; color: var(--muted); font-size: 13px; }
   .ghost:hover { color: var(--ink); background: var(--hover); }
   :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .reply.crew { display: flex; align-items: center; gap: 8px; padding-top: 4px; padding-bottom: 4px; }
+  .clawd { width: 32px; height: 32px; flex: none; background-repeat: no-repeat; background-size: 384px 192px; background-position: 0 calc(-32px * var(--row)); animation: play 1s steps(12) infinite; }
+  .clawd.once { animation-iteration-count: 2; }
+  @keyframes play { from { background-position-x: 0; } to { background-position-x: -384px; } }
+  @media (prefers-reduced-motion: reduce) { .clawd { animation: none; } }
 </style>
 <div class="wrap" role="dialog" aria-label="TamperAgent">
   <form class="ask">
@@ -92,6 +97,28 @@
     replies.append(div);
     replies.scrollTop = replies.scrollHeight;
   }
+
+  // A Clawd from the crew next to a line: the one in headphones listens while the agent works,
+  // the captain cheers when it answers.
+  function crewLine(text, who, row, once = false) {
+    const div = document.createElement('div');
+    div.className = 'reply me crew';
+    const clawd = document.createElement('span');
+    clawd.setAttribute('aria-hidden', 'true');
+    setClawd(clawd, who, row, once);
+    const t = document.createElement('span');
+    t.textContent = text;
+    div.append(clawd, t);
+    replies.append(div);
+    replies.scrollTop = replies.scrollHeight;
+    return div;
+  }
+  function setClawd(el, who, row, once) {
+    el.className = `clawd${once ? ' once' : ''}`;
+    el.style.backgroundImage = `url("${chrome.runtime.getURL(`crew/${who}.webp`)}")`;
+    el.style.setProperty('--row', row);
+  }
+  let waiting = null;
 
   function renderStatus(state) {
     const s = state?.status ?? {};
@@ -172,7 +199,7 @@
     addReply(text, 'me');
     const r = await send({ type: 'tamperagent-chat', text });
     if (r?.ok === false) addReply(r.error, 'err');
-    else addReply(r?.agentListening ? 'Sent. Your agent is on it.' : 'Sent. It will be picked up when your agent next listens.', 'me');
+    else waiting = crewLine(r?.agentListening ? 'Sent. Your agent is on it.' : 'Sent. It will be picked up when your agent next listens.', 'headphones', 3);
   });
   input.addEventListener('input', () => ($('.send').disabled = !input.value.trim()));
   $('.close').addEventListener('click', () => toggle_(false));
@@ -205,6 +232,9 @@
 
   chrome.runtime.onMessage.addListener((msg) => {
     if (msg?.type === 'tamperagent-reply' && host.isConnected) {
+      const clawd = waiting?.querySelector('.clawd');
+      if (clawd) setClawd(clawd, 'captain', 5, true);
+      waiting = null;
       addReply(msg.text);
       refresh();
     }

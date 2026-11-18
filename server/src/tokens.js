@@ -28,7 +28,28 @@ export function setupSnippets(secret) {
     codex: `# ~/.codex/config.toml\n[mcp_servers.tamperagent]\nurl = "${url}"\nbearer_token_env_var = "TAMPERAGENT_TOKEN"\n\n# then, in your shell profile:\nexport TAMPERAGENT_TOKEN="${secret}"`,
     gemini: `// ~/.gemini/settings.json\n{\n  "mcpServers": {\n    "tamperagent": {\n      "httpUrl": "${url}",\n      "headers": { "Authorization": "Bearer ${secret}" }\n    }\n  }\n}`,
     cursor: `// ~/.cursor/mcp.json\n{\n  "mcpServers": {\n    "tamperagent": {\n      "url": "${url}",\n      "headers": { "Authorization": "Bearer ${secret}" }\n    }\n  }\n}`,
+    agent_prompt: agentPrompt(url, secret),
   };
+}
+
+// One prompt the user pastes into any agent: it configures itself, then checks the connection.
+function agentPrompt(url, secret) {
+  const header = `"Authorization": "Bearer ${secret}"`;
+  return [
+    'Set up TamperAgent on this machine. It lets you read, operate and change the websites I have open in Chrome, through my TamperAgent extension.',
+    '',
+    '1. Add the "tamperagent" MCP server so it loads in every session. Keep every existing setting.',
+    `   - Claude Code: run\n     claude mcp add --scope user --transport http tamperagent ${url} --header "Authorization: Bearer ${secret}"`,
+    `   - Codex: add to ~/.codex/config.toml\n     [mcp_servers.tamperagent]\n     url = "${url}"\n     bearer_token_env_var = "TAMPERAGENT_TOKEN"\n     and add this line to my shell profile (~/.zshrc or ~/.bashrc): export TAMPERAGENT_TOKEN="${secret}"`,
+    `   - Gemini CLI: in ~/.gemini/settings.json, under "mcpServers", add "tamperagent": { "httpUrl": "${url}", "headers": { ${header} } }`,
+    `   - Cursor: in ~/.cursor/mcp.json, under "mcpServers", add "tamperagent": { "url": "${url}", "headers": { ${header} } }`,
+    `   - Any other agent: it is a Streamable HTTP MCP server at ${url} with the header Authorization: Bearer ${secret}`,
+    '   The token is a secret. Don\'t repeat it back to me or commit it anywhere.',
+    '',
+    '2. Tell me to restart this session so the tamperagent tools load.',
+    '',
+    `3. After the restart, call the tamperagent status tool and tell me what it says. If no browser is ready, walk me through ${config.webUrl}/dashboard/setup.`,
+  ].join('\n');
 }
 
 export function createTokens({ h, sec }) {

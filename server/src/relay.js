@@ -22,6 +22,7 @@ export function createRelay({ h, sec, tokens, limit }) {
   const waiters = new Map(); // userId -> Set of pending wait_for_message calls
   const agentSeen = new Map(); // userId -> last time an agent called a tool
   const lastDisconnect = new Map(); // browserId -> time, to keep reconnect noise out of the log
+  const scriptsSeen = new Map(); // browserId -> last known "Allow User Scripts" state, kept while it is offline
 
   const userConns = (userId) => [...conns.values()].filter((c) => c.userId === userId);
   const listening = (userId) => (waiters.get(userId)?.size ?? 0) > 0 || now() - (agentSeen.get(userId) ?? 0) < 60_000;
@@ -88,6 +89,7 @@ export function createRelay({ h, sec, tokens, limit }) {
     const conn = {
       ws, browserId, userId: auth.userId, name: auth.actor.name, ip, ua,
       version: clip(String(hello.version ?? ''), 20), connectedAt: now(), lastActive: now(),
+      userScripts: typeof hello.user_scripts === 'boolean' ? hello.user_scripts : null,
       pending: new Map(), alive: true, lastListening: null,
     };
     conns.set(browserId, conn);
@@ -113,6 +115,10 @@ export function createRelay({ h, sec, tokens, limit }) {
           image: msg.image && typeof msg.image.data === 'string' ? { data: msg.image.data, mimeType: msg.image.mimeType || 'image/jpeg' } : null,
           meta: msg.meta && typeof msg.meta === 'object' ? msg.meta : {},
         });
+        return;
+      }
+      case 'state': {
+        if (typeof msg.user_scripts === 'boolean') scriptsSeen.set(conn.browserId, (conn.userScripts = msg.user_scripts));
         return;
       }
       case 'chat': {
@@ -235,6 +241,7 @@ export function createRelay({ h, sec, tokens, limit }) {
         const c = conns.get(b.id);
         return {
           id: b.id, name: b.name, user_agent: b.user_agent, connected: !!c, version: c?.version ?? null,
+          user_scripts: c?.userScripts ?? scriptsSeen.get(b.id) ?? null,
           last_ip: c?.ip ?? b.last_ip, last_seen_at: c ? now() : b.last_used_at, created_at: b.created_at,
         };
       });

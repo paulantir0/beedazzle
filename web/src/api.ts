@@ -102,6 +102,8 @@ export interface LinkedBrowser {
   name: string
   user_agent: string
   connected: boolean
+  /** Whether Chrome's "Allow User Scripts" is on for the extension; null while it isn't connected. */
+  user_scripts?: boolean | null
   last_ip: string | null
   last_seen_at: number | null
   created_at: number
@@ -127,6 +129,26 @@ export interface Setup {
   gemini: string
   cursor: string
   generic_url: string
+  /** One prompt to paste into any agent: it configures itself and checks the connection. */
+  agent_prompt: string
+}
+
+/** GET /api/setup: what's done of install extension, link it, connect an agent, first mod. */
+export interface SetupState {
+  extension: {
+    linked: boolean
+    connected: boolean
+    user_scripts: boolean | null
+    browser: { id: string; name: string } | null
+  }
+  agent: {
+    tokens: number
+    used: boolean
+    name: string | null
+    last_used_at: number | null
+  }
+  mods: number
+  done: boolean
 }
 
 export interface CreatedToken {
@@ -204,7 +226,13 @@ export async function request<T>(method: Method, path: string, body?: unknown): 
       res = await fetch(path, {
         method,
         credentials: 'include',
-        headers: body === undefined ? { Accept: 'application/json' } : { Accept: 'application/json', 'Content-Type': 'application/json' },
+        headers:
+          body === undefined
+            ? { Accept: 'application/json' }
+            : {
+                Accept: 'application/json',
+                'Content-Type': 'application/json',
+              },
         body: body === undefined ? undefined : JSON.stringify(body),
       })
     } catch {
@@ -252,7 +280,13 @@ export const api = {
   mod: (id: string) => request<{ mod: ModDetail }>('GET', `/api/mods/${enc(id)}`).then((r) => r.mod),
 
   // Activity and IPs
-  activity: (opts: { before?: number | null; kind?: EventKind | null; limit?: number } = {}) => {
+  activity: (
+    opts: {
+      before?: number | null
+      kind?: EventKind | null
+      limit?: number
+    } = {},
+  ) => {
     const q = new URLSearchParams()
     if (opts.before) q.set('before', String(opts.before))
     q.set('limit', String(opts.limit ?? 50))
@@ -266,6 +300,7 @@ export const api = {
   sessions: () => request<{ sessions: Session[] }>('GET', '/api/sessions').then((r) => r.sessions),
   revokeSession: (id: string) => request<{ ok: true }>('DELETE', `/api/sessions/${enc(id)}`),
   revokeOtherSessions: () => request<{ ok: true }>('POST', '/api/sessions/revoke-others'),
+  setup: () => request<SetupState>('GET', '/api/setup'),
   browsers: () => request<{ browsers: LinkedBrowser[] }>('GET', '/api/browsers').then((r) => r.browsers),
   unlinkBrowser: (id: string) => request<{ ok: true }>('DELETE', `/api/browsers/${enc(id)}`),
   tokens: () => request<{ tokens: Token[] }>('GET', '/api/tokens').then((r) => r.tokens),
@@ -275,7 +310,10 @@ export const api = {
 
   // Linking a browser
   device: (userCode: string) => request<DeviceRequest>('GET', `/api/device/${enc(userCode)}`),
-  approveDevice: (userCode: string) => request<{ ok: true }>('POST', '/api/device/approve', { user_code: userCode }),
+  approveDevice: (userCode: string) =>
+    request<{ ok: true }>('POST', '/api/device/approve', {
+      user_code: userCode,
+    }),
   denyDevice: (userCode: string) => request<{ ok: true }>('POST', '/api/device/deny', { user_code: userCode }),
 
   // OAuth consent

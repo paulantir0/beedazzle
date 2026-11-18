@@ -1,0 +1,341 @@
+/* Setup (app/SetupView.tsx) and the one-paste agent prompt (app/AgentPrompt.tsx). */
+
+.setup {
+  gap: var(--space-6);
+}
+
+.setup-intro {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.setup-crew {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+}
+
+.setup-title {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  line-height: 22px;
+}
+
+/* ---- the checklist ---- */
+
+.checklist {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--color-border);
+}
+
+.check-step {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  column-gap: var(--space-4);
+  padding: var(--space-4) 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.check-mark {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 50%;
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.check-step.now .check-mark {
+  border-color: var(--color-brand-action);
+  background: var(--color-brand-action);
+  color: var(--color-on-action);
+}
+
+.check-step.done .check-mark {
+  border-color: var(--color-success-border);
+  background: var(--color-success-surface);
+  color: var(--color-success);
+}
+
+.check-title {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: var(--text-md);
+  font-weight: 500;
+  line-height: 24px;
+}
+
+.check-step.todo .check-title {
+  color: var(--color-ink-muted);
+}
+
+.check-step.done .check-title {
+  color: var(--color-ink-secondary);
+}
+
+.check-summary {
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+  line-height: 20px;
+}
+
+.check-detail {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+  padding-top: var(--space-2);
+}
+
+.check-detail > * {
+  max-width: 100%;
+}
+
+.step-lede {
+  max-width: var(--measure);
+  margin: 0;
+  color: var(--color-ink-secondary);
+  font-size: var(--text-sm);
+  line-height: 20px;
+}
+
+.step-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.howto {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding-left: var(--space-5);
+  color: var(--color-ink-secondary);
+  font-size: var(--text-sm);
+  line-height: 24px;
+}
+
+.howto b {
+  color: var(--color-ink);
+  font-weight: 500;
+}
+
+.howto li::marker {
+  color: var(--color-ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.copyable {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  vertical-align: middle;
+}
+
+.copyable code {
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  background: var(--color-code-surface);
+  color: var(--color-ink);
+  font-size: var(--text-xs);
+  line-height: 20px;
+}
+
+.step-wait {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+}
+
+.live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-brand-action);
+  animation: live-pulse 1.6s var(--motion-ease-standard) infinite;
+}
+
+@keyframes live-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+.step-more {
+  align-self: stretch;
+  max-width: var(--measure);
+}
+
+.ideas {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--color-ink-secondary);
+  font-size: var(--text-sm);
+  line-height: 20px;
+}
+
+.ideas li {
+  padding-left: var(--space-3);
+  border-left: 2px solid var(--color-border);
+}
+
+.setup-next {
+  display: flex;
+  gap: var(--space-2);
+}
+
+/* ---- the setup prompt ---- */
+
+.prompt-start {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.prompt-start-hint {
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+}
+
+.prompt-start .error-text {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.prompt {
+  align-self: stretch;
+  overflow: hidden;
+  border: 1px solid rgba(var(--color-brand-action-rgb), 0.35);
+  border-radius: var(--radius-md);
+}
+
+.prompt-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 40px;
+  padding: var(--space-1) 6px var(--space-1) var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+
+.prompt-title {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.prompt-token {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+}
+
+.prompt-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.prompt-status {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-ink-secondary);
+  font-size: var(--text-xs);
+  line-height: 18px;
+}
+
+.prompt-body {
+  max-height: 240px;
+  margin: 0;
+  padding: var(--space-3);
+  overflow: auto;
+  background: var(--color-code-surface);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: 18px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.prompt-body:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: calc(var(--focus-ring-width) * -1);
+}
+
+.connector {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.connector-url {
+  overflow: hidden;
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--color-code-surface);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- a crew sprite (components/Clawd.tsx) ---- */
+
+.clawd {
+  display: inline-block;
+  width: var(--s);
+  height: var(--s);
+  background-repeat: no-repeat;
+  background-size: calc(var(--s) * 12) calc(var(--s) * 6);
+  background-position: 0 calc(var(--s) * var(--row) * -1);
+  animation: clawd-play 1s steps(12) infinite;
+}
+
+.clawd-cheer {
+  animation-iteration-count: 2;
+}
+
+@keyframes clawd-play {
+  from {
+    background-position-x: 0;
+  }
+  to {
+    background-position-x: calc(var(--s) * -12);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .clawd,
+  .live-dot {
+    animation: none !important;
+  }
+}
+
+.solo-clawd {
+  margin-bottom: var(--space-2);
+}

@@ -2,7 +2,7 @@
 // the side panel and the keybind menu, and carries out what agents ask for. Agents reach it
 // through TamperAgent Cloud (a WebSocket to api.tamperagent.com, the default) or the local MCP
 // bridge (development). It runs here so it keeps working with the panel closed.
-import { registerAll, editLog, getMods } from './shared.js';
+import { registerAll, editLog, getMods, userScriptsOn } from './shared.js';
 import { activeTab, editable, execTool, browserTool, describeTool, describeResult, modSummary, modsFor, readPage } from './actions.js';
 import { runTurn, DEFAULT_MODEL } from './agent.js';
 import Anthropic from './lib/anthropic.mjs';
@@ -108,7 +108,10 @@ async function cloudConnect() {
   const url = `${s.api.replace(/^http/, 'ws')}/v1/browser`;
   const socket = new WebSocket(url);
   ws = socket;
-  socket.onopen = () => socket.send(JSON.stringify({ type: 'hello', token: s.token, version: VERSION, browser_name: browserName() }));
+  socket.onopen = () => {
+    scriptsState = userScriptsOn();
+    socket.send(JSON.stringify({ type: 'hello', token: s.token, version: VERSION, browser_name: browserName(), user_scripts: scriptsState }));
+  };
   socket.onmessage = (e) => {
     let msg;
     try {
@@ -165,6 +168,20 @@ function sendMods() {
     ws.send(JSON.stringify({ type: 'mods', mods }));
   }, 400);
 }
+
+// "Allow User Scripts" (chrome://extensions, Details) gates saved mods. Chrome doesn't announce the
+// switch, so check every few seconds: register the mods as soon as it's on, and tell the server so
+// the dashboard's setup checklist and the agent's status tool know.
+let scriptsState = null;
+function checkScripts() {
+  const on = userScriptsOn();
+  if (on === scriptsState) return;
+  const was = scriptsState;
+  scriptsState = on;
+  if (on && was === false) syncScripts();
+  if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'state', user_scripts: on }));
+}
+setInterval(checkScripts, 3000);
 
 // Linking: ask the server for a code, open the approval page, and poll until it's approved.
 let linking = false;
@@ -365,4 +382,10 @@ chrome.alarms.create('tamperagent-keepalive', { periodInMinutes: 0.5 });
 chrome.alarms.onAlarm.addListener(start);
 chrome.runtime.onStartup.addListener(start);
 chrome.runtime.onInstalled.addListener(start);
+// First install: open the page that links this browser to an account, so setup is one approval.
+chrome.runtime.onInstalled.addListener(async ({ reason }) => {
+  if (reason !== 'install') return;
+  const s = await settings();
+  if (s.mode === 'cloud' && !s.token) linkStart().catch((e) => console.warn('TamperAgent: could not start linking', e));
+});
 start();

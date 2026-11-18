@@ -21,7 +21,9 @@ case "${1-}" in
 esac
 
 if [ "$DO_WEB" = 1 ]; then
-  [ -f web/dist/index.html ] || (cd web && npm ci && npm run build)
+  # npm run passes the user's npm config down as npm_config_*; a user-level allow-scripts makes a nested
+  # project install fail (EALLOWSCRIPTS), so drop it here.
+  (cd web && env -u npm_config_allow_scripts npm ci --no-audit --no-fund --loglevel=error && npm run build | tail -3) || { echo "web build failed; not deploying" >&2; exit 1; }
 fi
 if [ "$DO_API" = 1 ]; then
   (cd server && npm test >/dev/null) || { echo "server tests failed; not deploying" >&2; exit 1; }

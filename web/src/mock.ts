@@ -6,20 +6,7 @@
 // Handy inputs: code 000000 is "wrong", ?token=expired is an expired link, link codes starting
 // with ZZZZ are expired, and OAuth requests whose id contains "chatgpt" come from ChatGPT.
 
-import type {
-  ActivityEvent,
-  Actor,
-  CreatedToken,
-  EventKind,
-  IpEntry,
-  LinkedBrowser,
-  Me,
-  ModDetail,
-  Scope,
-  Session,
-  Site,
-  Token,
-} from './api'
+import type { ActivityEvent, Actor, CreatedToken, EventKind, IpEntry, LinkedBrowser, Me, ModDetail, Scope, Session, SetupState, Site, Token } from './api'
 import { MCP_URL, SCOPES } from './api'
 
 const NOW = Date.now()
@@ -78,7 +65,11 @@ const A = {
   system: { type: 'system', id: 'system', name: 'TamperAgent' },
 } satisfies Record<string, Actor>
 
-const user = { id: 'usr_D3mo5aXp', email: 'demo@example.com', created_at: ago(6 * DAY + 3 * HOUR) }
+const user = {
+  id: 'usr_D3mo5aXp',
+  email: 'demo@example.com',
+  created_at: ago(6 * DAY + 3 * HOUR),
+}
 let settings = { alert_new_ip: true, alert_new_browser: true }
 
 // Mods, grouped into sites below
@@ -383,7 +374,18 @@ let events: ActivityEvent[] = rows.map(([age, kind, action, ip, actor, target, d
 
 function record(kind: EventKind, action: string, target: string | null, detail: Record<string, unknown> = {}, ok = true) {
   events = [
-    { id: newId('evt'), at: Date.now(), kind, action, ip: HOME, location: LOCATION[HOME], actor: A.web, target, detail, ok },
+    {
+      id: newId('evt'),
+      at: Date.now(),
+      kind,
+      action,
+      ip: HOME,
+      location: LOCATION[HOME],
+      actor: A.web,
+      target,
+      detail,
+      ok,
+    },
     ...events,
   ]
 }
@@ -391,13 +393,44 @@ function record(kind: EventKind, action: string, target: string | null, detail: 
 const trusted = new Set([HOME, WORK, PHONE])
 
 let sessions: Session[] = [
-  { id: A.web.id, current: true, ip: HOME, user_agent: UA_MAC, created_at: ago(6 * DAY + 3 * HOUR), last_seen_at: ago(20 * 1000) },
-  { id: A.phone.id, current: false, ip: PHONE, user_agent: UA_IPHONE, created_at: ago(4 * DAY + 6 * HOUR), last_seen_at: ago(9 * HOUR) },
+  {
+    id: A.web.id,
+    current: true,
+    ip: HOME,
+    user_agent: UA_MAC,
+    created_at: ago(6 * DAY + 3 * HOUR),
+    last_seen_at: ago(20 * 1000),
+  },
+  {
+    id: A.phone.id,
+    current: false,
+    ip: PHONE,
+    user_agent: UA_IPHONE,
+    created_at: ago(4 * DAY + 6 * HOUR),
+    last_seen_at: ago(9 * HOUR),
+  },
 ]
 
 let browsers: LinkedBrowser[] = [
-  { id: A.mac.id, name: A.mac.name, user_agent: UA_MAC, connected: true, last_ip: HOME, last_seen_at: ago(40 * 1000), created_at: ago(6 * DAY + 12 * MIN) },
-  { id: A.work.id, name: A.work.name, user_agent: UA_LINUX, connected: false, last_ip: WORK, last_seen_at: ago(3 * HOUR + 10 * MIN), created_at: ago(4 * DAY + 5 * HOUR) },
+  {
+    id: A.mac.id,
+    name: A.mac.name,
+    user_agent: UA_MAC,
+    connected: true,
+    user_scripts: true,
+    last_ip: HOME,
+    last_seen_at: ago(40 * 1000),
+    created_at: ago(6 * DAY + 12 * MIN),
+  },
+  {
+    id: A.work.id,
+    name: A.work.name,
+    user_agent: UA_LINUX,
+    connected: false,
+    last_ip: WORK,
+    last_seen_at: ago(3 * HOUR + 10 * MIN),
+    created_at: ago(4 * DAY + 5 * HOUR),
+  },
 ]
 
 let tokens: Token[] = [
@@ -464,7 +497,17 @@ function ips(): IpEntry[] {
   for (const e of [...events].reverse()) {
     let entry = map.get(e.ip)
     if (!entry) {
-      entry = { ip: e.ip, first_seen: e.at, last_seen: e.at, count: 0, actors: [], last_action: null, trusted: trusted.has(e.ip), location: e.location, _actors: new Map() }
+      entry = {
+        ip: e.ip,
+        first_seen: e.at,
+        last_seen: e.at,
+        count: 0,
+        actors: [],
+        last_action: null,
+        trusted: trusted.has(e.ip),
+        location: e.location,
+        _actors: new Map(),
+      }
       map.set(e.ip, entry)
     }
     entry.count++
@@ -472,9 +515,7 @@ function ips(): IpEntry[] {
     entry.last_action = e.action
     if (e.actor.type !== 'system') entry._actors.set(`${e.actor.type}:${e.actor.id}:${e.actor.name}`, e.actor)
   }
-  return [...map.values()]
-    .map(({ _actors, ...rest }) => ({ ...rest, actors: [..._actors.values()] }))
-    .sort((a, b) => b.last_seen - a.last_seen)
+  return [...map.values()].map(({ _actors, ...rest }) => ({ ...rest, actors: [..._actors.values()] })).sort((a, b) => b.last_seen - a.last_seen)
 }
 
 const BASE62 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
@@ -487,14 +528,62 @@ function setupFor(secret: string) {
   return {
     claude_code: `claude mcp add --transport http --scope user tamperagent ${MCP_URL} \\\n  --header "Authorization: Bearer ${secret}"`,
     codex: `[mcp_servers.tamperagent]\nurl = "${MCP_URL}"\nhttp_headers = { Authorization = "Bearer ${secret}" }`,
-    gemini: JSON.stringify({ mcpServers: { tamperagent: { httpUrl: MCP_URL, headers: { Authorization: `Bearer ${secret}` } } } }, null, 2),
-    cursor: JSON.stringify({ mcpServers: { tamperagent: { url: MCP_URL, headers: { Authorization: `Bearer ${secret}` } } } }, null, 2),
+    gemini: JSON.stringify(
+      {
+        mcpServers: {
+          tamperagent: {
+            httpUrl: MCP_URL,
+            headers: { Authorization: `Bearer ${secret}` },
+          },
+        },
+      },
+      null,
+      2,
+    ),
+    cursor: JSON.stringify(
+      {
+        mcpServers: {
+          tamperagent: {
+            url: MCP_URL,
+            headers: { Authorization: `Bearer ${secret}` },
+          },
+        },
+      },
+      null,
+      2,
+    ),
     generic_url: MCP_URL,
+    agent_prompt: [
+      'Set up TamperAgent on this machine. It lets you read, operate and change the websites I have open in Chrome, through my TamperAgent extension.',
+      '',
+      '1. Add the "tamperagent" MCP server so it loads in every session. Keep every existing setting.',
+      `   - Claude Code: run\n     claude mcp add --scope user --transport http tamperagent ${MCP_URL} --header "Authorization: Bearer ${secret}"`,
+      `   - Codex: add to ~/.codex/config.toml\n     [mcp_servers.tamperagent]\n     url = "${MCP_URL}"\n     bearer_token_env_var = "TAMPERAGENT_TOKEN"\n     and add this line to my shell profile (~/.zshrc or ~/.bashrc): export TAMPERAGENT_TOKEN="${secret}"`,
+      `   - Gemini CLI: in ~/.gemini/settings.json, under "mcpServers", add "tamperagent": { "httpUrl": "${MCP_URL}", "headers": { "Authorization": "Bearer ${secret}" } }`,
+      `   - Cursor: in ~/.cursor/mcp.json, under "mcpServers", add "tamperagent": { "url": "${MCP_URL}", "headers": { "Authorization": "Bearer ${secret}" } }`,
+      `   - Any other agent: it is a Streamable HTTP MCP server at ${MCP_URL} with the header Authorization: Bearer ${secret}`,
+      "   The token is a secret. Don't repeat it back to me or commit it anywhere.",
+      '',
+      '2. Tell me to restart this session so the tamperagent tools load.',
+      '',
+      `3. After the restart, call the tamperagent status tool and tell me what it says. If no browser is ready, walk me through ${window.location.origin}/dashboard/setup.`,
+    ].join('\n'),
   }
 }
 
+// ?fresh in the URL: a new account partway through setup (browser linked, no agent yet, no mods).
+// Creating a token there makes the "agent" call in a few seconds later.
+// ?fresh=install starts one step earlier, with no browser linked.
+const FRESH = new URLSearchParams(window.location.search).has('fresh')
+const FRESH_INSTALL = new URLSearchParams(window.location.search).get('fresh') === 'install'
+let freshTokenAt = 0
+
 // Responses
-const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  })
 const ok = (body: unknown = { ok: true }) => json(200, body)
 const fail = (status: number, error: string, code: string) => json(status, { error, code })
 const signedOut = () => fail(401, 'You are signed out.', 'signed_out')
@@ -576,7 +665,10 @@ const routes: Route[] = [
       const matching = events.filter((e) => e.at < before && (!kind || e.kind === kind))
       const page = matching.slice(0, limit)
       const more = matching.length > limit
-      return ok({ events: page, next_before: more ? page[page.length - 1].at : null })
+      return ok({
+        events: page,
+        next_before: more ? page[page.length - 1].at : null,
+      })
     },
   ],
   ['GET', /^\/api\/ips$/, () => ok({ ips: ips() })],
@@ -611,6 +703,41 @@ const routes: Route[] = [
       sessions = sessions.filter((x) => x.current)
       record('security', 'sessions_revoked', null)
       return ok()
+    },
+  ],
+  [
+    'GET',
+    /^\/api\/setup$/,
+    () => {
+      const live = browsers.find((b) => b.connected) ?? null
+      const used = FRESH ? (freshTokenAt && Date.now() - freshTokenAt > 4000 ? tokens[0] : null) : (tokens.find((t) => t.last_used_at) ?? null)
+      const mods = FRESH ? 0 : sites().reduce((n, s) => n + s.mods.length, 0)
+      const extension = FRESH_INSTALL
+        ? { linked: false, connected: false, user_scripts: null, browser: null }
+        : {
+            linked: browsers.length > 0,
+            connected: !!live,
+            user_scripts: live ? (live.user_scripts ?? null) : null,
+            browser:
+              (live ?? browsers[0])
+                ? {
+                    id: (live ?? browsers[0]).id,
+                    name: (live ?? browsers[0]).name,
+                  }
+                : null,
+          }
+      const agent = {
+        tokens: tokens.length,
+        used: !!used,
+        name: used?.name ?? null,
+        last_used_at: used ? (used.last_used_at ?? Date.now()) : null,
+      }
+      return ok({
+        extension,
+        agent,
+        mods,
+        done: extension.linked && agent.used && mods > 0,
+      } satisfies SetupState)
     },
   ],
   ['GET', /^\/api\/browsers$/, () => ok({ browsers })],
@@ -648,8 +775,13 @@ const routes: Route[] = [
         expires_at: null,
       }
       tokens = [token, ...tokens]
+      if (FRESH) freshTokenAt = Date.now()
       record('security', 'token_created', token.name, { scopes })
-      return ok({ token, secret, setup: setupFor(secret) } satisfies CreatedToken)
+      return ok({
+        token,
+        secret,
+        setup: setupFor(secret),
+      } satisfies CreatedToken)
     },
   ],
   [
@@ -683,7 +815,13 @@ const routes: Route[] = [
       if (!/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(code) || code.startsWith('ZZZZ') || usedDeviceCodes.has(code)) {
         return fail(404, 'This link code has expired or was already used.', 'not_found')
       }
-      return ok({ user_code: code, browser_name: 'Chrome on Linux', created_at: ago(70 * 1000), expires_at: NOW + 14 * MIN, ip: WORK })
+      return ok({
+        user_code: code,
+        browser_name: 'Chrome on Linux',
+        created_at: ago(70 * 1000),
+        expires_at: NOW + 14 * MIN,
+        ip: WORK,
+      })
     },
   ],
   [
@@ -695,10 +833,25 @@ const routes: Route[] = [
       usedDeviceCodes.add(code)
       if (m[1] === 'approve') {
         const id = newId('brw')
-        browsers = [{ id, name: 'Chrome on Linux', user_agent: UA_LINUX, connected: true, last_ip: WORK, last_seen_at: Date.now(), created_at: Date.now() }, ...browsers]
-        record('browser', 'browser_linked', 'Chrome on Linux', { browser_ip: WORK })
+        browsers = [
+          {
+            id,
+            name: 'Chrome on Linux',
+            user_agent: UA_LINUX,
+            connected: true,
+            last_ip: WORK,
+            last_seen_at: Date.now(),
+            created_at: Date.now(),
+          },
+          ...browsers,
+        ]
+        record('browser', 'browser_linked', 'Chrome on Linux', {
+          browser_ip: WORK,
+        })
       } else {
-        record('browser', 'link_denied', 'Chrome on Linux', { browser_ip: WORK })
+        record('browser', 'link_denied', 'Chrome on Linux', {
+          browser_ip: WORK,
+        })
       }
       return ok()
     },
@@ -712,7 +865,9 @@ const routes: Route[] = [
       const chatgpt = /chatgpt/i.test(id)
       return ok({
         id,
-        client: chatgpt ? { id: 'cli_Gp7Qm2', name: 'ChatGPT', redirect_host: 'chatgpt.com' } : { id: 'cli_Cl4Rn8', name: 'Claude', redirect_host: 'claude.ai' },
+        client: chatgpt
+          ? { id: 'cli_Gp7Qm2', name: 'ChatGPT', redirect_host: 'chatgpt.com' }
+          : { id: 'cli_Cl4Rn8', name: 'Claude', redirect_host: 'claude.ai' },
         scopes: ['read', 'act', 'mods', 'network'],
       })
     },

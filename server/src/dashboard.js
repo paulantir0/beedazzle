@@ -40,6 +40,23 @@ export function registerDashboard(r, { h, sec, auth, tokens, relay, device, oaut
   });
 
   // ---- sites ----
+  // ---- setup checklist: extension linked and connected, an agent that has called in, a first mod ----
+  r.route('GET', '/api/setup', (ctx) => {
+    const { user } = need(ctx);
+    const browsers = relay.browsers(user.id);
+    const live = browsers.find((b) => b.connected) ?? null;
+    const agents = tokens.list(user.id);
+    const used = agents.filter((a) => a.last_used_at).sort((a, b) => b.last_used_at - a.last_used_at)[0] ?? null;
+    const mods = h.get('SELECT COUNT(*) AS n FROM mods WHERE user_id = ?', user.id).n;
+    const extension = {
+      linked: browsers.length > 0, connected: !!live,
+      user_scripts: live ? live.user_scripts : browsers.some((b) => b.user_scripts === true) ? true : browsers[0]?.user_scripts ?? null,
+      browser: live || browsers[0] ? { id: (live ?? browsers[0]).id, name: (live ?? browsers[0]).name } : null,
+    };
+    const agent = { tokens: agents.length, used: !!used, name: used?.name ?? null, last_used_at: used?.last_used_at ?? null };
+    return { extension, agent, mods, done: extension.linked && agent.used && mods > 0 };
+  });
+
   r.route('GET', '/api/sites', (ctx) => {
     const { user } = need(ctx);
     const names = new Map(h.all("SELECT id, name FROM tokens WHERE user_id = ? AND kind = 'browser'", user.id).map((b) => [b.id, b.name]));

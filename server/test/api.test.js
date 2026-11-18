@@ -87,6 +87,8 @@ test('create an agent token; MCP needs it', async () => {
   agentSecret = r.body.secret;
   assert.match(agentSecret, /^ta_agent_[A-Za-z0-9]{40}$/);
   assert.match(r.body.setup.claude_code, /claude mcp add/);
+  assert.ok(r.body.setup.agent_prompt.includes(r.body.setup.claude_code));
+  assert.ok(r.body.setup.agent_prompt.includes('/dashboard/setup'));
   const noAuth = await fetch(`${BASE}/mcp`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
   assert.equal(noAuth.status, 401);
   assert.match(noAuth.headers.get('www-authenticate'), /resource_metadata=/);
@@ -116,7 +118,7 @@ test('link a browser with the device flow and connect it', async () => {
       }
     });
   });
-  fakeBrowser.on('open', () => fakeBrowser.send(JSON.stringify({ type: 'hello', token: browserToken, version: 'test' })));
+  fakeBrowser.on('open', () => fakeBrowser.send(JSON.stringify({ type: 'hello', token: browserToken, version: 'test', user_scripts: false })));
   const msg = await ready;
   assert.equal(msg.user_email, 'owner@example.com');
   fakeBrowser.send(JSON.stringify({ type: 'mods', mods: [{ id: 'mod-1', name: 'Dark mode', description: 'Dark theme with a toggle', matches: ['https://news.ycombinator.com/*'], css: 'body{}', js: '', enabled: true, createdAt: 1, updatedAt: 2 }] }));
@@ -124,6 +126,27 @@ test('link a browser with the device flow and connect it', async () => {
   const sites = await web('GET', '/api/sites');
   assert.equal(sites.body.sites[0].domain, 'news.ycombinator.com');
   assert.equal(sites.body.sites[0].mods[0].description, 'Dark theme with a toggle');
+});
+
+test('the setup checklist reflects the linked browser, its user-scripts switch and the agent', async () => {
+  let setup = (await web('GET', '/api/setup')).body;
+  assert.equal(setup.extension.linked, true);
+  assert.equal(setup.extension.connected, true);
+  assert.equal(setup.extension.user_scripts, false);
+  assert.equal(setup.mods, 1);
+  assert.equal(setup.agent.tokens, 1);
+  const c = await mcpClient(agentSecret);
+  const status = JSON.parse((await c.callTool({ name: 'status', arguments: {} })).content[0].text);
+  assert.match(status.hint, /Allow User Scripts/);
+  fakeBrowser.send(JSON.stringify({ type: 'state', user_scripts: true }));
+  await new Promise((r) => setTimeout(r, 50));
+  const ready = JSON.parse((await c.callTool({ name: 'status', arguments: {} })).content[0].text);
+  assert.match(ready.hint, /^Ready/);
+  await c.close();
+  setup = (await web('GET', '/api/setup')).body;
+  assert.equal(setup.extension.user_scripts, true);
+  assert.equal(setup.agent.used, true);
+  assert.equal(setup.done, true);
 });
 
 async function mcpClient(secret) {
