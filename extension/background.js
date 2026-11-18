@@ -1,0 +1,368 @@
+// TamperAgent background worker. It keeps Chrome's user scripts in step with the saved mods, opens
+// the side panel and the keybind menu, and carries out what agents ask for. Agents reach it
+// through TamperAgent Cloud (a WebSocket to api.tamperagent.com, the default) or the local MCP
+// bridge (development). It runs here so it keeps working with the panel closed.
+import { registerAll, editLog, getMods } from './shared.js';
+import { activeTab, editable, execTool, browserTool, describeTool, describeResult, modSummary, modsFor, readPage } from './actions.js';
+import { runTurn, DEFAULT_MODEL } from './agent.js';
+import Anthropic from './lib/anthropic.mjs';
+
+const VERSION = chrome.runtime.getManifest().version;
+const LOCAL_BRIDGE = 'http://127.0.0.1:8799';
+const BRIDGE_HEADERS = { 'x-tamperagent-panel': '1' };
+const DEFAULT_CLOUD = 'https://api.tamperagent.com';
+
+chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
+const syncScripts = () => registerAll().catch((e) => console.warn('TamperAgent: registering mods failed', e));
+chrome.runtime.onInstalled.addListener(syncScripts);
+chrome.runtime.onStartup.addListener(syncScripts);
+
+// 'cloud' | 'local' | 'api'
+async function settings() {
+  const s = await chrome.storage.local.get(['brain', 'cloudToken', 'cloudApi']);
+  return { mode: ['local', 'api'].includes(s.brain) ? s.brain : 'cloud', token: s.cloudToken ?? null, api: (s.cloudApi || DEFAULT_CLOUD).replace(/\/$/, '') };
+}
+
+function browserName() {
+  const ua = navigator.userAgent;
+  const os = /Windows/.test(ua) ? 'Windows' : /Mac OS X/.test(ua) ? 'macOS' : /CrOS/.test(ua) ? 'ChromeOS' : /Linux/.test(ua) ? 'Linux' : 'unknown';
+  const brand = navigator.userAgentData?.brands?.find((b) => !/Not.?A.?Brand|Chromium/i.test(b.brand))?.brand ?? 'Chrome';
+  return `${brand} on ${os}`;
+}
+
+// ---------- status shown in the panel and the keybind menu ----------
+
+let status = {};
+async function setStatus(patch) {
+  const next = { ...status, ...patch };
+  if (JSON.stringify(next) === JSON.stringify(status)) return;
+  status = next;
+  await chrome.storage.session.set({ bridgeStatus: status });
+}
+
+// ---------- running agent tools ----------
+
+async function describeWindows() {
+  const wins = await chrome.windows.getAll({ populate: true }).catch(() => []);
+  return `Chrome windows:\n${wins.map((w) => `- window ${w.id} (${w.type}${w.focused ? ', focused' : ''}): ${w.tabs?.find((t) => t.active)?.url ?? 'no active tab'}`).join('\n') || '- none'}`;
+}
+
+async function runCommand(name, input) {
+  if (name === 'reply') {
+    await showReply(input.text);
+    return { content: 'Shown to the user.' };
+  }
+  const browser = await browserTool(name, input);
+  if (browser) return browser;
+  const tab = input.tab_id != null ? await chrome.tabs.get(input.tab_id).catch(() => null) : await activeTab('focused');
+  if (!tab) return { content: input.tab_id != null ? `No tab has id ${input.tab_id}. Use list_tabs.` : `No current tab.\n${await describeWindows()}`, isError: true };
+  if (!editable(tab)) return { content: `Tab ${tab.id} is "${tab.title}" (${tab.url ?? 'a browser page'}), which extensions can't read or change. Pick another tab (list_tabs) or ask the user to switch.`, isError: true };
+  const out = await execTool(name, input, tab);
+  return { ...out, meta: { tab_url: tab.url } };
+}
+
+// Runs one call, logs it for the panel, and returns { content, isError, image, meta }.
+async function handleCall(id, name, input = {}) {
+  if (name === 'reply') return runCommand(name, input);
+  await editLog((log) => log.push({ id, type: 'tool', text: describeTool(name, input), state: 'working' }));
+  let outcome;
+  try {
+    outcome = await Promise.race([
+      runCommand(name, input),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('it took longer than 40 seconds in the browser')), 40000)),
+    ]);
+  } catch (e) {
+    outcome = { content: `Tool failed: ${e?.message || e}`, isError: true };
+  }
+  await editLog((log) => {
+    const entry = log.find((e) => e.id === id);
+    if (!entry) return;
+    entry.text = describeResult(name, input, outcome.content, outcome.isError);
+    entry.state = outcome.isError ? 'error' : 'done';
+  });
+  return outcome;
+}
+
+// Replies go to the panel's log and to the keybind menu, if it's open where the question came from.
+let lastAskTab = null;
+async function showReply(text) {
+  await editLog((log) => log.push({ id: `reply-${Date.now()}`, type: 'reply', text }));
+  if (lastAskTab != null) chrome.tabs.sendMessage(lastAskTab, { type: 'tamperagent-reply', text }).catch(() => {});
+}
+
+// ---------- TamperAgent Cloud ----------
+
+let ws = null;
+let backoff = 1000;
+let reconnectTimer = null;
+
+async function cloudConnect() {
+  const s = await settings();
+  if (s.mode !== 'cloud') {
+    ws?.close();
+    return;
+  }
+  if (!s.token) return setStatus({ mode: 'cloud', linked: false, connected: false, agentListening: false });
+  if (ws && ws.readyState <= 1) return;
+  clearTimeout(reconnectTimer);
+  const url = `${s.api.replace(/^http/, 'ws')}/v1/browser`;
+  const socket = new WebSocket(url);
+  ws = socket;
+  socket.onopen = () => socket.send(JSON.stringify({ type: 'hello', token: s.token, version: VERSION, browser_name: browserName() }));
+  socket.onmessage = (e) => {
+    let msg;
+    try {
+      msg = JSON.parse(e.data);
+    } catch {
+      return;
+    }
+    onCloudMessage(socket, msg);
+  };
+  socket.onclose = async (e) => {
+    if (ws === socket) ws = null;
+    if (e.code === 4004 || e.code === 4006) {
+      // The token was revoked, or the browser was unlinked from the dashboard.
+      await chrome.storage.local.remove('cloudToken');
+      await setStatus({ mode: 'cloud', linked: false, connected: false, agentListening: false, email: null, notice: e.code === 4006 ? 'This browser was unlinked from your account.' : 'This browser\'s link expired. Link it again.' });
+      return;
+    }
+    await setStatus({ connected: false, agentListening: false });
+    reconnectTimer = setTimeout(cloudConnect, backoff);
+    backoff = Math.min(backoff * 2, 30000);
+  };
+  socket.onerror = () => {};
+}
+
+async function onCloudMessage(socket, msg) {
+  switch (msg.type) {
+    case 'ready':
+      backoff = 1000;
+      await setStatus({ mode: 'cloud', linked: true, connected: true, email: msg.user_email, browserId: msg.browser_id, notice: null });
+      sendMods();
+      return;
+    case 'call': {
+      const out = await handleCall(msg.id, msg.tool, msg.input);
+      if (socket.readyState === 1) socket.send(JSON.stringify({ type: 'result', id: msg.id, content: out.content, isError: !!out.isError, image: out.image, meta: out.meta }));
+      return;
+    }
+    case 'agent':
+      await setStatus({ agentListening: !!msg.listening });
+      return;
+    case 'ping':
+      if (socket.readyState === 1) socket.send(JSON.stringify({ type: 'pong' }));
+      return;
+    case 'bye':
+      return;
+  }
+}
+
+let modsTimer = null;
+function sendMods() {
+  clearTimeout(modsTimer);
+  modsTimer = setTimeout(async () => {
+    if (!ws || ws.readyState !== 1) return;
+    const mods = Object.values(await getMods()).map((m) => ({ ...modSummary(m), createdAt: m.createdAt, updatedAt: m.updatedAt ?? m.createdAt }));
+    ws.send(JSON.stringify({ type: 'mods', mods }));
+  }, 400);
+}
+
+// Linking: ask the server for a code, open the approval page, and poll until it's approved.
+let linking = false;
+async function linkStart() {
+  if (linking) return { ok: true };
+  const s = await settings();
+  const res = await fetch(`${s.api}/v1/device/start`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ browser_name: browserName() }) });
+  const d = await res.json();
+  if (!res.ok) throw new Error(d.error ?? `TamperAgent answered ${res.status}`);
+  linking = true;
+  await setStatus({ mode: 'cloud', linking: { user_code: d.user_code, verification_uri: d.verification_uri, expires_at: Date.now() + d.expires_in * 1000 }, notice: null });
+  chrome.tabs.create({ url: d.verification_uri });
+  (async () => {
+    try {
+      const until = Date.now() + d.expires_in * 1000;
+      while (Date.now() < until) {
+        await new Promise((r) => setTimeout(r, (d.interval ?? 3) * 1000));
+        await chrome.storage.session.get('bridgeStatus'); // any extension call keeps the worker awake
+        const p = await fetch(`${s.api}/v1/device/poll`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device_code: d.device_code }) }).then((r) => r.json()).catch(() => ({ status: 'pending' }));
+        if (p.status === 'pending') continue;
+        if (p.status === 'approved') {
+          await chrome.storage.local.set({ cloudToken: p.token, brain: 'cloud' });
+          await setStatus({ linking: null, linked: true });
+          cloudConnect();
+        } else {
+          await setStatus({ linking: null, notice: p.status === 'denied' ? 'Linking was denied.' : 'The link code expired. Try again.' });
+        }
+        return;
+      }
+      await setStatus({ linking: null, notice: 'The link code expired. Try again.' });
+    } finally {
+      linking = false;
+    }
+  })();
+  return { ok: true, user_code: d.user_code };
+}
+
+async function unlink() {
+  await chrome.storage.local.remove('cloudToken');
+  ws?.close(1000, 'unlinked');
+  await setStatus({ mode: 'cloud', linked: false, connected: false, agentListening: false, email: null });
+}
+
+// ---------- the local MCP bridge (development) ----------
+
+let polling = false;
+async function localLoop() {
+  if (polling) return;
+  polling = true;
+  try {
+    while ((await settings()).mode === 'local') {
+      let reply;
+      try {
+        const res = await fetch(`${LOCAL_BRIDGE}/ext/poll`, { cache: 'no-store', headers: BRIDGE_HEADERS });
+        if (!res.ok) throw new Error(`bridge answered ${res.status}`);
+        reply = await res.json();
+      } catch {
+        await setStatus({ mode: 'local', connected: false, agentListening: false });
+        return;
+      }
+      await setStatus({ mode: 'local', connected: true, agentListening: !!reply.agentListening });
+      for (const cmd of reply.commands ?? []) {
+        (async () => {
+          if (cmd.kind === 'reload') return chrome.runtime.reload();
+          const out = cmd.kind === 'reply' ? await runCommand('reply', { text: cmd.text }) : await handleCall(cmd.id, cmd.name, cmd.input);
+          await fetch(`${LOCAL_BRIDGE}/ext/result`, { method: 'POST', headers: BRIDGE_HEADERS, body: JSON.stringify({ id: cmd.id, content: out.content, isError: !!out.isError, image: out.image }) }).catch(() => {});
+        })().catch((e) => console.error('TamperAgent: command failed', e));
+      }
+    }
+  } finally {
+    polling = false;
+  }
+}
+
+// ---------- messages typed by the user (panel or keybind menu) ----------
+
+async function sendChat(text, tab) {
+  const mods = (await modsFor(tab)).map(modSummary);
+  const { pageErrors = [] } = await chrome.storage.session.get('pageErrors');
+  await chrome.storage.session.set({ pageErrors: [] });
+  const errors = pageErrors.map((e) => `${e.modName} on ${e.url}: ${e.message}`);
+  await editLog((log) => log.push({ id: `user-${Date.now()}`, type: 'user', text }));
+  lastAskTab = tab.id;
+  const s = await settings();
+  if (s.mode === 'cloud') {
+    if (!ws || ws.readyState !== 1) throw new Error(status.linked ? 'Not connected to TamperAgent right now. It reconnects on its own; try again in a moment.' : 'Link this browser to your TamperAgent account first (panel → settings).');
+    ws.send(JSON.stringify({ type: 'chat', text, url: tab.url, title: tab.title, mods, errors }));
+    return { ok: true, agentListening: !!status.agentListening };
+  }
+  if (s.mode === 'local') {
+    const res = await fetch(`${LOCAL_BRIDGE}/ext/chat`, { method: 'POST', headers: BRIDGE_HEADERS, body: JSON.stringify({ text, url: tab.url, title: tab.title, mods, errors }) });
+    if (!res.ok) throw new Error('The local bridge is not running (npm run bridge).');
+    return { ok: true, agentListening: !!(await res.json()).agentListening };
+  }
+  apiAsk(text, tab).catch((e) => showReply(`Claude API error: ${e?.message || e}`));
+  return { ok: true, agentListening: true };
+}
+
+// Claude API mode from the keybind menu: one self-contained turn.
+async function apiAsk(text, tab) {
+  const { apiKey, model } = await chrome.storage.local.get(['apiKey', 'model']);
+  if (!apiKey) return showReply('Add your Claude API key in the TamperAgent panel settings first.');
+  const mods = (await modsFor(tab)).map(modSummary);
+  let page;
+  try {
+    page = await readPage(tab);
+  } catch (e) {
+    page = `<page url=${JSON.stringify(tab.url)}>(could not read it: ${e.message})</page>`;
+  }
+  const messages = [{ role: 'user', content: `${page}\n\n<saved_mods_for_this_page>\n${mods.map((m) => JSON.stringify(m)).join('\n') || 'none'}\n</saved_mods_for_this_page>\n\n<request>\n${text}\n</request>` }];
+  let reply = '';
+  await runTurn({
+    Anthropic,
+    client: new Anthropic({ apiKey, dangerouslyAllowBrowser: true }),
+    model: model || DEFAULT_MODEL,
+    messages,
+    execTool: (name, input) => handleCall(`api-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, name, { ...input, tab_id: tab.id }),
+    onEvent: (ev) => {
+      if (ev.type === 'text') reply += ev.delta;
+      if (ev.type === 'tool') reply = '';
+    },
+  });
+  if (reply.trim()) await showReply(reply.trim());
+}
+
+// ---------- the keybind menu ----------
+
+chrome.commands.onCommand.addListener(async (command) => {
+  if (command !== 'open-palette') return;
+  const tab = await activeTab('focused');
+  if (!editable(tab)) return;
+  try {
+    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['palette.js'] });
+  } catch (e) {
+    console.warn('TamperAgent: could not open the menu here', e?.message);
+  }
+});
+
+chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+  const tabFor = async () => (msg.tabId != null ? chrome.tabs.get(msg.tabId) : sender.tab ? sender.tab : activeTab('focused'));
+  const answer = (p) => {
+    p.then((v) => reply(v ?? { ok: true }), (e) => reply({ ok: false, error: String(e?.message || e) }));
+    return true;
+  };
+  switch (msg?.type) {
+    case 'tamperagent-kick':
+      cloudConnect();
+      localLoop();
+      return false;
+    case 'tamperagent-link':
+      return answer(linkStart());
+    case 'tamperagent-unlink':
+      return answer(unlink());
+    case 'tamperagent-chat':
+      return answer(tabFor().then((tab) => sendChat(String(msg.text ?? '').slice(0, 8000), tab)));
+    case 'tamperagent-palette-state':
+      return answer((async () => {
+        const tab = await tabFor();
+        const s = await settings();
+        return { mode: s.mode, status, mods: (await modsFor(tab)).map((m) => ({ id: m.id, name: m.name, description: m.description ?? '', enabled: m.enabled !== false })) };
+      })());
+    case 'tamperagent-toggle-mod':
+      return answer(tabFor().then((tab) => browserTool('toggle_mod', { id: msg.id, enabled: !!msg.enabled }).then(() => ({ ok: true, tab: tab.id }))));
+    case 'tamperagent-open-panel':
+      return answer(tabFor().then((tab) => chrome.sidePanel.open({ windowId: tab.windowId })));
+  }
+  return false;
+});
+
+// Errors that mods throw on page loads, kept for the next message to the agent.
+chrome.runtime.onUserScriptMessage?.addListener(async (msg, sender) => {
+  if (msg?.tamperagent !== 'error') return;
+  const mod = (await getMods())[msg.mod];
+  const { pageErrors = [] } = await chrome.storage.session.get('pageErrors');
+  pageErrors.push({ modName: mod?.name ?? msg.mod, url: msg.url ?? sender.url, message: String(msg.message).slice(0, 1000) });
+  await chrome.storage.session.set({ pageErrors: pageErrors.slice(-20) });
+});
+
+// ---------- wiring ----------
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && changes.mods) sendMods();
+  if (area === 'local' && (changes.brain || changes.cloudToken || changes.cloudApi)) start();
+});
+
+async function start() {
+  const s = await settings();
+  await setStatus({ mode: s.mode, linked: !!s.token });
+  if (s.mode === 'cloud') cloudConnect();
+  else {
+    ws?.close(1000, 'mode changed');
+    if (s.mode === 'local') localLoop();
+    else await setStatus({ connected: false, agentListening: false });
+  }
+}
+
+chrome.alarms.create('tamperagent-keepalive', { periodInMinutes: 0.5 });
+chrome.alarms.onAlarm.addListener(start);
+chrome.runtime.onStartup.addListener(start);
+chrome.runtime.onInstalled.addListener(start);
+start();

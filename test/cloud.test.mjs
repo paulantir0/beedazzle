@@ -1,0 +1,244 @@
+// End to end without Chrome: the real API server (in-process) and the real extension background
+// worker (against a fake `chrome`), connected over a real WebSocket, driven by a real MCP client
+// the way Claude Code or ChatGPT would.   node test/cloud.test.mjs
+import assert from 'node:assert/strict';
+
+const PORT = 19300 + Math.floor(Math.random() * 300);
+const BASE = `http://127.0.0.1:${PORT}`;
+process.env.TA_DEV = '1';
+process.env.API_URL = BASE;
+process.env.WEB_URL = 'http://localhost:5197';
+
+const { createApp } = await import('../server/src/main.js');
+const { sentForTests } = await import('../server/src/email.js');
+const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
+
+const app = createApp({ dbFile: ':memory:' });
+await new Promise((r) => app.server.listen(PORT, '127.0.0.1', r));
+const step = (label) => console.log(`ok - ${label}`);
+
+// ---------- the website side: sign in, make a token, approve a browser link ----------
+let cookie = '';
+async function web(method, path, body) {
+  const res = await fetch(BASE + path, {
+    method, headers: { 'content-type': 'application/json', origin: 'http://localhost:5197', ...(cookie ? { cookie } : {}) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const set = res.headers.get('set-cookie');
+  if (set) cookie = set.split(';')[0];
+  return { status: res.status, body: await res.json() };
+}
+await web('POST', '/api/auth/start', { email: 'owner@example.com' });
+const code = /code is (\d{6})/.exec(sentForTests.at(-1).text)[1];
+assert.equal((await web('POST', '/api/auth/verify', { email: 'owner@example.com', code })).status, 200);
+const agentSecret = (await web('POST', '/api/tokens', { name: 'Test agent' })).body.secret;
+const link = await (await fetch(`${BASE}/v1/device/start`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"browser_name":"Test Chrome"}' })).json();
+await web('POST', '/api/device/approve', { user_code: link.user_code });
+const linked = await (await fetch(`${BASE}/v1/device/poll`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device_code: link.device_code }) })).json();
+assert.equal(linked.status, 'approved');
+step('signed in, created an agent token, linked a browser');
+
+// ---------- a fake chrome ----------
+const event = () => {
+  const fns = [];
+  return { addListener: (f) => fns.push(f), removeListener: (f) => fns.splice(fns.indexOf(f), 1), fns };
+};
+const store = { local: { brain: 'cloud', cloudToken: linked.token, cloudApi: BASE, mods: {} }, session: {} };
+const onChanged = event();
+const area = (name) => ({
+  async get(keys) {
+    const all = store[name];
+    const list = keys == null ? Object.keys(all) : [].concat(keys);
+    return Object.fromEntries(list.filter((k) => k in all).map((k) => [k, structuredClone(all[k])]));
+  },
+  async set(obj) {
+    const changes = {};
+    for (const [k, v] of Object.entries(obj)) {
+      changes[k] = { oldValue: store[name][k], newValue: structuredClone(v) };
+      store[name][k] = structuredClone(v);
+    }
+    for (const f of onChanged.fns) f(changes, name);
+  },
+  async remove(keys) {
+    const changes = {};
+    for (const k of [].concat(keys)) {
+      changes[k] = { oldValue: store[name][k] };
+      delete store[name][k];
+    }
+    for (const f of onChanged.fns) f(changes, name);
+  },
+});
+const tab = { id: 7, windowId: 1, active: true, url: 'https://example.com/page', title: 'Example', lastAccessed: Date.now() };
+const registered = new Map();
+const cdpCalls = [];
+const onUpdated = event();
+const debuggerEvent = event();
+const runtimeMessage = event();
+const PAGE = {
+  pageOutline: () => ({ url: tab.url, title: tab.title, outline: '<body>\n <h1>\n  Example Domain\n', truncated: false }),
+  pageText: () => ({ url: tab.url, title: tab.title, text: 'Example Domain. This domain is for use in examples.', truncated: false }),
+  queryPage: () => ({ count: 1, elements: ['<h1>Example Domain</h1>'] }),
+  findText: () => ({ count: 1, matches: [{ selector: '#go', tag: 'button', text: 'Subscribe', interactive: true, x: 100, y: 200 }] }),
+  locate: () => ({ x: 100, y: 200, width: 80, height: 30, tag: 'button', disabled: false, checked: null, dpr: 1 }),
+  pageStep: () => ({ ok: true, found: true }),
+};
+globalThis.chrome = {
+  runtime: { id: 'test', getManifest: () => ({ version: '0.4.0' }), onInstalled: event(), onStartup: event(), onMessage: runtimeMessage, onUserScriptMessage: event(), getPlatformInfo: async () => ({}), reload() {} },
+  sidePanel: { setPanelBehavior: async () => {}, open: async () => {} },
+  storage: { local: area('local'), session: area('session'), onChanged },
+  alarms: { create() {}, onAlarm: event() },
+  commands: { onCommand: event() },
+  windows: { getAll: async () => [{ id: 1, type: 'normal', focused: true, tabs: [{ ...tab }] }], update: async () => ({}), getLastFocused: async () => ({ id: 1 }) },
+  tabs: {
+    query: async (q) => (q.url ? ([].concat(q.url).some((p) => p.includes('example.com')) ? [tab] : []) : [tab]),
+    get: async (id) => (id === tab.id ? tab : Promise.reject(new Error(`No tab with id: ${id}`))),
+    create: async ({ url }) => ({ id: 8, windowId: 1, active: true, url, title: '' }),
+    update: async (id, props) => {
+      setTimeout(() => onUpdated.fns.forEach((f) => f(id, { status: 'complete' })), 10);
+      return { ...tab, id, ...props };
+    },
+    remove: async () => {},
+    reload: async (id) => setTimeout(() => onUpdated.fns.forEach((f) => f(id, { status: 'complete' })), 10),
+    goBack: async () => {},
+    goForward: async () => {},
+    captureVisibleTab: async () => 'data:image/jpeg;base64,/9j/VISIBLE',
+    onUpdated, onRemoved: event(), onActivated: event(),
+    sendMessage: async () => {},
+  },
+  scripting: { executeScript: async ({ func }) => [{ result: PAGE[func?.name]?.() ?? null }] },
+  userScripts: {
+    getScripts: async () => [...registered.values()],
+    register: async (scripts) => scripts.forEach((s) => registered.set(s.id, s)),
+    unregister: async ({ ids } = {}) => (ids ?? [...registered.keys()]).forEach((id) => registered.delete(id)),
+    configureWorld: async () => {},
+    execute: async () => [{ result: { ok: true } }],
+  },
+  debugger: {
+    attach: async () => {},
+    detach: async () => {},
+    sendCommand: async (_t, method, params) => {
+      cdpCalls.push({ method, params });
+      if (method === 'Page.getLayoutMetrics') return { cssContentSize: { width: 1280, height: 3000 }, cssVisualViewport: { pageX: 0, pageY: 0, clientWidth: 1280, clientHeight: 800 } };
+      if (method === 'Page.captureScreenshot') return { data: '/9j/FULLPAGE' };
+      if (method === 'Performance.getMetrics') return { metrics: [{ name: 'Nodes', value: 42 }] };
+      return {};
+    },
+    onEvent: debuggerEvent, onDetach: event(),
+  },
+  cookies: { getAll: async () => [{ name: 'sid', domain: 'example.com', path: '/', secure: true, httpOnly: true, sameSite: 'lax', value: 'secret' }] },
+};
+if (!globalThis.navigator?.locks) {
+  const chains = new Map();
+  Object.defineProperty(globalThis.navigator, 'locks', { configurable: true, value: { request: (n, fn) => { const r = (chains.get(n) ?? Promise.resolve()).then(fn); chains.set(n, r.catch(() => {})); return r; } } });
+}
+
+await import('../extension/background.js');
+
+// ---------- drive it like an agent ----------
+const client = new Client({ name: 'cloud-test', version: '0' });
+await client.connect(new StreamableHTTPClientTransport(new URL(`${BASE}/mcp`), { requestInit: { headers: { authorization: `Bearer ${agentSecret}` } } }));
+const call = async (name, args = {}) => {
+  const r = await client.callTool({ name, arguments: args }, undefined, { timeout: 30000 });
+  return { text: r.content.filter((c) => c.type === 'text').map((c) => c.text).join('\n'), images: r.content.filter((c) => c.type === 'image'), isError: !!r.isError };
+};
+const json = (r) => JSON.parse(r.text);
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+let failed = false;
+try {
+  let status;
+  for (let i = 0; i < 40 && !status?.ready; i++) {
+    status = json(await call('status'));
+    if (!status.ready) await wait(100);
+  }
+  assert.ok(status.ready, 'the extension connects to the cloud');
+  assert.equal(store.session.bridgeStatus.email, 'owner@example.com');
+  step('the extension connected over WebSocket and knows its account');
+
+  assert.equal(json(await call('list_tabs')).currentTabId, 7);
+  assert.match((await call('get_page', { mode: 'text' })).text, /This domain is for use in examples/);
+  assert.equal(json(await call('find', { text: 'Subscribe' })).matches[0].selector, '#go');
+  step('list_tabs, get_page (text) and find');
+
+  const saved = json(await call('save_mod', { name: 'Calm headings', description: 'Makes headings smaller and grey.', matches: ['https://example.com/*'], css: 'h1 { color: #666 !important; }' }));
+  assert.ok(saved.saved && saved.ranOnCurrentTab);
+  await wait(700);
+  const sites = (await web('GET', '/api/sites')).body.sites;
+  assert.equal(sites[0].domain, 'example.com');
+  assert.equal(sites[0].mods[0].description, 'Makes headings smaller and grey.');
+  step('save_mod applies the change and the dashboard shows it with its description');
+
+  cdpCalls.length = 0;
+  const acted = await call('act', { steps: [{ action: 'click', selector: '#go' }, { action: 'type', text: 'hello' }, { action: 'press', key: 'Enter' }, { action: 'wait_for', text: 'Example' }] });
+  assert.ok(!acted.isError, acted.text);
+  const methods = cdpCalls.map((c) => c.method);
+  assert.ok(methods.includes('Input.dispatchMouseEvent') && methods.includes('Input.insertText') && methods.includes('Input.dispatchKeyEvent'));
+  assert.equal(cdpCalls.find((c) => c.params?.type === 'mousePressed').params.x, 100);
+  step('act clicks, types and presses keys with real input events');
+
+  const shot = await call('screenshot');
+  assert.equal(shot.images[0].data, '/9j/VISIBLE');
+  const full = await call('screenshot', { full_page: true });
+  assert.equal(full.images[0].data, '/9j/FULLPAGE');
+  step('screenshots: the visible tab, and the full page through DevTools');
+
+  assert.match((await call('network_log')).text, /capture started/);
+  const emit = (method, params) => debuggerEvent.fns.forEach((f) => f({ tabId: 7 }, method, params));
+  emit('Network.requestWillBeSent', { requestId: 'r1', request: { url: 'https://example.com/api/data', method: 'GET', headers: {} }, type: 'Fetch', wallTime: Date.now() / 1000, timestamp: 1 });
+  emit('Network.responseReceived', { requestId: 'r1', response: { status: 500, mimeType: 'application/json', headers: {} } });
+  emit('Network.loadingFinished', { requestId: 'r1', encodedDataLength: 120, timestamp: 1.25 });
+  const net = json(await call('network_log', { status_min: 400 }));
+  assert.equal(net.requests[0].status, 500);
+  assert.equal(net.requests[0].ms, 250);
+  assert.match((await call('console_log')).text, /capture started/);
+  emit('Runtime.exceptionThrown', { exceptionDetails: { text: 'x', exception: { description: 'TypeError: boom' }, url: 'https://example.com/app.js', lineNumber: 9, columnNumber: 4 } });
+  const cons = json(await call('console_log', { level: 'error' }));
+  assert.match(cons.messages[0].text, /TypeError: boom/);
+  assert.equal(json(await call('cdp', { method: 'Performance.getMetrics' })).metrics[0].value, 42);
+  step('network_log, console_log and raw cdp');
+
+  const cookies = json(await call('cookies', { url: 'https://example.com/' }));
+  assert.equal(cookies[0].name, 'sid');
+  assert.equal(cookies[0].value, undefined, 'values only on request');
+  step('cookies (names and flags; values only when asked)');
+
+  const b = await call('batch', { calls: [{ tool: 'list_tabs' }, { tool: 'get_page', args: { mode: 'text' } }, { tool: 'reply', args: { text: 'Done!' } }] });
+  assert.equal((b.text.match(/^### /gm) ?? []).length, 3);
+  assert.ok(store.session.agentLog.some((e) => e.type === 'reply' && e.text === 'Done!'));
+  step('batch, and reply lands in the panel\'s log');
+
+  const waiting = call('wait_for_message', { timeout_seconds: 5 });
+  await wait(200);
+  const sent = await new Promise((resolve) => runtimeMessage.fns[0]({ type: 'tamperagent-chat', text: 'make it dark', tabId: 7 }, {}, resolve));
+  assert.ok(sent.ok, JSON.stringify(sent));
+  assert.match((await waiting).text, /make it dark/);
+  step('a message from the panel or keybind menu reaches wait_for_message');
+
+  assert.equal(json(await call('toggle_mod', { id: saved.id, enabled: false })).enabled, false);
+  await wait(700);
+  assert.equal((await web('GET', '/api/sites')).body.sites[0].mods[0].enabled, false);
+  assert.ok(!json(await call('delete_mod', { id: saved.id })).error);
+  await wait(700);
+  assert.equal((await web('GET', '/api/sites')).body.sites.length, 0);
+  step('toggle_mod and delete_mod sync to the dashboard');
+
+  const acts = (await web('GET', '/api/activity?kind=agents&limit=200')).body.events;
+  assert.ok(acts.some((e) => e.action === 'tool_call' && e.detail.tool === 'act' && e.detail.tab_domain === 'example.com'));
+  step('every tool call is in the activity log with its site');
+
+  const browsers = (await web('GET', '/api/browsers')).body.browsers;
+  assert.equal((await web('DELETE', `/api/browsers/${browsers[0].id}`)).status, 200);
+  for (let i = 0; i < 20 && store.local.cloudToken; i++) await wait(50);
+  assert.equal(store.local.cloudToken, undefined, 'the extension forgets its token');
+  assert.equal(store.session.bridgeStatus.linked, false);
+  step('unlinking from the dashboard disconnects the browser and it forgets its token');
+  console.log('all passed');
+} catch (e) {
+  failed = true;
+  console.error('FAILED:', e?.stack || e);
+} finally {
+  await client.close().catch(() => {});
+  app.server.close();
+}
+process.exit(failed ? 1 : 0);

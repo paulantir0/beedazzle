@@ -1,0 +1,331 @@
+// What TamperAgent can do in the browser: read and act on tabs, save/apply/switch off mods, and
+// debug pages. Used by the side panel (Claude API mode, the mod list) and by the background
+// worker (agents over the cloud or the local bridge), so nothing here touches the panel's DOM.
+import { getMods, putMods, newModId, registerAll, runInTab, cssCode, jsCode, undoCode } from './shared.js';
+import { pageOutline, pageText, queryPage, findText } from './page-tools.js';
+import { act, captureTab, consoleLog, networkLog, send as cdpSend } from './cdp.js';
+
+const J = JSON.stringify;
+export const OUTLINE_CHARS = 40000;
+
+// The panel asks for its own window's tab. The background worker passes 'focused' for the tab the
+// user is looking at in their browser windows. It reads the full window list rather than Chrome's
+// "last focused window", which can be an empty window another app or extension opened.
+export async function activeTab(where = { currentWindow: true }) {
+  if (where === 'focused') {
+    const wins = await chrome.windows.getAll({ populate: true, windowTypes: ['normal'] });
+    const candidates = wins.map((w) => ({ w, tab: w.tabs?.find((t) => t.active) })).filter((c) => c.tab);
+    const byRecent = (a, b) => (b.tab.lastAccessed ?? 0) - (a.tab.lastAccessed ?? 0);
+    return (candidates.find((c) => c.w.focused) ?? candidates.sort(byRecent)[0])?.tab;
+  }
+  const [tab] = await chrome.tabs.query({ active: true, ...where });
+  return tab;
+}
+
+export function editable(tab) {
+  let url;
+  try {
+    url = new URL(tab?.url);
+  } catch {
+    return false;
+  }
+  if (!['http:', 'https:', 'file:'].includes(url.protocol)) return false;
+  return url.hostname !== 'chromewebstore.google.com' && !(url.hostname === 'chrome.google.com' && url.pathname.startsWith('/webstore'));
+}
+
+export async function appliesTo(mod, tab) {
+  try {
+    return (await chrome.tabs.query({ url: mod.matches })).some((t) => t.id === tab.id);
+  } catch {
+    return false;
+  }
+}
+
+export async function modsFor(tab) {
+  const mods = Object.values(await getMods());
+  const hits = await Promise.all(mods.map((m) => appliesTo(m, tab)));
+  return mods.filter((_, i) => hits[i]).sort((a, b) => a.createdAt - b.createdAt);
+}
+
+export const modSummary = (m) => ({ id: m.id, name: m.name, description: m.description ?? '', matches: m.matches, enabled: m.enabled !== false, css: m.css, js: m.js });
+
+export async function applyNow(mod, tab) {
+  const errors = [];
+  await runInTab(tab.id, undoCode(mod.id));
+  if (mod.css.trim()) {
+    const r = await runInTab(tab.id, cssCode(mod));
+    if (!r.ok) errors.push(`CSS: ${r.error}`);
+  }
+  if (mod.js.trim()) {
+    const r = await runInTab(tab.id, jsCode(mod));
+    if (!r.ok) errors.push(`JS: ${r.error}`);
+  }
+  return errors;
+}
+
+// Takes a mod off every open tab it applies to. JS changes can't always be undone in place,
+// so those tabs reload.
+export async function takeOff(mod) {
+  let tabs = [];
+  try {
+    tabs = await chrome.tabs.query({ url: mod.matches });
+  } catch {}
+  for (const t of tabs) {
+    if (mod.js.trim()) chrome.tabs.reload(t.id);
+    else await runInTab(t.id, undoCode(mod.id));
+  }
+}
+
+export async function saveMod(input, tab) {
+  const mods = await getMods();
+  const existing = input.id ? mods[input.id] : null;
+  if (input.id && !existing) return { content: `No saved mod has id "${input.id}". Leave out id to create a new mod.`, isError: true };
+  const now = Date.now();
+  const mod = {
+    id: existing?.id ?? newModId(),
+    name: input.name.trim(),
+    description: String(input.description ?? existing?.description ?? '').trim().slice(0, 300),
+    matches: input.matches.map((m) => m.trim()),
+    css: input.css ?? '',
+    js: input.js ?? '',
+    enabled: true,
+    createdAt: existing?.createdAt ?? now,
+    updatedAt: now,
+  };
+  if (!mod.css.trim() && !mod.js.trim()) return { content: 'Give css, js, or both.', isError: true };
+  let here;
+  try {
+    here = (await chrome.tabs.query({ url: mod.matches })).some((t) => t.id === tab?.id);
+  } catch (e) {
+    return { content: `Invalid match pattern: ${e?.message || e}`, isError: true };
+  }
+  mods[mod.id] = mod;
+  await putMods(mods);
+  const registerErrors = await registerAll();
+  if (registerErrors.length) return { content: `Saved, but Chrome rejected it: ${registerErrors.join('; ')}`, isError: true };
+  if (!here) {
+    return { content: J({ id: mod.id, saved: true, ranOnCurrentTab: false, note: 'The tab does not match these patterns, so nothing changed on it yet.' }) };
+  }
+  const errors = await applyNow(mod, tab);
+  return { content: J({ id: mod.id, saved: true, ranOnCurrentTab: true, errors }), isError: errors.length > 0 };
+}
+
+export async function deleteMod(id) {
+  const mods = await getMods();
+  const mod = mods[id];
+  if (!mod) return { content: `No saved mod has id "${id}".`, isError: true };
+  delete mods[id];
+  await putMods(mods);
+  await registerAll();
+  await takeOff(mod);
+  return { content: J({ deleted: id, name: mod.name }) };
+}
+
+export async function setEnabled(id, enabled, tab) {
+  const mods = await getMods();
+  const mod = mods[id];
+  if (!mod) return null;
+  mod.enabled = enabled;
+  mod.updatedAt = Date.now();
+  await putMods(mods);
+  await registerAll();
+  if (!enabled) await takeOff(mod);
+  else if (tab && (await appliesTo(mod, tab))) await applyNow(mod, tab);
+  return mod;
+}
+
+const inPage = async (tab, func, ...args) => (await chrome.scripting.executeScript({ target: { tabId: tab.id }, func, args }))[0]?.result;
+
+export async function readPage(tab, { mode = 'outline', selector, max_chars: max = OUTLINE_CHARS } = {}) {
+  if (mode === 'text') {
+    const p = await inPage(tab, pageText, max, selector ?? null);
+    if (!p) throw new Error('The page did not answer (it may be loading or navigating).');
+    if (p.error) throw new Error(p.error);
+    return `<page url=${J(p.url)} title=${J(p.title)}>\n${p.text}${p.truncated ? `\n(cut at ${max} characters)` : ''}\n</page>`;
+  }
+  const p = await inPage(tab, pageOutline, max, selector ?? null);
+  if (!p) throw new Error('The page did not answer (it may be loading or navigating).');
+  if (p.error) throw new Error(p.error);
+  const cut = p.truncated ? `\n(outline cut at ${max.toLocaleString()} characters; scope it with selector, or use query_page / find)` : '';
+  return `<page url=${J(p.url)} title=${J(p.title)}>\n${p.outline}${cut}\n</page>`;
+}
+
+// Waits for a tab to finish loading (or gives up after `ms`).
+function loaded(tabId, ms = 15000) {
+  return new Promise((resolve) => {
+    const done = () => {
+      chrome.tabs.onUpdated.removeListener(listener);
+      clearTimeout(timer);
+      chrome.tabs.get(tabId).then(resolve, () => resolve(null));
+    };
+    const listener = (id, info) => id === tabId && info.status === 'complete' && done();
+    const timer = setTimeout(done, ms);
+    chrome.tabs.onUpdated.addListener(listener);
+  });
+}
+
+// Page tools: the ones that act on one tab.
+export async function execTool(name, input, tab) {
+  switch (name) {
+    case 'get_page':
+      try {
+        return { content: await readPage(tab, input) };
+      } catch (e) {
+        return { content: e.message, isError: true };
+      }
+    case 'query_page': {
+      const result = (await inPage(tab, queryPage, input.selector, input.limit ?? 5)) ?? { error: 'The page did not answer (it may be loading or navigating).' };
+      return { content: J(result), isError: !!result.error };
+    }
+    case 'find': {
+      const result = (await inPage(tab, findText, input.text, input.limit ?? 10)) ?? { error: 'The page did not answer.' };
+      return { content: J(result), isError: !!result.error };
+    }
+    case 'screenshot': {
+      const data = await captureTab(tab, input);
+      return { content: `Screenshot of ${tab.title} (${tab.url})${input.full_page ? ', full page' : ''}`, image: { mimeType: 'image/jpeg', data } };
+    }
+    case 'act':
+      return act(tab, input.steps);
+    case 'run_js':
+      return runJs(tab, input.code, input.world);
+    case 'reload_tab':
+      await chrome.tabs.reload(tab.id, { bypassCache: !!input.bypass_cache });
+      await loaded(tab.id);
+      return { content: J({ reloaded: tab.id }) };
+    case 'network_log':
+      return networkLog(tab.id, input);
+    case 'console_log':
+      return consoleLog(tab.id, input);
+    case 'cdp': {
+      const result = await cdpSend(tab.id, input.method, input.params ?? {});
+      let text = J(result ?? {});
+      if (text.length > 200000) text = text.slice(0, 200000) + '…(cut)';
+      return { content: text };
+    }
+    case 'save_mod':
+      return saveMod(input, tab);
+    case 'list_mods': {
+      const mods = input.all ? Object.values(await getMods()) : await modsFor(tab);
+      return { content: J(mods.map(modSummary)) };
+    }
+  }
+  return { content: `Unknown tool ${name}`, isError: true };
+}
+
+// ---------- whole-browser tools ----------
+
+const tabSummary = (t) => ({ id: t.id, windowId: t.windowId, active: t.active, title: t.title, url: t.url ?? t.pendingUrl, lastAccessed: t.lastAccessed ? new Date(t.lastAccessed).toISOString() : undefined });
+
+// Tools that don't need a page. Return null for names they don't handle.
+export async function browserTool(name, input) {
+  switch (name) {
+    case 'list_tabs': {
+      const wins = await chrome.windows.getAll({ populate: true, windowTypes: ['normal'] });
+      const current = await activeTab('focused');
+      return {
+        content: J({
+          currentTabId: current?.id ?? null,
+          windows: wins.map((w) => ({ id: w.id, focused: w.focused, state: w.state, tabs: (w.tabs ?? []).map(tabSummary) })),
+        }),
+      };
+    }
+    case 'open_tab': {
+      const tab = await chrome.tabs.create({ url: input.url, active: input.active !== false });
+      return { content: J(tabSummary((await loaded(tab.id)) ?? tab)) };
+    }
+    case 'navigate': {
+      const target = input.tab_id ?? (await activeTab('focused'))?.id;
+      if (target == null) return { content: 'No tab to navigate.', isError: true };
+      const wait = loaded(target);
+      if (input.url === 'back') await chrome.tabs.goBack(target);
+      else if (input.url === 'forward') await chrome.tabs.goForward(target);
+      else await chrome.tabs.update(target, { url: input.url });
+      return { content: J(tabSummary((await wait) ?? { id: target })) };
+    }
+    case 'activate_tab': {
+      const tab = await chrome.tabs.update(input.tab_id, { active: true });
+      await chrome.windows.update(tab.windowId, { focused: true });
+      return { content: J(tabSummary(tab)) };
+    }
+    case 'close_tab':
+      await chrome.tabs.remove(input.tab_id);
+      return { content: J({ closed: input.tab_id }) };
+    case 'delete_mod':
+      return deleteMod(input.id);
+    case 'toggle_mod': {
+      const tab = await activeTab('focused');
+      const mod = await setEnabled(input.id, input.enabled, tab);
+      return mod ? { content: J({ id: mod.id, name: mod.name, enabled: mod.enabled }) } : { content: `No saved mod has id "${input.id}".`, isError: true };
+    }
+    case 'cookies': {
+      const list = await chrome.cookies.getAll({ url: input.url });
+      return {
+        content: J(list.map((c) => ({
+          name: c.name, domain: c.domain, path: c.path, secure: c.secure, httpOnly: c.httpOnly, sameSite: c.sameSite,
+          expires: c.expirationDate ? new Date(c.expirationDate * 1000).toISOString() : 'session', ...(input.include_values ? { value: c.value } : {}),
+        }))),
+      };
+    }
+  }
+  return null;
+}
+
+// Runs JavaScript in a tab and returns what it returns (as JSON). `code` is the body of an
+// async function. world 'main' sees the page's own JS; the default isolated world sees the DOM only.
+export async function runJs(tab, code, world) {
+  const wrapped = `(async () => {\n${code}\n})().then(
+  (v) => { try { return { ok: true, value: v === undefined ? null : JSON.parse(JSON.stringify(v)) }; } catch { return { ok: true, value: String(v) }; } },
+  (e) => ({ ok: false, error: String((e && e.stack) || e) }))`;
+  const r = await runInTab(tab.id, wrapped, world === 'main' ? 'MAIN' : 'USER_SCRIPT');
+  if (!r.ok) return { content: r.error ?? 'The script failed.', isError: true };
+  let text = J(r.value ?? null);
+  if (text.length > 100000) text = text.slice(0, 100000) + `…(cut at 100,000 of ${text.length} characters)`;
+  return { content: text };
+}
+
+// ---------- short descriptions of tool calls for the chat ----------
+
+const LABELS = {
+  query_page: (i) => [`Looking at ${i.selector}`, `Looked at ${i.selector}`],
+  find: (i) => [`Finding “${i.text}”`, `Found “${i.text}”`],
+  get_page: () => ['Reading the page', 'Read the page'],
+  list_mods: () => ['Checking saved changes', 'Checked saved changes'],
+  list_tabs: () => ['Looking at your tabs', 'Looked at your tabs'],
+  open_tab: (i) => [`Opening ${i.url}`, `Opened ${i.url}`],
+  navigate: (i) => [`Going to ${i.url}`, `Went to ${i.url}`],
+  activate_tab: () => ['Switching tabs', 'Switched tabs'],
+  close_tab: () => ['Closing a tab', 'Closed a tab'],
+  reload_tab: () => ['Reloading the page', 'Reloaded the page'],
+  run_js: () => ['Running a script on the page', 'Ran a script on the page'],
+  screenshot: () => ['Taking a screenshot', 'Took a screenshot'],
+  act: (i) => [`Doing ${i.steps?.length ?? 0} step${i.steps?.length === 1 ? '' : 's'} on the page`, `Did ${i.steps?.length ?? 0} step${i.steps?.length === 1 ? '' : 's'} on the page`],
+  network_log: () => ['Reading network requests', 'Read network requests'],
+  console_log: () => ['Reading the console', 'Read the console'],
+  cdp: (i) => [`Running ${i.method}`, `Ran ${i.method}`],
+  cookies: () => ['Reading cookies', 'Read cookies'],
+  toggle_mod: (i) => [i.enabled ? 'Turning a change on' : 'Turning a change off', i.enabled ? 'Turned a change on' : 'Turned a change off'],
+  delete_mod: () => ['Removing a change', 'Removed a change'],
+};
+
+export function describeTool(name, input) {
+  if (name === 'save_mod') return `Applying “${input.name}”`;
+  return (LABELS[name]?.(input) ?? [name])[0];
+}
+
+export function describeResult(name, input, content, isError) {
+  let data = {};
+  try {
+    data = JSON.parse(content);
+  } catch {}
+  if (name === 'save_mod') {
+    if (!isError) return data.ranOnCurrentTab === false ? `Saved “${input.name}” (doesn't apply to this page)` : `Applied “${input.name}”`;
+    const why = data.errors?.[0] ?? content;
+    return `“${input.name}” hit an error: ${String(why).split('\n')[0]}`;
+  }
+  if (isError) return `${describeTool(name, input)} failed: ${String(data.error ?? content).split('\n')[0].slice(0, 160)}`;
+  if (name === 'query_page' || name === 'find') return `${LABELS[name](input)[1]} (${data.count ?? 0})`;
+  if (name === 'list_mods') return `Checked saved changes (${Array.isArray(data) ? data.length : 0})`;
+  if (name === 'delete_mod') return `Removed “${data.name ?? 'change'}”`;
+  return (LABELS[name]?.(input) ?? [name, name])[1];
+}

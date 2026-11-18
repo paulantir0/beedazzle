@@ -1,0 +1,766 @@
+// In-browser stand-in for the TamperAgent server (VITE_MOCK=1 / `npm run dev:mock`).
+// request() in api.ts hands every call here instead of fetch(). Demo data only: the user is
+// demo@example.com, IPs come from the documentation ranges (192.0.2.x, 198.51.100.x, 203.0.113.x,
+// 2001:db8::/32), and nothing leaves the page. State lives in memory; sign-in survives reloads.
+//
+// Handy inputs: code 000000 is "wrong", ?token=expired is an expired link, link codes starting
+// with ZZZZ are expired, and OAuth requests whose id contains "chatgpt" come from ChatGPT.
+
+import type {
+  ActivityEvent,
+  Actor,
+  CreatedToken,
+  EventKind,
+  IpEntry,
+  LinkedBrowser,
+  Me,
+  ModDetail,
+  Scope,
+  Session,
+  Site,
+  Token,
+} from './api'
+import { MCP_URL, SCOPES } from './api'
+
+const NOW = Date.now()
+const MIN = 60_000
+const HOUR = 60 * MIN
+const DAY = 24 * HOUR
+const ago = (ms: number) => NOW - ms
+
+const SIGNED_OUT_KEY = 'ta:mock:signed-out'
+
+function signedIn(): boolean {
+  try {
+    return localStorage.getItem(SIGNED_OUT_KEY) !== '1'
+  } catch {
+    return true
+  }
+}
+
+function setSignedIn(on: boolean) {
+  try {
+    if (on) localStorage.removeItem(SIGNED_OUT_KEY)
+    else localStorage.setItem(SIGNED_OUT_KEY, '1')
+  } catch {
+    /* storage unavailable: sign-in lasts for this page load */
+  }
+}
+
+// People and places
+const HOME = '203.0.113.24'
+const WORK = '198.51.100.7'
+const PHONE = '2001:db8:4f2a::17'
+const OPENAI = '192.0.2.88'
+const STRANGER = '203.0.113.250'
+
+const LOCATION: Record<string, string> = {
+  [HOME]: 'Lisbon, PT',
+  [WORK]: 'Lisbon, PT',
+  [PHONE]: 'Lisbon, PT',
+  [OPENAI]: 'Ashburn, US',
+  [STRANGER]: 'Frankfurt, DE',
+}
+
+const UA_MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36'
+const UA_IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 19_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.1 Mobile/15E148 Safari/604.1'
+const UA_LINUX = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36'
+
+const A = {
+  web: { type: 'web', id: 'ses_k2Qm8vT1xR', name: 'Chrome on macOS' },
+  phone: { type: 'web', id: 'ses_p7Lw3nB9cZ', name: 'Safari on iPhone' },
+  stranger: { type: 'web', id: '', name: 'Firefox on Windows' },
+  claude: { type: 'agent', id: 'tok_Cc7Hq2aW', name: 'Claude Code' },
+  codex: { type: 'agent', id: 'tok_Cx9Lm4tE', name: 'Codex' },
+  chatgpt: { type: 'oauth', id: 'tok_Og3Vp8sK', name: 'ChatGPT' },
+  mac: { type: 'browser', id: 'brw_M4cB7kQe', name: 'Chrome on MacBook' },
+  work: { type: 'browser', id: 'brw_W0rk2LxN', name: 'Chrome on work laptop' },
+  system: { type: 'system', id: 'system', name: 'TamperAgent' },
+} satisfies Record<string, Actor>
+
+const user = { id: 'usr_D3mo5aXp', email: 'demo@example.com', created_at: ago(6 * DAY + 3 * HOUR) }
+let settings = { alert_new_ip: true, alert_new_browser: true }
+
+// Mods, grouped into sites below
+const HN_CSS = `/* Dark palette, applied while <html> has .ta-dark */
+html.ta-dark body,
+html.ta-dark #hnmain {
+  background: #1b1a17 !important;
+}
+html.ta-dark #hnmain > tbody > tr:first-child > td {
+  background: #3a2f22 !important;
+}
+html.ta-dark,
+html.ta-dark td,
+html.ta-dark .titleline > a,
+html.ta-dark .commtext {
+  color: #e8e4dc !important;
+}
+html.ta-dark .subtext,
+html.ta-dark .subline,
+html.ta-dark .comhead,
+html.ta-dark a:visited {
+  color: #9b958a !important;
+}
+#ta-dark-toggle {
+  margin-left: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}`
+
+const HN_JS = `// Remember the choice per browser; dark unless switched off.
+const KEY = 'ta-dark'
+const root = document.documentElement
+root.classList.toggle('ta-dark', localStorage.getItem(KEY) !== 'off')
+
+const pagetop = document.querySelector('.pagetop')
+if (pagetop && !document.getElementById('ta-dark-toggle')) {
+  const btn = document.createElement('button')
+  btn.id = 'ta-dark-toggle'
+  const label = () => (btn.textContent = root.classList.contains('ta-dark') ? 'light' : 'dark')
+  label()
+  btn.addEventListener('click', () => {
+    const on = root.classList.toggle('ta-dark')
+    localStorage.setItem(KEY, on ? 'on' : 'off')
+    label()
+  })
+  pagetop.append(' | ', btn)
+}`
+
+const YT_CSS = `/* Shorts shelf on Home and Subscriptions, and the Shorts entry in both guides */
+ytd-rich-section-renderer:has(ytd-rich-shelf-renderer[is-shorts]),
+ytd-reel-shelf-renderer,
+ytd-guide-entry-renderer:has(a[title="Shorts"]),
+ytd-mini-guide-entry-renderer[aria-label="Shorts"],
+yt-chip-cloud-chip-renderer:has(yt-formatted-string[title="Shorts"]) {
+  display: none !important;
+}`
+
+const YT_END_CSS = `/* End-screen cards and the "i" card teaser over the player */
+.ytp-ce-element,
+.ytp-cards-teaser,
+.ytp-cards-button {
+  display: none !important;
+}`
+
+const SLIDES_CSS = `/* Dark editor chrome; slide content keeps its own colors */
+#workspace-container,
+.punch-filmstrip,
+.punch-viewer-container,
+.docs-material #docs-chrome {
+  background: #1b1a17 !important;
+}
+.docs-material .goog-toolbar,
+#docs-toolbar-wrapper {
+  background: #242a34 !important;
+  border-color: #34312b !important;
+}
+#docs-titlebar .docs-title-input,
+.punch-filmstrip-thumbnail-pagenumber,
+.menu-button {
+  color: #e8e4dc !important;
+}
+.punch-filmstrip-thumbnail-border {
+  border-color: #5a554b !important;
+}`
+
+const WIKI_CSS = `/* Use the width, drop the tools column, bigger body text */
+.mw-page-container {
+  max-width: 1400px !important;
+}
+.vector-feature-limited-width .mw-content-container {
+  max-width: none !important;
+}
+.vector-column-end {
+  display: none;
+}
+#mw-content-text {
+  font-size: 1.125rem;
+  line-height: 1.7;
+}`
+
+const GH_JS = `// Collapse any file in a pull request diff longer than LIMIT lines.
+const LIMIT = 300
+
+function collapse() {
+  for (const file of document.querySelectorAll('.file:not([data-ta-seen])')) {
+    file.dataset.taSeen = '1'
+    const lines = file.querySelectorAll('.blob-code').length
+    if (lines > LIMIT) file.querySelector('.file-info button[aria-expanded="true"]')?.click()
+  }
+}
+
+collapse()
+new MutationObserver(collapse).observe(document.body, { childList: true, subtree: true })`
+
+const X_CSS = `/* The "For you" tab is the first tab on Home */
+[data-testid="primaryColumn"] [data-testid="ScrollSnap-List"] > div:first-child {
+  display: none !important;
+}`
+
+const X_JS = `// Land on Following instead.
+function pickFollowing() {
+  const tabs = document.querySelectorAll('[data-testid="ScrollSnap-List"] [role="tab"]')
+  const following = [...tabs].find((t) => t.textContent?.trim() === 'Following')
+  if (following && following.getAttribute('aria-selected') !== 'true') following.click()
+}
+
+pickFollowing()
+new MutationObserver(pickFollowing).observe(document.body, { childList: true, subtree: true })`
+
+const macRef = { id: A.mac.id, name: A.mac.name }
+const workRef = { id: A.work.id, name: A.work.name }
+
+const mods: (ModDetail & { domain: string })[] = [
+  {
+    id: 'mod_hn8dark',
+    domain: 'news.ycombinator.com',
+    name: 'Dark mode with a toggle',
+    description: 'Warm dark colors, with a dark/light switch next to the login link.',
+    matches: ['https://news.ycombinator.com/*'],
+    enabled: true,
+    kinds: ['css', 'js'],
+    browser: macRef,
+    created_at: ago(5 * DAY + 4 * HOUR),
+    updated_at: ago(35 * MIN),
+    css: HN_CSS,
+    js: HN_JS,
+  },
+  {
+    id: 'mod_x4follow',
+    domain: 'x.com',
+    name: 'Hide the For you feed',
+    description: 'Removes the For you tab and opens Following instead.',
+    matches: ['https://x.com/home', 'https://x.com/home?*'],
+    enabled: true,
+    kinds: ['css', 'js'],
+    browser: macRef,
+    created_at: ago(DAY + 2 * HOUR),
+    updated_at: ago(DAY + 90 * MIN),
+    css: X_CSS,
+    js: X_JS,
+  },
+  {
+    id: 'mod_gs2slides',
+    domain: 'docs.google.com',
+    name: 'Slides dark mode',
+    description: 'Dark editor chrome in Google Slides. Slide content is left alone.',
+    matches: ['https://docs.google.com/presentation/*'],
+    enabled: true,
+    kinds: ['css'],
+    browser: macRef,
+    created_at: ago(2 * DAY + 5 * HOUR),
+    updated_at: ago(2 * DAY + 4 * HOUR),
+    css: SLIDES_CSS,
+    js: '',
+  },
+  {
+    id: 'mod_yt5ends',
+    domain: 'www.youtube.com',
+    name: 'Hide end-screen cards',
+    description: 'No video cards over the last seconds of a video.',
+    matches: ['https://www.youtube.com/watch*'],
+    enabled: false,
+    kinds: ['css'],
+    browser: macRef,
+    created_at: ago(3 * DAY + 2 * HOUR),
+    updated_at: ago(3 * DAY + HOUR),
+    css: YT_END_CSS,
+    js: '',
+  },
+  {
+    id: 'mod_yt1shorts',
+    domain: 'www.youtube.com',
+    name: 'Hide Shorts shelf and Shorts tab',
+    description: 'Removes the Shorts shelf from Home and Subscriptions and the Shorts entry from the sidebar.',
+    matches: ['https://www.youtube.com/*'],
+    enabled: true,
+    kinds: ['css'],
+    browser: macRef,
+    created_at: ago(5 * DAY + 2 * HOUR),
+    updated_at: ago(5 * DAY + 2 * HOUR),
+    css: YT_CSS,
+    js: '',
+  },
+  {
+    id: 'mod_wp3wide',
+    domain: 'en.wikipedia.org',
+    name: 'Wider reading column, larger text',
+    description: 'Lets articles use the full window and sets body text at 18px.',
+    matches: ['https://en.wikipedia.org/wiki/*'],
+    enabled: true,
+    kinds: ['css'],
+    browser: macRef,
+    created_at: ago(3 * DAY + 5 * HOUR),
+    updated_at: ago(3 * DAY + 4 * HOUR),
+    css: WIKI_CSS,
+    js: '',
+  },
+  {
+    id: 'mod_gh6diffs',
+    domain: 'github.com',
+    name: 'Collapse long diffs by default',
+    description: 'Files over 300 changed lines start collapsed in pull requests.',
+    matches: ['https://github.com/*/pull/*/files*'],
+    enabled: true,
+    kinds: ['js'],
+    browser: workRef,
+    created_at: ago(4 * DAY + 3 * HOUR),
+    updated_at: ago(4 * DAY + 3 * HOUR),
+    css: '',
+    js: GH_JS,
+  },
+]
+
+// Activity, newest first. [age, kind, action, ip, actor, target, detail, ok]
+type Row = [number, EventKind, string, string, Actor, string | null, Record<string, unknown>?, boolean?]
+const tool = (name: string, domain: string | null, ms: number, extra: Record<string, unknown> = {}) => ({ tool: name, tab_domain: domain, ms, ...extra })
+
+const rows: Row[] = [
+  [6 * MIN, 'agent', 'tool_call', HOME, A.claude, 'news.ycombinator.com', tool('screenshot', 'news.ycombinator.com', 412)],
+  [34 * MIN, 'agent', 'tool_call', HOME, A.claude, 'news.ycombinator.com', tool('get_page', 'news.ycombinator.com', 188)],
+  [35 * MIN, 'mods', 'mod_saved', HOME, A.claude, 'news.ycombinator.com', { mod_id: 'mod_hn8dark', name: 'Dark mode with a toggle' }],
+  [37 * MIN, 'agent', 'tool_call', HOME, A.claude, 'news.ycombinator.com', tool('query_page', 'news.ycombinator.com', 96)],
+  [39 * MIN, 'agent', 'tool_call', HOME, A.claude, 'news.ycombinator.com', tool('get_page', 'news.ycombinator.com', 203)],
+  [52 * MIN, 'browser', 'browser_connected', HOME, A.mac, 'Chrome on MacBook'],
+  [2 * HOUR + 4 * MIN, 'agent', 'tool_call', OPENAI, A.chatgpt, 'docs.google.com', tool('get_page', 'docs.google.com', 655)],
+  [2 * HOUR + 20 * MIN, 'agent', 'tool_call', WORK, A.codex, 'github.com', tool('get_page', 'github.com', 0, { error: 'No browser is connected' }), false],
+  [3 * HOUR + 10 * MIN, 'browser', 'browser_disconnected', WORK, A.work, 'Chrome on work laptop'],
+  [DAY - 2 * HOUR, 'agent', 'tool_call', HOME, A.claude, 'x.com', tool('network_log', 'x.com', 141)],
+  [DAY + 90 * MIN, 'mods', 'mod_saved', HOME, A.claude, 'x.com', { mod_id: 'mod_x4follow', name: 'Hide the For you feed' }],
+  [DAY + 95 * MIN, 'agent', 'tool_call', HOME, A.claude, 'x.com', tool('run_js', 'x.com', 77)],
+  [DAY + 2 * HOUR, 'agent', 'tool_call', HOME, A.claude, 'x.com', tool('get_page', 'x.com', 240)],
+  [DAY + 5 * HOUR, 'security', 'new_ip_alert', STRANGER, A.system, STRANGER, { reason: 'signin_failed' }],
+  [DAY + 5 * HOUR + 1 * MIN, 'auth', 'signin_failed', STRANGER, A.stranger, null, { reason: 'invalid_code' }, false],
+  [DAY + 5 * HOUR + 2 * MIN, 'auth', 'signin_failed', STRANGER, A.stranger, null, { reason: 'invalid_code' }, false],
+  [DAY + 5 * HOUR + 3 * MIN, 'auth', 'signin_failed', STRANGER, A.stranger, null, { reason: 'invalid_code' }, false],
+  [2 * DAY + 4 * HOUR, 'mods', 'mod_saved', OPENAI, A.chatgpt, 'docs.google.com', { mod_id: 'mod_gs2slides', name: 'Slides dark mode' }],
+  [2 * DAY + 4 * HOUR + 3 * MIN, 'agent', 'tool_call', OPENAI, A.chatgpt, 'docs.google.com', tool('screenshot', 'docs.google.com', 980)],
+  [2 * DAY + 4 * HOUR + 6 * MIN, 'agent', 'tool_call', OPENAI, A.chatgpt, null, tool('list_tabs', null, 34)],
+  [2 * DAY + 4 * HOUR + 7 * MIN, 'security', 'new_ip_alert', OPENAI, A.system, OPENAI, { reason: 'new_ip' }],
+  [2 * DAY + 4 * HOUR + 9 * MIN, 'security', 'oauth_authorized', HOME, A.web, 'ChatGPT', { client: 'ChatGPT', scopes: ['read', 'act', 'mods'] }],
+  [2 * DAY + 7 * HOUR, 'security', 'session_revoked', HOME, A.web, 'Chrome on Windows', { session: 'ses_Old4Tq1m' }],
+  [3 * DAY + HOUR, 'mods', 'mod_saved', HOME, A.claude, 'www.youtube.com', { mod_id: 'mod_yt5ends', name: 'Hide end-screen cards' }],
+  [3 * DAY + 4 * HOUR, 'mods', 'mod_saved', HOME, A.claude, 'en.wikipedia.org', { mod_id: 'mod_wp3wide', name: 'Wider reading column, larger text' }],
+  [3 * DAY + 4 * HOUR + 4 * MIN, 'agent', 'tool_call', HOME, A.claude, 'en.wikipedia.org', tool('get_page', 'en.wikipedia.org', 310)],
+  [3 * DAY + 6 * HOUR, 'security', 'token_revoked', HOME, A.web, 'Old test token'],
+  [4 * DAY + 3 * HOUR, 'mods', 'mod_saved', WORK, A.codex, 'github.com', { mod_id: 'mod_gh6diffs', name: 'Collapse long diffs by default' }],
+  [4 * DAY + 3 * HOUR + 5 * MIN, 'agent', 'tool_call', WORK, A.codex, 'github.com', tool('run_js', 'github.com', 52)],
+  [4 * DAY + 3 * HOUR + 8 * MIN, 'agent', 'tool_call', WORK, A.codex, 'github.com', tool('get_page', 'github.com', 420)],
+  [4 * DAY + 4 * HOUR, 'security', 'token_created', HOME, A.web, 'Codex', { scopes: ['read', 'act', 'mods', 'network'] }],
+  [4 * DAY + 5 * HOUR, 'browser', 'browser_connected', WORK, A.work, 'Chrome on work laptop'],
+  [4 * DAY + 5 * HOUR + 2 * MIN, 'browser', 'browser_linked', PHONE, A.phone, 'Chrome on work laptop', { browser_ip: WORK }],
+  [4 * DAY + 6 * HOUR, 'auth', 'signin', PHONE, A.phone, null],
+  [5 * DAY + 2 * HOUR, 'mods', 'mod_saved', HOME, A.claude, 'www.youtube.com', { mod_id: 'mod_yt1shorts', name: 'Hide Shorts shelf and Shorts tab' }],
+  [5 * DAY + 2 * HOUR + 6 * MIN, 'agent', 'tool_call', HOME, A.claude, 'www.youtube.com', tool('screenshot', 'www.youtube.com', 530)],
+  [5 * DAY + 4 * HOUR, 'mods', 'mod_saved', HOME, A.claude, 'news.ycombinator.com', { mod_id: 'mod_hn8dark', name: 'Dark mode with a toggle' }],
+  [5 * DAY + 4 * HOUR + 3 * MIN, 'agent', 'tool_call', HOME, A.claude, 'news.ycombinator.com', tool('get_page', 'news.ycombinator.com', 176)],
+  [6 * DAY, 'security', 'token_created', HOME, A.web, 'Claude Code', { scopes: SCOPES }],
+  [6 * DAY + 10 * MIN, 'browser', 'browser_connected', HOME, A.mac, 'Chrome on MacBook'],
+  [6 * DAY + 12 * MIN, 'browser', 'browser_linked', HOME, A.web, 'Chrome on MacBook', { browser_ip: HOME }],
+  [6 * DAY + 3 * HOUR, 'auth', 'signin', HOME, A.web, null],
+]
+
+let seq = 0
+const newId = (prefix: string) => `${prefix}_${(++seq).toString(36).padStart(4, '0')}${Math.random().toString(36).slice(2, 8)}`
+
+let events: ActivityEvent[] = rows.map(([age, kind, action, ip, actor, target, detail, ok]) => ({
+  id: newId('evt'),
+  at: ago(age),
+  kind,
+  action,
+  ip,
+  location: LOCATION[ip] ?? null,
+  actor,
+  target,
+  detail: detail ?? {},
+  ok: ok ?? true,
+}))
+
+function record(kind: EventKind, action: string, target: string | null, detail: Record<string, unknown> = {}, ok = true) {
+  events = [
+    { id: newId('evt'), at: Date.now(), kind, action, ip: HOME, location: LOCATION[HOME], actor: A.web, target, detail, ok },
+    ...events,
+  ]
+}
+
+const trusted = new Set([HOME, WORK, PHONE])
+
+let sessions: Session[] = [
+  { id: A.web.id, current: true, ip: HOME, user_agent: UA_MAC, created_at: ago(6 * DAY + 3 * HOUR), last_seen_at: ago(20 * 1000) },
+  { id: A.phone.id, current: false, ip: PHONE, user_agent: UA_IPHONE, created_at: ago(4 * DAY + 6 * HOUR), last_seen_at: ago(9 * HOUR) },
+]
+
+let browsers: LinkedBrowser[] = [
+  { id: A.mac.id, name: A.mac.name, user_agent: UA_MAC, connected: true, last_ip: HOME, last_seen_at: ago(40 * 1000), created_at: ago(6 * DAY + 12 * MIN) },
+  { id: A.work.id, name: A.work.name, user_agent: UA_LINUX, connected: false, last_ip: WORK, last_seen_at: ago(3 * HOUR + 10 * MIN), created_at: ago(4 * DAY + 5 * HOUR) },
+]
+
+let tokens: Token[] = [
+  {
+    id: A.claude.id,
+    name: 'Claude Code',
+    prefix: 'ta_agent_7Hq2',
+    kind: 'agent',
+    client: null,
+    scopes: [...SCOPES],
+    created_at: ago(6 * DAY),
+    last_used_at: ago(6 * MIN),
+    last_ip: HOME,
+    expires_at: null,
+  },
+  {
+    id: A.codex.id,
+    name: 'Codex',
+    prefix: 'ta_agent_Lm9x',
+    kind: 'agent',
+    client: null,
+    scopes: ['read', 'act', 'mods', 'network'],
+    created_at: ago(4 * DAY + 4 * HOUR),
+    last_used_at: ago(2 * HOUR + 20 * MIN),
+    last_ip: WORK,
+    expires_at: null,
+  },
+  {
+    id: A.chatgpt.id,
+    name: 'ChatGPT',
+    prefix: 'ta_oauth_c3Vp',
+    kind: 'oauth',
+    client: 'ChatGPT',
+    scopes: ['read', 'act', 'mods'],
+    created_at: ago(2 * DAY + 4 * HOUR + 9 * MIN),
+    last_used_at: ago(2 * HOUR + 4 * MIN),
+    last_ip: OPENAI,
+    expires_at: NOW + 28 * DAY,
+  },
+]
+
+const usedDeviceCodes = new Set<string>()
+const handledOAuth = new Set<string>()
+
+function sites(): Site[] {
+  const byDomain = new Map<string, Site>()
+  for (const m of mods) {
+    const { domain, css: _css, js: _js, ...mod } = m
+    void _css
+    void _js
+    const site = byDomain.get(domain) ?? { domain, mods: [], updated_at: 0 }
+    site.mods.push(mod)
+    site.updated_at = Math.max(site.updated_at, mod.updated_at)
+    byDomain.set(domain, site)
+  }
+  const list = [...byDomain.values()]
+  for (const s of list) s.mods.sort((a, b) => b.updated_at - a.updated_at)
+  return list.sort((a, b) => b.updated_at - a.updated_at)
+}
+
+/** Every IP seen in activity, folded the way the server would. */
+function ips(): IpEntry[] {
+  const map = new Map<string, IpEntry & { _actors: Map<string, Actor> }>()
+  for (const e of [...events].reverse()) {
+    let entry = map.get(e.ip)
+    if (!entry) {
+      entry = { ip: e.ip, first_seen: e.at, last_seen: e.at, count: 0, actors: [], last_action: null, trusted: trusted.has(e.ip), location: e.location, _actors: new Map() }
+      map.set(e.ip, entry)
+    }
+    entry.count++
+    entry.last_seen = e.at
+    entry.last_action = e.action
+    if (e.actor.type !== 'system') entry._actors.set(`${e.actor.type}:${e.actor.id}:${e.actor.name}`, e.actor)
+  }
+  return [...map.values()]
+    .map(({ _actors, ...rest }) => ({ ...rest, actors: [..._actors.values()] }))
+    .sort((a, b) => b.last_seen - a.last_seen)
+}
+
+const BASE62 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
+function randomBase62(n: number): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(n))
+  return Array.from(bytes, (b) => BASE62[b % 62]).join('')
+}
+
+function setupFor(secret: string) {
+  return {
+    claude_code: `claude mcp add --transport http --scope user tamperagent ${MCP_URL} \\\n  --header "Authorization: Bearer ${secret}"`,
+    codex: `[mcp_servers.tamperagent]\nurl = "${MCP_URL}"\nhttp_headers = { Authorization = "Bearer ${secret}" }`,
+    gemini: JSON.stringify({ mcpServers: { tamperagent: { httpUrl: MCP_URL, headers: { Authorization: `Bearer ${secret}` } } } }, null, 2),
+    cursor: JSON.stringify({ mcpServers: { tamperagent: { url: MCP_URL, headers: { Authorization: `Bearer ${secret}` } } } }, null, 2),
+    generic_url: MCP_URL,
+  }
+}
+
+// Responses
+const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+const ok = (body: unknown = { ok: true }) => json(200, body)
+const fail = (status: number, error: string, code: string) => json(status, { error, code })
+const signedOut = () => fail(401, 'You are signed out.', 'signed_out')
+
+const wait = (ms: number) => new Promise((r) => window.setTimeout(r, ms))
+
+type Body = Record<string, unknown> | undefined
+type Handler = (m: RegExpMatchArray, body: Body, q: URLSearchParams) => Response
+type Route = [method: string, pattern: RegExp, handler: Handler, open?: boolean]
+
+const routes: Route[] = [
+  [
+    'POST',
+    /^\/api\/auth\/start$/,
+    (_m, b) => {
+      const email = String(b?.email ?? '')
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return fail(400, 'Enter a valid email address.', 'invalid_email')
+      return ok()
+    },
+    true,
+  ],
+  [
+    'POST',
+    /^\/api\/auth\/verify$/,
+    (_m, b) => {
+      if (typeof b?.token === 'string') {
+        if (b.token === 'expired') return fail(400, 'This sign-in link has expired.', 'expired')
+        setSignedIn(true)
+        return ok({ user })
+      }
+      const code = String(b?.code ?? '')
+      if (!/^\d{6}$/.test(code) || code === '000000') return fail(400, 'That code is not right.', 'invalid_code')
+      setSignedIn(true)
+      return ok({ user })
+    },
+    true,
+  ],
+  [
+    'POST',
+    /^\/api\/auth\/signout$/,
+    () => {
+      setSignedIn(false)
+      return ok()
+    },
+    true,
+  ],
+  ['GET', /^\/api\/me$/, () => ok({ user, settings } satisfies Me)],
+  [
+    'PATCH',
+    /^\/api\/settings$/,
+    (_m, b) => {
+      settings = {
+        alert_new_ip: typeof b?.alert_new_ip === 'boolean' ? b.alert_new_ip : settings.alert_new_ip,
+        alert_new_browser: typeof b?.alert_new_browser === 'boolean' ? b.alert_new_browser : settings.alert_new_browser,
+      }
+      record('security', 'settings_updated', null, { ...settings })
+      return ok({ settings })
+    },
+  ],
+  ['GET', /^\/api\/sites$/, () => ok({ sites: sites() })],
+  [
+    'GET',
+    /^\/api\/mods\/([^/]+)$/,
+    (m) => {
+      const mod = mods.find((x) => x.id === decodeURIComponent(m[1]))
+      if (!mod) return fail(404, 'That mod no longer exists.', 'not_found')
+      const { domain: _domain, ...rest } = mod
+      void _domain
+      return ok({ mod: rest })
+    },
+  ],
+  [
+    'GET',
+    /^\/api\/activity$/,
+    (_m, _b, q) => {
+      const before = Number(q.get('before')) || Infinity
+      const limit = Math.min(Number(q.get('limit')) || 50, 200)
+      const kind = q.get('kind')
+      const matching = events.filter((e) => e.at < before && (!kind || e.kind === kind))
+      const page = matching.slice(0, limit)
+      const more = matching.length > limit
+      return ok({ events: page, next_before: more ? page[page.length - 1].at : null })
+    },
+  ],
+  ['GET', /^\/api\/ips$/, () => ok({ ips: ips() })],
+  [
+    'POST',
+    /^\/api\/ips\/trust$/,
+    (_m, b) => {
+      const ip = String(b?.ip ?? '')
+      if (!ips().some((x) => x.ip === ip)) return fail(404, 'That IP is not in your activity.', 'not_found')
+      trusted.add(ip)
+      record('security', 'ip_trusted', ip)
+      return ok()
+    },
+  ],
+  ['GET', /^\/api\/sessions$/, () => ok({ sessions })],
+  [
+    'DELETE',
+    /^\/api\/sessions\/([^/]+)$/,
+    (m) => {
+      const s = sessions.find((x) => x.id === decodeURIComponent(m[1]))
+      if (!s) return fail(404, 'That session has already ended.', 'not_found')
+      if (s.current) return fail(400, 'Use Sign out to end this session.', 'current_session')
+      sessions = sessions.filter((x) => x !== s)
+      record('security', 'session_revoked', null, { session: s.id })
+      return ok()
+    },
+  ],
+  [
+    'POST',
+    /^\/api\/sessions\/revoke-others$/,
+    () => {
+      sessions = sessions.filter((x) => x.current)
+      record('security', 'sessions_revoked', null)
+      return ok()
+    },
+  ],
+  ['GET', /^\/api\/browsers$/, () => ok({ browsers })],
+  [
+    'DELETE',
+    /^\/api\/browsers\/([^/]+)$/,
+    (m) => {
+      const b = browsers.find((x) => x.id === decodeURIComponent(m[1]))
+      if (!b) return fail(404, 'That browser is already unlinked.', 'not_found')
+      browsers = browsers.filter((x) => x !== b)
+      record('browser', 'browser_unlinked', b.name)
+      return ok()
+    },
+  ],
+  ['GET', /^\/api\/tokens$/, () => ok({ tokens })],
+  [
+    'POST',
+    /^\/api\/tokens$/,
+    (_m, b) => {
+      const name = String(b?.name ?? '').trim()
+      if (!name) return fail(400, 'Give the token a name.', 'invalid_name')
+      const scopes = Array.isArray(b?.scopes) ? (b.scopes as Scope[]).filter((s) => SCOPES.includes(s)) : [...SCOPES]
+      if (!scopes.length) return fail(400, 'Pick at least one scope.', 'invalid_scopes')
+      const secret = `ta_agent_${randomBase62(40)}`
+      const token: Token = {
+        id: newId('tok'),
+        name: name.slice(0, 60),
+        prefix: secret.slice(0, 13),
+        kind: 'agent',
+        client: null,
+        scopes,
+        created_at: Date.now(),
+        last_used_at: null,
+        last_ip: null,
+        expires_at: null,
+      }
+      tokens = [token, ...tokens]
+      record('security', 'token_created', token.name, { scopes })
+      return ok({ token, secret, setup: setupFor(secret) } satisfies CreatedToken)
+    },
+  ],
+  [
+    'DELETE',
+    /^\/api\/tokens\/([^/]+)$/,
+    (m) => {
+      const t = tokens.find((x) => x.id === decodeURIComponent(m[1]))
+      if (!t) return fail(404, 'That token is already revoked.', 'not_found')
+      tokens = tokens.filter((x) => x !== t)
+      record('security', 'token_revoked', t.name)
+      return ok()
+    },
+  ],
+  [
+    'POST',
+    /^\/api\/panic$/,
+    () => {
+      const n = tokens.length
+      const nb = browsers.length
+      tokens = []
+      browsers = []
+      record('security', 'panic', null, { tokens: n, browsers: nb })
+      return ok()
+    },
+  ],
+  [
+    'GET',
+    /^\/api\/device\/([^/]+)$/,
+    (m) => {
+      const code = decodeURIComponent(m[1]).toUpperCase()
+      if (!/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(code) || code.startsWith('ZZZZ') || usedDeviceCodes.has(code)) {
+        return fail(404, 'This link code has expired or was already used.', 'not_found')
+      }
+      return ok({ user_code: code, browser_name: 'Chrome on Linux', created_at: ago(70 * 1000), expires_at: NOW + 14 * MIN, ip: WORK })
+    },
+  ],
+  [
+    'POST',
+    /^\/api\/device\/(approve|deny)$/,
+    (m, b) => {
+      const code = String(b?.user_code ?? '').toUpperCase()
+      if (!code || usedDeviceCodes.has(code) || code.startsWith('ZZZZ')) return fail(404, 'This link code has expired or was already used.', 'not_found')
+      usedDeviceCodes.add(code)
+      if (m[1] === 'approve') {
+        const id = newId('brw')
+        browsers = [{ id, name: 'Chrome on Linux', user_agent: UA_LINUX, connected: true, last_ip: WORK, last_seen_at: Date.now(), created_at: Date.now() }, ...browsers]
+        record('browser', 'browser_linked', 'Chrome on Linux', { browser_ip: WORK })
+      } else {
+        record('browser', 'link_denied', 'Chrome on Linux', { browser_ip: WORK })
+      }
+      return ok()
+    },
+  ],
+  [
+    'GET',
+    /^\/api\/oauth\/request\/([^/]+)$/,
+    (m) => {
+      const id = decodeURIComponent(m[1])
+      if (handledOAuth.has(id) || id === 'expired') return fail(404, 'This request has expired. Start again from the app you were connecting.', 'not_found')
+      const chatgpt = /chatgpt/i.test(id)
+      return ok({
+        id,
+        client: chatgpt ? { id: 'cli_Gp7Qm2', name: 'ChatGPT', redirect_host: 'chatgpt.com' } : { id: 'cli_Cl4Rn8', name: 'Claude', redirect_host: 'claude.ai' },
+        scopes: ['read', 'act', 'mods', 'network'],
+      })
+    },
+  ],
+  [
+    'POST',
+    /^\/api\/oauth\/(approve|deny)$/,
+    (m, b) => {
+      const id = String(b?.id ?? '')
+      if (!id || handledOAuth.has(id)) return fail(404, 'This request has expired. Start again from the app you were connecting.', 'not_found')
+      handledOAuth.add(id)
+      const name = /chatgpt/i.test(id) ? 'ChatGPT' : 'Claude'
+      if (m[1] === 'approve') {
+        tokens = [
+          {
+            id: newId('tok'),
+            name,
+            prefix: `ta_oauth_${randomBase62(4)}`,
+            kind: 'oauth',
+            client: name,
+            scopes: ['read', 'act', 'mods', 'network'],
+            created_at: Date.now(),
+            last_used_at: null,
+            last_ip: null,
+            expires_at: Date.now() + 30 * DAY,
+          },
+          ...tokens,
+        ]
+        record('security', 'oauth_authorized', name, { client: name })
+      } else {
+        record('security', 'oauth_denied', name, { client: name })
+      }
+      // A real client callback would leave the site; the mock comes back to the dashboard.
+      return ok({ redirect: `${window.location.origin}/dashboard/security` })
+    },
+  ],
+]
+
+/** Answers one API call the way the server would, after a short, slightly random delay. */
+export async function mockFetch(method: string, path: string, body: unknown): Promise<Response> {
+  const url = new URL(path, window.location.origin)
+  await wait(140 + Math.random() * 220)
+  for (const [m, pattern, handler, open] of routes) {
+    if (m !== method) continue
+    const match = url.pathname.match(pattern)
+    if (!match) continue
+    if (!open && !signedIn()) return signedOut()
+    return handler(match, body as Body, url.searchParams)
+  }
+  return fail(404, 'Not found.', 'not_found')
+}

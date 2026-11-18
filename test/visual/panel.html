@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TamperAgent panel (demo)</title>
+<!-- The real side panel on demo data, for README screenshots. Serve the repo root
+     (python3 -m http.server) and open /test/visual/panel.html at about 400px wide. -->
+<link rel="stylesheet" href="../../extension/sidepanel.css">
+</head>
+<body>
+<script type="module">
+  const ev = () => ({ addListener() {}, removeListener() {} });
+  const tab = { id: 1, windowId: 1, active: true, url: 'https://news.example.com/2026/11/river-park', title: 'City opens a new park along the river' };
+  const mods = {
+    a: { id: 'a', name: 'Hide the trending sidebar', description: 'Removes the sidebar and ad so the article spans the page.', matches: ['https://news.example.com/*'], css: 'aside{display:none!important}', js: '', enabled: true, createdAt: 1 },
+    b: { id: 'b', name: 'Reading mode', description: 'Larger serif text and a 680px column.', matches: ['https://news.example.com/*'], css: 'article{max-width:680px}', js: '', enabled: true, createdAt: 2 },
+    c: { id: 'c', name: 'Sticky header', description: 'Keeps the masthead at the top while you scroll.', matches: ['https://news.example.com/*'], css: '', js: 'document.querySelector("header").style.position="sticky"', enabled: false, createdAt: 3 },
+  };
+  const store = {
+    local: { brain: 'cloud', mods },
+    session: {
+      bridgeStatus: { mode: 'cloud', linked: true, connected: true, agentListening: true, email: 'demo@example.com' },
+      agentLog: [
+        { id: 'u1', type: 'user', text: 'hide the trending sidebar and make the article wider' },
+        { id: 't1', type: 'tool', text: 'Read the page', state: 'done' },
+        { id: 't2', type: 'tool', text: 'Found “Trending” (1)', state: 'done' },
+        { id: 't3', type: 'tool', text: 'Applied “Hide the trending sidebar”', state: 'done' },
+        { id: 't4', type: 'tool', text: 'Took a screenshot', state: 'done' },
+        { id: 'r1', type: 'reply', text: 'Done. The sidebar and the ad are gone and the article now spans the page. It will stay that way on **news.example.com**.' },
+      ],
+    },
+  };
+  const area = (n) => ({
+    get: async (keys) => Object.fromEntries([].concat(keys ?? Object.keys(store[n])).filter((k) => k in store[n]).map((k) => [k, store[n][k]])),
+    set: async (o) => Object.assign(store[n], o),
+    remove: async () => {},
+  });
+  window.chrome = {
+    runtime: { id: 'demo', onMessage: ev(), onUserScriptMessage: ev(), sendMessage: async () => ({ ok: true, agentListening: true }) },
+    storage: { local: area('local'), session: area('session'), onChanged: ev() },
+    tabs: { query: async (q) => [tab], get: async () => tab, onActivated: ev(), onUpdated: ev(), onRemoved: ev(), create() {}, reload() {} },
+    userScripts: { getScripts: async () => [] },
+    debugger: { onEvent: ev(), onDetach: ev() },
+  };
+  const html = await (await fetch('../../extension/sidepanel.html')).text();
+  document.body.innerHTML = new DOMParser().parseFromString(html, 'text/html').body.innerHTML;
+  await import('../../extension/sidepanel.js');
+</script>
+</body>
+</html>

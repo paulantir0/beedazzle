@@ -1,0 +1,436 @@
+/* Landing: copy block top-left, all lowercase, all mono, with a small
+   before/after sketch instead of the sea. */
+
+.landing {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  padding: 0 clamp(16px, 8vw, 128px) var(--space-10);
+  background: var(--color-canvas);
+}
+
+.landing-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding-top: clamp(20px, 6dvh, 64px);
+  margin-bottom: clamp(18px, 4dvh, 36px);
+}
+
+.landing-logo {
+  display: inline-flex;
+  color: var(--color-ink);
+  font-size: clamp(30px, 4.2vw, 40px);
+  border-radius: var(--radius-sm);
+  animation: landing-in var(--motion-duration-moderate) var(--motion-ease-enter) both;
+}
+
+.landing-logo:hover {
+  color: var(--color-ink);
+}
+
+.landing-link {
+  color: var(--color-ink-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: 16px;
+}
+
+.landing-link:hover {
+  color: var(--color-ink);
+}
+
+.landing-sky {
+  width: min(600px, 100%);
+  animation: landing-in var(--motion-duration-moderate) var(--motion-ease-enter) both;
+}
+
+/* All landing copy is set in the mono, the form included: one voice. */
+.landing-title,
+.landing-sub,
+.landing-body,
+.landing-agents,
+.landing-signed,
+.landing-error,
+.landing .field-hero,
+.landing .btn-hero,
+.art-caption {
+  font-family: var(--font-mono);
+}
+
+.landing-title {
+  color: var(--color-ink);
+  font-size: clamp(21px, 2.35vw, 34px);
+  font-weight: 600;
+  line-height: 1.22;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+.landing-sub {
+  margin-top: var(--space-3);
+  color: var(--color-ink-secondary);
+  font-size: clamp(14px, 1.18vw, 17px);
+  line-height: 1.45;
+}
+
+.landing-body {
+  margin: var(--space-4) 0 clamp(16px, 3dvh, 26px);
+  color: var(--color-ink-muted);
+  font-size: clamp(12.5px, 0.98vw, 14px);
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+
+.landing-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  max-width: 440px;
+  min-height: var(--control-height-comfortable);
+}
+
+.landing form.landing-row {
+  flex-wrap: nowrap;
+  gap: var(--space-2);
+}
+
+.field-hero {
+  flex: 1 1 auto;
+  height: var(--control-height-comfortable);
+  font-size: var(--text-lg);
+}
+
+.landing .field-hero::placeholder {
+  font-family: var(--font-mono);
+}
+
+.btn-hero {
+  height: var(--control-height-comfortable);
+  padding: 0 var(--space-5);
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.landing-signed {
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+}
+
+.landing-email {
+  color: var(--color-ink-secondary);
+}
+
+.landing-error {
+  min-height: 20px;
+  margin-top: var(--space-2);
+}
+
+.landing-agents {
+  max-width: 440px;
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+}
+
+.landing-url {
+  color: var(--color-ink-secondary);
+}
+
+/* The before/after sketch: bottom right on wide screens, under the copy on narrow ones. */
+.landing-art {
+  align-self: flex-end;
+  width: min(600px, 100%);
+  margin: auto 0 0;
+  padding-top: var(--space-10);
+  animation: landing-in var(--motion-duration-moderate) var(--motion-ease-enter) 80ms both;
+}
+
+.ba {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.ba-label,
+.ba-arrow,
+.ba-url {
+  font-family: var(--font-mono);
+}
+
+.ba-label {
+  fill: var(--color-ink-muted);
+  font-size: 11px;
+}
+
+.ba-url {
+  fill: var(--color-ink-muted);
+  font-size: 6.5px;
+}
+
+.ba-arrow {
+  fill: var(--sketch-accent);
+  font-size: 18px;
+}
+
+.ba-frame {
+  fill: none;
+  stroke: var(--sketch-ink);
+  stroke-width: 1.25px;
+}
+
+rect.ba-frame {
+  fill: var(--color-canvas);
+}
+
+.ba-fill {
+  fill: var(--sketch-fill);
+}
+
+.ba-head {
+  fill: var(--sketch-ink);
+  opacity: 0.75;
+}
+
+.ba-line {
+  fill: var(--sketch-faint);
+}
+
+.ba-box {
+  fill: var(--sketch-fill);
+  stroke: var(--sketch-faint);
+  stroke-width: 1px;
+}
+
+.ba-cross {
+  fill: none;
+  stroke: var(--sketch-faint);
+  stroke-width: 1px;
+}
+
+.ba-strike {
+  fill: none;
+  stroke: var(--sketch-accent);
+  stroke-width: 2.5px;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  opacity: 0;
+}
+
+.ba-toggle rect {
+  fill: none;
+  stroke: var(--sketch-accent);
+  stroke-width: 1.25px;
+}
+
+.ba-toggle circle {
+  fill: var(--sketch-accent);
+}
+
+.ba-pencil {
+  fill: var(--sketch-accent);
+  opacity: 0;
+}
+
+/* The after state is the resting state; the loop starts each pass from "before". */
+.ba-gone {
+  opacity: 0;
+}
+
+.ba-grow {
+  transform-box: fill-box;
+  transform-origin: left center;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ba-after {
+    animation: ba-after 10s linear infinite;
+  }
+
+  .ba-grow {
+    animation: ba-grow 10s var(--motion-ease-standard) infinite;
+  }
+
+  .ba-gone {
+    animation: ba-gone 10s ease-in-out infinite;
+  }
+
+  .ba-strike {
+    animation: ba-strike 10s ease-in-out infinite;
+  }
+
+  .ba-toggle {
+    animation: ba-toggle 10s ease-in-out infinite;
+  }
+
+  .ba-pencil {
+    animation: ba-pencil 10s ease-in-out infinite;
+  }
+}
+
+/* One timeline: the pencil strikes the sidebar (12–32%), it fades (32–40%), the text widens
+   (40–52%), the toggle appears (56–64%), hold, then fade out, reset unseen and fade back in. */
+@keyframes ba-after {
+  0%,
+  90% {
+    opacity: 1;
+  }
+  93%,
+  96% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes ba-grow {
+  0%,
+  40% {
+    transform: scaleX(var(--from));
+  }
+  52%,
+  94% {
+    transform: none;
+  }
+  95%,
+  100% {
+    transform: scaleX(var(--from));
+  }
+}
+
+@keyframes ba-gone {
+  0%,
+  32% {
+    opacity: 1;
+  }
+  40%,
+  94% {
+    opacity: 0;
+  }
+  95%,
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes ba-strike {
+  0%,
+  20% {
+    stroke-dashoffset: 1;
+    opacity: 1;
+  }
+  32% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  40%,
+  94% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+  95%,
+  100% {
+    stroke-dashoffset: 1;
+    opacity: 1;
+  }
+}
+
+@keyframes ba-toggle {
+  0%,
+  58% {
+    opacity: 0;
+  }
+  64%,
+  94% {
+    opacity: 1;
+  }
+  95%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes ba-pencil {
+  0%,
+  8% {
+    transform: translate(590px, 250px);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  20% {
+    transform: translate(552px, 80px);
+  }
+  32% {
+    transform: translate(472px, 206px);
+  }
+  42% {
+    transform: translate(472px, 206px);
+  }
+  56%,
+  62% {
+    transform: translate(538px, 64px);
+    opacity: 1;
+  }
+  70%,
+  100% {
+    transform: translate(580px, 30px);
+    opacity: 0;
+  }
+}
+
+.art-caption {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: var(--space-3);
+  font-size: var(--text-xs);
+  line-height: 16px;
+}
+
+.art-ask {
+  color: var(--color-ink-secondary);
+}
+
+.art-done {
+  color: var(--color-ink-muted);
+}
+
+@keyframes landing-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .landing-art {
+    align-self: stretch;
+    width: 100%;
+  }
+}
+
+@media (max-width: 480px) {
+  .btn-hero {
+    padding: 0 var(--space-4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-logo,
+  .landing-sky,
+  .landing-art {
+    animation: none;
+  }
+}

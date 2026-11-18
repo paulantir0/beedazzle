@@ -1,0 +1,38 @@
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
+import { ActivityView } from './app/ActivityView'
+import { ConnectView } from './app/ConnectView'
+import { IpsView } from './app/IpsView'
+import { SecurityView } from './app/SecurityView'
+import { SettingsView } from './app/SettingsView'
+import { Shell } from './app/Shell'
+import { SitesView } from './app/SitesView'
+import { DashboardNotFound } from './app/DashboardNotFound'
+import { Consent } from './pages/Consent'
+import { Landing } from './pages/Landing'
+import { LinkBrowser } from './pages/LinkBrowser'
+import { NotFound } from './pages/NotFound'
+import { SignIn } from './pages/SignIn'
+
+export function App() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/" element={<Landing />} />
+        <Route path="/signin" element={<SignIn />} />
+        <Route path="/link" element={<LinkBrowser />} />
+        <Route path="/oauth/consent" element={<Consent />} />
+        <Route path="/dashboard" element={<Shell />}>
+          <Route index element={<Navigate to="sites" replace />} />
+          <Route path="sites" element={<SitesView />} />
+          <Route path="activity" element={<ActivityView />} />
+          <Route path="ips" element={<IpsView />} />
+          <Route path="security" element={<SecurityView />} />
+          <Route path="connect" element={<ConnectView />} />
+          <Route path="settings" element={<SettingsView />} />
+          <Route path="*" element={<DashboardNotFound />} />
+        </Route>
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+    </BrowserRouter>
+  )
+}

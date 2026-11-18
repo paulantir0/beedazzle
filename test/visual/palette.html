@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Daily Example</title>
+<!-- A demo page with the keybind menu open over it, for README screenshots. Serve the repo root
+     (python3 -m http.server) and open /test/visual/palette.html. -->
+<style>
+  body { margin: 0; font: 16px/1.6 Georgia, serif; color: #222; background: #f7f4ee; }
+  header { background: #1f3b5c; color: #fff; padding: 18px 32px; display: flex; align-items: baseline; gap: 24px; }
+  header h1 { margin: 0; font-size: 26px; letter-spacing: .5px; }
+  nav a { color: #cfe0f5; margin-right: 18px; text-decoration: none; font: 14px system-ui, sans-serif; }
+  main { display: grid; grid-template-columns: 1fr 300px; gap: 32px; max-width: 1100px; margin: 32px auto; padding: 0 32px; }
+  article h2 { font-size: 30px; line-height: 1.2; margin: 0 0 8px; }
+  .byline { color: #777; font: 13px system-ui, sans-serif; margin-bottom: 16px; }
+  aside { background: #fff; border: 1px solid #e4ddd0; padding: 16px; font: 14px system-ui, sans-serif; }
+  aside h3 { margin-top: 0; }
+  .ad { margin-top: 16px; height: 220px; background: repeating-linear-gradient(45deg, #f0e9dc, #f0e9dc 10px, #e9e1d2 10px, #e9e1d2 20px); display: grid; place-items: center; color: #9a8f7c; }
+</style>
+</head>
+<body>
+<header><h1>The Daily Example</h1><nav><a href="#">World</a><a href="#">Science</a><a href="#">Culture</a><a href="#">Opinion</a></nav></header>
+<main>
+  <article>
+    <h2>City opens a new park along the river</h2>
+    <div class="byline">By A. Writer · 6 min read</div>
+    <p>The park runs for two miles along the east bank, with a lake, a boardwalk and trails that connect three neighborhoods that used to be cut off from the water.</p>
+    <p>Construction took four years. Most of the old warehouses were kept and turned into a market, a library branch and a rowing club, and the planners say the trees planted this spring will shade the whole path within a decade.</p>
+    <p>Residents can reach it from the new footbridge or by the 12 bus, which now stops at the north gate every eight minutes during the day.</p>
+  </article>
+  <aside><h3>Trending</h3><ol><li>Ten ways to fold a map</li><li>Why the moon looks bigger</li><li>The quiet return of the bicycle</li></ol><div class="ad">Advertisement</div></aside>
+</main>
+<script>
+  // Stand-in for the extension APIs the menu uses.
+  const listeners = [];
+  window.chrome = {
+    runtime: {
+      onMessage: { addListener: (f) => listeners.push(f) },
+      sendMessage: async (msg) => {
+        if (msg.type === 'tamperagent-palette-state') {
+          return {
+            mode: 'cloud',
+            status: { linked: true, connected: true, agentListening: true, email: 'demo@example.com' },
+            mods: [
+              { id: 'a', name: 'Hide the trending sidebar', description: 'Removes the sidebar and ad so the article spans the page.', enabled: true },
+              { id: 'b', name: 'Reading mode', description: 'Larger serif text and a 680px column.', enabled: true },
+              { id: 'c', name: 'Sticky header', description: 'Keeps the masthead at the top while you scroll.', enabled: false },
+            ],
+          };
+        }
+        if (msg.type === 'tamperagent-chat') {
+          setTimeout(() => listeners.forEach((f) => f({ type: 'tamperagent-reply', text: 'Done. Headlines now use the same font as the body, and it will stay that way on this site.' })), 900);
+          return { ok: true, agentListening: true };
+        }
+        return { ok: true };
+      },
+    },
+  };
+</script>
+<script src="../../extension/palette.js"></script>
+</body>
+</html>

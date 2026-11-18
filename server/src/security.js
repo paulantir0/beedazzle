@@ -1,0 +1,86 @@
+// The audit log, per-account IP tracking and security alert emails.
+import { config } from './config.js';
+import { layout, sendEmail } from './email.js';
+import { clip, ipKey, newId, now } from './util.js';
+
+const KINDS = {
+  signin: 'auth', signin_failed: 'auth', signout: 'auth', code_sent: 'auth',
+  session_revoked: 'security', sessions_revoked: 'security', token_created: 'security', token_revoked: 'security',
+  panic: 'security', new_ip_alert: 'security', ip_trusted: 'security', refresh_reuse: 'security', settings_changed: 'security',
+  browser_linked: 'browsers', browser_link_denied: 'browsers', browser_unlinked: 'browsers', browser_connected: 'browsers', browser_disconnected: 'browsers',
+  oauth_authorized: 'agents', oauth_denied: 'agents', tool_call: 'agents', agent_rejected: 'agents',
+  mod_saved: 'mods', mod_deleted: 'mods', mods_synced: 'mods',
+};
+
+export function createSecurity(h) {
+  const alertBudget = new Map(); // user -> recent alert times
+
+  function record(userId, { action, ip = null, actor = { type: 'system' }, target = null, detail = {}, ok = true, ua = null }) {
+    h.run(
+      `INSERT INTO events (id, user_id, at, kind, action, ip, actor_type, actor_id, actor_name, target, detail, ok, user_agent)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      newId('evt'), userId, now(), KINDS[action] ?? 'other', action, ip, actor.type, actor.id ?? null, clip(actor.name ?? null, 120),
+      clip(target, 300), JSON.stringify(detail).slice(0, 4000), ok ? 1 : 0, clip(ua, 300),
+    );
+  }
+
+  function canAlert(userId) {
+    const t = now();
+    const recent = (alertBudget.get(userId) ?? []).filter((x) => x > t - 3600_000);
+    if (recent.length >= 10) return false;
+    recent.push(t);
+    alertBudget.set(userId, recent);
+    return true;
+  }
+
+  async function alert(user, subject, lines) {
+    if (!canAlert(user.id)) return;
+    const text = lines.map((l) => l.text ?? (l.link ? `${l.label}: ${l.link}` : l.muted ?? '')).join('\n\n');
+    await sendEmail({ to: user.email, subject, text, html: layout(lines), from: config.alertFrom });
+  }
+
+  const describe = (actor) =>
+    actor.type === 'agent' ? `the agent token "${actor.name}"`
+    : actor.type === 'oauth' ? `the connector "${actor.name}"`
+    : actor.type === 'browser' ? `the browser "${actor.name}"`
+    : actor.type === 'web' ? 'a dashboard session'
+    : 'your account';
+
+  // Call on every authenticated action. Tracks the address and emails the owner the first time
+  // an address they haven't used before shows up, unless it's the account's first ever address
+  // or the action is signing in by email (which already proves they hold the inbox).
+  function seen(userId, ip, actor, action, ua) {
+    if (!ip || !userId) return;
+    const key = ipKey(ip);
+    const t = now();
+    const row = h.get('SELECT * FROM known_ips WHERE user_id = ? AND ip_key = ?', userId, key);
+    const actorRef = { type: actor.type, id: actor.id ?? null, name: actor.name ?? null };
+    if (row) {
+      const actors = JSON.parse(row.actors);
+      if (!actors.some((a) => a.type === actorRef.type && a.id === actorRef.id)) actors.unshift(actorRef);
+      h.run('UPDATE known_ips SET last_seen = ?, count = count + 1, ip = ?, actors = ?, last_action = ? WHERE user_id = ? AND ip_key = ?',
+        t, ip, JSON.stringify(actors.slice(0, 20)), action, userId, key);
+      return;
+    }
+    const first = !h.get('SELECT 1 FROM known_ips WHERE user_id = ? LIMIT 1', userId);
+    h.run(`INSERT INTO known_ips (user_id, ip_key, ip, first_seen, last_seen, count, actors, last_action, trusted)
+           VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)`, userId, key, ip, t, t, JSON.stringify([actorRef]), action, first ? 1 : 0);
+    if (first || action === 'signin') return;
+    const user = h.get('SELECT * FROM users WHERE id = ?', userId);
+    if (!user?.alert_new_ip) return;
+    h.run('UPDATE known_ips SET alerted_at = ? WHERE user_id = ? AND ip_key = ?', t, userId, key);
+    record(userId, { action: 'new_ip_alert', ip, actor, detail: { by: action }, ua });
+    alert(user, `New address used your TamperAgent account: ${ip}`, [
+      { text: `Your TamperAgent account was just used from an address it hasn't seen before.` },
+      { text: `Address: ${ip}` },
+      { text: `By: ${describe(actor)}, doing "${action.replace(/_/g, ' ')}"` },
+      { text: `When: ${new Date(t).toUTCString()}` },
+      ...(ua ? [{ text: `Client: ${clip(ua, 160)}` }] : []),
+      { text: 'If this was you, mark the address as trusted. If it wasn\'t, revoke the token or session right away, or disconnect everything.' },
+      { link: `${config.webUrl}/dashboard/security`, label: 'Review security' },
+      { muted: 'You can turn these emails off in Settings.' },
+    ]).catch(() => {});
+  }
+
+  return { record, seen, alert, describe };
+}

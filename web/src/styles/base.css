@@ -1,0 +1,401 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  /* Browser surfaces follow the palette: checkboxes, carets, scrollbars. */
+  accent-color: var(--color-brand-action);
+  caret-color: var(--color-brand-action);
+  scrollbar-color: var(--color-border-strong) transparent;
+}
+
+@media (pointer: fine) {
+  html {
+    scrollbar-width: thin;
+  }
+}
+
+body {
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+  line-height: 20px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-feature-settings: 'cv11', 'ss01';
+  overflow-x: hidden;
+}
+
+::selection {
+  background: var(--color-selection);
+}
+
+h1,
+h2,
+h3,
+h4,
+p {
+  margin: 0;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-weight: 500;
+}
+
+a {
+  color: var(--color-brand-action);
+  text-decoration: none;
+  transition: var(--motion-transition-control);
+}
+
+a:hover {
+  color: var(--color-brand-action-hover);
+}
+
+code,
+kbd,
+pre,
+.mono {
+  font-family: var(--font-mono);
+}
+
+.mono {
+  font-size: 0.93em;
+  font-variant-numeric: tabular-nums;
+}
+
+.muted {
+  color: var(--color-ink-muted);
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+:where(button, a[href], input, select, textarea, [tabindex]):focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: var(--focus-ring-offset);
+}
+
+/* Buttons: one system.
+ * Sizes: .btn 32px (forms, beside 32px fields), .btn-sm 28px (headers and toolbars),
+ * .btn-xs 24px (inside rows, menus and inline confirms). .btn-icon makes any size square.
+ * Variants: secondary (default), .btn-primary (one per view, the main action), .btn-ghost,
+ * .btn-danger (secondary with danger ink), .btn-danger-solid (confirming a destructive step). */
+button {
+  font: inherit;
+  color: inherit;
+}
+
+.btn {
+  -webkit-tap-highlight-color: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: var(--control-height-small);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--button-secondary-border);
+  border-radius: var(--radius-sm);
+  background: var(--button-secondary-background);
+  color: var(--button-secondary-foreground);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  text-decoration: none;
+  touch-action: manipulation;
+  transition: var(--motion-transition-control);
+  user-select: none;
+}
+
+.btn > svg {
+  flex: none;
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--color-hover);
+  border-color: var(--color-border-strong);
+  color: var(--button-secondary-foreground);
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.btn-primary {
+  background: var(--button-primary-background);
+  border-color: var(--button-primary-background);
+  color: var(--button-primary-foreground);
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--button-primary-background-hover);
+  border-color: var(--button-primary-background-hover);
+  color: var(--button-primary-foreground);
+}
+
+.btn-ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--color-ink-secondary);
+}
+
+.btn-ghost > svg {
+  color: var(--color-ink-muted);
+}
+
+.btn-ghost:hover:not(:disabled) {
+  background: var(--color-hover);
+  border-color: transparent;
+  color: var(--color-ink);
+}
+
+.btn-ghost:hover:not(:disabled) > svg {
+  color: var(--color-ink);
+}
+
+.btn-danger {
+  color: var(--button-danger-foreground);
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: var(--color-danger-surface);
+  border-color: var(--color-danger-border);
+  color: var(--button-danger-foreground);
+}
+
+/* Row-level destructive actions (Revoke, Release, Remove): quiet until hovered or focused.
+ * Red is saved for the confirm step (.btn-danger-solid). */
+.btn-quiet-danger {
+  border-color: transparent;
+  background: transparent;
+  color: var(--color-ink-secondary);
+}
+
+.btn-quiet-danger:hover:not(:disabled),
+.btn-quiet-danger:focus-visible {
+  background: var(--color-danger-surface);
+  border-color: var(--color-danger-border);
+  color: var(--button-danger-foreground);
+}
+
+.btn-danger-solid {
+  background: var(--color-danger);
+  border-color: var(--color-danger);
+  color: var(--color-on-action);
+}
+
+.btn-danger-solid:hover:not(:disabled) {
+  background: var(--color-danger-text);
+  border-color: var(--color-danger-text);
+  color: var(--color-on-action);
+}
+
+.btn-sm {
+  height: var(--control-height-compact);
+  padding: 0 10px;
+}
+
+.btn-xs {
+  height: var(--control-height-micro);
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
+  font-size: var(--text-xs);
+}
+
+.btn-icon {
+  width: var(--control-height-small);
+  padding: 0;
+}
+
+.btn-sm.btn-icon {
+  width: var(--control-height-compact);
+}
+
+.btn-xs.btn-icon {
+  width: var(--control-height-micro);
+}
+
+/* A keycap riding inside a button: the shortcut, quieter than the label. */
+.btn .kbd {
+  height: 16px;
+  min-width: 16px;
+  margin-left: 2px;
+  margin-right: -2px;
+  border-bottom-width: 1px;
+  background: transparent;
+  color: var(--color-ink-muted);
+  font-size: 11px;
+}
+
+/* On a primary button the keycap takes the button's ink. */
+.btn-primary .kbd {
+  border-color: currentColor;
+  color: inherit;
+  opacity: 0.6;
+}
+
+/* Fields */
+.field,
+.select,
+.textarea {
+  width: 100%;
+  min-width: 0;
+  height: var(--control-height-small);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius-sm);
+  background: var(--field-background);
+  color: var(--field-foreground);
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+  line-height: 20px;
+  transition:
+    var(--motion-transition-control),
+    box-shadow var(--motion-duration-fast) var(--motion-ease-standard);
+}
+
+.field::placeholder,
+.textarea::placeholder {
+  color: var(--field-placeholder);
+  opacity: 1;
+}
+
+.field:hover,
+.select:hover,
+.textarea:hover {
+  border-color: var(--field-border-hover);
+}
+
+.field:focus,
+.select:focus,
+.textarea:focus {
+  outline: none;
+  border-color: var(--field-border-focus);
+  box-shadow: 0 0 0 3px rgba(var(--color-focus-rgb), 0.14);
+}
+
+.field:focus-visible,
+.select:focus-visible,
+.textarea:focus-visible {
+  outline: none;
+}
+
+.textarea {
+  height: auto;
+  min-height: 96px;
+  padding: var(--space-2) var(--space-3);
+  resize: vertical;
+}
+
+.select {
+  appearance: none;
+  cursor: pointer;
+}
+
+/* Field label above, help or error below. */
+.label {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--color-ink-secondary);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: 18px;
+}
+
+.help-text {
+  margin-top: 6px;
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+  line-height: 16px;
+}
+
+.error-text {
+  color: var(--color-danger-text);
+  font-size: var(--text-sm);
+}
+
+/* Keycap */
+.kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 var(--space-1);
+  border: 1px solid var(--color-border);
+  border-bottom-width: 2px;
+  border-radius: var(--radius-sm);
+  color: var(--color-ink-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: var(--motion-duration-instant) !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: var(--motion-duration-instant) !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Brand: the mark plus "tamperagent" in TA Mono 600; the frame takes currentColor, the pencil the accent. */
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  color: inherit;
+  font-family: var(--font-mono);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.brand-mark {
+  flex: none;
+  width: 1.2em;
+  height: 1.2em;
+}
+
+.brand-text {
+  display: block;
+}

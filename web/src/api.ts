@@ -1,0 +1,288 @@
+// REST client for the TamperAgent website API (docs/API.md, "Website API (cookie)").
+// Every call goes through request(): relative /api/... URLs with credentials, so the ta_session
+// cookie rides along. With VITE_MOCK=1 the same wrapper hands calls to src/mock.ts instead.
+
+export type Scope = 'read' | 'act' | 'mods' | 'code' | 'network' | 'sensitive'
+export const SCOPES: Scope[] = ['read', 'act', 'mods', 'code', 'network', 'sensitive']
+
+export interface User {
+  id: string
+  email: string
+  created_at: number
+}
+
+export interface Settings {
+  alert_new_ip: boolean
+  alert_new_browser: boolean
+}
+
+export interface Me {
+  user: User
+  settings: Settings
+}
+
+export interface BrowserRef {
+  id: string
+  name: string
+}
+
+export interface Mod {
+  id: string
+  name: string
+  description: string
+  matches: string[]
+  enabled: boolean
+  kinds: ('css' | 'js')[]
+  browser: BrowserRef | null
+  created_at: number
+  updated_at: number
+}
+
+export interface ModDetail extends Mod {
+  css: string
+  js: string
+}
+
+export interface Site {
+  domain: string
+  mods: Mod[]
+  updated_at: number
+}
+
+export type EventKind = 'auth' | 'agent' | 'browser' | 'security' | 'mods'
+export type ActorType = 'web' | 'agent' | 'oauth' | 'browser' | 'system'
+
+export interface Actor {
+  type: ActorType
+  id: string
+  name: string
+}
+
+export interface ActivityEvent {
+  id: string
+  at: number
+  kind: EventKind
+  action: string
+  ip: string
+  location: string | null
+  actor: Actor
+  target: string | null
+  detail: Record<string, unknown>
+  ok: boolean
+}
+
+export interface ActivityPage {
+  events: ActivityEvent[]
+  next_before: number | null
+}
+
+export interface IpEntry {
+  ip: string
+  first_seen: number
+  last_seen: number
+  count: number
+  actors: Actor[]
+  last_action: string | null
+  trusted: boolean
+  /** Not in the contract yet; shown when the server sends it. */
+  location?: string | null
+}
+
+export interface Session {
+  id: string
+  current: boolean
+  ip: string
+  user_agent: string
+  created_at: number
+  last_seen_at: number
+}
+
+export interface LinkedBrowser {
+  id: string
+  name: string
+  user_agent: string
+  connected: boolean
+  last_ip: string | null
+  last_seen_at: number | null
+  created_at: number
+}
+
+export interface Token {
+  id: string
+  name: string
+  prefix: string
+  kind: 'agent' | 'oauth'
+  client: string | null
+  scopes: Scope[]
+  created_at: number
+  last_used_at: number | null
+  last_ip: string | null
+  expires_at: number | null
+}
+
+/** Ready-to-paste setup for each agent. Strings, with the secret already filled in. */
+export interface Setup {
+  claude_code: string
+  codex: string
+  gemini: string
+  cursor: string
+  generic_url: string
+}
+
+export interface CreatedToken {
+  token: Token
+  secret: string
+  setup: Setup
+}
+
+export interface DeviceRequest {
+  user_code: string
+  browser_name: string
+  created_at: number
+  expires_at: number
+  ip: string
+}
+
+export interface OAuthRequest {
+  id: string
+  client: { id: string; name: string; redirect_host: string }
+  scopes: Scope[]
+}
+
+/** The server's error sentence and machine code (`{ error, code }`), plus the HTTP status. */
+export class ApiError extends Error {
+  status: number
+  code: string
+  constructor(status: number, message: string, code = '') {
+    super(message)
+    this.status = status
+    this.code = code
+  }
+}
+
+/** Fired on any 401 from a signed-in view, so the shell can send you to sign in. */
+export const SIGNED_OUT_EVENT = 'ta:signed-out'
+
+// In-flight request count, for the top progress bar.
+let inflight = 0
+const listeners = new Set<() => void>()
+function bump(by: number) {
+  inflight += by
+  for (const fn of listeners) fn()
+}
+export const network = {
+  subscribe(fn: () => void) {
+    listeners.add(fn)
+    return () => {
+      listeners.delete(fn)
+    }
+  },
+  inflight: () => inflight,
+}
+
+type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE'
+
+const FALLBACK: Record<number, string> = {
+  400: 'That did not work. Check the details and try again.',
+  401: 'You are signed out.',
+  403: 'That is not allowed.',
+  404: 'Not found.',
+  429: 'Too many tries. Wait a few minutes and try again.',
+}
+
+/** The one fetch wrapper. Throws ApiError for non-2xx answers and for network failures (status 0). */
+export async function request<T>(method: Method, path: string, body?: unknown): Promise<T> {
+  bump(1)
+  try {
+    if (__TA_MOCK__) {
+      const { mockFetch } = await import('./mock')
+      const res = await mockFetch(method, path, body)
+      return await read<T>(res)
+    }
+    let res: Response
+    try {
+      res = await fetch(path, {
+        method,
+        credentials: 'include',
+        headers: body === undefined ? { Accept: 'application/json' } : { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      })
+    } catch {
+      throw new ApiError(0, 'Could not reach TamperAgent. Check your connection and try again.', 'network')
+    }
+    return await read<T>(res)
+  } finally {
+    bump(-1)
+  }
+}
+
+async function read<T>(res: Response): Promise<T> {
+  const text = await res.text()
+  let data: unknown = null
+  if (text) {
+    try {
+      data = JSON.parse(text)
+    } catch {
+      data = null
+    }
+  }
+  if (!res.ok) {
+    const err = (data ?? {}) as { error?: unknown; code?: unknown }
+    const message = typeof err.error === 'string' && err.error ? err.error : (FALLBACK[res.status] ?? `Something went wrong (${res.status}). Try again.`)
+    const e = new ApiError(res.status, message, typeof err.code === 'string' ? err.code : '')
+    if (res.status === 401) window.dispatchEvent(new Event(SIGNED_OUT_EVENT))
+    throw e
+  }
+  return data as T
+}
+
+const enc = encodeURIComponent
+
+export const api = {
+  // Sign in
+  start: (email: string) => request<{ ok: true }>('POST', '/api/auth/start', { email }),
+  verifyCode: (email: string, code: string) => request<{ user: User }>('POST', '/api/auth/verify', { email, code }),
+  verifyToken: (token: string) => request<{ user: User }>('POST', '/api/auth/verify', { token }),
+  signout: () => request<{ ok: true }>('POST', '/api/auth/signout'),
+  me: () => request<Me>('GET', '/api/me'),
+  updateSettings: (patch: Partial<Settings>) => request<{ settings: Settings }>('PATCH', '/api/settings', patch),
+
+  // Sites
+  sites: () => request<{ sites: Site[] }>('GET', '/api/sites').then((r) => r.sites),
+  mod: (id: string) => request<{ mod: ModDetail }>('GET', `/api/mods/${enc(id)}`).then((r) => r.mod),
+
+  // Activity and IPs
+  activity: (opts: { before?: number | null; kind?: EventKind | null; limit?: number } = {}) => {
+    const q = new URLSearchParams()
+    if (opts.before) q.set('before', String(opts.before))
+    q.set('limit', String(opts.limit ?? 50))
+    if (opts.kind) q.set('kind', opts.kind)
+    return request<ActivityPage>('GET', `/api/activity?${q}`)
+  },
+  ips: () => request<{ ips: IpEntry[] }>('GET', '/api/ips').then((r) => r.ips),
+  trustIp: (ip: string) => request<{ ok: true }>('POST', '/api/ips/trust', { ip }),
+
+  // Security
+  sessions: () => request<{ sessions: Session[] }>('GET', '/api/sessions').then((r) => r.sessions),
+  revokeSession: (id: string) => request<{ ok: true }>('DELETE', `/api/sessions/${enc(id)}`),
+  revokeOtherSessions: () => request<{ ok: true }>('POST', '/api/sessions/revoke-others'),
+  browsers: () => request<{ browsers: LinkedBrowser[] }>('GET', '/api/browsers').then((r) => r.browsers),
+  unlinkBrowser: (id: string) => request<{ ok: true }>('DELETE', `/api/browsers/${enc(id)}`),
+  tokens: () => request<{ tokens: Token[] }>('GET', '/api/tokens').then((r) => r.tokens),
+  createToken: (name: string, scopes: Scope[]) => request<CreatedToken>('POST', '/api/tokens', { name, scopes }),
+  revokeToken: (id: string) => request<{ ok: true }>('DELETE', `/api/tokens/${enc(id)}`),
+  panic: () => request<{ ok: true }>('POST', '/api/panic'),
+
+  // Linking a browser
+  device: (userCode: string) => request<DeviceRequest>('GET', `/api/device/${enc(userCode)}`),
+  approveDevice: (userCode: string) => request<{ ok: true }>('POST', '/api/device/approve', { user_code: userCode }),
+  denyDevice: (userCode: string) => request<{ ok: true }>('POST', '/api/device/deny', { user_code: userCode }),
+
+  // OAuth consent
+  oauthRequest: (id: string) => request<OAuthRequest>('GET', `/api/oauth/request/${enc(id)}`),
+  approveOAuth: (id: string) => request<{ redirect: string }>('POST', '/api/oauth/approve', { id }),
+  denyOAuth: (id: string) => request<{ redirect: string }>('POST', '/api/oauth/deny', { id }),
+}
+
+/** The public MCP endpoint agents connect to. */
+export const MCP_URL = 'https://api.tamperagent.com/mcp'

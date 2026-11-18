@@ -1,0 +1,22 @@
+{
+  "name": "tamperagent",
+  "version": "0.4.0",
+  "private": true,
+  "type": "module",
+  "description": "Chat with Claude in a Chrome side panel to change any website you visit.",
+  "scripts": {
+    "build": "esbuild node_modules/@anthropic-ai/sdk/index.mjs --bundle --format=esm --platform=browser --minify --outfile=extension/lib/anthropic.mjs",
+    "bridge": "node bridge/server.mjs",
+    "mcp": "node bridge/mcp-call.mjs",
+    "test:agent": "node test/agent-smoke.mjs",
+    "test": "node test/background.test.mjs && node test/cloud.test.mjs && npm --prefix server test",
+    "deploy": "bash ops/deploy/deploy.sh"
+  },
+  "devDependencies": {
+    "@anthropic-ai/sdk": "1.10.0",
+    "esbuild": "0.28.2"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2"
+  }
+}

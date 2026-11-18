@@ -1,0 +1,471 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { api, SCOPES, type LinkedBrowser, type Session, type Token } from '../api'
+import { Ago } from '../components/Ago'
+import { Confirm, ConfirmButton } from '../components/Confirm'
+import { Empty } from '../components/Empty'
+import { Loadable } from '../components/Loader'
+import { describeUserAgent, SCOPE_TEXT } from '../lib/labels'
+import { fullDate, shortDate } from '../lib/time'
+import { usePoll, type Poll } from '../lib/usePoll'
+import { TLink } from './motion'
+import { ViewHeader } from './ViewHeader'
+
+export function SecurityView() {
+  const sessions = usePoll(() => api.sessions(), [])
+  const browsers = usePoll(() => api.browsers(), [])
+  const tokens = usePoll(() => api.tokens(), [])
+
+  return (
+    <div className="view">
+      <ViewHeader title="Security" />
+      <div className="page page-wide">
+        <SessionsSection sessions={sessions} />
+        <BrowsersSection browsers={browsers} />
+        <TokensSection tokens={tokens} />
+        <DangerZone
+          onDone={async () => {
+            await Promise.all([browsers.reload(), tokens.reload()])
+          }}
+        />
+      </div>
+    </div>
+  )
+}
+
+function Section({ id, title, count, lede, action, children }: { id: string; title: string; count?: number; lede?: ReactNode; action?: ReactNode; children: ReactNode }) {
+  return (
+    <section aria-labelledby={id} className="sec">
+      <div className="sec-head">
+        <div className="section-head">
+          <h2 id={id} className="section-title">
+            {title}
+            {count ? <span className="section-count">{count}</span> : null}
+          </h2>
+          {lede ? <p className="section-lede">{lede}</p> : null}
+        </div>
+        {action ? <div className="sec-action">{action}</div> : null}
+      </div>
+      {children}
+    </section>
+  )
+}
+
+function LoadState<T>({ poll, label, empty, children }: { poll: Poll<T[]>; label: string; empty: ReactNode; children: (data: T[]) => ReactNode }) {
+  return (
+    <Loadable ready={Boolean(poll.data) || Boolean(poll.error)} label={label} className="loadable-inline">
+      {poll.error && !poll.data ? (
+        <Empty
+          compact
+          title={`Could not load ${label.replace(/^Loading /, '').replace(/…$/, '')}`}
+          hint={poll.error.message}
+          action={
+            <button className="btn btn-sm" onClick={() => void poll.reload()}>
+              Retry
+            </button>
+          }
+        />
+      ) : !poll.data?.length ? (
+        empty
+      ) : (
+        children(poll.data)
+      )}
+    </Loadable>
+  )
+}
+
+/** One inline confirm at a time per table. Backing out returns focus to the row's button. */
+function useRowAction() {
+  const [asking, setAskingState] = useState<string | null>(null)
+  const [error, setError] = useState('')
+  const refocus = useRef<string | null>(null)
+
+  useEffect(() => {
+    if (asking || !refocus.current) return
+    document.querySelector<HTMLElement>(`[data-row-act="${CSS.escape(refocus.current)}"]`)?.focus()
+    refocus.current = null
+  }, [asking])
+
+  const setAsking = (id: string | null) => {
+    if (!id) refocus.current = asking
+    setAskingState(id)
+  }
+  const run = async (fn: () => Promise<unknown>, fallback: string) => {
+    setError('')
+    try {
+      await fn()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : fallback)
+    }
+    setAskingState(null)
+  }
+  return { asking, setAsking, error, run }
+}
+
+function SessionsSection({ sessions }: { sessions: Poll<Session[]> }) {
+  const row = useRowAction()
+  const others = sessions.data?.filter((s) => !s.current).length ?? 0
+  return (
+    <Section
+      id="sessions-title"
+      title="Sessions"
+      count={sessions.data?.length}
+      lede="Places you're signed in to this dashboard."
+      action={
+        others ? (
+          <ConfirmButton
+            className="btn btn-sm"
+            question={others === 1 ? 'Sign out the other session?' : `Sign out ${others} other sessions?`}
+            confirmLabel="Sign out"
+            danger
+            onConfirm={() =>
+              row.run(async () => {
+                await api.revokeOtherSessions()
+                await sessions.reload()
+              }, 'Could not sign out the other sessions.')
+            }
+          >
+            Sign out other sessions
+          </ConfirmButton>
+        ) : null
+      }
+    >
+      <LoadState poll={sessions} label="Loading sessions…" empty={<Empty compact title="No sessions." />}>
+        {(list) => (
+          <table className="settings-table sec-table">
+            <thead>
+              <tr>
+                <th scope="col">Device</th>
+                <th scope="col" className="c-ip-col hide-sm">
+                  IP
+                </th>
+                <th scope="col" className="c-meta hide-sm">
+                  Signed in
+                </th>
+                <th scope="col" className="c-meta">
+                  Last active
+                </th>
+                <th scope="col" className="cell-act">
+                  <span className="visually-hidden">Actions</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.map((s) => (
+                <tr key={s.id} className={s.current ? 'current' : undefined}>
+                  <td title={s.user_agent}>
+                    <span className="cell-line">
+                      <span className="cell-text">{describeUserAgent(s.user_agent)}</span>
+                      {s.current ? <span className="tag tag-accent">This session</span> : null}
+                    </span>
+                    <span className="cell-sub mono show-sm">{s.ip}</span>
+                  </td>
+                  {row.asking === s.id ? (
+                    <td className="cell-act cell-confirm" colSpan={4}>
+                      <Confirm
+                        question="Sign out this session?"
+                        confirmLabel="Sign out"
+                        danger
+                        onCancel={() => row.setAsking(null)}
+                        onConfirm={() =>
+                          void row.run(async () => {
+                            await api.revokeSession(s.id)
+                            await sessions.reload()
+                          }, 'Could not sign out that session.')
+                        }
+                      />
+                    </td>
+                  ) : (
+                    <>
+                      <td className="c-ip-col hide-sm">
+                        <span className="mono">{s.ip}</span>
+                      </td>
+                      <td className="c-meta hide-sm" title={fullDate(s.created_at)}>
+                        {shortDate(s.created_at)}
+                      </td>
+                      <td className="c-meta">{s.current ? 'Now' : <Ago ts={s.last_seen_at} />}</td>
+                      <td className="cell-act">
+                        {s.current ? null : (
+                          <button className="btn btn-xs btn-quiet-danger" data-row-act={s.id} onClick={() => row.setAsking(s.id)}>
+                            Revoke
+                          </button>
+                        )}
+                      </td>
+                    </>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </LoadState>
+      {row.error ? (
+        <p className="error-text sec-error" role="alert">
+          {row.error}
+        </p>
+      ) : null}
+    </Section>
+  )
+}
+
+function BrowsersSection({ browsers }: { browsers: Poll<LinkedBrowser[]> }) {
+  const row = useRowAction()
+  return (
+    <Section id="browsers-title" title="Browsers" count={browsers.data?.length} lede="Chrome profiles running the TamperAgent extension. Agents act through these.">
+      <LoadState
+        poll={browsers}
+        label="Loading browsers…"
+        empty={
+          <Empty
+            compact
+            title="No browsers linked."
+            action={
+              <TLink className="btn btn-sm" to="/dashboard/connect#extension">
+                Link a browser
+              </TLink>
+            }
+          />
+        }
+      >
+        {(list) => (
+          <table className="settings-table sec-table">
+            <thead>
+              <tr>
+                <th scope="col">Browser</th>
+                <th scope="col" className="c-ip-col hide-sm">
+                  Last IP
+                </th>
+                <th scope="col" className="c-meta">
+                  Last seen
+                </th>
+                <th scope="col" className="c-meta hide-sm">
+                  Linked
+                </th>
+                <th scope="col" className="cell-act">
+                  <span className="visually-hidden">Actions</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.map((b) => (
+                <tr key={b.id}>
+                  <td title={b.user_agent}>
+                    <span className="cell-line">
+                      <span className={`conn-dot ${b.connected ? 'on' : ''}`} aria-hidden="true" />
+                      <span className="cell-text">{b.name}</span>
+                      <span className="visually-hidden">{b.connected ? ', connected' : ', not connected'}</span>
+                    </span>
+                    {b.last_ip ? <span className="cell-sub mono show-sm">{b.last_ip}</span> : null}
+                  </td>
+                  {row.asking === b.id ? (
+                    <td className="cell-act cell-confirm" colSpan={4}>
+                      <Confirm
+                        question="Unlink? Its mods stop syncing and agents lose it."
+                        confirmLabel="Unlink"
+                        danger
+                        onCancel={() => row.setAsking(null)}
+                        onConfirm={() =>
+                          void row.run(async () => {
+                            await api.unlinkBrowser(b.id)
+                            await browsers.reload()
+                          }, 'Could not unlink that browser.')
+                        }
+                      />
+                    </td>
+                  ) : (
+                    <>
+                      <td className="c-ip-col hide-sm">{b.last_ip ? <span className="mono">{b.last_ip}</span> : <span className="muted">—</span>}</td>
+                      <td className="c-meta">{b.connected ? <span className="ok-text">Connected</span> : b.last_seen_at ? <Ago ts={b.last_seen_at} /> : <span className="muted">Never</span>}</td>
+                      <td className="c-meta hide-sm" title={fullDate(b.created_at)}>
+                        {shortDate(b.created_at)}
+                      </td>
+                      <td className="cell-act">
+                        <button className="btn btn-xs btn-quiet-danger" data-row-act={b.id} onClick={() => row.setAsking(b.id)}>
+                          Unlink
+                        </button>
+                      </td>
+                    </>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </LoadState>
+      {row.error ? (
+        <p className="error-text sec-error" role="alert">
+          {row.error}
+        </p>
+      ) : null}
+    </Section>
+  )
+}
+
+function ScopeTags({ scopes }: { scopes: Token['scopes'] }) {
+  if (SCOPES.every((s) => scopes.includes(s))) {
+    return (
+      <span className="tag" title={SCOPES.map((s) => SCOPE_TEXT[s].text).join('\n')}>
+        All scopes
+      </span>
+    )
+  }
+  return (
+    <span className="scope-tags">
+      {scopes.map((s) => (
+        <span key={s} className="tag mono" title={SCOPE_TEXT[s]?.text}>
+          {s}
+        </span>
+      ))}
+    </span>
+  )
+}
+
+function TokensSection({ tokens }: { tokens: Poll<Token[]> }) {
+  const row = useRowAction()
+  return (
+    <Section
+      id="tokens-title"
+      title="Agent tokens"
+      count={tokens.data?.length}
+      lede="Tokens you made for CLI agents, and connectors you allowed with OAuth."
+    >
+      <LoadState
+        poll={tokens}
+        label="Loading tokens…"
+        empty={
+          <Empty
+            compact
+            title="No agents connected."
+            action={
+              <TLink className="btn btn-sm" to="/dashboard/connect">
+                Connect an agent
+              </TLink>
+            }
+          />
+        }
+      >
+        {(list) => (
+          <table className="settings-table sec-table token-table">
+            <thead>
+              <tr>
+                <th scope="col">Name</th>
+                <th scope="col" className="c-prefix hide-sm">
+                  Token
+                </th>
+                <th scope="col" className="c-scopes hide-md">
+                  Scopes
+                </th>
+                <th scope="col" className="c-meta">
+                  Last used
+                </th>
+                <th scope="col" className="c-ip-col hide-sm">
+                  Last IP
+                </th>
+                <th scope="col" className="cell-act">
+                  <span className="visually-hidden">Actions</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.map((t) => (
+                <tr key={t.id}>
+                  <td title={t.name}>
+                    <span className="cell-line">
+                      <span className="cell-text">{t.name}</span>
+                      <span className="kind-tag">{t.kind === 'oauth' ? 'OAuth' : 'Token'}</span>
+                    </span>
+                  </td>
+                  {row.asking === t.id ? (
+                    <td className="cell-act cell-confirm" colSpan={5}>
+                      <Confirm
+                        question={t.kind === 'oauth' ? `Disconnect ${t.client ?? t.name}?` : 'Revoke? Agents using it lose access.'}
+                        confirmLabel={t.kind === 'oauth' ? 'Disconnect' : 'Revoke'}
+                        danger
+                        onCancel={() => row.setAsking(null)}
+                        onConfirm={() =>
+                          void row.run(async () => {
+                            await api.revokeToken(t.id)
+                            await tokens.reload()
+                          }, 'Could not revoke that token.')
+                        }
+                      />
+                    </td>
+                  ) : (
+                    <>
+                      <td className="c-prefix hide-sm">
+                        <code className="mono">{t.prefix}…</code>
+                      </td>
+                      <td className="c-scopes hide-md">
+                        <ScopeTags scopes={t.scopes} />
+                      </td>
+                      <td className="c-meta">{t.last_used_at ? <Ago ts={t.last_used_at} /> : <span className="muted">Never</span>}</td>
+                      <td className="c-ip-col hide-sm">{t.last_ip ? <span className="mono">{t.last_ip}</span> : <span className="muted">—</span>}</td>
+                      <td className="cell-act">
+                        <button className="btn btn-xs btn-quiet-danger" data-row-act={t.id} onClick={() => row.setAsking(t.id)}>
+                          Revoke
+                        </button>
+                      </td>
+                    </>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </LoadState>
+      {row.error ? (
+        <p className="error-text sec-error" role="alert">
+          {row.error}
+        </p>
+      ) : null}
+    </Section>
+  )
+}
+
+function DangerZone({ onDone }: { onDone: () => Promise<void> }) {
+  const [asking, setAsking] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null)
+
+  const panic = async () => {
+    setBusy(true)
+    setNote(null)
+    try {
+      await api.panic()
+      await onDone()
+      setNote({ ok: true, text: 'Done. Every agent token and connector is revoked and every browser is disconnected.' })
+    } catch (e) {
+      setNote({ ok: false, text: e instanceof Error ? e.message : 'Could not disconnect everything. Try again.' })
+    } finally {
+      setBusy(false)
+      setAsking(false)
+    }
+  }
+
+  return (
+    <section aria-labelledby="danger-title" className="sec">
+      <h2 id="danger-title" className="section-title">
+        Danger zone
+      </h2>
+      <div className="danger-row">
+        <div className="danger-text">
+          <p className="danger-title">Disconnect everything</p>
+          <p className="section-lede">Revokes every agent token and connector and unlinks every browser; link them again from the extension. You stay signed in here.</p>
+        </div>
+        <div className="danger-action">
+          {asking ? (
+            <Confirm question="Disconnect all agents and browsers?" confirmLabel="Disconnect" danger busy={busy} onCancel={() => setAsking(false)} onConfirm={() => void panic()} />
+          ) : (
+            <button className="btn btn-sm btn-danger" onClick={() => setAsking(true)}>
+              Disconnect everything
+            </button>
+          )}
+        </div>
+      </div>
+      {note ? (
+        <p className={`form-note ${note.ok ? 'ok' : 'bad'}`} role={note.ok ? 'status' : 'alert'}>
+          {note.text}
+        </p>
+      ) : null}
+    </section>
+  )
+}

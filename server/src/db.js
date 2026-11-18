@@ -1,0 +1,231 @@
+// SQLite through node:sqlite (built into Node, no native add-ons). WAL mode, foreign keys on.
+// Migrations are numbered and run once each, in order.
+import fs from 'node:fs';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { config } from './config.js';
+
+const MIGRATIONS = [
+  `
+  CREATE TABLE users (
+    id TEXT PRIMARY KEY,
+    email TEXT NOT NULL UNIQUE,
+    created_at INTEGER NOT NULL,
+    last_signin_at INTEGER,
+    alert_new_ip INTEGER NOT NULL DEFAULT 1,
+    alert_new_browser INTEGER NOT NULL DEFAULT 1
+  );
+
+  -- One row per sign-in email: a 6-digit code and a link token, both stored hashed.
+  CREATE TABLE login_codes (
+    id TEXT PRIMARY KEY,
+    email TEXT NOT NULL,
+    code_hash TEXT NOT NULL,
+    link_hash TEXT NOT NULL UNIQUE,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    used_at INTEGER,
+    ip TEXT
+  );
+  CREATE INDEX login_codes_email ON login_codes(email, created_at);
+
+  CREATE TABLE sessions (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token_hash TEXT NOT NULL UNIQUE,
+    created_at INTEGER NOT NULL,
+    last_seen_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    ip TEXT,
+    user_agent TEXT,
+    revoked_at INTEGER
+  );
+  CREATE INDEX sessions_user ON sessions(user_id);
+
+  -- Agent tokens (ta_agent_) and browser tokens (ta_browser_).
+  CREATE TABLE tokens (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK (kind IN ('agent', 'browser')),
+    name TEXT NOT NULL,
+    prefix TEXT NOT NULL,
+    token_hash TEXT NOT NULL UNIQUE,
+    scopes TEXT NOT NULL DEFAULT '[]',
+    user_agent TEXT,
+    created_at INTEGER NOT NULL,
+    created_ip TEXT,
+    last_used_at INTEGER,
+    last_ip TEXT,
+    revoked_at INTEGER
+  );
+  CREATE INDEX tokens_user ON tokens(user_id, kind);
+
+  -- Browser linking (device flow).
+  CREATE TABLE device_codes (
+    id TEXT PRIMARY KEY,
+    device_hash TEXT NOT NULL UNIQUE,
+    user_code TEXT NOT NULL UNIQUE,
+    browser_name TEXT NOT NULL,
+    ip TEXT,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+    token_id TEXT
+  );
+
+  -- OAuth 2.1 for connectors (public clients, PKCE).
+  CREATE TABLE oauth_clients (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    redirect_uris TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    created_ip TEXT
+  );
+  CREATE TABLE oauth_requests (
+    id TEXT PRIMARY KEY,
+    client_id TEXT NOT NULL REFERENCES oauth_clients(id) ON DELETE CASCADE,
+    redirect_uri TEXT NOT NULL,
+    state TEXT,
+    code_challenge TEXT NOT NULL,
+    scopes TEXT NOT NULL,
+    resource TEXT,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    done_at INTEGER
+  );
+  CREATE TABLE oauth_codes (
+    code_hash TEXT PRIMARY KEY,
+    request_id TEXT NOT NULL,
+    client_id TEXT NOT NULL,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    redirect_uri TEXT NOT NULL,
+    code_challenge TEXT NOT NULL,
+    scopes TEXT NOT NULL,
+    expires_at INTEGER NOT NULL,
+    used_at INTEGER
+  );
+  -- One grant per authorized connector; access and refresh tokens hang off it.
+  CREATE TABLE oauth_grants (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    client_id TEXT NOT NULL,
+    client_name TEXT NOT NULL,
+    scopes TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    created_ip TEXT,
+    last_used_at INTEGER,
+    last_ip TEXT,
+    revoked_at INTEGER
+  );
+  CREATE TABLE oauth_tokens (
+    token_hash TEXT PRIMARY KEY,
+    grant_id TEXT NOT NULL REFERENCES oauth_grants(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK (kind IN ('access', 'refresh')),
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    used_at INTEGER,
+    revoked_at INTEGER
+  );
+  CREATE INDEX oauth_tokens_grant ON oauth_tokens(grant_id);
+
+  -- Mods, synced from linked browsers.
+  CREATE TABLE mods (
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    id TEXT NOT NULL,
+    browser_id TEXT,
+    domain TEXT NOT NULL,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    matches TEXT NOT NULL,
+    css TEXT NOT NULL DEFAULT '',
+    js TEXT NOT NULL DEFAULT '',
+    enabled INTEGER NOT NULL DEFAULT 1,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, id)
+  );
+
+  -- Everything that happened, with who and from where.
+  CREATE TABLE events (
+    id TEXT PRIMARY KEY,
+    user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+    at INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    action TEXT NOT NULL,
+    ip TEXT,
+    actor_type TEXT NOT NULL,
+    actor_id TEXT,
+    actor_name TEXT,
+    target TEXT,
+    detail TEXT NOT NULL DEFAULT '{}',
+    ok INTEGER NOT NULL DEFAULT 1,
+    user_agent TEXT
+  );
+  CREATE INDEX events_user_at ON events(user_id, at DESC);
+
+  -- Every address an account has been used from, keyed per IPv4 address or IPv6 /64.
+  CREATE TABLE known_ips (
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    ip_key TEXT NOT NULL,
+    ip TEXT NOT NULL,
+    first_seen INTEGER NOT NULL,
+    last_seen INTEGER NOT NULL,
+    count INTEGER NOT NULL DEFAULT 0,
+    actors TEXT NOT NULL DEFAULT '[]',
+    last_action TEXT,
+    trusted INTEGER NOT NULL DEFAULT 0,
+    alerted_at INTEGER,
+    PRIMARY KEY (user_id, ip_key)
+  );
+  `,
+];
+
+export function openDb(file = path.join(config.dataDir, 'tamperagent.db')) {
+  if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
+  const db = new DatabaseSync(file);
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+  db.exec('CREATE TABLE IF NOT EXISTS migrations (n INTEGER PRIMARY KEY, at INTEGER NOT NULL)');
+  const done = new Set(db.prepare('SELECT n FROM migrations').all().map((r) => r.n));
+  MIGRATIONS.forEach((sql, i) => {
+    if (done.has(i + 1)) return;
+    db.exec('BEGIN');
+    try {
+      db.exec(sql);
+      db.prepare('INSERT INTO migrations (n, at) VALUES (?, ?)').run(i + 1, Date.now());
+      db.exec('COMMIT');
+    } catch (e) {
+      db.exec('ROLLBACK');
+      throw e;
+    }
+  });
+  return db;
+}
+
+// Small helpers so call sites stay short. Statements are cached per SQL string.
+export function helpers(db) {
+  const cache = new Map();
+  const stmt = (sql) => {
+    let s = cache.get(sql);
+    if (!s) cache.set(sql, (s = db.prepare(sql)));
+    return s;
+  };
+  return {
+    db,
+    get: (sql, ...args) => stmt(sql).get(...args),
+    all: (sql, ...args) => stmt(sql).all(...args),
+    run: (sql, ...args) => stmt(sql).run(...args),
+    tx(fn) {
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        const out = fn();
+        db.exec('COMMIT');
+        return out;
+      } catch (e) {
+        db.exec('ROLLBACK');
+        throw e;
+      }
+    },
+  };
+}

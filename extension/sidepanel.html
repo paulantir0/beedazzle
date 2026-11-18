@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>TamperAgent</title>
+    <link rel="stylesheet" href="sidepanel.css" />
+  </head>
+  <body>
+    <header>
+      <div class="brand"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M1.5 5.5h13" stroke="currentColor" stroke-width="1.4"/><path d="M5 11l4.5-4.5 1.5 1.5L6.5 12.5H5z" fill="currentColor"/></svg>tamperagent</div>
+      <div class="header-actions">
+        <button id="new-chat" class="ghost" type="button">New chat</button>
+        <button id="toggle-settings" class="ghost icon" type="button" aria-label="Settings" title="Settings">
+          <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2 4h12M2 8h12M2 12h12"/><circle cx="5" cy="4" r="1.7" fill="var(--bg)"/><circle cx="11" cy="8" r="1.7" fill="var(--bg)"/><circle cx="7" cy="12" r="1.7" fill="var(--bg)"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <section id="banner" class="banner" hidden>
+      <p><strong>One more step.</strong> Chrome needs your OK before TamperAgent can change pages.
+        On the page that opens, turn on <strong>Allow User Scripts</strong>, then come back here.</p>
+      <button id="open-details" class="primary" type="button">Open TamperAgent settings in Chrome</button>
+    </section>
+
+    <section id="settings" class="settings" hidden>
+      <label for="brain">Who answers</label>
+      <select id="brain">
+        <option value="cloud">Your agents, through TamperAgent Cloud</option>
+        <option value="local">Your agents, through the local bridge (development)</option>
+        <option value="api">Claude, with your own API key</option>
+      </select>
+      <div id="cloud-fields">
+        <p id="cloud-state" class="hint"></p>
+        <div class="row">
+          <button id="link" class="primary" type="button">Link this browser</button>
+          <button id="unlink" class="ghost" type="button" hidden>Unlink</button>
+          <a id="dashboard" class="ghost-link" href="https://tamperagent.com/dashboard" target="_blank" rel="noreferrer">Dashboard</a>
+        </div>
+      </div>
+      <p id="local-hint" class="hint">Run <code>npm run bridge</code> in the TamperAgent folder, then connect your coding agent to
+        <code>http://127.0.0.1:8799/mcp</code>.</p>
+      <div id="api-fields">
+        <label for="api-key">Claude API key</label>
+        <input id="api-key" type="password" placeholder="sk-ant-…" autocomplete="off" spellcheck="false" />
+        <p class="hint">Get one at <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer">console.anthropic.com</a>.
+          It stays in this browser and is only sent to Anthropic.</p>
+        <label for="model">Model</label>
+        <select id="model"></select>
+      </div>
+      <div class="row">
+        <button id="save-settings" class="primary" type="button">Save</button>
+        <button id="remove-key" class="ghost" type="button">Remove key</button>
+      </div>
+    </section>
+
+    <section class="site">
+      <div class="site-head">
+        <span id="site-host" class="site-host"></span>
+        <span id="site-count" class="site-count"></span>
+      </div>
+      <ul id="mod-list" class="mod-list"></ul>
+    </section>
+
+    <main id="log" class="log" aria-live="polite">
+      <div id="empty" class="empty">
+        <p>Tell TamperAgent what to change on this page. Changes stay on the site until you turn them off.</p>
+        <div class="chips">
+          <button type="button" class="chip">Make this page dark</button>
+          <button type="button" class="chip">Hide everything except the main content</button>
+          <button type="button" class="chip">Make the text bigger and easier to read</button>
+        </div>
+      </div>
+    </main>
+
+    <div id="agent-status" class="agent-status" hidden></div>
+    <footer class="composer">
+      <textarea id="input" rows="2" placeholder="e.g. hide the sidebar"></textarea>
+      <button id="send" class="primary" type="button">Send</button>
+    </footer>
+
+    <script type="module" src="sidepanel.js"></script>
+  </body>
+</html>

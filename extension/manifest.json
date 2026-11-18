@@ -1,0 +1,38 @@
+{
+  "manifest_version": 3,
+  "name": "TamperAgent",
+  "version": "0.4.0",
+  "description": "Change any website by asking. Your AI agent reads and edits the pages you see, and the changes stay.",
+  "minimum_chrome_version": "135",
+  "permissions": [
+    "userScripts",
+    "scripting",
+    "storage",
+    "sidePanel",
+    "alarms",
+    "debugger",
+    "cookies"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "action": {
+    "default_title": "Open TamperAgent"
+  },
+  "commands": {
+    "open-palette": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+K",
+        "mac": "Command+Shift+K"
+      },
+      "description": "Open the TamperAgent menu on this page"
+    }
+  }
+}

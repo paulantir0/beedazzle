@@ -1,0 +1,17 @@
+{
+  "name": "tamperagent-server",
+  "version": "0.4.0",
+  "private": true,
+  "type": "module",
+  "description": "TamperAgent API: sign-in, dashboard API, browser relay, OAuth and the MCP endpoint for agents.",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "start": "node src/main.js",
+    "dev": "TA_DEV=1 node --watch src/main.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "ws": "8.23.0"
+  }
+}
