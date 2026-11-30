@@ -39,7 +39,7 @@ Conventions: JSON in and out; timestamps are epoch milliseconds; ids are prefixe
 - `GET /api/browsers` → `{ browsers: [ { id, name, user_agent, connected: bool, version, user_scripts: bool | null, last_ip, last_seen_at, created_at } ] }`
 - `DELETE /api/browsers/:id` → unlink a browser (its token dies and its socket is closed).
 - `GET /api/tokens` → `{ tokens: [ { id, name, prefix, kind: "agent"|"oauth", client: string | null, scopes: string[], created_at, last_used_at, last_ip, expires_at } ] }` (active only)
-- `POST /api/tokens` `{ name, scopes?: string[] }` → `{ token: { …above }, secret: "ta_agent_…", setup: { claude_code, codex, gemini, cursor, generic_url, agent_prompt } }` (secret shown once). `agent_prompt` is one prompt to paste into any agent: it adds the MCP server to that agent's config, asks for a restart, then calls `status`.
+- `POST /api/tokens` `{ name, scopes?: string[] }` → `{ token: { …above }, secret: "ta_agent_…", setup: { claude_code, codex, gemini, cursor, generic_url, agent_prompt } }` (secret shown once). `agent_prompt` is one prompt to paste into any agent: it adds the MCP server to that agent's config, installs the launcher (`launcher/tamperagent-launcher.mjs`) as a login service so panel and menu messages are answered with no session open, asks for a restart, then calls `status`.
 - `DELETE /api/tokens/:id` → revoke. `POST /api/panic` → revoke every agent and OAuth token and unlink every browser (their tokens die; link again from the extension).
 - Scopes: `read` (pages, tabs, screenshots), `act` (click/type/navigate/tabs), `mods` (save/delete mods), `code` (run_js, raw DevTools protocol), `network` (network and console logs), `sensitive` (cookies). The default for a new token is all of them.
 

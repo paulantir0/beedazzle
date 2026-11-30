@@ -107,6 +107,7 @@ test('create an agent token; MCP needs it', async () => {
   assert.match(r.body.setup.claude_code, /claude mcp add/);
   assert.ok(r.body.setup.agent_prompt.includes(r.body.setup.claude_code));
   assert.ok(r.body.setup.agent_prompt.includes('/dashboard/setup'));
+  assert.ok(r.body.setup.agent_prompt.includes('/download/tamperagent-launcher.mjs'), 'the prompt installs the launcher');
   const noAuth = await fetch(`${BASE}/mcp`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
   assert.equal(noAuth.status, 401);
   assert.match(noAuth.headers.get('www-authenticate'), /resource_metadata=/);

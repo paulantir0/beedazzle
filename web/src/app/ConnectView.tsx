@@ -66,7 +66,7 @@ export function ConnectView() {
             </h2>
             <p className="section-lede">
               For Claude Code, Codex, Gemini CLI, Cursor or any agent that runs on your machine. Paste the prompt into it: it adds TamperAgent to its own
-              settings and checks the connection.
+              settings, sets up the launcher so your messages are answered with no session open, and checks the connection.
             </p>
           </div>
           <AgentPrompt />

@@ -293,6 +293,10 @@ export function Docs() {
                   Paste it into your agent and send it. The agent adds a server called <code>tamperagent</code> to its own settings and keeps every setting that
                   was already there.
                 </li>
+                <li>
+                  It also installs the <a href="#launcher">launcher</a> as a login service on macOS or Linux, so what you type in the menu is answered even when
+                  no agent session is open.
+                </li>
                 <li>The agent asks you to restart its session. Do that, so the TamperAgent tools load.</li>
                 <li>
                   After the restart it calls the <code>status</code> tool and tells you what it says: which browsers are linked and connected, and what its token
@@ -419,7 +423,8 @@ export function Docs() {
             </h2>
             <p className="docs-lede">
               Usually a message waits until your agent listens. The launcher is a small program on your computer that listens for you: each message starts your
-              agent in the background, and its answer shows up in the menu or panel.
+              agent in the background, and its answer shows up in the menu or panel. The setup prompt installs it for you on macOS and Linux, starting at login;
+              these steps are for doing it by hand.
             </p>
             <div className="docs-tile">
               <ol className="docs-steps">
@@ -431,7 +436,8 @@ export function Docs() {
                   <CopyLine text={`curl -fsSLo ~/tamperagent-launcher.mjs ${window.location.origin}/download/tamperagent-launcher.mjs`} name="Copy the download command" />
                 </li>
                 <li>
-                  Run it in a terminal with your token, and leave it running:
+                  Run it in a terminal with your token, and leave it running. Or put the token in <code>~/.tamperagent/token</code> (private: chmod 600) and leave
+                  out <code>TAMPERAGENT_TOKEN</code>:
                   <Shape where="run in a terminal" code={`TAMPERAGENT_TOKEN=${TOKEN} node ~/tamperagent-launcher.mjs`} label="Starting the launcher" />
                 </li>
                 <li>Ask from the menu or the side panel. Your agent works in the background and answers in the chat.</li>

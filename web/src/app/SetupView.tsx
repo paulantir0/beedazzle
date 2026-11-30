@@ -117,7 +117,7 @@ export function SetupView() {
             summary={s?.agent.name ? `${s.agent.name} has connected.` : undefined}
           >
             <p className="step-lede">
-              Paste one prompt into your agent. It adds TamperAgent to its own settings, asks you to restart it, then checks that it can reach your browser.
+              Paste one prompt into your agent. It adds TamperAgent to its own settings, sets up the launcher so your messages are answered even with no session open, asks you to restart it, then checks that it can reach your browser.
             </p>
             <AgentPrompt onCreated={() => setPromptMade(true)} />
             {promptMade ? (

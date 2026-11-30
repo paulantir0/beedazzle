@@ -18,7 +18,8 @@
 //   --once                               answer one message, then exit
 // Environment:
 //   TAMPERAGENT_TOKEN    an agent token from https://tamperagent.com/dashboard/connect (needs "Read" at least;
-//                        the agent can only do what the token allows)
+//                        the agent can only do what the token allows). Without it, the token is read from
+//                        ~/.tamperagent/token (keep that file private: chmod 600), which suits a login service.
 //   TAMPERAGENT_MCP_URL  default https://api.tamperagent.com/mcp; http://127.0.0.1:8799/mcp for the local bridge
 //
 // No dependencies: Node 18 or later.
@@ -28,9 +29,17 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const MCP_URL = process.env.TAMPERAGENT_MCP_URL || 'https://api.tamperagent.com/mcp';
-const TOKEN = process.env.TAMPERAGENT_TOKEN || '';
+const TOKEN_FILE = path.join(os.homedir(), '.tamperagent', 'token');
+const TOKEN = (() => {
+  if (process.env.TAMPERAGENT_TOKEN) return process.env.TAMPERAGENT_TOKEN.trim();
+  try {
+    return fs.readFileSync(TOKEN_FILE, 'utf8').trim();
+  } catch {
+    return '';
+  }
+})();
 const WAIT_SECONDS = 240;
 
 // ---------- options ----------
@@ -51,7 +60,8 @@ function options(argv) {
       console.log(VERSION);
       process.exit(0);
     } else if (a === '--help' || a === '-h') {
-      console.log(fs.readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(1, 24).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
+      const lines = fs.readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(1);
+      console.log(lines.slice(0, lines.findIndex((l) => !l.startsWith('//'))).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
       process.exit(0);
     } else fail(`Unknown option ${a}. Try --help.`);
   }
@@ -278,7 +288,7 @@ async function answer(message) {
 }
 
 async function main() {
-  if (!TOKEN && !/127\.0\.0\.1|localhost/.test(MCP_URL)) fail('Set TAMPERAGENT_TOKEN to an agent token from https://tamperagent.com/dashboard/connect.');
+  if (!TOKEN && !/127\.0\.0\.1|localhost/.test(MCP_URL)) fail(`Set TAMPERAGENT_TOKEN, or put the token in ${TOKEN_FILE}. Make one at https://tamperagent.com/dashboard/connect.`);
   const status = await callTool('status').catch((e) => fail(e.message));
   let ready = null;
   try {
