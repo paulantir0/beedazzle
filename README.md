@@ -64,6 +64,11 @@ Sign in at [tamperagent.com](https://tamperagent.com) with your email. The dashb
 
 ![Setup](docs/screenshots/setup.png)
 
+No agent session open? Run the **launcher** (`launcher/tamperagent-launcher.mjs`, also at
+tamperagent.com/download/tamperagent-launcher.mjs) with an agent token: it listens for your messages
+and starts Claude Code, Codex, Cursor's agent or Gemini CLI in the background for each one, with only
+TamperAgent's tools.
+
 No account? Settings also offers **a model of your choice, with your own API key** (the panel calls
 Anthropic, OpenAI, Google Gemini or OpenRouter directly) and a **local bridge** for offline development
 (`npm run bridge`).

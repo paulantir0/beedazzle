@@ -22,6 +22,7 @@ const TOC: { id: string; label: string; sub?: boolean }[] = [
   { id: 'claude-ai', label: 'Claude.ai', sub: true },
   { id: 'chatgpt', label: 'ChatGPT', sub: true },
   { id: 'ask', label: 'Ask for a change' },
+  { id: 'launcher', label: 'Answer without a session open' },
   { id: 'permissions', label: 'Permissions and safety' },
   { id: 'own-key', label: 'Use your own API key' },
   { id: 'trouble', label: 'If something goes wrong' },
@@ -113,7 +114,12 @@ const TROUBLE: { sign: string; fix: ReactNode }[] = [
   },
   {
     sign: 'The menu says “No agent is listening right now”.',
-    fix: 'Your message isn’t lost: it waits and is picked up when your agent next listens. Check that the agent is running.',
+    fix: (
+      <>
+        Your message isn’t lost: it waits and is picked up when your agent next listens. Check that the agent is running, or run the{' '}
+        <a href="#launcher">launcher</a> so one always answers.
+      </>
+    ),
   },
   {
     sign: 'Your agent says its token isn’t allowed to use a tool.',
@@ -368,7 +374,7 @@ export function Docs() {
                   </li>
                   <li>
                     Type what to change and press <Keys keys={['Enter']} />. The line under the box says whether your agent is listening. If none is, your message
-                    waits and is picked up when your agent next listens.
+                    waits and is picked up when your agent next listens, or run the <a href="#launcher">launcher</a> so one always is.
                     <ul className="docs-ideas" aria-label="Things to try">
                       <li>“Make this page dark, with a switch to turn it off”</li>
                       <li>“Hide the recommendations sidebar”</li>
@@ -403,6 +409,40 @@ export function Docs() {
             <p className="docs-note">
               You can also ask your agent where you normally talk to it: “hide the Shorts shelf on YouTube”, “make Hacker News dark”. Sites in the dashboard lists
               every site you’ve changed, what each mod does, and its code.
+            </p>
+          </section>
+
+          {/* ---- launcher ---- */}
+          <section className="docs-sec" id="launcher" aria-labelledby="launcher-title">
+            <h2 id="launcher-title" className="docs-h2">
+              Answer without a session open
+            </h2>
+            <p className="docs-lede">
+              Usually a message waits until your agent listens. The launcher is a small program on your computer that listens for you: each message starts your
+              agent in the background, and its answer shows up in the menu or panel.
+            </p>
+            <div className="docs-tile">
+              <ol className="docs-steps">
+                <li>
+                  Make an agent token in <Link to="/dashboard/connect">Connect</Link>, or use the one from your setup prompt.
+                </li>
+                <li>
+                  Download the launcher. It is one file with nothing to install, and needs Node 18 or later.
+                  <CopyLine text={`curl -fsSLo ~/tamperagent-launcher.mjs ${window.location.origin}/download/tamperagent-launcher.mjs`} name="Copy the download command" />
+                </li>
+                <li>
+                  Run it in a terminal with your token, and leave it running:
+                  <Shape where="run in a terminal" code={`TAMPERAGENT_TOKEN=${TOKEN} node ~/tamperagent-launcher.mjs`} label="Starting the launcher" />
+                </li>
+                <li>Ask from the menu or the side panel. Your agent works in the background and answers in the chat.</li>
+              </ol>
+            </div>
+            <p className="docs-note">
+              It starts the first agent it finds: Claude Code, Codex, Cursor’s agent or Gemini CLI. Choose one with <code>--agent codex</code>, or any other program
+              with <code>--command "my-agent {'{prompt}'}"</code>. The agent gets TamperAgent’s tools and nothing else on your computer: Claude Code runs with no
+              shell and no file access, and Codex in a read-only sandbox. It can do what the token allows. For Gemini CLI, add <code>"trust": true</code> to the
+              tamperagent server in <code>~/.gemini/settings.json</code> so it can use the tools with nobody there to approve them. Messages are answered one at a
+              time; <Keys keys={['Ctrl', 'C']} /> stops it.
             </p>
           </section>
 

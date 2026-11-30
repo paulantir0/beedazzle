@@ -42,6 +42,10 @@ docs/API.md is the contract between the parts; docs/SECURITY.md is the security 
   up, plain below.
   web/src/components/Brand.tsx draws both; extension/icons/icon.svg and icon-small.svg, web/public/brand/ and
   store/art.html hold copies. `bash scripts/render-icons.sh` re-renders the extension's PNG icons.
+- `launcher/tamperagent-launcher.mjs`: one dependency-free file people run on their computer (`npm run launcher`, served at
+  /download/ by web's prebuild). It listens with wait_for_message and starts their agent CLI headless for each message
+  (Claude Code with only TamperAgent's tools, Codex read-only, Cursor, Gemini, or any --command), then posts its answer
+  with reply. test/cloud.test.mjs drives it with test/fake-agent.mjs.
 - `bridge/`: the older local MCP bridge for offline development (`npm run bridge`).
 - `ops/`: provision.sh and deploy.sh (Lightsail + Caddy + systemd), Porkbun DNS, Resend setup.
 

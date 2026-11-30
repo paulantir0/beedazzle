@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "dev:mock": "vite --mode mock",
-    "prebuild": "node ../scripts/pack-extension.mjs public/download/tamperagent-extension.zip",
+    "prebuild": "node ../scripts/pack-extension.mjs public/download/tamperagent-extension.zip && cp ../launcher/tamperagent-launcher.mjs public/download/",
     "build": "tsc -b && vite build",
     "typecheck": "tsc -b",
     "preview": "vite preview"

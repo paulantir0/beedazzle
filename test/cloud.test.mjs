@@ -222,6 +222,37 @@ try {
   assert.match((await waiting).text, /make it dark/);
   step('a message from the panel or keybind menu reaches wait_for_message');
 
+  // The launcher: nobody has an agent session open, a message comes in, and an agent is started for
+  // it (a stand-in here), works through TamperAgent and its answer lands in the chat.
+  {
+    const { spawn } = await import('node:child_process');
+    const fs = await import('node:fs');
+    const os = await import('node:os');
+    const path = await import('node:path');
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'ta-launcher-'));
+    const file = (rel) => new URL(rel, import.meta.url).pathname;
+    const launcher = spawn(process.execPath, [file('../launcher/tamperagent-launcher.mjs'), '--once', '--command', `"${process.execPath}" "${file('./fake-agent.mjs')}" {prompt}`], {
+      env: { ...process.env, HOME: home, TAMPERAGENT_TOKEN: agentSecret, TAMPERAGENT_MCP_URL: `${BASE}/mcp` },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let out = '';
+    launcher.stdout.on('data', (d) => (out += d));
+    launcher.stderr.on('data', (d) => (out += d));
+    const exited = new Promise((resolve) => launcher.on('close', resolve));
+    for (let i = 0; i < 50 && !/answers your messages/.test(out); i++) await wait(100);
+    assert.match(out, /answers your messages/, out);
+    await wait(300);
+    const asked = await new Promise((resolve) => runtimeMessage.fns[0]({ type: 'tamperagent-chat', text: 'what does this page say?', tabId: 7 }, {}, resolve));
+    assert.ok(asked.ok && asked.agentListening, `the extension sees the launcher listening: ${JSON.stringify(asked)}`);
+    const answered = () => store.session.agentLog.find((e) => e.type === 'reply' && /^You asked "what does this page say\?"/.test(e.text));
+    for (let i = 0; i < 100 && !answered(); i++) await wait(100);
+    assert.ok(answered(), `the answer reaches the chat (launcher said: ${out})`);
+    assert.match(answered().text, /This domain is for use in examples/);
+    assert.equal(await exited, 0, out);
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+  step('with nobody listening, the launcher starts an agent for a message and its answer lands in the chat');
+
   assert.equal(json(await call('toggle_mod', { id: saved.id, enabled: false })).enabled, false);
   await wait(700);
   assert.equal((await web('GET', '/api/sites')).body.sites[0].mods[0].enabled, false);

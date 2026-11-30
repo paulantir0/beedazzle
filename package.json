@@ -8,6 +8,7 @@
     "build": "esbuild node_modules/@anthropic-ai/sdk/index.mjs --bundle --format=esm --platform=browser --minify --outfile=extension/lib/anthropic.mjs",
     "bridge": "node bridge/server.mjs",
     "mcp": "node bridge/mcp-call.mjs",
+    "launcher": "node launcher/tamperagent-launcher.mjs",
     "test:agent": "node test/agent-smoke.mjs",
     "test": "node test/background.test.mjs && node test/cloud.test.mjs && node test/providers.test.mjs && npm --prefix server test",
     "deploy": "bash ops/deploy/deploy.sh"
