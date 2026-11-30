@@ -64,8 +64,9 @@ Sign in at [tamperagent.com](https://tamperagent.com) with your email. The dashb
 
 ![Setup](docs/screenshots/setup.png)
 
-No account? Settings also offers **Claude, with your own API key** (the panel calls the Claude API
-directly) and a **local bridge** for offline development (`npm run bridge`).
+No account? Settings also offers **a model of your choice, with your own API key** (the panel calls
+Anthropic, OpenAI, Google Gemini or OpenRouter directly) and a **local bridge** for offline development
+(`npm run bridge`).
 
 ## Tools agents get
 

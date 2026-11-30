@@ -28,7 +28,7 @@
       <select id="brain">
         <option value="cloud">Your agents, through TamperAgent Cloud</option>
         <option value="local">Your agents, through the local bridge (development)</option>
-        <option value="api">Claude, with your own API key</option>
+        <option value="api">A model of your choice, with your own API key</option>
       </select>
       <div id="cloud-fields">
         <p id="cloud-state" class="hint"></p>
@@ -41,12 +41,15 @@
       <p id="local-hint" class="hint">Run <code>npm run bridge</code> in the TamperAgent folder, then connect your coding agent to
         <code>http://127.0.0.1:8799/mcp</code>.</p>
       <div id="api-fields">
-        <label for="api-key">Claude API key</label>
+        <label for="provider">Provider</label>
+        <select id="provider"></select>
+        <label for="api-key" id="api-key-label">API key</label>
         <input id="api-key" type="password" placeholder="sk-ant-…" autocomplete="off" spellcheck="false" />
-        <p class="hint">Get one at <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer">console.anthropic.com</a>.
-          It stays in this browser and is only sent to Anthropic.</p>
+        <p class="hint">Get one at <a id="key-link" href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer">console.anthropic.com</a>.
+          It stays in this browser and is only sent to <span id="key-owner">Anthropic</span>.</p>
         <label for="model">Model</label>
         <select id="model"></select>
+        <p id="model-hint" class="hint" hidden></p>
       </div>
       <div class="row">
         <button id="save-settings" class="primary" type="button">Save</button>

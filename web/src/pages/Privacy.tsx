@@ -4,7 +4,7 @@ import { Wordmark } from '../components/Brand'
 import { setTitle } from '../lib/title'
 import '../styles/doc.css'
 
-const UPDATED = '21 November 2026'
+const UPDATED = '29 November 2026'
 const CONTACT = 'support@tamperagent.com'
 
 /** The privacy policy. Linked from the Chrome Web Store listing, the site footer and Settings. */
@@ -53,8 +53,10 @@ export function Privacy() {
             way.
           </li>
           <li>
-            <strong>Claude with your own API key.</strong> The side panel sends your conversation and the page content needed for it straight to Anthropic's API
-            (api.anthropic.com) with the key you entered. Your key stays in the extension's local storage. Anthropic's own terms and privacy policy apply to that data.
+            <strong>A model with your own API key.</strong> The side panel and the menu send your conversation and the page content needed for it straight to the
+            provider you picked, with the key you entered: Anthropic (api.anthropic.com), OpenAI (api.openai.com), Google (generativelanguage.googleapis.com) or
+            OpenRouter (openrouter.ai, which passes it on to the model you chose). Your keys stay in the extension's local storage, and each is sent only to its own
+            provider. That provider's own terms and privacy policy apply to that data.
           </li>
           <li>
             <strong>Local bridge.</strong> For development, the extension talks to a program on your own computer (127.0.0.1) and nothing leaves your machine through

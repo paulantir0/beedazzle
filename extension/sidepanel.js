@@ -1,9 +1,11 @@
 // TamperAgent side panel: the chat UI, the per-site list of mods, and settings.
-// In Claude API mode the panel runs the conversation itself. In local-agent mode it sends the
+// In API mode (the user's own key for Anthropic, OpenAI, Google or OpenRouter) the panel runs the
+// conversation itself. In local-agent mode it sends the
 // user's messages to the bridge, and the background worker carries out the agent's requests;
 // the panel shows what happened from the shared log in session storage.
 import Anthropic from './lib/anthropic.mjs';
-import { MODELS, DEFAULT_MODEL, runTurn } from './agent.js';
+import { MODELS as CLAUDE_MODELS } from './agent.js';
+import { PROVIDERS, API_SETTING_KEYS, apiSettings, listModels, pickModel, runChat, providerErrorText } from './providers.js';
 import { getMods, userScriptsOn, registerAll, editLog } from './shared.js';
 import { activeTab, editable, modsFor, modSummary, execTool, deleteMod, setEnabled, readPage, describeTool, describeResult } from './actions.js';
 
@@ -11,14 +13,15 @@ const $ = (id) => document.getElementById(id);
 const J = JSON.stringify;
 
 const state = {
-  brain: 'cloud',        // 'cloud' or 'local': the user's agents answer (through TamperAgent Cloud or the local bridge); 'api': Claude with the user's key
+  brain: 'cloud',        // 'cloud' or 'local': the user's agents answer (through TamperAgent Cloud or the local bridge); 'api': a model with the user's key
   bridge: null,          // { connected, agentListening } as reported by the background worker
   waiting: null,         // the "waiting for the agent" line in local mode
   rendered: new Map(),   // local-agent log entry id -> its element in the chat
-  apiKey: '',
-  model: DEFAULT_MODEL,
-  messages: [],          // the Claude conversation for this chat (API mode)
-  outlined: new Set(),   // URLs whose outline Claude has already been sent in this chat
+  provider: 'anthropic', // API mode: whose model answers (providers.js)
+  keys: {},              // provider -> the user's API key for it
+  models: {},            // provider -> the model chosen for it
+  messages: [],          // the conversation for this chat (API mode), in the provider's own format
+  outlined: new Set(),   // URLs whose outline the model has already been sent in this chat
   running: false,
   abort: null,
   pageErrors: [],        // errors mods threw on page loads since the last message
@@ -61,7 +64,10 @@ function renderReply(el, text) {
   }
 }
 
-// ---------- Claude API mode ----------
+// ---------- API mode ----------
+
+const currentKey = () => state.keys[state.provider] || '';
+const currentModel = () => state.models[state.provider] || PROVIDERS[state.provider].fallbackModel;
 
 // The context sent with each user message: the page, its saved mods, and recent errors.
 async function buildUserMessage(tab, text) {
@@ -89,6 +95,8 @@ async function buildUserMessage(tab, text) {
 }
 
 function apiErrorText(e) {
+  const fromProvider = providerErrorText(e);
+  if (fromProvider) return fromProvider;
   if (e instanceof Anthropic.AuthenticationError) return 'Your API key was rejected. Check it in settings.';
   if (e instanceof Anthropic.PermissionDeniedError) return 'This API key is not allowed to use that model.';
   if (e instanceof Anthropic.RateLimitError) return 'Rate limited by the Claude API. Wait a moment and try again.';
@@ -97,7 +105,7 @@ function apiErrorText(e) {
   return e?.message || String(e);
 }
 
-async function sendToClaude(text, tab) {
+async function sendToModel(text, tab) {
   addLine('user', text);
   state.running = true;
   state.abort = new AbortController();
@@ -107,7 +115,6 @@ async function sendToClaude(text, tab) {
   const { content, outlinedUrl } = await buildUserMessage(tab, text);
   state.messages.push({ role: 'user', content });
 
-  const client = new Anthropic({ apiKey: state.apiKey, dangerouslyAllowBrowser: true });
   let reply = null;
   let replyText = '';
   let working = addLine('notice working', 'Thinking');
@@ -142,10 +149,11 @@ async function sendToClaude(text, tab) {
   };
 
   try {
-    await runTurn({
+    await runChat({
+      provider: state.provider,
       Anthropic,
-      client,
-      model: state.model,
+      apiKey: currentKey(),
+      model: currentModel(),
       messages: state.messages,
       signal: state.abort.signal,
       execTool: (name, input) => execTool(name, input, tab),
@@ -255,7 +263,7 @@ async function send(text) {
   }
   $('input').value = '';
   if (state.brain !== 'api') return sendToAgent(text, tab);
-  return sendToClaude(text, tab);
+  return sendToModel(text, tab);
 }
 
 async function newChat() {
@@ -283,8 +291,8 @@ function renderComposer() {
         ? 'Reconnecting to TamperAgent…'
         : state.brain === 'local' && s && !s.connected
           ? 'Start the bridge first: npm run bridge'
-          : state.brain === 'api' && !state.apiKey
-            ? 'Add your Claude API key in settings first'
+          : state.brain === 'api' && !currentKey()
+            ? `Add your ${PROVIDERS[state.provider].name} API key in settings first`
             : null;
   const send = $('send');
   send.textContent = state.running ? 'Stop' : 'Send';
@@ -305,7 +313,7 @@ function renderSettingsFields() {
 
 function renderStatus() {
   $('banner').hidden = userScriptsOn();
-  if (state.brain === 'api' && !state.apiKey) $('settings').hidden = false;
+  if (state.brain === 'api' && !currentKey()) $('settings').hidden = false;
   if (state.brain === 'cloud' && state.bridge && !state.bridge.linked) $('settings').hidden = false;
   renderCloud();
   renderAgentStatus();
@@ -379,23 +387,100 @@ async function renderSite() {
 
 // ---------- settings ----------
 
+// What the settings form holds until Save: a key and a model for each provider, so switching the
+// provider back and forth keeps what was typed.
+const draft = { provider: 'anthropic', keys: {}, models: {} };
+const modelLists = {}; // provider -> the models its key can use, once the key has been checked
+let checking = 0;
+
+function fillModels(provider, ids, chosen) {
+  const labels = provider === 'anthropic' ? Object.fromEntries(CLAUDE_MODELS.map((m) => [m.id, m.label])) : {};
+  const list = ids.includes(chosen) ? ids : [chosen, ...ids];
+  $('model').replaceChildren(
+    ...list.map((id) => {
+      const opt = document.createElement('option');
+      opt.value = id;
+      opt.textContent = labels[id] ?? id;
+      return opt;
+    }),
+  );
+  $('model').value = chosen;
+}
+
+function setModelHint(text, bad = false) {
+  const hint = $('model-hint');
+  hint.textContent = text;
+  hint.hidden = !text;
+  hint.classList.toggle('bad', bad);
+}
+
+function showProvider(provider) {
+  const p = PROVIDERS[provider];
+  draft.provider = provider;
+  $('provider').value = provider;
+  $('api-key').value = draft.keys[provider] ?? '';
+  $('api-key').placeholder = p.keyHint;
+  $('api-key-label').textContent = `${p.name} API key`;
+  $('key-link').href = p.keyUrl;
+  $('key-link').textContent = new URL(p.keyUrl).host;
+  $('key-owner').textContent = p.name;
+  const ids = modelLists[provider] ?? (provider === 'anthropic' ? CLAUDE_MODELS.map((m) => m.id) : []);
+  fillModels(provider, ids, draft.models[provider] || p.fallbackModel);
+  setModelHint('');
+  if (provider !== 'anthropic' && draft.keys[provider] && !modelLists[provider]) checkKey();
+}
+
+// Asks the provider which models the key can use, which also tells whether the key works.
+async function checkKey() {
+  const provider = draft.provider;
+  const key = $('api-key').value.trim();
+  draft.keys[provider] = key;
+  if (provider === 'anthropic' || !key) return setModelHint('');
+  const ticket = ++checking;
+  setModelHint('Checking the key…');
+  try {
+    const ids = await listModels(provider, key);
+    if (ticket !== checking || draft.provider !== provider) return;
+    modelLists[provider] = ids;
+    // The fallback shown before the check isn't a choice; a model the user saved or picked is.
+    const chosen = pickModel(provider, ids, draft.models[provider]);
+    draft.models[provider] = chosen;
+    fillModels(provider, ids, chosen);
+    setModelHint(ids.length ? `Key works. ${ids.length} model${ids.length === 1 ? '' : 's'} to choose from.` : 'Key works.');
+  } catch (e) {
+    if (ticket !== checking || draft.provider !== provider) return;
+    setModelHint(providerErrorText(e) ?? `Couldn't check the key: ${e?.message || e}`, true);
+  }
+}
+
 async function loadSettings() {
-  const s = await chrome.storage.local.get(['apiKey', 'model', 'brain']);
-  state.apiKey = s.apiKey ?? '';
-  state.model = MODELS.some((m) => m.id === s.model) ? s.model : DEFAULT_MODEL;
+  const s = await chrome.storage.local.get([...API_SETTING_KEYS, 'brain']);
+  const api = apiSettings(s);
+  state.provider = api.provider;
+  state.keys = api.keys;
+  state.models = api.models;
   state.brain = ['api', 'local'].includes(s.brain) ? s.brain : 'cloud';
-  $('api-key').value = state.apiKey;
-  $('model').value = state.model;
+  draft.keys = { ...api.keys };
+  draft.models = { ...api.models };
   $('brain').value = state.brain;
+  showProvider(api.provider);
   renderSettingsFields();
 }
 
 async function saveSettings() {
-  state.apiKey = $('api-key').value.trim();
-  state.model = $('model').value;
+  draft.keys[draft.provider] = $('api-key').value.trim();
+  draft.models[draft.provider] = $('model').value;
+  const switched = state.provider !== draft.provider;
+  state.provider = draft.provider;
+  state.keys = Object.fromEntries(Object.entries(draft.keys).filter(([, k]) => k));
+  state.models = { ...draft.models };
   state.brain = ['api', 'local'].includes($('brain').value) ? $('brain').value : 'cloud';
-  await chrome.storage.local.set({ apiKey: state.apiKey, model: state.model, brain: state.brain });
-  if (state.brain !== 'api' || state.apiKey) $('settings').hidden = true;
+  await chrome.storage.local.set({ provider: state.provider, apiKeys: state.keys, models: state.models, brain: state.brain });
+  // Before 0.6 the Claude key and model were kept here; they now live in apiKeys and models.
+  await chrome.storage.local.remove(['apiKey', 'model']);
+  // Each provider keeps the conversation in its own format, so a new provider starts a new chat.
+  if (switched && state.messages.length) await newChat();
+  if (state.brain !== 'api' || currentKey()) $('settings').hidden = true;
   renderStatus();
 }
 
@@ -403,11 +488,11 @@ async function saveSettings() {
 
 async function init() {
   emptyState = $('empty');
-  $('model').replaceChildren(
-    ...MODELS.map((m) => {
+  $('provider').replaceChildren(
+    ...Object.entries(PROVIDERS).map(([id, p]) => {
       const opt = document.createElement('option');
-      opt.value = m.id;
-      opt.textContent = m.label;
+      opt.value = id;
+      opt.textContent = p.label;
       return opt;
     }),
   );
@@ -415,6 +500,16 @@ async function init() {
 
   $('toggle-settings').addEventListener('click', () => ($('settings').hidden = !$('settings').hidden));
   $('brain').addEventListener('change', renderSettingsFields);
+  $('provider').addEventListener('change', () => {
+    draft.keys[draft.provider] = $('api-key').value.trim();
+    draft.models[draft.provider] = $('model').value;
+    showProvider($('provider').value);
+  });
+  $('api-key').addEventListener('change', () => {
+    delete modelLists[draft.provider];
+    checkKey();
+  });
+  $('model').addEventListener('change', () => (draft.models[draft.provider] = $('model').value));
   $('save-settings').addEventListener('click', saveSettings);
   $('link').addEventListener('click', async () => {
     $('link').disabled = true;
@@ -426,6 +521,9 @@ async function init() {
   $('unlink').addEventListener('click', () => chrome.runtime.sendMessage({ type: 'tamperagent-unlink' }));
   $('remove-key').addEventListener('click', async () => {
     $('api-key').value = '';
+    draft.keys[draft.provider] = '';
+    delete modelLists[draft.provider];
+    setModelHint('');
     await saveSettings();
   });
   $('new-chat').addEventListener('click', newChat);

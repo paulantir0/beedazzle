@@ -470,19 +470,33 @@ export function Docs() {
               Use your own API key
             </h2>
             <p className="docs-lede">
-              No agent? The side panel can talk to Claude directly with your own Anthropic API key. Allow User Scripts still has to be on, as in{' '}
+              No agent? The side panel can talk to a model directly with your own API key from Anthropic, OpenAI, Google or OpenRouter (which reaches hundreds of
+              models with one key). Allow User Scripts still has to be on, as in{' '}
               <a href="#install">Install the extension</a>.
             </p>
             <div className="docs-tile">
               <ol className="docs-steps">
                 <li>Click the TamperAgent icon in Chrome’s toolbar to open the side panel, then open its settings.</li>
                 <li>
-                  Under <b>Who answers</b>, choose <b>Claude, with your own API key</b>.
+                  Under <b>Who answers</b>, choose <b>A model of your choice, with your own API key</b>.
                 </li>
                 <li>
-                  Paste your Claude API key, pick a model and choose <b>Save</b>. You can make a key at{' '}
+                  Pick the <b>Provider</b> and paste its key. TamperAgent checks the key and lists the models it can use; pick one and choose <b>Save</b>. You can
+                  make a key at{' '}
                   <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer">
-                    console.anthropic.com
+                    Anthropic
+                  </a>
+                  ,{' '}
+                  <a href="https://platform.openai.com/api-keys" target="_blank" rel="noreferrer">
+                    OpenAI
+                  </a>
+                  ,{' '}
+                  <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">
+                    Google AI Studio
+                  </a>{' '}
+                  or{' '}
+                  <a href="https://openrouter.ai/keys" target="_blank" rel="noreferrer">
+                    OpenRouter
                   </a>
                   .
                 </li>
@@ -490,7 +504,8 @@ export function Docs() {
               </ol>
             </div>
             <p className="docs-note">
-              The key stays in this browser and is only sent to Anthropic. <b>Remove key</b> in the same settings deletes it.
+              Each key stays in this browser and is only sent to the provider it belongs to. Models that can’t call tools won’t be able to save changes.{' '}
+              <b>Remove key</b> in the same settings deletes the key for the provider shown.
             </p>
           </section>
 

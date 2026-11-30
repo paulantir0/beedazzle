@@ -6,7 +6,7 @@ Everything the Chrome Web Store developer dashboard asks for, ready to paste. Im
 
 ## Package
 
-Upload `dist/tamperagent-0.5.0.zip`. Name, summary, version and icons come from the manifest.
+Upload `dist/tamperagent-0.6.0.zip`. Name, summary, version and icons come from the manifest.
 
 ## Store listing
 
@@ -37,7 +37,7 @@ HOW IT WORKS
 3. On tamperagent.com, copy the one-paste setup prompt into your agent, or add https://api.tamperagent.com/mcp as a custom connector in Claude.ai or ChatGPT.
 4. Ask for a change.
 
-No agent? In the side panel's settings you can use Claude directly with your own Anthropic API key instead.
+No agent? In the side panel's settings you can use a model directly with your own API key from Anthropic, OpenAI, Google or OpenRouter instead.
 
 Privacy: page content passes through TamperAgent only on its way to the agent you connected and is not stored. Full policy: https://tamperagent.com/privacy
 ```
@@ -66,7 +66,7 @@ TamperAgent lets you change and operate the websites you use by asking an AI age
 |---|---|
 | userScripts | ```Saved mods are user scripts: the user writes them or asks their own AI agent to write them, for sites the user chooses. chrome.userScripts registers each enabled mod for its site and runs one-off scripts the user's agent sends (run_js) in the isolated USER_SCRIPT world. This is the extension's core feature.``` |
 | scripting | ```Injects the extension's own packaged functions into the tab the user's agent is working on, to read the page as an outline or text, find elements by their text, and show the Ctrl+Shift+K menu on the current page.``` |
-| storage | ```Stores the user's mods, the extension's settings, the token that links this browser to the user's TamperAgent account, and, if the user chooses that mode, their Anthropic API key. All in chrome.storage on the user's device.``` |
+| storage | ```Stores the user's mods, the extension's settings, the token that links this browser to the user's TamperAgent account, and, if the user chooses that mode, their own API keys for Anthropic, OpenAI, Google or OpenRouter. All in chrome.storage on the user's device; each key is sent only to its own provider.``` |
 | sidePanel | ```The chat with the agent and the list of mods for the current site are shown in Chrome's side panel.``` |
 | alarms | ```A 30-second alarm wakes the service worker so its connection to the user's agents stays open, and requests from the agent work while the side panel is closed.``` |
 | debugger | ```Attached to a tab only when the user's agent asks for something that needs the DevTools protocol: real mouse and keyboard input events (many sites ignore synthetic events), screenshots of background tabs, full pages or single elements, and reading the page's network requests and console errors to debug it. It detaches after a minute without requests, and Chrome shows its debugging banner while attached.``` |
@@ -82,7 +82,7 @@ All of the extension's own logic is packaged; nothing remote runs in its service
 **Data usage: what the extension collects** (tick these)
 
 - Personally identifiable information (the account email address)
-- Authentication information (the browser link token; the user's Anthropic API key if they choose that mode; cookie names/values the agent reads on request)
+- Authentication information (the browser link token; the user's own AI provider API keys if they choose that mode; cookie names/values the agent reads on request)
 - Personal communications (page content the user asks the agent to read can include messages)
 - Location (IP addresses in the activity log and security alerts)
 - Web history (URLs and titles of open tabs the agent lists; site domains in the activity log)
@@ -113,7 +113,7 @@ TamperAgent needs a free account on tamperagent.com, which signs in with a one-t
 1. Install the extension. It opens tamperagent.com/link with a code. Sign in with your email, enter the 6-digit code we email you, then click Approve to link this browser.
 2. In chrome://extensions, open TamperAgent's Details and turn on "Allow User Scripts" (Chrome requires this for user-script managers; saved mods can't run without it).
 3. To see the full flow, connect an agent: on tamperagent.com/dashboard/setup click "Copy setup prompt" and paste it into Claude Code, Codex, Gemini CLI or Cursor; or in Claude.ai or ChatGPT add a custom connector with the URL https://api.tamperagent.com/mcp and approve it. Then press Ctrl+Shift+K on any page (for example https://example.com) and ask "make the heading red". The agent saves a mod and the page changes; the mod is listed in the menu, the side panel and the dashboard, and can be switched off.
-4. Without an agent: open the side panel (toolbar icon), open Settings, choose "Claude, with your own API key", paste an Anthropic API key, and ask for a change in the panel.
+4. Without an agent: open the side panel (toolbar icon), open Settings, choose "A model of your choice, with your own API key", pick a provider (Anthropic, OpenAI, Google or OpenRouter), paste its API key, pick a model, and ask for a change in the panel.
 
 Every agent action appears in the dashboard's Activity page. Settings > Delete account removes the account and its data.
 ```

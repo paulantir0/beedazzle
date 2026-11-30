@@ -11,7 +11,9 @@ docs/API.md is the contract between the parts; docs/SECURITY.md is the security 
   keybind menu), actions.js (tab, page and mod operations), cdp.js (DevTools protocol: real input,
   screenshots, network/console capture), page-tools.js (functions injected into pages; each must be
   self-contained), palette.js (the Ctrl+Shift+K menu), sidepanel.* (chat, mod list, settings),
-  agent.js (Claude API mode prompt/tools/loop), shared.js (mod storage and user-script registration).
+  agent.js (the prompt, tools and Claude loop for API mode), providers.js (API mode with the user's own key: Anthropic,
+  and OpenAI, Google Gemini and OpenRouter through one Chat Completions loop), shared.js (mod storage and user-script
+  registration).
   The panel and the menu wear the site's black and white whatever the system setting; the ring of color
   around the menu and the purple mark are their only color. store/art.html (the Chrome Web Store images,
   `bash store/render.sh`) follows the same look.

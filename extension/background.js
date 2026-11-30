@@ -4,7 +4,7 @@
 // bridge (development). It runs here so it keeps working with the panel closed.
 import { registerAll, editLog, getMods, userScriptsOn } from './shared.js';
 import { activeTab, editable, execTool, browserTool, describeTool, describeResult, modSummary, modsFor, readPage } from './actions.js';
-import { runTurn, DEFAULT_MODEL } from './agent.js';
+import { PROVIDERS, API_SETTING_KEYS, apiSettings, runChat, providerErrorText } from './providers.js';
 import Anthropic from './lib/anthropic.mjs';
 
 const VERSION = chrome.runtime.getManifest().version;
@@ -276,14 +276,14 @@ async function sendChat(text, tab) {
     if (!res.ok) throw new Error('The local bridge is not running (npm run bridge).');
     return { ok: true, agentListening: !!(await res.json()).agentListening };
   }
-  apiAsk(text, tab).catch((e) => showReply(`Claude API error: ${e?.message || e}`));
+  apiAsk(text, tab).catch((e) => showReply(providerErrorText(e) ?? `API error: ${e?.message || e}`));
   return { ok: true, agentListening: true };
 }
 
-// Claude API mode from the keybind menu: one self-contained turn.
+// API mode from the keybind menu: one self-contained turn with the chosen provider.
 async function apiAsk(text, tab) {
-  const { apiKey, model } = await chrome.storage.local.get(['apiKey', 'model']);
-  if (!apiKey) return showReply('Add your Claude API key in the TamperAgent panel settings first.');
+  const { provider, key, model } = apiSettings(await chrome.storage.local.get(API_SETTING_KEYS));
+  if (!key) return showReply(`Add your ${PROVIDERS[provider].name} API key in the TamperAgent panel settings first.`);
   const mods = (await modsFor(tab)).map(modSummary);
   let page;
   try {
@@ -293,10 +293,11 @@ async function apiAsk(text, tab) {
   }
   const messages = [{ role: 'user', content: `${page}\n\n<saved_mods_for_this_page>\n${mods.map((m) => JSON.stringify(m)).join('\n') || 'none'}\n</saved_mods_for_this_page>\n\n<request>\n${text}\n</request>` }];
   let reply = '';
-  await runTurn({
+  await runChat({
+    provider,
     Anthropic,
-    client: new Anthropic({ apiKey, dangerouslyAllowBrowser: true }),
-    model: model || DEFAULT_MODEL,
+    apiKey: key,
+    model,
     messages,
     execTool: (name, input) => handleCall(`api-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, name, { ...input, tab_id: tab.id }),
     onEvent: (ev) => {
