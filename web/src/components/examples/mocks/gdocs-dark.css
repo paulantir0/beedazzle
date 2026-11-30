@@ -1,0 +1,362 @@
+/* Example mock: Google Docs in a narrow window (mocks/gdocs-dark.tsx), at about 78% of real size.
+   The editor's pale blue-grey chrome, the toolbar pill, the ruler and the white page; with `.on`,
+   dark chrome and a dark page. The highlight is the same yellow in both. Icons are masks filled
+   with --icon, so only the variables change between the two. */
+
+.xm-gdocs-dark {
+  --bg: #f9fbfd;
+  --ink: #1f1f1f;
+  --icon: #444746;
+  --pill: #edf2fa;
+  --div: #c7c7c7;
+  --field: #747775;
+  --share: #c2e7ff;
+  --share-ink: #001d35;
+  --rule: #ffffff;
+  --rule-off: #e3e6ea;
+  --tick: #5f6368;
+  --page: #ffffff;
+  --page-line: #dadce0;
+  --text: #000000;
+  --scroll: #c4c7c5;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: 'Google Sans', Roboto, Arial, sans-serif;
+}
+
+.xm-gdocs-dark.on {
+  --bg: #141414;
+  --ink: #e3e3e3;
+  --icon: #c4c7c5;
+  --pill: #28292b;
+  --div: #4a4d50;
+  --field: #8e918f;
+  --share: #004a77;
+  --share-ink: #c2e7ff;
+  --rule: #232425;
+  --rule-off: #1a1b1c;
+  --tick: #9aa0a6;
+  --page: #1e1f20;
+  --page-line: #3c4043;
+  --text: #e3e3e3;
+  --scroll: #4a4d50;
+}
+
+/* ---- title bar: the blue page, the name and its icons, the menus; on the right, comments,
+   Share and the account ---- */
+
+.xm-gdocs-dark-logo {
+  position: absolute;
+  top: 10px;
+  left: 13px;
+  width: 21px;
+  height: 29px;
+}
+
+.xm-gdocs-dark-title {
+  position: absolute;
+  top: 6px;
+  left: 44px;
+  display: flex;
+  align-items: center;
+  font-size: 14px;
+  line-height: 19px;
+  white-space: nowrap;
+}
+
+/* Star, move to a folder, saved to Drive. */
+.xm-gdocs-dark-marks {
+  width: 59px;
+  height: 15px;
+  margin-left: 10px;
+  background: var(--icon);
+  -webkit-mask: var(--star) 0 50% / 15px no-repeat, var(--move) 22px 50% / 15px no-repeat, var(--cloud) 44px 50% / 15px no-repeat;
+  mask: var(--star) 0 50% / 15px no-repeat, var(--move) 22px 50% / 15px no-repeat, var(--cloud) 44px 50% / 15px no-repeat;
+}
+
+.xm-gdocs-dark-menu {
+  position: absolute;
+  top: 27px;
+  left: 39px;
+  padding: 0 5px;
+  font-size: 11px;
+  line-height: 18px;
+  white-space: nowrap;
+  word-spacing: 5px;
+}
+
+/* Comments (the window is too narrow for history and Meet). */
+.xm-gdocs-dark-acts {
+  position: absolute;
+  top: 17px;
+  left: 341px;
+  width: 16px;
+  height: 16px;
+  background: var(--icon);
+  -webkit-mask: var(--comment) center / 16px no-repeat;
+  mask: var(--comment) center / 16px no-repeat;
+}
+
+/* Share: a lock and the word. */
+.xm-gdocs-dark-share {
+  position: absolute;
+  top: 10px;
+  left: 366px;
+  box-sizing: border-box;
+  width: 69px;
+  height: 30px;
+  padding-left: 29px;
+  border-radius: 15px;
+  background: var(--share);
+  color: var(--share-ink);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 30px;
+}
+
+.xm-gdocs-dark-share::before {
+  content: '';
+  position: absolute;
+  top: 8px;
+  left: 11px;
+  background: var(--share-ink);
+  width: 14px;
+  height: 14px;
+  -webkit-mask: var(--lock) center / 14px no-repeat;
+  mask: var(--lock) center / 14px no-repeat;
+}
+
+.xm-gdocs-dark-me {
+  position: absolute;
+  top: 12px;
+  left: 443px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--face) center / cover;
+}
+
+/* ---- the toolbar pill ---- */
+
+.xm-gdocs-dark-tools {
+  position: absolute;
+  top: 52px;
+  left: 6px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  width: 468px;
+  height: 31px;
+  padding: 0 6px 0 9px;
+  border-radius: 16px;
+  background: var(--pill);
+  color: var(--icon);
+  font-size: 11px;
+  line-height: 15px;
+  white-space: nowrap;
+}
+
+.xm-gdocs-dark-tools i {
+  display: block;
+  flex: none;
+  height: 15px;
+  background: var(--icon);
+}
+
+/* Undo, redo, print, paint format. */
+.xm-gdocs-dark-edits {
+  width: 76px;
+  -webkit-mask: var(--undo) 0 50% / 15px no-repeat, var(--redo) 20px 50% / 15px no-repeat, var(--print) 40px 50% / 15px no-repeat, var(--paint) 61px 50% / 15px no-repeat;
+  mask: var(--undo) 0 50% / 15px no-repeat, var(--redo) 20px 50% / 15px no-repeat, var(--print) 40px 50% / 15px no-repeat, var(--paint) 61px 50% / 15px no-repeat;
+}
+
+/* A dividing line before the item. */
+.xm-gdocs-dark-sep {
+  display: flex;
+  margin-left: 4px;
+  padding-left: 5px;
+  border-left: 1px solid var(--div);
+}
+
+/* A dropdown: its label and a small caret. */
+.xm-gdocs-dark-pick {
+  display: flex;
+  align-items: center;
+  margin-left: 4px;
+}
+
+.xm-gdocs-dark-pick::after {
+  content: '';
+  width: 13px;
+  height: 13px;
+  margin: 0 2px 0 1px;
+  background: currentColor;
+  -webkit-mask: var(--caret) center / 13px no-repeat;
+  mask: var(--caret) center / 13px no-repeat;
+}
+
+.xm-gdocs-dark-font {
+  min-width: 50px;
+  justify-content: space-between;
+}
+
+/* Font size: minus, the size in a box, plus. */
+.xm-gdocs-dark-size {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+}
+
+.xm-gdocs-dark-size::before {
+  content: '\2212';
+  font-size: 14px;
+}
+
+.xm-gdocs-dark-size::after {
+  content: '+';
+  margin-right: 1px;
+  font-size: 14px;
+}
+
+.xm-gdocs-dark-size b {
+  box-sizing: border-box;
+  min-width: 24px;
+  padding: 0 4px;
+  border: 1px solid var(--field);
+  border-radius: 4px;
+  color: var(--ink);
+  font-weight: 400;
+  line-height: 17px;
+  text-align: center;
+}
+
+/* Bold, italic, underline, and the overflow menu for the rest. */
+.xm-gdocs-dark-biu {
+  width: 76px;
+  -webkit-mask: var(--bold) 0 50% / 15px no-repeat, var(--italic) 20px 50% / 15px no-repeat, var(--under) 40px 50% / 15px no-repeat, var(--more) 61px 50% / 15px no-repeat;
+  mask: var(--bold) 0 50% / 15px no-repeat, var(--italic) 20px 50% / 15px no-repeat, var(--under) 40px 50% / 15px no-repeat, var(--more) 61px 50% / 15px no-repeat;
+}
+
+/* Editing mode and hide the menus, on the right. */
+.xm-gdocs-dark-mode {
+  width: 44px;
+  margin-left: auto;
+  -webkit-mask: var(--edit) 0 50% / 15px no-repeat, var(--caret) 14px 50% / 12px no-repeat, var(--up) 29px 50% / 15px no-repeat;
+  mask: var(--edit) 0 50% / 15px no-repeat, var(--caret) 14px 50% / 12px no-repeat, var(--up) 29px 50% / 15px no-repeat;
+}
+
+/* ---- the ruler, as wide as the page: grey over the margins, ticks every eighth of an inch, the
+   blue indent markers at the left margin ---- */
+
+.xm-gdocs-dark-ruler {
+  position: absolute;
+  top: 88px;
+  left: 40px;
+  width: 636px;
+  height: 15px;
+  background: linear-gradient(90deg, var(--rule-off) 75px, var(--rule) 75px 561px, var(--rule-off) 561px);
+}
+
+.xm-gdocs-dark-ruler::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--tick);
+  -webkit-mask: var(--ruler) 0 0 / 636px 15px no-repeat;
+  mask: var(--ruler) 0 0 / 636px 15px no-repeat;
+}
+
+.xm-gdocs-dark-ruler::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 70px;
+  width: 10px;
+  height: 15px;
+  background: var(--markers) center / 10px 15px no-repeat;
+}
+
+/* ---- the editor: the outline button, the page (its top is scrolled out of view), the scrollbar ---- */
+
+.xm-gdocs-dark-editor {
+  position: absolute;
+  top: 106px;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  overflow: hidden;
+}
+
+.xm-gdocs-dark-outline {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  width: 15px;
+  height: 15px;
+  background: var(--icon);
+  -webkit-mask: var(--outline) center / 15px no-repeat;
+  mask: var(--outline) center / 15px no-repeat;
+}
+
+.xm-gdocs-dark-page {
+  position: absolute;
+  top: -40px;
+  left: 40px;
+  box-sizing: border-box;
+  width: 636px;
+  height: 400px;
+  padding: 54px 0 0 75px;
+  border: 1px solid var(--page-line);
+  background: var(--page);
+  box-shadow: 0 1px 3px rgba(60, 64, 67, 0.15);
+  color: var(--text);
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 11.4px;
+  line-height: 15px;
+}
+
+.xm-gdocs-dark-h0 {
+  margin-bottom: 3px;
+  font-size: 27px;
+  line-height: 36px;
+}
+
+.xm-gdocs-dark-p {
+  width: 487px;
+  margin: 0;
+}
+
+/* The document's own highlight: untouched by the mod. */
+.xm-gdocs-dark-mark {
+  background: #ffff00;
+  color: #000000;
+}
+
+.xm-gdocs-dark-h1 {
+  margin: 21px 0 6px;
+  font-size: 20.8px;
+  line-height: 27px;
+}
+
+.xm-gdocs-dark-ul {
+  margin: 0;
+  padding-left: 37px;
+  list-style: disc;
+}
+
+.xm-gdocs-dark-h2 {
+  margin-top: 19px;
+  font-size: 16.6px;
+  line-height: 22px;
+}
+
+.xm-gdocs-dark-scroll {
+  position: absolute;
+  top: 6px;
+  right: 3px;
+  width: 6px;
+  height: 64px;
+  border-radius: 3px;
+  background: var(--scroll);
+}

@@ -1,0 +1,148 @@
+import { useEffect } from 'react'
+import { Link } from 'react-router'
+import { Wordmark } from '../components/Brand'
+import { setTitle } from '../lib/title'
+import '../styles/doc.css'
+
+const UPDATED = '21 November 2026'
+const CONTACT = 'support@tamperagent.com'
+
+/** The privacy policy. Linked from the Chrome Web Store listing, the site footer and Settings. */
+export function Privacy() {
+  useEffect(() => setTitle('Privacy policy'), [])
+  return (
+    <main className="doc">
+      <article className="doc-body">
+        <Link to="/" className="doc-brand" aria-label="TamperAgent home">
+          <Wordmark />
+        </Link>
+        <h1>Privacy policy</h1>
+        <p className="doc-meta">Last updated {UPDATED}</p>
+
+        <p>
+          TamperAgent is a Chrome extension and a hosted service (tamperagent.com and api.tamperagent.com) that let an AI agent you choose read, operate and permanently
+          change the web pages you use. This policy explains what the extension and the service handle, what we keep, and what we never do.
+        </p>
+
+        <h2>The short version</h2>
+        <ul>
+          <li>Page content, screenshots, network and console logs pass through our servers only on their way to an agent you connected, and are not stored.</li>
+          <li>We store your email address, the mods you save, your linked browsers and tokens, and an activity log of what agents did and from which IP address.</li>
+          <li>We don't sell data, show ads, use data for anything but running TamperAgent, or let anyone read it except to keep the service secure or when the law requires it.</li>
+          <li>You can delete your account and everything stored with it from Settings at any time.</li>
+        </ul>
+
+        <h2>What the extension does in your browser</h2>
+        <p>
+          The extension can read and change pages on any site, because changing the sites you choose is its purpose. It acts only when you or an agent you connected
+          asks it to: it reads a page, clicks or types, takes a screenshot, reads the page's network requests and console messages, reads cookies for a site, or saves a
+          mod. Mods are small CSS and JavaScript changes stored in Chrome's extension storage and run by Chrome's user scripts feature on the sites they name, until you
+          switch them off or delete them.
+        </p>
+        <p>
+          The extension attaches Chrome's debugger to a tab only when an agent's request needs it (real input events, screenshots of background tabs, network and
+          console logs), and detaches after a minute without requests unless you asked it to keep capturing logs. Chrome shows its own banner while it is attached.
+        </p>
+
+        <h2>Where page data goes</h2>
+        <p>The extension sends data out of your browser only in these three ways, and only the one you set up in its Settings is used:</p>
+        <ul>
+          <li>
+            <strong>TamperAgent Cloud</strong> (the default). Results of agent requests, such as page text, screenshots and logs, go over an encrypted WebSocket to
+            api.tamperagent.com, which passes them to the agent that asked and does not store them. Messages you type in the TamperAgent menu or side panel go the same
+            way.
+          </li>
+          <li>
+            <strong>Claude with your own API key.</strong> The side panel sends your conversation and the page content needed for it straight to Anthropic's API
+            (api.anthropic.com) with the key you entered. Your key stays in the extension's local storage. Anthropic's own terms and privacy policy apply to that data.
+          </li>
+          <li>
+            <strong>Local bridge.</strong> For development, the extension talks to a program on your own computer (127.0.0.1) and nothing leaves your machine through
+            TamperAgent.
+          </li>
+        </ul>
+        <p>
+          Your agent (for example Claude Code, Codex, Cursor, Claude.ai or ChatGPT) receives what it asks for, and its provider's terms and privacy policy cover what it
+          does with it. You choose which agents to connect and what each token is allowed to do.
+        </p>
+
+        <h2>What we store</h2>
+        <ul>
+          <li>
+            <strong>Account:</strong> your email address and when you signed up and last signed in. Sign-in codes are stored hashed and expire after 15 minutes.
+          </li>
+          <li>
+            <strong>Sessions, browsers, tokens and connectors:</strong> names you gave them, permissions, when and from which IP address and client (user agent) each
+            was created and last used. Token secrets are stored only as hashes.
+          </li>
+          <li>
+            <strong>Mods:</strong> the name, description, sites and CSS/JavaScript of each mod you save, synced from your linked browsers so the dashboard can list them.
+          </li>
+          <li>
+            <strong>Activity log:</strong> each sign-in, security change and agent tool call, with the tool's name, the site's domain (not the full address or page
+            content), the agent or browser that made it, its IP address and client. Kept for 180 days.
+          </li>
+          <li>
+            <strong>Known addresses:</strong> each IP address your account has been used from, so we can email you when a new one appears.
+          </li>
+        </ul>
+        <p>
+          Our web server also keeps routine access logs (IP address, time, requested path) for a short time to diagnose problems and stop abuse. The site uses a single
+          sign-in cookie and no analytics, advertising or tracking cookies. A new agent token's setup prompt is kept in that browser tab's session storage until you
+          close the tab.
+        </p>
+
+        <h2>How we use it</h2>
+        <p>
+          Only to run TamperAgent: to sign you in, relay requests between your agents and your browsers, show your dashboard, send sign-in codes and security alerts,
+          and protect your account (for example, alerting you when a token is used from a new address). We don't use your data for advertising, don't sell or rent it,
+          don't use it to train AI models, and don't use it to decide creditworthiness or for lending.
+        </p>
+
+        <h2>Who processes it</h2>
+        <ul>
+          <li>Amazon Web Services (Lightsail, United States) hosts the server and database.</li>
+          <li>Resend sends our email (sign-in codes and security alerts) and sees your email address and the message.</li>
+          <li>Google Fonts serves the website's typeface, so Google sees your IP address and browser when you load tamperagent.com.</li>
+        </ul>
+        <p>
+          We share data with no one else, except when required by law or to protect the security of the service and its users. If TamperAgent is ever sold or merged,
+          this policy will continue to apply to data collected under it.
+        </p>
+
+        <h2>Keeping it safe</h2>
+        <p>
+          Connections use HTTPS and secure WebSockets. Agents get in only with a token or OAuth connector you approved, each limited to the permissions you chose, and
+          every call is logged. You can revoke any session, browser, token or connector, or all of them at once, from the dashboard.
+        </p>
+
+        <h2>Your choices and deleting your data</h2>
+        <ul>
+          <li>Delete a mod from the extension or ask your agent to; it disappears from the dashboard too.</li>
+          <li>Unlink a browser or revoke a token or connector in the dashboard.</li>
+          <li>
+            Delete your account in <Link to="/dashboard/settings">Settings</Link>. This removes your account and everything listed under “What we store” right away;
+            daily database backups that still contain it are deleted within 14 days.
+          </li>
+          <li>Removing the extension from Chrome deletes the mods, settings and API key it kept in your browser.</li>
+        </ul>
+        <p>
+          You can also email <a href={`mailto:${CONTACT}`}>{CONTACT}</a> to ask for a copy of your data, to correct it, or to have it deleted.
+        </p>
+
+        <h2>Children</h2>
+        <p>TamperAgent is not meant for children under 13, and we don't knowingly collect their data.</p>
+
+        <h2>Changes</h2>
+        <p>
+          If we change this policy we'll update the date above, and for significant changes we'll email account holders before they take effect.
+        </p>
+
+        <h2>Contact</h2>
+        <p>
+          Questions about privacy: <a href={`mailto:${CONTACT}`}>{CONTACT}</a>.
+        </p>
+      </article>
+    </main>
+  )
+}

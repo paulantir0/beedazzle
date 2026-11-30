@@ -21,6 +21,8 @@ export function createAuth({ h, sec, limit }) {
     if (!limit(`signin:ip:${ip}`, 20, 15 * 60_000) || !limit(`signin:email:${email}`, 5, 15 * 60_000) || !limit('signin:all', 500, 15 * 60_000)) {
       fail(429, 'rate_limited', 'Too many sign-in emails. Wait a few minutes and try again.');
     }
+    const user = h.get('SELECT id FROM users WHERE email = ?', email);
+    if (!user && !config.signupsOpen) return { ok: true };
     const id = newId('lgn');
     const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
     const link = newSecret('lnk');
@@ -29,7 +31,6 @@ export function createAuth({ h, sec, limit }) {
     h.run('INSERT INTO login_codes (id, email, code_hash, link_hash, created_at, expires_at, ip) VALUES (?, ?, ?, ?, ?, ?, ?)',
       id, email, sha256(`${id}:${code}`), sha256(link), t, t + LIMITS.loginMinutes * 60_000, ip);
     const url = `${config.webUrl}/signin?token=${encodeURIComponent(link)}`;
-    const user = h.get('SELECT id FROM users WHERE email = ?', email);
     if (user) sec.record(user.id, { action: 'code_sent', ip, actor: { type: 'web' }, ua });
     await sendEmail({
       to: email,
@@ -70,6 +71,7 @@ export function createAuth({ h, sec, limit }) {
     if (!used.changes) fail(400, 'expired', 'This code was already used.');
 
     let user = h.get('SELECT * FROM users WHERE email = ?', row.email);
+    if (!user && !config.signupsOpen) fail(400, 'expired', 'This code has expired. Ask for a new one.');
     if (!user) {
       user = { id: newId('usr'), email: row.email };
       h.run('INSERT INTO users (id, email, created_at) VALUES (?, ?, ?)', user.id, user.email, t);

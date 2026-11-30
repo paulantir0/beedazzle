@@ -16,6 +16,9 @@ export const config = {
   // Caddy overwrites this header with the real client address; nothing else is trusted.
   ipHeader: (env.IP_HEADER || 'x-real-ip').toLowerCase(),
   backupKeep: Number(env.BACKUP_KEEP || 14),
+  // SIGNUPS=closed: only existing accounts can sign in (the site says "coming soon"). Unknown emails
+  // get the same answer as known ones and no email, so the sign-in form doesn't reveal who has an account.
+  signupsOpen: env.SIGNUPS !== 'closed',
 };
 
 export const LIMITS = {

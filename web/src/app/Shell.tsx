@@ -30,7 +30,7 @@ export function Shell() {
   const [navOpen, setNavOpen] = useState(false)
   const here = location.pathname + location.search
 
-  const toSignIn = useCallback(() => navigate(`/${nextQuery(window.location.pathname + window.location.search)}`, { replace: true }), [navigate])
+  const toSignIn = useCallback(() => navigate(`/signin${nextQuery(window.location.pathname + window.location.search)}`, { replace: true }), [navigate])
 
   const loadMe = useCallback(async () => {
     setMeError('')

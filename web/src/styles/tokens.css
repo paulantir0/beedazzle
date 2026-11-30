@@ -1,5 +1,8 @@
 /*
  * TamperAgent design tokens. The only file in web/src that holds raw color values.
+ * The site is black and white: pure black, white type, grey hairlines, no accent color (the mark
+ * keeps its own purple). index.html sets data-theme="dark", so the dark roles below are what
+ * everyone sees; the light roles are kept in step for the day a light theme is wanted.
  */
 
 /* TA Mono: the brand mono for the wordmark, ids, tokens, IPs, domains and code. */
@@ -25,39 +28,44 @@
   /* Paper and ink primitives */
   --palette-paper: #ffffff;
   --palette-paper-rgb: 255, 255, 255;
-  --palette-paper-soft: #fafafa;
-  --palette-paper-recessed: #f3f3f3;
-  --palette-ink: #111111;
-  --palette-ink-rgb: 17, 17, 17;
-  --palette-ink-secondary: #3f3f3f;
-  --palette-ink-muted: #666666;
-  --palette-rule: #e5e5e5;
-  --palette-rule-strong: #c9c2b7;
-  --palette-blue: #2c4a7c;
-  --palette-blue-rgb: 44, 74, 124;
-  --palette-blue-hover: #243f69;
-  --palette-blue-pressed: #1d355c;
-  --palette-blue-wash: #e8eef6;
-  --palette-focus: #0969da;
-  --palette-focus-rgb: 9, 105, 218;
+  --palette-paper-soft: #f5f5f7;
+  --palette-paper-recessed: #ededf0;
+  --palette-ink: #1d1d1f;
+  --palette-ink-rgb: 29, 29, 31;
+  --palette-ink-secondary: #424245;
+  --palette-ink-muted: #6e6e73;
+  --palette-rule: #e3e3e8;
+  --palette-rule-strong: #c7c7cc;
+  --palette-action: #1d1d1f;
+  --palette-action-rgb: 29, 29, 31;
+  --palette-action-hover: #000000;
+  --palette-action-pressed: #000000;
+  --palette-action-wash: #ededf0;
+  --palette-focus: #1d1d1f;
+  --palette-focus-rgb: 29, 29, 31;
 
-  /* Warm-dark primitives */
-  --palette-dark-canvas: #11110f;
-  --palette-dark-surface: #1b1a17;
-  --palette-dark-raised: #242a34;
-  --palette-dark-recessed: #151512;
-  --palette-dark-ink: #f2eee6;
-  --palette-dark-ink-rgb: 242, 238, 230;
-  --palette-dark-secondary: #d8d2c8;
-  --palette-dark-muted: #b8b0a4;
-  --palette-dark-rule: #34312b;
-  --palette-dark-rule-strong: #5a554b;
-  --palette-dark-blue: #9db9ea;
-  --palette-dark-blue-rgb: 157, 185, 234;
-  --palette-dark-blue-hover: #cad8f0;
-  --palette-dark-blue-pressed: #e1e8f5;
-  --palette-dark-focus: #75b7ff;
-  --palette-dark-focus-rgb: 117, 183, 255;
+  /* Mark primitives: the logo's own colors, the same in both themes */
+  --palette-mark-purple: #7a3cf0;
+  --palette-mark-white: #fffdf7;
+
+  /* Dark primitives: pure black, white type, hairlines. This is the look the site ships with. */
+  --palette-dark-canvas: #000000;
+  --palette-dark-surface: #0e0e0e;
+  --palette-dark-raised: #161616;
+  --palette-dark-recessed: #0a0a0a;
+  --palette-dark-ink: #f0f0f0;
+  --palette-dark-ink-rgb: 240, 240, 240;
+  --palette-dark-secondary: #a1a4a5;
+  --palette-dark-muted: #7f8388;
+  --palette-dark-rule: rgba(255, 255, 255, 0.1);
+  --palette-dark-rule-strong: rgba(255, 255, 255, 0.2);
+  --palette-dark-action: #ffffff;
+  --palette-dark-action-rgb: 255, 255, 255;
+  --palette-dark-action-hover: #e2e2e2;
+  --palette-dark-action-pressed: #c8c8c8;
+  --palette-dark-action-wash: rgba(255, 255, 255, 0.08);
+  --palette-dark-focus: #ffffff;
+  --palette-dark-focus-rgb: 255, 255, 255;
 
   /* Feedback primitives */
   --palette-success: #166534;
@@ -86,21 +94,26 @@
   --color-surface: var(--palette-paper-soft);
   --color-surface-raised: var(--palette-paper);
   --color-surface-recessed: var(--palette-paper-recessed);
+  /* A soft page with white cards on it (solo pages, landing tiles); black with grey cards in dark. */
+  --color-backdrop: var(--palette-paper-soft);
+  --color-card: var(--palette-paper);
   --color-ink: var(--palette-ink);
   --color-ink-rgb: var(--palette-ink-rgb);
   --color-ink-secondary: var(--palette-ink-secondary);
   --color-ink-muted: var(--palette-ink-muted);
   --color-border: var(--palette-rule);
   --color-border-strong: var(--palette-rule-strong);
-  --color-brand-action: var(--palette-blue);
-  --color-brand-action-rgb: var(--palette-blue-rgb);
-  --color-brand-action-hover: var(--palette-blue-hover);
-  --color-brand-action-pressed: var(--palette-blue-pressed);
-  --color-brand-subtle: var(--palette-blue-wash);
+  --color-brand-action: var(--palette-action);
+  --color-brand-action-rgb: var(--palette-action-rgb);
+  --color-brand-action-hover: var(--palette-action-hover);
+  --color-brand-action-pressed: var(--palette-action-pressed);
+  --color-brand-subtle: var(--palette-action-wash);
+  --color-mark-tile: var(--palette-mark-purple);
+  --color-mark-shape: var(--palette-mark-white);
   --color-focus: var(--palette-focus);
   --color-focus-rgb: var(--palette-focus-rgb);
   --color-on-action: var(--palette-paper);
-  --color-selection: rgba(var(--color-brand-action-rgb), 0.12);
+  --color-selection: rgba(var(--color-brand-action-rgb), 0.24);
   --color-hover: rgba(var(--color-ink-rgb), 0.04);
   --color-active: rgba(var(--color-ink-rgb), 0.07);
 
@@ -119,7 +132,20 @@
   --color-overlay: rgba(var(--color-ink-rgb), 0.32);
   --shadow-color-rgb: var(--palette-ink-rgb);
   --shadow-soft: 0 1px 2px rgba(var(--shadow-color-rgb), 0.05);
-  --shadow-menu: 0 8px 24px rgba(var(--shadow-color-rgb), 0.08);
+  --shadow-menu: 0 12px 36px rgba(var(--shadow-color-rgb), 0.12), 0 2px 8px rgba(var(--shadow-color-rgb), 0.05);
+  --shadow-card: 0 1px 2px rgba(var(--shadow-color-rgb), 0.04), 0 8px 28px rgba(var(--shadow-color-rgb), 0.06);
+  --shadow-float: 0 30px 80px rgba(var(--shadow-color-rgb), 0.16), 0 6px 20px rgba(var(--shadow-color-rgb), 0.06);
+  /* Translucent bars and sheets that blur what is behind them. */
+  --material-bar: rgba(255, 255, 255, 0.72);
+  --material-sheet: rgba(250, 250, 252, 0.8);
+  --material-blur: saturate(180%) blur(20px);
+  /* A card lit from above, a glass button, the fade on big headings, and the light behind the hero. */
+  --material-card: linear-gradient(180deg, rgba(29, 29, 31, 0.035), rgba(29, 29, 31, 0.015));
+  --material-glass: linear-gradient(180deg, rgba(29, 29, 31, 0.06), rgba(29, 29, 31, 0.02));
+  --material-glass-hover: linear-gradient(180deg, rgba(29, 29, 31, 0.1), rgba(29, 29, 31, 0.05));
+  --text-fade: linear-gradient(to bottom right, #1d1d1f 30%, rgba(29, 29, 31, 0.6));
+  --glow-hero: radial-gradient(closest-side, rgba(29, 29, 31, 0.06), transparent);
+  --glow-beam: linear-gradient(90deg, transparent, rgba(29, 29, 31, 0.3), transparent);
 
   /* Component contracts */
   --button-primary-background: var(--color-brand-action);
@@ -139,11 +165,6 @@
   --field-border-hover: var(--color-border-strong);
   --field-border-focus: var(--color-focus);
 
-  /* Landing sketch (the before/after page outline): ink lines, accent for the change */
-  --sketch-ink: var(--color-ink-secondary);
-  --sketch-faint: var(--color-border-strong);
-  --sketch-fill: var(--color-surface-recessed);
-  --sketch-accent: var(--color-brand-action);
 }
 
 :root[data-theme='dark'] {
@@ -158,11 +179,11 @@
   --color-ink-muted: var(--palette-dark-muted);
   --color-border: var(--palette-dark-rule);
   --color-border-strong: var(--palette-dark-rule-strong);
-  --color-brand-action: var(--palette-dark-blue);
-  --color-brand-action-rgb: var(--palette-dark-blue-rgb);
-  --color-brand-action-hover: var(--palette-dark-blue-hover);
-  --color-brand-action-pressed: var(--palette-dark-blue-pressed);
-  --color-brand-subtle: var(--palette-dark-raised);
+  --color-brand-action: var(--palette-dark-action);
+  --color-brand-action-rgb: var(--palette-dark-action-rgb);
+  --color-brand-action-hover: var(--palette-dark-action-hover);
+  --color-brand-action-pressed: var(--palette-dark-action-pressed);
+  --color-brand-subtle: var(--palette-dark-action-wash);
   --color-focus: var(--palette-dark-focus);
   --color-focus-rgb: var(--palette-dark-focus-rgb);
   --color-on-action: var(--palette-dark-canvas);
@@ -177,10 +198,22 @@
   --color-danger-surface: var(--palette-dark-danger-surface);
   --color-danger-border: var(--palette-dark-danger-border);
   --color-code-surface: var(--palette-dark-recessed);
+  --color-backdrop: var(--palette-dark-canvas);
+  --color-card: var(--palette-dark-surface);
   --color-overlay: rgba(0, 0, 0, 0.5);
   --shadow-color-rgb: 0, 0, 0;
   --shadow-soft: none;
-  --shadow-menu: 0 8px 24px rgba(0, 0, 0, 0.32);
+  --shadow-menu: 0 12px 36px rgba(0, 0, 0, 0.5);
+  --shadow-card: none;
+  --shadow-float: 0 30px 80px rgba(0, 0, 0, 0.6);
+  --material-bar: rgba(0, 0, 0, 0.7);
+  --material-sheet: rgba(8, 8, 8, 0.9);
+  --material-card: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.015));
+  --material-glass: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.04));
+  --material-glass-hover: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.07));
+  --text-fade: linear-gradient(to bottom right, #ffffff 30%, rgba(255, 255, 255, 0.5));
+  --glow-hero: radial-gradient(closest-side, rgba(255, 255, 255, 0.11), transparent);
+  --glow-beam: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -196,11 +229,11 @@
     --color-ink-muted: var(--palette-dark-muted);
     --color-border: var(--palette-dark-rule);
     --color-border-strong: var(--palette-dark-rule-strong);
-    --color-brand-action: var(--palette-dark-blue);
-    --color-brand-action-rgb: var(--palette-dark-blue-rgb);
-    --color-brand-action-hover: var(--palette-dark-blue-hover);
-    --color-brand-action-pressed: var(--palette-dark-blue-pressed);
-    --color-brand-subtle: var(--palette-dark-raised);
+    --color-brand-action: var(--palette-dark-action);
+    --color-brand-action-rgb: var(--palette-dark-action-rgb);
+    --color-brand-action-hover: var(--palette-dark-action-hover);
+    --color-brand-action-pressed: var(--palette-dark-action-pressed);
+    --color-brand-subtle: var(--palette-dark-action-wash);
     --color-focus: var(--palette-dark-focus);
     --color-focus-rgb: var(--palette-dark-focus-rgb);
     --color-on-action: var(--palette-dark-canvas);
@@ -215,16 +248,32 @@
     --color-danger-surface: var(--palette-dark-danger-surface);
     --color-danger-border: var(--palette-dark-danger-border);
     --color-code-surface: var(--palette-dark-recessed);
+    --color-backdrop: var(--palette-dark-canvas);
+    --color-card: var(--palette-dark-surface);
     --color-overlay: rgba(0, 0, 0, 0.5);
     --shadow-color-rgb: 0, 0, 0;
     --shadow-soft: none;
-    --shadow-menu: 0 8px 24px rgba(0, 0, 0, 0.32);
+    --shadow-menu: 0 12px 36px rgba(0, 0, 0, 0.5);
+    --shadow-card: none;
+    --shadow-float: 0 30px 80px rgba(0, 0, 0, 0.6);
+    --material-bar: rgba(0, 0, 0, 0.7);
+    --material-sheet: rgba(8, 8, 8, 0.9);
+    --material-card: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.015));
+    --material-glass: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.04));
+    --material-glass-hover: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.07));
+    --text-fade: linear-gradient(to bottom right, #ffffff 30%, rgba(255, 255, 255, 0.5));
+    --glow-hero: radial-gradient(closest-side, rgba(255, 255, 255, 0.11), transparent);
+    --glow-beam: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
   }
 }
 
 :root {
   /* Type */
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  /* The system font on Apple devices (San Francisco); Inter, its closest relative, everywhere else. */
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+  /* Big headings only: a high-contrast serif, set light and tight. */
+  --font-serif: 'Instrument Serif', 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
   --font-mono: 'TA Mono', 'SFMono-Regular', ui-monospace, Consolas, monospace;
   --text-xs: 12px;
   --text-sm: 13px;
@@ -249,9 +298,13 @@
   --space-12: 48px;
   --space-16: 64px;
 
-  /* Sharp, small radii */
-  --radius-sm: 4px;
-  --radius-md: 6px;
+  /* Radii: keycaps, controls, panels, cards, tiles, pills */
+  --radius-xs: 5px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+  --radius-pill: 999px;
 
   /* Motion */
   --motion-duration-instant: 80ms;

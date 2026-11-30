@@ -1,0 +1,434 @@
+/* Example mock: a state DMV's online renewal form (mocks/dmv-form.tsx). A grey "official website"
+   strip, a white header with a stand-in seal, a navy menu on a gold rule, Verdana breadcrumbs, a
+   Georgia page title, a grooved fieldset with square inset boxes and old grey buttons. Before, a red
+   unsupported-browser alert, an empty focused VIN box that refuses pastes, empty date lists, a dead
+   Continue and a yellow timeout bar; with `.on`, a green note, filled boxes, a navy Continue and a
+   calm session bar, all in the same places. */
+
+.xm-dmv-form {
+  background: #ffffff;
+  color: #1b1b1b;
+  font: 11px/14px Arial, Helvetica, sans-serif;
+  white-space: nowrap;
+}
+
+.xm-dmv-form u {
+  color: #1a4fa0;
+}
+
+/* ---- the official-website strip ---- */
+
+.xm-dmv-form-gov {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: center;
+  height: 15px;
+  padding: 0 10px;
+  background: #f0f0f0;
+  color: #1b1b1b;
+  font-size: 9.5px;
+}
+
+/* the state flag */
+.xm-dmv-form-gov::before {
+  content: '';
+  width: 13px;
+  height: 8px;
+  margin-right: 5px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 13 8'%3E%3Cpath fill='%231d3b6e' d='M0 0h13v8H0z'/%3E%3Ccircle cx='6.5' cy='4' r='2.2' fill='%23d6b13a'/%3E%3C/svg%3E");
+}
+
+.xm-dmv-form-gov u {
+  margin-left: 5px;
+  color: #005ea2;
+}
+
+.xm-dmv-form-gov u::after {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 4px;
+  margin: 0 0 1px 3px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 4'%3E%3Cpath fill='none' stroke='%23005ea2' stroke-width='1.2' d='M.5.5l3 2.6 3-2.6'/%3E%3C/svg%3E");
+}
+
+/* ---- the header ---- */
+
+.xm-dmv-form-head {
+  position: absolute;
+  top: 15px;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  height: 38px;
+  padding: 0 10px;
+  background: linear-gradient(#ffffff, #f3f5f8);
+}
+
+.xm-dmv-form-seal {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  margin-right: 8px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='20' cy='20' r='19.6' fill='%23a8831a'/%3E%3Ccircle cx='20' cy='20' r='18.5' fill='%231d3b6e'/%3E%3Ccircle cx='20' cy='20' r='15.4' fill='none' stroke='%23e3c463' stroke-width='2.6' stroke-dasharray='.8 1'/%3E%3Ccircle cx='20' cy='20' r='12.2' fill='%23f4ecd3' stroke='%23c9a227' stroke-width='.9'/%3E%3Cpath fill='%2390b6dc' d='M9.2 22h21.6v3.4H9.2z'/%3E%3Cpath fill='%23426f3c' d='M8.6 22l5.4-6.4 3.4 3.3 4.9-6.9 9.1 10z'/%3E%3Ccircle cx='26.4' cy='13.8' r='2.2' fill='%23d4a52a'/%3E%3Cpath fill='%231d3b6e' d='M13 27.4h14v1.3H13zM15.5 29.8h9v1.2h-9z'/%3E%3C/svg%3E")
+    center / 30px 30px;
+}
+
+.xm-dmv-form-name {
+  display: flex;
+  flex-direction: column;
+  color: #1d3b6e;
+  font: 700 16px/18px Georgia, 'Times New Roman', serif;
+  letter-spacing: -0.1px;
+}
+
+.xm-dmv-form-name small {
+  color: #6b6b6b;
+  font: 700 8.5px/11px Arial, Helvetica, sans-serif;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+}
+
+.xm-dmv-form-links {
+  margin-left: auto;
+  align-self: flex-start;
+  margin-top: 4px;
+  color: #8a8a8a;
+  font: 10px Verdana, Geneva, sans-serif;
+}
+
+/* ---- the menu ---- */
+
+.xm-dmv-form-nav {
+  position: absolute;
+  top: 53px;
+  left: 0;
+  right: 0;
+  display: flex;
+  height: 19px;
+  padding: 0 4px;
+  border-bottom: 3px solid #c9a227;
+  background: linear-gradient(#24477f, #1a3563);
+  color: #ffffff;
+  font-size: 11px;
+  line-height: 19px;
+}
+
+.xm-dmv-form-nav span {
+  padding: 0 7.5px;
+  border-right: 1px solid rgba(255, 255, 255, 0.22);
+}
+
+.xm-dmv-form-nav span:last-child {
+  border-right: 0;
+}
+
+.xm-dmv-form-nav .xm-dmv-form-here {
+  background: #c9a227;
+  color: #13284b;
+  font-weight: 700;
+}
+
+.xm-dmv-form-crumbs {
+  position: absolute;
+  top: 80px;
+  left: 12px;
+  color: #555555;
+  font: 10px/12px Verdana, Geneva, sans-serif;
+}
+
+/* ---- the alert: red before, green after ---- */
+
+.xm-dmv-form-alert {
+  position: absolute;
+  top: 97px;
+  left: 12px;
+  right: 12px;
+  box-sizing: border-box;
+  height: 22px;
+  padding: 0 8px;
+  line-height: 22px;
+  border-left: 5px solid #d54309;
+  background: #f4e3db;
+  color: #1b1b1b;
+}
+
+.xm-dmv-form-alert::before {
+  content: '';
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+  margin-right: 6px;
+  vertical-align: -2px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Ccircle cx='7' cy='7' r='7' fill='%23b50909'/%3E%3Cpath fill='%23fff' d='M6 2.8h2v5.4H6zM6 9.3h2v2H6z'/%3E%3C/svg%3E");
+}
+
+.xm-dmv-form-alert.xm-dmv-form-ok {
+  border-left-color: #00a91c;
+  background: #ecf3ec;
+}
+
+.xm-dmv-form-alert.xm-dmv-form-ok::before {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Ccircle cx='7' cy='7' r='7' fill='%23008817'/%3E%3Cpath fill='none' stroke='%23fff' stroke-width='1.8' d='M3.7 7.3l2.2 2.2 4.4-4.6'/%3E%3C/svg%3E");
+}
+
+/* ---- the title and the step tracker ---- */
+
+.xm-dmv-form-h1 {
+  position: absolute;
+  top: 125px;
+  left: 12px;
+  color: #1d3b6e;
+  font: 700 16px/20px Georgia, 'Times New Roman', serif;
+}
+
+.xm-dmv-form-step {
+  position: absolute;
+  top: 128px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #444444;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* Five boxes, the first two done and the third under way. */
+.xm-dmv-form-step i {
+  width: 84px;
+  height: 8px;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 15px, #ffffff 15px 17px),
+    linear-gradient(90deg, #1d3b6e 34px, #c9a227 34px 51px, #d3d3d3 51px);
+}
+
+/* ---- the fieldset ---- */
+
+.xm-dmv-form-set {
+  position: absolute;
+  top: 152px;
+  left: 12px;
+  right: 12px;
+  box-sizing: border-box;
+  height: 100px;
+  padding: 12px 0 0 6px;
+  border: 2px groove #d6d6d6;
+  background: #f5f6f8;
+}
+
+.xm-dmv-form-legend {
+  position: absolute;
+  top: -8px;
+  left: 9px;
+  padding: 0 4px;
+  background: linear-gradient(#ffffff 50%, #f5f6f8 50%);
+  color: #1d3b6e;
+  font-weight: 700;
+}
+
+.xm-dmv-form-row {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  height: 25px;
+}
+
+.xm-dmv-form-tall {
+  height: 34px;
+}
+
+.xm-dmv-form-label {
+  flex: none;
+  width: 146px;
+  margin-right: 3px;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: right;
+}
+
+.xm-dmv-form-label::before {
+  content: '* ';
+  color: #cc0000;
+}
+
+/* The square, sunken boxes of an old form. */
+.xm-dmv-form-box {
+  position: relative;
+  flex: none;
+  box-sizing: border-box;
+  width: 168px;
+  height: 20px;
+  padding: 0 4px;
+  border: 1px solid;
+  border-color: #7a7a7a #c9c9c9 #c9c9c9 #7a7a7a;
+  background: #ffffff;
+  color: #111111;
+  font: 12px/18px Arial, Helvetica, sans-serif;
+  letter-spacing: 0.3px;
+}
+
+/* Before, the VIN box has the focus and a caret, and nothing in it. */
+.xm-dmv-form:not(.on) .xm-dmv-form-vin {
+  outline: 2px solid #2f6fd0;
+  outline-offset: 0;
+}
+
+.xm-dmv-form:not(.on) .xm-dmv-form-vin::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 4px;
+  width: 1px;
+  height: 12px;
+  background: #000000;
+}
+
+.xm-dmv-form-help {
+  margin-left: 3px;
+  font: 10px/20px Verdana, Geneva, sans-serif;
+}
+
+.xm-dmv-form-note {
+  position: absolute;
+  top: 20px;
+  left: 157px;
+  color: #666666;
+  font-size: 11px;
+  line-height: 13px;
+}
+
+.xm-dmv-form:not(.on) .xm-dmv-form-note {
+  color: #cc0000;
+}
+
+.xm-dmv-form-plate {
+  width: 84px;
+  letter-spacing: 1px;
+}
+
+/* Date lists with the grey arrow button of an old select. */
+.xm-dmv-form-pick {
+  padding-right: 18px;
+  letter-spacing: 0;
+}
+
+.xm-dmv-form-pick::after {
+  content: '';
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  bottom: 1px;
+  width: 14px;
+  border-left: 1px solid #a8a8a8;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 4'%3E%3Cpath fill='%23333' d='M0 0h7L3.5 4z'/%3E%3C/svg%3E")
+      center / 7px 4px no-repeat,
+    linear-gradient(#f7f7f7, #d9d9d9);
+}
+
+.xm-dmv-form-month {
+  width: 88px;
+}
+
+.xm-dmv-form-day {
+  width: 48px;
+}
+
+.xm-dmv-form-year {
+  width: 60px;
+}
+
+.xm-dmv-form:not(.on) .xm-dmv-form-pick {
+  color: #6f6f6f;
+}
+
+/* ---- buttons ---- */
+
+.xm-dmv-form-best {
+  position: absolute;
+  top: 257px;
+  left: 13px;
+  color: #8a8a8a;
+  font: 9px/22px Verdana, Geneva, sans-serif;
+}
+
+.xm-dmv-form-btns {
+  position: absolute;
+  top: 257px;
+  right: 12px;
+  display: flex;
+  gap: 7px;
+}
+
+.xm-dmv-form-btns span {
+  box-sizing: border-box;
+  height: 22px;
+  border: 1px solid #8a8a8a;
+  border-radius: 2px;
+  line-height: 20px;
+  text-align: center;
+}
+
+.xm-dmv-form-back {
+  width: 66px;
+  background: linear-gradient(#fdfdfd, #dedede);
+}
+
+.xm-dmv-form-go {
+  width: 96px;
+  font-weight: 700;
+}
+
+.xm-dmv-form:not(.on) .xm-dmv-form-go {
+  border-color: #c8c8c8;
+  background: #ebebeb;
+  color: #a6a6a6;
+}
+
+.xm-dmv-form.on .xm-dmv-form-go {
+  border-color: #0f2a55;
+  background: linear-gradient(#2f5aa0, #1b3a70);
+  color: #ffffff;
+}
+
+/* ---- the session bar ---- */
+
+.xm-dmv-form-time {
+  position: absolute;
+  inset: auto 0 0;
+  height: 18px;
+  padding: 0 12px;
+  line-height: 18px;
+  border-top: 1px solid #e0c24a;
+  background: #fff1a8;
+  color: #4d4000;
+  font-size: 11px;
+}
+
+.xm-dmv-form-time::before {
+  content: '';
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  margin-right: 6px;
+  vertical-align: -2px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath fill='none' stroke='%234d4000' stroke-width='1.3' stroke-linecap='round' d='M6 1a5 5 0 1 0 .01 0zM6 3.2V6l2 1.4'/%3E%3C/svg%3E");
+}
+
+.xm-dmv-form-time b {
+  color: #b00000;
+}
+
+.xm-dmv-form.on .xm-dmv-form-time {
+  border-top-color: #cfd8e3;
+  background: #eef2f7;
+  color: #3e5068;
+}
+
+.xm-dmv-form.on .xm-dmv-form-time::before {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath fill='none' stroke='%233e5068' stroke-width='1.3' stroke-linecap='round' d='M6 1a5 5 0 1 0 .01 0zM6 3.2V6l2 1.4'/%3E%3C/svg%3E");
+}

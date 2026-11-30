@@ -1,0 +1,418 @@
+/* Example mock: ChatGPT (mocks/chatgpt-lag.tsx), light theme, at about 0.78 of the real size: the
+   sidebar, the model picker, the thread and the composer. The thread scrolls up and back on a loop:
+   in jerks before, smoothly with `.on`. The readout in the corner turns from red to green. The icons
+   are inline SVG pictures, so they cost no elements. */
+
+.xm-chatgpt-lag {
+  display: flex;
+  background: #ffffff;
+  color: #0d0d0d;
+  font-family: ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif;
+  font-size: 12.5px;
+  line-height: 22px;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---- the sidebar ---- */
+
+.xm-chatgpt-lag-side {
+  position: relative;
+  flex: none;
+  box-sizing: border-box;
+  width: 170px;
+  padding: 0 6px;
+  background: #f9f9f9;
+  font-size: 11px;
+  line-height: 16px;
+}
+
+/* The mark (a stand-in, not the real logo) and the close-sidebar button. */
+.xm-chatgpt-lag-brand {
+  height: 40px;
+  margin: 0 2px 0 3px;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230d0d0d' stroke-width='1.5'%3E%3Ccircle cx='12' cy='16.4' r='4.4'/%3E%3Ccircle cx='15.8' cy='14.2' r='4.4'/%3E%3Ccircle cx='15.8' cy='9.8' r='4.4'/%3E%3Ccircle cx='12' cy='7.6' r='4.4'/%3E%3Ccircle cx='8.2' cy='9.8' r='4.4'/%3E%3Ccircle cx='8.2' cy='14.2' r='4.4'/%3E%3C/svg%3E")
+      6px 50% / 19px 19px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235d5d5d' stroke-width='1.8' stroke-linejoin='round'%3E%3Crect x='3.5' y='4.5' width='17' height='15' rx='3.2'/%3E%3Cpath d='M9.5 4.5v15'/%3E%3C/svg%3E")
+      right 6px top 50% / 16px 16px no-repeat;
+}
+
+.xm-chatgpt-lag-nav {
+  height: 28px;
+  padding: 0 8px 0 31px;
+  border-radius: 8px;
+  background-position: 8px 50%;
+  background-size: 15px 15px;
+  background-repeat: no-repeat;
+  line-height: 28px;
+}
+
+.xm-chatgpt-lag-new {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230d0d0d' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11 4.5H7.5a3 3 0 0 0-3 3v9a3 3 0 0 0 3 3h9a3 3 0 0 0 3-3V13'/%3E%3Cpath d='M17.4 3.8a1.9 1.9 0 0 1 2.8 2.8L13 13.8l-3.6.9.9-3.6z'/%3E%3C/svg%3E");
+}
+
+.xm-chatgpt-lag-search {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230d0d0d' stroke-width='1.8' stroke-linecap='round'%3E%3Ccircle cx='10.6' cy='10.6' r='6.4'/%3E%3Cpath d='M15.4 15.4l4.6 4.6'/%3E%3C/svg%3E");
+}
+
+.xm-chatgpt-lag-library {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230d0d0d' stroke-width='1.8' stroke-linejoin='round'%3E%3Crect x='3.5' y='4.5' width='17' height='15' rx='3.2'/%3E%3Ccircle cx='9' cy='9.6' r='1.6'/%3E%3Cpath d='M4 16.8l4.6-4.2 4.2 3.8 2.9-2.6 4.6 4'/%3E%3C/svg%3E");
+}
+
+.xm-chatgpt-lag-label {
+  margin-top: 10px;
+  padding: 0 8px;
+  color: #8f8f8f;
+  line-height: 24px;
+}
+
+.xm-chatgpt-lag-chat {
+  overflow: hidden;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 8px;
+  line-height: 28px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.xm-chatgpt-lag-open {
+  background: #e9e9e9;
+}
+
+/* The account at the foot of the sidebar: initials, name, plan. The chat list runs on under it. */
+.xm-chatgpt-lag-me {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  height: 44px;
+  padding-left: 44px;
+  border-top: 1px solid #ececec;
+  background: #f9f9f9;
+}
+
+.xm-chatgpt-lag-me::before {
+  content: 'MO';
+  position: absolute;
+  top: 11px;
+  left: 14px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #2f7d6d;
+  color: #ffffff;
+  font-size: 8.5px;
+  font-weight: 600;
+  line-height: 22px;
+  text-align: center;
+}
+
+.xm-chatgpt-lag-me b {
+  font-weight: 400;
+  line-height: 14px;
+}
+
+.xm-chatgpt-lag-me span {
+  color: #8f8f8f;
+  font-size: 9.5px;
+  line-height: 13px;
+}
+
+/* ---- the conversation ---- */
+
+.xm-chatgpt-lag-main {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* The model picker, with its caret. */
+.xm-chatgpt-lag-model {
+  flex: none;
+  align-self: flex-start;
+  height: 40px;
+  padding: 0 24px 0 12px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238f8f8f' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 10l5 5 5-5'/%3E%3C/svg%3E")
+    right 7px top 50% / 13px 13px no-repeat;
+  font-size: 14px;
+  line-height: 40px;
+}
+
+.xm-chatgpt-lag-view {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+}
+
+.xm-chatgpt-lag-thread {
+  width: 276px;
+  margin: 0 auto;
+  animation: xm-chatgpt-lag-jerk 9s step-end infinite;
+}
+
+.xm-chatgpt-lag.on .xm-chatgpt-lag-thread {
+  animation: xm-chatgpt-lag-glide 9s cubic-bezier(0.3, 0, 0.7, 1) infinite;
+}
+
+.xm-chatgpt-lag-thread p {
+  margin: 0 0 9px;
+}
+
+.xm-chatgpt-lag-thread ul {
+  margin: 0 0 9px;
+  padding-left: 19px;
+  list-style: disc;
+}
+
+.xm-chatgpt-lag-thread li {
+  margin: 2px 0;
+  padding-left: 2px;
+}
+
+.xm-chatgpt-lag-thread b {
+  font-weight: 600;
+}
+
+/* What the person wrote: a grey bubble on the right. */
+.xm-chatgpt-lag-you {
+  width: fit-content;
+  max-width: 70%;
+  margin: 22px 0 16px auto;
+  padding: 8px 13px;
+  border-radius: 14px;
+  background: #f4f4f4;
+  line-height: 19px;
+}
+
+/* A very long thread: the scrollbar's handle is a sliver. */
+.xm-chatgpt-lag-thumb {
+  position: absolute;
+  top: 58%;
+  right: 3px;
+  width: 4px;
+  height: 10px;
+  border-radius: 2px;
+  background: #c4c4c4;
+}
+
+/* Scrolled up from the end: the round "back to the bottom" button. */
+.xm-chatgpt-lag-down {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  z-index: 1;
+  width: 25px;
+  height: 25px;
+  margin-left: -13px;
+  box-sizing: border-box;
+  border: 1px solid #e3e3e3;
+  border-radius: 50%;
+  background: #ffffff
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230d0d0d' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5v14M6.5 13.5L12 19l5.5-5.5'/%3E%3C/svg%3E")
+    50% 50% / 14px 14px no-repeat;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+/* The same trip up the thread and back, twice: held and dropped in uneven steps, then eased. */
+@keyframes xm-chatgpt-lag-jerk {
+  0% {
+    transform: translateY(0);
+  }
+  10% {
+    transform: translateY(-24px);
+  }
+  15% {
+    transform: translateY(-54px);
+  }
+  18% {
+    transform: translateY(-73px);
+  }
+  24% {
+    transform: translateY(-109px);
+  }
+  27% {
+    transform: translateY(-127px);
+  }
+  33% {
+    transform: translateY(-163px);
+  }
+  37% {
+    transform: translateY(-188px);
+  }
+  41% {
+    transform: translateY(-212px);
+  }
+  45% {
+    transform: translateY(-236px);
+  }
+  58% {
+    transform: translateY(-212px);
+  }
+  63% {
+    transform: translateY(-183px);
+  }
+  66% {
+    transform: translateY(-165px);
+  }
+  72% {
+    transform: translateY(-130px);
+  }
+  75% {
+    transform: translateY(-112px);
+  }
+  81% {
+    transform: translateY(-77px);
+  }
+  85% {
+    transform: translateY(-53px);
+  }
+  89% {
+    transform: translateY(-30px);
+  }
+  94%,
+  100% {
+    transform: translateY(0);
+  }
+}
+
+@keyframes xm-chatgpt-lag-glide {
+  0%,
+  6% {
+    transform: translateY(0);
+  }
+  45%,
+  54% {
+    transform: translateY(-236px);
+  }
+  94%,
+  100% {
+    transform: translateY(0);
+  }
+}
+
+/* ---- the composer ---- */
+
+.xm-chatgpt-lag-ask {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 9px;
+  box-sizing: border-box;
+  width: 276px;
+  height: 44px;
+  margin: 0 auto;
+  padding: 0 8px 0 36px;
+  border-radius: 22px;
+  background: #ffffff
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230d0d0d' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E")
+    12px 50% / 16px 16px no-repeat;
+  box-shadow:
+    0 3px 3px rgba(0, 0, 0, 0.04),
+    0 0 0 0.5px rgba(0, 0, 0, 0.18),
+    0 0 1px rgba(0, 0, 0, 0.3);
+}
+
+/* The thread fades out just above it. */
+.xm-chatgpt-lag-ask::before {
+  content: '';
+  position: absolute;
+  right: -18px;
+  bottom: 100%;
+  left: -18px;
+  height: 12px;
+  background: linear-gradient(rgba(255, 255, 255, 0), #ffffff);
+}
+
+.xm-chatgpt-lag-hint {
+  flex: 1;
+  color: #8f8f8f;
+}
+
+.xm-chatgpt-lag-mic {
+  width: 16px;
+  height: 16px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230d0d0d' stroke-width='1.8' stroke-linecap='round'%3E%3Crect x='9' y='3.5' width='6' height='11' rx='3'/%3E%3Cpath d='M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5v3'/%3E%3C/svg%3E")
+    0 0 / 100% no-repeat;
+}
+
+.xm-chatgpt-lag-voice {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #000000
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M6.5 10.5v3M9.8 8v8M13.1 6v12M16.4 9v6M19.5 11v2'/%3E%3C/svg%3E")
+    45% 50% / 16px 16px no-repeat;
+}
+
+.xm-chatgpt-lag-note {
+  flex: none;
+  height: 25px;
+  color: #5d5d5d;
+  font-size: 9.5px;
+  line-height: 25px;
+  text-align: center;
+}
+
+/* ---- the frame-rate readout ---- */
+
+.xm-chatgpt-lag-meter {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 1px 8px;
+  padding: 5px 8px 6px;
+  border-radius: 6px;
+  background: rgba(22, 22, 26, 0.94);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+  color: #c9c9d1;
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace;
+  font-size: 11px;
+  line-height: 14px;
+}
+
+.xm-chatgpt-lag-fps {
+  color: #ff5d55;
+  font-size: 16px;
+  line-height: 18px;
+}
+
+.xm-chatgpt-lag.on .xm-chatgpt-lag-fps {
+  color: #3ddc84;
+}
+
+.xm-chatgpt-lag-graph {
+  height: 14px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 14' preserveAspectRatio='none'%3E%3Cpath d='M0 9l4 2 4-6 4 7 5-1 4-8 4 9 5 1 4-7 4 6 5-9 4 9 5 1 4-5 4 4' fill='none' stroke='%23ff5d55' stroke-width='1.4' stroke-linejoin='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E")
+    0 0 / 100% 100% no-repeat;
+}
+
+.xm-chatgpt-lag.on .xm-chatgpt-lag-graph {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 14' preserveAspectRatio='none'%3E%3Cpath d='M0 3h9l3 1 3-1h14l3 1 3-1h25' fill='none' stroke='%233ddc84' stroke-width='1.4' stroke-linejoin='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E");
+}
+
+.xm-chatgpt-lag-count {
+  grid-area: 2 / 1 / 3 / -1;
+  white-space: nowrap;
+}
+
+.xm-chatgpt-lag-ghost {
+  visibility: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .xm-chatgpt-lag .xm-chatgpt-lag-thread,
+  .xm-chatgpt-lag.on .xm-chatgpt-lag-thread {
+    animation: none;
+  }
+}

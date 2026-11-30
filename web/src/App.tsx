@@ -10,9 +10,12 @@ import { Shell } from './app/Shell'
 import { SitesView } from './app/SitesView'
 import { DashboardNotFound } from './app/DashboardNotFound'
 import { Consent } from './pages/Consent'
+import { Docs } from './pages/Docs'
+import { ExamplesLab } from './pages/ExamplesLab'
 import { Landing } from './pages/Landing'
 import { LinkBrowser } from './pages/LinkBrowser'
 import { NotFound } from './pages/NotFound'
+import { Privacy } from './pages/Privacy'
 import { SignIn } from './pages/SignIn'
 
 export function App() {
@@ -20,7 +23,10 @@ export function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<Landing />} />
+        {__TA_MOCK__ ? <Route path="/lab/examples" element={<ExamplesLab />} /> : null}
         <Route path="/signin" element={<SignIn />} />
+        <Route path="/privacy" element={<Privacy />} />
+        <Route path="/docs" element={<Docs />} />
         <Route path="/link" element={<LinkBrowser />} />
         <Route path="/oauth/consent" element={<Consent />} />
         <Route path="/dashboard" element={<Shell />}>

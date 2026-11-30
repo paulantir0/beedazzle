@@ -284,14 +284,15 @@
   color: var(--color-ink-muted);
 }
 
-/* Solo pages: /new, not-a-member, /join/:code, /auth. A 400px column, centred, in the top third. */
+/* Solo pages: /signin, /link, /oauth/consent, coming soon, 404. One rounded card on a soft page,
+   in the top third, with roomier controls than the dashboard's. */
 .solo {
   min-height: 100dvh;
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  padding: clamp(var(--space-10), 16vh, 160px) var(--space-4) var(--space-16);
-  background: var(--color-canvas);
+  padding: clamp(var(--space-8), 14vh, 144px) var(--space-4) var(--space-16);
+  background: var(--color-backdrop);
   color: var(--color-ink);
 }
 
@@ -300,16 +301,33 @@
   flex-direction: column;
   gap: var(--space-3);
   width: 100%;
-  max-width: 400px;
+  max-width: 440px;
+  padding: clamp(var(--space-6), 6vw, var(--space-10));
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  background: var(--color-card);
+  box-shadow: var(--shadow-card);
   animation: content-in var(--motion-duration-moderate) var(--motion-ease-enter) both;
 }
 
 .solo-brand {
   display: inline-flex;
   align-self: flex-start;
-  margin-bottom: var(--space-5);
+  margin-bottom: var(--space-6);
   color: var(--color-ink);
   font-size: var(--text-lg);
+}
+
+.solo .btn:not(.btn-xs),
+.solo .field {
+  height: var(--control-height-comfortable);
+  border-radius: var(--radius-md);
+  font-size: var(--text-lg);
+}
+
+.solo .btn:not(.btn-xs) {
+  padding: 0 var(--space-5);
+  font-size: 15px;
 }
 
 .solo-brand:hover {
@@ -317,17 +335,19 @@
 }
 
 .solo-title {
-  font-size: var(--text-doc-title);
-  font-weight: 600;
-  line-height: 28px;
+  font-family: var(--font-serif);
+  font-size: 36px;
+  font-weight: 400;
+  line-height: 1.08;
+  letter-spacing: -0.01em;
   text-wrap: balance;
   overflow-wrap: anywhere;
 }
 
 .solo-body {
   color: var(--color-ink-secondary);
-  font-size: var(--text-md);
-  line-height: 1.55;
+  font-size: 15px;
+  line-height: 1.5;
   text-wrap: pretty;
   overflow-wrap: anywhere;
 }
@@ -434,8 +454,6 @@
   }
 
   /* Touch: the page's main controls are at least 40px. */
-  .solo .btn:not(.btn-xs),
-  .solo .field,
   .page .inline-form > .btn,
   .page .inline-form > .field,
   .page .form-actions > .btn,

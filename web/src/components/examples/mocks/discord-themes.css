@@ -1,0 +1,682 @@
+/* Example mock: Discord's web app on a server (mocks/discord-themes.tsx), drawn at 70% of its real
+   size like mocks/discord-logger.css. Before, the default dark theme: rail #1e1f22, channel list
+   #2b2d31, user panel #232428, chat #313338, message box #383a40. With `.on` the same boxes wear a
+   home-made theme: a dusk wallpaper behind see-through panels, a peach to pink accent, and the
+   user panel lifted into a rounded card (its 4px transparent border is there in both states, so
+   only the background's clip and radius change). Every color is a variable below; icons are SVG
+   masks painted with them. */
+
+.xm-discord-themes {
+  --bg: #1e1f22;
+  --rail: transparent;
+  --side: #2b2d31;
+  --chat: #313338;
+  --head: #313338;
+  --me: #232428;
+  --sel: #404249;
+  --ink: #f2f3f5;
+  --text: #dbdee1;
+  --muted: #949ba4;
+  --faint: #80848e;
+  --icon: #b5bac1;
+  --chip: #313338;
+  --home-ink: #dbdee1;
+  --pill: #f2f3f5;
+  --green: #23a559;
+  --search: #1e1f22;
+  --field: #383a40;
+  --field-ring: 0 0 0 0 transparent;
+  --hint: #6d6f78;
+  --plus: #b5bac1;
+  --ping-bg: rgba(250, 168, 26, 0.1);
+  --ping-bar: #f0b232;
+  --at-bg: rgba(88, 101, 242, 0.3);
+  --at: #c9cdfb;
+  --react: #2b2d31;
+  --react-me: rgba(88, 101, 242, 0.15);
+  --react-ring: #5865f2;
+  --react-ink: #dee0fc;
+  --shade: rgba(2, 2, 2, 0.2);
+  --cut: #1e1f22;
+  --ring-side: #2b2d31;
+  --ring-me: #232428;
+
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Noto Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  font-size: 11.5px;
+  line-height: 16px;
+}
+
+/* The theme: a dusk landscape behind panels you can see through. */
+.xm-discord-themes.on {
+  --bg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 480 300' preserveAspectRatio='xMidYMid slice'%3E %3Cdefs%3E%3ClinearGradient id='s' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23231a5c'/%3E%3Cstop offset='.3' stop-color='%235e2a88'/%3E%3Cstop offset='.56' stop-color='%23c8488a'/%3E%3Cstop offset='.74' stop-color='%23ff7d78'/%3E%3Cstop offset='.88' stop-color='%23ffb27e'/%3E%3Cstop offset='1' stop-color='%23ffd79c'/%3E%3C/linearGradient%3E %3CradialGradient id='g' cx='.86' cy='.76' r='.5'%3E%3Cstop offset='0' stop-color='%23ffeab0' stop-opacity='.95'/%3E%3Cstop offset='.4' stop-color='%23ffb38a' stop-opacity='.5'/%3E%3Cstop offset='1' stop-color='%23ff8a8a' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E %3Crect width='480' height='300' fill='url(%23s)'/%3E%3Crect width='480' height='300' fill='url(%23g)'/%3E %3Cpath d='M0 214l58-26 50 18 62-40 56 34 54-22 58 30 50-24 46 18 46-14V300H0z' fill='%238a3274'/%3E %3Cpath d='M0 244l70-24 56 18 72-28 72 30 64-20 62 22 84-16V300H0z' fill='%2355205e'/%3E %3Cpath d='M0 272l96-16 92 16 104-14 92 16 96-12V300H0z' fill='%232c1139'/%3E%3C/svg%3E") center / cover, #55226f;
+  --rail: rgba(14, 6, 32, 0.1);
+  --side: rgba(22, 9, 42, 0.5);
+  --chat: rgba(22, 9, 42, 0.34);
+  --head: rgba(22, 9, 42, 0.24);
+  --me: rgba(12, 4, 28, 0.55);
+  --sel: linear-gradient(90deg, #ff6f9f, #ffa07a);
+  --ink: #fff5f2;
+  --text: #fbe9f1;
+  --muted: rgba(255, 222, 236, 0.74);
+  --faint: rgba(255, 214, 230, 0.62);
+  --icon: #ffd5e3;
+  --chip: rgba(255, 255, 255, 0.14);
+  --home-ink: #ffffff;
+  --pill: #ffc0a4;
+  --green: #ffb488;
+  --search: rgba(10, 2, 24, 0.35);
+  --field: rgba(24, 8, 44, 0.42);
+  --field-ring: inset 0 0 0 1px rgba(255, 186, 160, 0.6);
+  --hint: rgba(255, 232, 240, 0.72);
+  --plus: #ffb488;
+  --ping-bg: rgba(255, 150, 130, 0.2);
+  --ping-bar: #ffad8a;
+  --at-bg: rgba(255, 168, 140, 0.42);
+  --at: #fff3ec;
+  --react: rgba(255, 255, 255, 0.1);
+  --react-me: rgba(255, 111, 159, 0.28);
+  --react-ring: #ff8fb1;
+  --react-ink: #fff0f5;
+  --shade: rgba(255, 255, 255, 0.1);
+  --cut: transparent;
+  --ring-side: #2c1238;
+  --ring-me: #241031;
+}
+
+.xm-discord-themes p,
+.xm-discord-themes small {
+  margin: 0;
+}
+
+/* ---- people: a drawn head and shoulders from a few variables, or a picture ---- */
+
+.xm-discord-themes-u-moth,
+.xm-discord-themes-u-moss {
+  --eye: #2a1a14;
+  --fw: 19%;
+  --fy: 27%;
+  --av:
+    radial-gradient(circle at 41% 47%, var(--eye) 0 3%, transparent 4.2%),
+    radial-gradient(circle at 59% 47%, var(--eye) 0 3%, transparent 4.2%),
+    radial-gradient(ellipse var(--fw) 11% at 50% var(--fy), var(--hair) 0 90%, transparent 100%),
+    radial-gradient(ellipse 18% 21% at 50% 46%, var(--skin) 0 92%, transparent 100%),
+    linear-gradient(var(--skin), var(--skin)) 50% 72% / 13% 12% no-repeat,
+    radial-gradient(ellipse var(--hw) var(--hh) at 50% var(--hy), var(--hair) 0 92%, transparent 100%),
+    radial-gradient(ellipse 40% 28% at 50% 104%, var(--shirt) 0 94%, transparent 100%),
+    var(--bg);
+}
+
+.xm-discord-themes-u-moth {
+  --bg: linear-gradient(160deg, #a7b3ff, #5b5fd0);
+  --skin: #f0c9a6;
+  --hair: #5b3d2e;
+  --hw: 23%;
+  --hh: 19%;
+  --hy: 35%;
+  --fw: 21%;
+  --fy: 26%;
+  --shirt: #22254a;
+  --name: #3498db;
+}
+
+.xm-discord-themes-u-moss {
+  --bg: linear-gradient(160deg, #ffc1dc, #d45c95);
+  --skin: #e2a983;
+  --hair: #2b1a2a;
+  --hw: 25%;
+  --hh: 27%;
+  --hy: 42%;
+  --fw: 22%;
+  --fy: 27%;
+  --shirt: #4a2b6b;
+  --name: #e91e63;
+}
+
+.xm-discord-themes-u-fern {
+  --av: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cdefs%3E%3ClinearGradient id='a' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23d9f0c4'/%3E%3Cstop offset='1' stop-color='%237cbf74'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='48' height='48' fill='url(%23a)'/%3E%3Cpath d='M14 46C20 32 26 20 38 6' stroke='%232f7a3c' stroke-width='2' fill='none'/%3E%3Cg fill='%232f7a3c'%3E%3Cpath d='M17 38c-6-1-9-4-10-8 5 0 9 3 10 8zM21 30c-6-2-8-6-8-10 5 1 8 5 8 10zM26 22c-5-3-6-7-5-11 5 2 7 6 5 11zM31 15c-4-3-4-7-3-10 4 2 5 6 3 10zM19 37c4-4 9-5 13-3-4 3-8 4-13 3zM24 29c4-4 9-5 13-4-4 3-8 5-13 4zM29 21c4-4 8-5 12-4-3 3-7 5-12 4z'/%3E%3C/g%3E%3C/svg%3E") center / cover;
+  --name: #2ecc71;
+}
+
+.xm-discord-themes-u-lant {
+  --av: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' fill='%231b2b55'/%3E%3Ccircle cx='32' cy='14' r='9' fill='%23f7a531' opacity='.25'/%3E%3Ccircle cx='32' cy='14' r='4' fill='%23ffd36b'/%3E%3Cpath d='M32 18c-2 4-6 6-10 7' stroke='%238fb2e6' stroke-width='1.5' fill='none'/%3E%3Cpath d='M8 30c4-7 12-9 19-6 3 1 5 4 6 6-2 3-5 5-9 6-8 2-13-1-16-6z' fill='%234f7cc4'/%3E%3Cpath d='M8 30l-5-5v11z' fill='%234f7cc4'/%3E%3Ccircle cx='27' cy='28' r='1.6' fill='%23fff'/%3E%3Cpath d='M30 32l3 1' stroke='%23fff' stroke-width='1.2'/%3E%3C/svg%3E") center / cover;
+  --name: #e67e22;
+}
+
+.xm-discord-themes-face {
+  position: relative;
+  display: block;
+  flex: none;
+  border-radius: 50%;
+  background: var(--av);
+}
+
+/* ---- the server rail ---- */
+
+.xm-discord-themes-rail {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 50px;
+  padding-top: 8px;
+  background: var(--rail);
+}
+
+.xm-discord-themes-home,
+.xm-discord-themes-srv {
+  position: relative;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--chip);
+}
+
+.xm-discord-themes-home::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--home-ink);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 4.5h12A3.5 3.5 0 0 1 21.5 8v6.5A3.5 3.5 0 0 1 18 18h-5.2L8 21.5V18H6a3.5 3.5 0 0 1-3.5-3.5V8A3.5 3.5 0 0 1 6 4.5z'/%3E%3C/svg%3E") center / 19px no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 4.5h12A3.5 3.5 0 0 1 21.5 8v6.5A3.5 3.5 0 0 1 18 18h-5.2L8 21.5V18H6a3.5 3.5 0 0 1-3.5-3.5V8A3.5 3.5 0 0 1 6 4.5z'/%3E%3C/svg%3E") center / 19px no-repeat;
+}
+
+.xm-discord-themes-sep {
+  flex: none;
+  width: 22px;
+  height: 2px;
+  border-radius: 1px;
+  background: #35363c;
+}
+
+.xm-discord-themes.on .xm-discord-themes-sep {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+/* The open server is a rounded square with the tall pill; the next has unread messages. */
+.xm-discord-themes-srv-pg {
+  border-radius: 11px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cdefs%3E%3ClinearGradient id='a' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%2388d39a'/%3E%3Cstop offset='1' stop-color='%23379b62'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='48' height='48' fill='url(%23a)'/%3E%3Ccircle cx='35' cy='13' r='6' fill='%23fff1b8'/%3E%3Cpath d='M0 35c10-6 18-6 26-2s15 3 22-1v16H0z' fill='%23226b43'/%3E%3Cpath d='M24 34V22' stroke='%23e3fbcb' stroke-width='2.4' stroke-linecap='round'/%3E%3Cpath d='M24 26c-6 0-9-4-9-8 5 0 9 3 9 8zM24 23.5c0-5 4-8 9-8 0 5-4 8-9 8z' fill='%23e3fbcb'/%3E%3C/svg%3E") center / cover;
+}
+
+.xm-discord-themes-srv-pg::before,
+.xm-discord-themes-srv-no::before {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: -8px;
+  width: 4px;
+  height: 28px;
+  border-radius: 0 4px 4px 0;
+  background: var(--pill);
+}
+
+.xm-discord-themes-srv-no::before {
+  top: 14px;
+  height: 6px;
+}
+
+.xm-discord-themes-srv-no {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' fill='%23262c63'/%3E%3Ccircle cx='22' cy='24' r='11' fill='%23ffd98a'/%3E%3Ccircle cx='27.5' cy='19.5' r='10' fill='%23262c63'/%3E%3Ccircle cx='35' cy='33' r='1.5' fill='%23fff'/%3E%3Ccircle cx='13' cy='12' r='1.1' fill='%23fff'/%3E%3Ccircle cx='38' cy='14' r='1.1' fill='%23fff'/%3E%3C/svg%3E") center / cover;
+}
+
+.xm-discord-themes-srv-tc {
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 34px;
+  text-align: center;
+}
+
+.xm-discord-themes-srv-lo {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cdefs%3E%3ClinearGradient id='a' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23ff9bb8'/%3E%3Cstop offset='1' stop-color='%236a4bd8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='48' height='48' fill='url(%23a)'/%3E%3Ccircle cx='24' cy='24' r='13' fill='%231c1530'/%3E%3Ccircle cx='24' cy='24' r='9' fill='none' stroke='%23fff' stroke-opacity='.2'/%3E%3Ccircle cx='24' cy='24' r='4' fill='%23ffcf6e'/%3E%3C/svg%3E") center / cover;
+}
+
+.xm-discord-themes-srv-lo::after {
+  content: '5';
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  min-width: 11px;
+  height: 11px;
+  border-radius: 6px;
+  background: #f23f43;
+  box-shadow: 0 0 0 2.5px var(--cut);
+  color: #ffffff;
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 11px;
+  text-align: center;
+}
+
+.xm-discord-themes-srv-ar {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' fill='%23121a2b'/%3E%3Cpath d='M8 36h32' stroke='%233fe0c5' stroke-width='2'/%3E%3Cg fill='%23ff5fa2'%3E%3Crect x='14' y='14' width='4' height='4'/%3E%3Crect x='30' y='14' width='4' height='4'/%3E%3Crect x='18' y='18' width='12' height='4'/%3E%3Crect x='14' y='22' width='20' height='4'/%3E%3Crect x='10' y='26' width='4' height='4'/%3E%3Crect x='34' y='26' width='4' height='4'/%3E%3Crect x='18' y='26' width='4' height='4'/%3E%3Crect x='26' y='26' width='4' height='4'/%3E%3C/g%3E%3Cg fill='%23121a2b'%3E%3Crect x='18' y='22' width='3' height='3'/%3E%3Crect x='27' y='22' width='3' height='3'/%3E%3C/g%3E%3C/svg%3E") center / cover;
+}
+
+.xm-discord-themes-add {
+  background:
+    linear-gradient(var(--green), var(--green)) center / 13px 2px no-repeat,
+    linear-gradient(var(--green), var(--green)) center / 2px 13px no-repeat,
+    var(--chip);
+}
+
+/* ---- the channel list ---- */
+
+.xm-discord-themes-side {
+  position: absolute;
+  top: 0;
+  left: 50px;
+  width: 168px;
+  height: 300px;
+  overflow: hidden;
+  border-top-left-radius: 6px;
+  background: var(--side);
+}
+
+.xm-discord-themes-guild {
+  position: relative;
+  display: block;
+  height: 34px;
+  padding: 0 11px;
+  box-shadow:
+    0 1px 0 var(--shade),
+    0 2px 0 rgba(2, 2, 2, 0.05);
+  color: var(--ink);
+  font-weight: 600;
+  line-height: 34px;
+  white-space: nowrap;
+}
+
+.xm-discord-themes-guild::after {
+  content: '';
+  position: absolute;
+  top: 11px;
+  right: 8px;
+  width: 12px;
+  height: 12px;
+  background: var(--ink);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5.3 9.3a1 1 0 0 1 1.4 0l5.3 5.3 5.3-5.3a1 1 0 1 1 1.4 1.4l-6 6a1 1 0 0 1-1.4 0l-6-6a1 1 0 0 1 0-1.4z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5.3 9.3a1 1 0 0 1 1.4 0l5.3 5.3 5.3-5.3a1 1 0 1 1 1.4 1.4l-6 6a1 1 0 0 1-1.4 0l-6-6a1 1 0 0 1 0-1.4z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* A category: a small chevron, then its name in capitals. */
+.xm-discord-themes-cat {
+  position: relative;
+  display: block;
+  height: 17px;
+  margin-top: 11px;
+  padding-left: 13px;
+  color: var(--muted);
+  font-size: 8.5px;
+  font-weight: 600;
+  line-height: 17px;
+  letter-spacing: 0.2px;
+  text-transform: uppercase;
+}
+
+.xm-discord-themes-cat::before {
+  content: '';
+  position: absolute;
+  top: 5px;
+  left: 3px;
+  width: 8px;
+  height: 8px;
+  background: var(--muted);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5.3 9.3a1 1 0 0 1 1.4 0l5.3 5.3 5.3-5.3a1 1 0 1 1 1.4 1.4l-6 6a1 1 0 0 1-1.4 0l-6-6a1 1 0 0 1 0-1.4z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5.3 9.3a1 1 0 0 1 1.4 0l5.3 5.3 5.3-5.3a1 1 0 1 1 1.4 1.4l-6 6a1 1 0 0 1-1.4 0l-6-6a1 1 0 0 1 0-1.4z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.xm-discord-themes-ch {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 22px;
+  margin: 1px 6px 1px 6px;
+  padding: 0 6px;
+  border-radius: 3px;
+  color: var(--faint);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.xm-discord-themes-ch::before {
+  content: '';
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-right: 4px;
+  background: var(--faint);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M10.99 3.16a1 1 0 1 0-1.98-.32L8.15 8H4a1 1 0 0 0 0 2h3.82l-.67 4H3a1 1 0 1 0 0 2h3.82l-.8 4.84a1 1 0 0 0 1.97.32L8.85 16h4.97l-.8 4.84a1 1 0 0 0 1.97.32l.86-5.16H20a1 1 0 1 0 0-2h-3.82l.67-4H21a1 1 0 1 0 0-2h-3.82l.8-4.84a1 1 0 1 0-1.97-.32L15.15 8h-4.97zM14.15 14l.67-4H9.85l-.67 4z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M10.99 3.16a1 1 0 1 0-1.98-.32L8.15 8H4a1 1 0 0 0 0 2h3.82l-.67 4H3a1 1 0 1 0 0 2h3.82l-.8 4.84a1 1 0 0 0 1.97.32L8.85 16h4.97l-.8 4.84a1 1 0 0 0 1.97.32l.86-5.16H20a1 1 0 1 0 0-2h-3.82l.67-4H21a1 1 0 1 0 0-2h-3.82l.8-4.84a1 1 0 1 0-1.97-.32L15.15 8h-4.97zM14.15 14l.67-4H9.85l-.67 4z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.xm-discord-themes-voice::before {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 3.4a1 1 0 0 0-1.6-.8L5.8 6.2H3a1 1 0 0 0-1 1v9.6a1 1 0 0 0 1 1h2.8l4.6 3.6a1 1 0 0 0 1.6-.8zM15 20.5a1 1 0 0 1 .7-1.2 7.6 7.6 0 0 0 0-14.6 1 1 0 0 1 .6-1.9 9.6 9.6 0 0 1 0 18.4 1 1 0 0 1-1.3-.7zM15.1 16.2a1 1 0 0 1 .4-1.4 3.3 3.3 0 0 0 0-5.6 1 1 0 0 1 1-1.7 5.3 5.3 0 0 1 0 9.1 1 1 0 0 1-1.4-.4z'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 3.4a1 1 0 0 0-1.6-.8L5.8 6.2H3a1 1 0 0 0-1 1v9.6a1 1 0 0 0 1 1h2.8l4.6 3.6a1 1 0 0 0 1.6-.8zM15 20.5a1 1 0 0 1 .7-1.2 7.6 7.6 0 0 0 0-14.6 1 1 0 0 1 .6-1.9 9.6 9.6 0 0 1 0 18.4 1 1 0 0 1-1.3-.7zM15.1 16.2a1 1 0 0 1 .4-1.4 3.3 3.3 0 0 0 0-5.6 1 1 0 0 1 1-1.7 5.3 5.3 0 0 1 0 9.1 1 1 0 0 1-1.4-.4z'/%3E%3C/svg%3E");
+}
+
+.xm-discord-themes-ch.xm-discord-themes-sel {
+  background: var(--sel);
+  color: #ffffff;
+}
+
+.xm-discord-themes-ch.xm-discord-themes-unread {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.xm-discord-themes-sel::before,
+.xm-discord-themes-unread::before {
+  background: var(--ink);
+}
+
+.xm-discord-themes-unread::after {
+  content: '';
+  position: absolute;
+  top: 8px;
+  left: -6px;
+  width: 4px;
+  height: 6px;
+  border-radius: 0 4px 4px 0;
+  background: var(--pill);
+}
+
+/* Who is in the voice channel: a small picture and a name, under the channel's name. */
+.xm-discord-themes-in {
+  display: flex;
+  align-items: center;
+  height: 22px;
+  padding-left: 30px;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.xm-discord-themes-in::before {
+  content: '';
+  width: 17px;
+  height: 17px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--av);
+}
+
+/* The reader's own panel. Its 4px transparent border shows only in the theme, as a gap around a
+   rounded card; Discord's own fills it. */
+.xm-discord-themes-me {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  height: 37px;
+  padding: 0 0 0 2px;
+  border: 4px solid transparent;
+  background: var(--me) border-box;
+}
+
+.xm-discord-themes.on .xm-discord-themes-me {
+  border-radius: 12px;
+  background-clip: padding-box;
+}
+
+.xm-discord-themes-me .xm-discord-themes-face {
+  width: 22px;
+  height: 22px;
+}
+
+.xm-discord-themes-me .xm-discord-themes-face::after {
+  content: '';
+  position: absolute;
+  top: 15px;
+  left: 15px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #23a559;
+  box-shadow: 0 0 0 2px var(--ring-me);
+}
+
+.xm-discord-themes-me b {
+  margin-left: 6px;
+  color: var(--ink);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 13px;
+}
+
+.xm-discord-themes-me small {
+  display: block;
+  color: var(--muted);
+  font-size: 8.5px;
+  font-weight: 400;
+  line-height: 11px;
+}
+
+.xm-discord-themes-tools {
+  width: 67px;
+  height: 22px;
+  margin-left: auto;
+  background: var(--icon);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 32'%3E%3Cpath transform='translate(4 4)' d='M12 2.5a3.5 3.5 0 0 0-3.5 3.5v5.5a3.5 3.5 0 0 0 7 0V6A3.5 3.5 0 0 0 12 2.5zM5.5 11h2a4.5 4.5 0 0 0 9 0h2a6.5 6.5 0 0 1-5.5 6.42V20h3v2h-8v-2h3v-2.58A6.5 6.5 0 0 1 5.5 11z'/%3E%3Cpath transform='translate(36 4)' d='M12 3a9 9 0 0 0-9 9v6.5A2.5 2.5 0 0 0 5.5 21H8v-8H5v-1a7 7 0 0 1 14 0v1h-3v8h2.5a2.5 2.5 0 0 0 2.5-2.5V12a9 9 0 0 0-9-9z'/%3E%3Cg transform='translate(68 4)' fill='none' stroke='%23000'%3E%3Ccircle cx='12' cy='12' r='8.2' stroke-width='3.6' stroke-dasharray='3.2 3.24'/%3E%3Ccircle cx='12' cy='12' r='5.4' stroke-width='3.6'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 32'%3E%3Cpath transform='translate(4 4)' d='M12 2.5a3.5 3.5 0 0 0-3.5 3.5v5.5a3.5 3.5 0 0 0 7 0V6A3.5 3.5 0 0 0 12 2.5zM5.5 11h2a4.5 4.5 0 0 0 9 0h2a6.5 6.5 0 0 1-5.5 6.42V20h3v2h-8v-2h3v-2.58A6.5 6.5 0 0 1 5.5 11z'/%3E%3Cpath transform='translate(36 4)' d='M12 3a9 9 0 0 0-9 9v6.5A2.5 2.5 0 0 0 5.5 21H8v-8H5v-1a7 7 0 0 1 14 0v1h-3v8h2.5a2.5 2.5 0 0 0 2.5-2.5V12a9 9 0 0 0-9-9z'/%3E%3Cg transform='translate(68 4)' fill='none' stroke='%23000'%3E%3Ccircle cx='12' cy='12' r='8.2' stroke-width='3.6' stroke-dasharray='3.2 3.24'/%3E%3Ccircle cx='12' cy='12' r='5.4' stroke-width='3.6'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* ---- the chat ---- */
+
+.xm-discord-themes-chat {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 218px;
+  height: 300px;
+  overflow: hidden;
+  background: var(--chat);
+}
+
+.xm-discord-themes.on .xm-discord-themes-chat {
+  border-top-left-radius: 10px;
+}
+
+.xm-discord-themes-head {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  height: 34px;
+  padding: 0 7px 0 11px;
+  background: var(--head);
+  box-shadow:
+    0 1px 0 var(--shade),
+    0 2px 0 rgba(2, 2, 2, 0.05);
+  white-space: nowrap;
+}
+
+.xm-discord-themes-head b {
+  display: flex;
+  align-items: center;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.xm-discord-themes-head b::before {
+  content: '';
+  width: 17px;
+  height: 17px;
+  margin-right: 5px;
+  background: var(--faint);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M10.99 3.16a1 1 0 1 0-1.98-.32L8.15 8H4a1 1 0 0 0 0 2h3.82l-.67 4H3a1 1 0 1 0 0 2h3.82l-.8 4.84a1 1 0 0 0 1.97.32L8.85 16h4.97l-.8 4.84a1 1 0 0 0 1.97.32l.86-5.16H20a1 1 0 1 0 0-2h-3.82l.67-4H21a1 1 0 1 0 0-2h-3.82l.8-4.84a1 1 0 1 0-1.97-.32L15.15 8h-4.97zM14.15 14l.67-4H9.85l-.67 4z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M10.99 3.16a1 1 0 1 0-1.98-.32L8.15 8H4a1 1 0 0 0 0 2h3.82l-.67 4H3a1 1 0 1 0 0 2h3.82l-.8 4.84a1 1 0 0 0 1.97.32L8.85 16h4.97l-.8 4.84a1 1 0 0 0 1.97.32l.86-5.16H20a1 1 0 1 0 0-2h-3.82l.67-4H21a1 1 0 1 0 0-2h-3.82l.8-4.84a1 1 0 1 0-1.97-.32L15.15 8h-4.97zM14.15 14l.67-4H9.85l-.67 4z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* Notifications, pinned messages and the member list, then the search box. */
+.xm-discord-themes-icons {
+  flex: none;
+  width: 73px;
+  height: 17px;
+  margin-left: auto;
+  background: var(--icon);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 104 24'%3E %3Cpath d='M12 2a6.5 6.5 0 0 0-6.5 6.5v3.6L3.3 16a1 1 0 0 0 .9 1.5h15.6a1 1 0 0 0 .9-1.5l-2.2-3.9V8.5A6.5 6.5 0 0 0 12 2zM9 19a3 3 0 0 0 6 0z'/%3E %3Cpath transform='translate(40)' d='M14.6 2.4l7 7-1.5 1.1-1.5-.3-3.7 3.7.6 4-1.6 1.6-3.9-3.9-5.6 5.6H3v-1.4l5.6-5.6-3.9-3.9 1.6-1.6 4 .6 3.7-3.7-.3-1.5z'/%3E %3Cpath transform='translate(80)' d='M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM1.5 20c0-3.6 3.4-6.5 7.5-6.5s7.5 2.9 7.5 6.5v1h-15zM16.2 11.2a3.6 3.6 0 1 0 0-7.2c-.4 0-.8.06-1.1.17a5.7 5.7 0 0 1 0 6.86c.35.11.72.17 1.1.17zM18 13.6c2.7.6 4.5 2.8 4.5 5.4V21h-4.2v-1c0-2.5-.4-4.5-.3-6.4z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 104 24'%3E %3Cpath d='M12 2a6.5 6.5 0 0 0-6.5 6.5v3.6L3.3 16a1 1 0 0 0 .9 1.5h15.6a1 1 0 0 0 .9-1.5l-2.2-3.9V8.5A6.5 6.5 0 0 0 12 2zM9 19a3 3 0 0 0 6 0z'/%3E %3Cpath transform='translate(40)' d='M14.6 2.4l7 7-1.5 1.1-1.5-.3-3.7 3.7.6 4-1.6 1.6-3.9-3.9-5.6 5.6H3v-1.4l5.6-5.6-3.9-3.9 1.6-1.6 4 .6 3.7-3.7-.3-1.5z'/%3E %3Cpath transform='translate(80)' d='M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM1.5 20c0-3.6 3.4-6.5 7.5-6.5s7.5 2.9 7.5 6.5v1h-15zM16.2 11.2a3.6 3.6 0 1 0 0-7.2c-.4 0-.8.06-1.1.17a5.7 5.7 0 0 1 0 6.86c.35.11.72.17 1.1.17zM18 13.6c2.7.6 4.5 2.8 4.5 5.4V21h-4.2v-1c0-2.5-.4-4.5-.3-6.4z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.xm-discord-themes-search {
+  flex: none;
+  position: relative;
+  width: 62px;
+  height: 17px;
+  margin-left: 11px;
+  padding-left: 4px;
+  border-radius: 3px;
+  background: var(--search);
+  color: var(--muted);
+  font-size: 9.5px;
+  font-weight: 500;
+  line-height: 17px;
+}
+
+.xm-discord-themes-search::after {
+  content: '';
+  position: absolute;
+  top: 3.5px;
+  right: 4px;
+  width: 10px;
+  height: 10px;
+  background: var(--muted);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M10 3a7 7 0 1 0 4.2 12.6l5.1 5.1 1.4-1.4-5.1-5.1A7 7 0 0 0 10 3zm0 2a5 5 0 1 1 0 10 5 5 0 0 1 0-10z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M10 3a7 7 0 1 0 4.2 12.6l5.1 5.1 1.4-1.4-5.1-5.1A7 7 0 0 0 10 3zm0 2a5 5 0 1 1 0 10 5 5 0 0 1 0-10z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* The messages sit on the box's top edge and grow upward, as Discord's do. */
+.xm-discord-themes-log {
+  position: absolute;
+  right: 0;
+  bottom: 54px;
+  left: 0;
+}
+
+.xm-discord-themes-msg {
+  position: relative;
+  padding: 1.5px 14px 1.5px 50px;
+  color: var(--text);
+}
+
+.xm-discord-themes-start {
+  margin-top: 12px;
+}
+
+.xm-discord-themes-start > .xm-discord-themes-face {
+  position: absolute;
+  top: 3px;
+  left: 11px;
+  width: 28px;
+  height: 28px;
+}
+
+.xm-discord-themes-start > b {
+  display: block;
+  color: var(--name);
+  font-weight: 600;
+}
+
+.xm-discord-themes-start > b::after {
+  content: attr(data-time);
+  margin-left: 4px;
+  color: var(--muted);
+  font-size: 8.5px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+/* Reactions under a message; the reader's own is outlined in the accent. */
+.xm-discord-themes-reacts {
+  display: flex;
+  gap: 3px;
+  height: 19px;
+  padding-top: 2px;
+}
+
+.xm-discord-themes-reacts span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 6px;
+  background: var(--react);
+  box-shadow: inset 0 0 0 1px transparent;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.xm-discord-themes-reacts .xm-discord-themes-mine {
+  background: var(--react-me);
+  box-shadow: inset 0 0 0 1px var(--react-ring);
+  color: var(--react-ink);
+}
+
+/* A message that mentions the reader: tinted, with a bar down the left. */
+.xm-discord-themes-ping {
+  background: var(--ping-bg);
+  box-shadow: inset 2px 0 0 var(--ping-bar);
+}
+
+.xm-discord-themes-at {
+  padding: 0 2px;
+  border-radius: 3px;
+  background: var(--at-bg);
+  color: var(--at);
+  font-weight: 500;
+}
+
+/* ---- the message box: +, the hint, then gift, GIF, stickers and emoji ---- */
+
+.xm-discord-themes-box {
+  position: absolute;
+  right: 11px;
+  bottom: 17px;
+  left: 11px;
+  display: flex;
+  align-items: center;
+  height: 31px;
+  padding: 0 7px 0 11px;
+  border-radius: 6px;
+  background: var(--field);
+  box-shadow: var(--field-ring);
+  color: var(--hint);
+  white-space: nowrap;
+}
+
+.xm-discord-themes-box::before {
+  content: '';
+  flex: none;
+  width: 17px;
+  height: 17px;
+  margin-right: 10px;
+  background: var(--plus);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M12 1.5a10.5 10.5 0 1 0 0 21 10.5 10.5 0 0 0 0-21zM10.9 6.5h2.2v4.4h4.4v2.2h-4.4v4.4h-2.2v-4.4H6.5v-2.2h4.4z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M12 1.5a10.5 10.5 0 1 0 0 21 10.5 10.5 0 0 0 0-21zM10.9 6.5h2.2v4.4h4.4v2.2h-4.4v4.4h-2.2v-4.4H6.5v-2.2h4.4z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.xm-discord-themes-box::after {
+  content: '';
+  flex: none;
+  width: 90px;
+  height: 17px;
+  margin-left: auto;
+  background: var(--icon);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 129 24'%3E%3Cdefs%3E%3Cmask id='g'%3E%3Crect width='129' height='24' fill='%23fff'/%3E%3Cpath d='M43.8 9.6h-1.6a1.6 1.6 0 0 0-1.6 1.6v1.6a1.6 1.6 0 0 0 1.6 1.6h1.6v-2.2h-1M46.6 9.6v4.8M49.4 14.4V9.6h3.2M49.4 12h2.6' fill='none' stroke='%23000' stroke-width='1.5'/%3E%3C/mask%3E%3C/defs%3E%3Cpath d='M3 7h8v4H3zM13 7h8v4h-8zM4 12.4h7V21H5a1 1 0 0 1-1-1zM13 12.4h7V20a1 1 0 0 1-1 1h-6zM12 7c-1.6-3.6-5.6-4.2-6.2-2.1C5.3 6.8 8.4 7 12 7zm0 0c1.6-3.6 5.6-4.2 6.2-2.1.5 1.9-2.6 2.1-6.2 2.1z'/%3E%3Crect x='37' y='4.5' width='20' height='15' rx='3' mask='url(%23g)'/%3E%3Cpath transform='translate(70)' fill-rule='evenodd' d='M5 3h10l6 6v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm9 1.6V8a2.2 2.2 0 0 0 2.2 2.2h3.3zM7.6 14.2c1.1 1.6 2.6 2.4 4.4 2.4s3.3-.8 4.4-2.4l-1.3-.9c-.8 1.2-1.9 1.7-3.1 1.7s-2.3-.5-3.1-1.7z'/%3E%3Cpath transform='translate(105)' fill-rule='evenodd' d='M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM8.5 8a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2zM15.5 8a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2zM7 13.5h10a5 5 0 0 1-10 0z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 129 24'%3E%3Cdefs%3E%3Cmask id='g'%3E%3Crect width='129' height='24' fill='%23fff'/%3E%3Cpath d='M43.8 9.6h-1.6a1.6 1.6 0 0 0-1.6 1.6v1.6a1.6 1.6 0 0 0 1.6 1.6h1.6v-2.2h-1M46.6 9.6v4.8M49.4 14.4V9.6h3.2M49.4 12h2.6' fill='none' stroke='%23000' stroke-width='1.5'/%3E%3C/mask%3E%3C/defs%3E%3Cpath d='M3 7h8v4H3zM13 7h8v4h-8zM4 12.4h7V21H5a1 1 0 0 1-1-1zM13 12.4h7V20a1 1 0 0 1-1 1h-6zM12 7c-1.6-3.6-5.6-4.2-6.2-2.1C5.3 6.8 8.4 7 12 7zm0 0c1.6-3.6 5.6-4.2 6.2-2.1.5 1.9-2.6 2.1-6.2 2.1z'/%3E%3Crect x='37' y='4.5' width='20' height='15' rx='3' mask='url(%23g)'/%3E%3Cpath transform='translate(70)' fill-rule='evenodd' d='M5 3h10l6 6v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm9 1.6V8a2.2 2.2 0 0 0 2.2 2.2h3.3zM7.6 14.2c1.1 1.6 2.6 2.4 4.4 2.4s3.3-.8 4.4-2.4l-1.3-.9c-.8 1.2-1.9 1.7-3.1 1.7s-2.3-.5-3.1-1.7z'/%3E%3Cpath transform='translate(105)' fill-rule='evenodd' d='M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM8.5 8a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2zM15.5 8a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2zM7 13.5h10a5 5 0 0 1-10 0z'/%3E%3C/svg%3E") center / contain no-repeat;
+}

@@ -4,7 +4,7 @@ Change any website by asking. TamperAgent is a Chrome extension and a small host
 let your AI agent read, operate and permanently restyle the pages you use, in your own signed-in
 browser, with every action logged and revocable.
 
-![tamperagent.com: the crew stomping a sidebar ad off a page](docs/screenshots/landing.png)
+![tamperagent.com fixing itself: it loads as an ugly old site, and a swarm of cursors led by five little Clawds restyles it](docs/screenshots/landing.png)
 
 - **Ask from anywhere.** Press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd> on any page for a
   small menu: ask for a change, or switch this site's changes on and off. The side panel has the
@@ -106,7 +106,9 @@ node scripts/pack-extension.mjs   # zip extension/ for the site's download (web'
 ## Credits
 
 The little Clawds on the site and in the extension are the ClaudeAnimationBase sprite sheets
-(MIT, `web/public/crew/LICENSE-ClaudeAnimationBase.txt`). Design passes used Anthropic's
+(MIT, `web/public/crew/LICENSE-ClaudeAnimationBase.txt`). The landing's cursor swarm was inspired by
+Joel Califa's [Swarm](https://github.com/califa/swarm-site), a site that builds itself with a flock
+of cursors; the choreography and code here are our own. Design passes used Anthropic's
 [frontend-design](https://github.com/anthropics/skills) skill, [unslop](https://github.com/heydamir/unslop)
 by Damir Sokolovsky (CC BY 4.0), Vercel's [Web Interface Guidelines](https://github.com/vercel-labs/web-interface-guidelines)
 and Apple's Human Interface Guidelines via [apple-hig-skills](https://github.com/raintree-technology/apple-hig-skills).

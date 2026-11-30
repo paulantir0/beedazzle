@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useState, type FormEvent } from 'react'
+import { Link, useNavigate } from 'react-router'
 import { api, type Settings } from '../api'
 import { fullDate, shortDate } from '../lib/time'
 import { useShell } from './context'
@@ -85,7 +86,95 @@ export function SettingsView() {
             </button>
           </div>
         </section>
+
+        <DeleteAccount email={me.user.email} />
       </div>
     </div>
+  )
+}
+
+function DeleteAccount({ email }: { email: string }) {
+  const navigate = useNavigate()
+  const [open, setOpen] = useState(false)
+  const [typed, setTyped] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const matches = typed.trim().toLowerCase() === email.toLowerCase()
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!matches) return
+    setBusy(true)
+    setError('')
+    try {
+      await api.deleteAccount(typed)
+      navigate('/', { replace: true })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not delete the account. Try again.')
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section aria-labelledby="delete-title" className="connect-step">
+      <h2 id="delete-title" className="section-title">
+        Delete account
+      </h2>
+      <div className="danger-row">
+        <div className="danger-text">
+          <p className="section-lede">
+            Deletes your account, linked browsers, agent tokens, connectors, synced mods and activity log from our servers, and disconnects every browser. Mods saved in
+            Chrome stay there until you remove the extension. See the <Link to="/privacy">privacy policy</Link>.
+          </p>
+        </div>
+        {open ? null : (
+          <div className="danger-action">
+            <button className="btn btn-sm btn-danger" onClick={() => setOpen(true)}>
+              Delete account…
+            </button>
+          </div>
+        )}
+      </div>
+      {open ? (
+        <form className="solo-form" onSubmit={(e) => void submit(e)}>
+          <div className="field-group">
+            <label className="label" htmlFor="delete-confirm">
+              Type <span className="solo-email">{email}</span> to confirm
+            </label>
+            <input
+              id="delete-confirm"
+              className="field"
+              type="email"
+              autoComplete="off"
+              spellCheck={false}
+              autoFocus
+              value={typed}
+              onChange={(e) => setTyped(e.target.value)}
+            />
+          </div>
+          <div className="form-actions">
+            <button className="btn btn-sm btn-danger-solid" type="submit" disabled={!matches || busy}>
+              {busy ? 'Deleting…' : 'Delete my account'}
+            </button>
+            <button
+              className="btn btn-sm btn-ghost"
+              type="button"
+              onClick={() => {
+                setOpen(false)
+                setTyped('')
+                setError('')
+              }}
+            >
+              Cancel
+            </button>
+          </div>
+          {error ? (
+            <p className="form-note bad" role="alert">
+              {error}
+            </p>
+          ) : null}
+        </form>
+      ) : null}
+    </section>
   )
 }

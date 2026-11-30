@@ -86,8 +86,8 @@ try {
   await shot('panel', `${FILES}/test/visual/panel.html`, { width: 400, height: 720 });
   const web = await fetch(WEB).then((r) => r.ok).catch(() => false);
   if (web) {
-    // #scene= freezes the landing animation: two of the crew standing on the ad they're about to stomp.
-    await shot('landing', `${WEB}/#scene=3.3`, { width: 1440, height: 860 });
+    // #intro= freezes the landing's makeover: the headline half retyped, the button caught mid-dodge.
+    await shot('landing', `${WEB}/#intro=5.45`, { width: 1440, height: 900 });
     await shot('setup', `${WEB}/dashboard/setup?fresh`)
     for (const view of ['sites', 'activity', 'ips', 'security', 'connect']) await shot(view, `${WEB}/dashboard/${view}`);
   } else {

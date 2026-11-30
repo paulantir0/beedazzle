@@ -12,6 +12,7 @@ process.env.WEB_URL = 'http://localhost:5197';
 
 const { createApp } = await import('../src/main.js');
 const { sentForTests } = await import('../src/email.js');
+const { config } = await import('../src/config.js');
 const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
 const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
 
@@ -68,6 +69,23 @@ test('sign in with an emailed code, and reuse is refused', async () => {
   const link = /token=([^\s]+)/.exec(mail.text)[1];
   const again = await client()('POST', '/api/auth/verify', { token: decodeURIComponent(link) });
   assert.equal(again.status, 400, 'a used code or link is dead');
+});
+
+test('with sign-ups closed, existing accounts still sign in and new emails get nothing', async () => {
+  config.signupsOpen = false;
+  try {
+    const before = sentForTests.length;
+    const stranger = client('198.51.100.30');
+    const r = await stranger('POST', '/api/auth/start', { email: 'new@example.com' });
+    assert.equal(r.status, 200, 'same answer as for a real account');
+    assert.equal(sentForTests.length, before, 'no email to an unknown address');
+    assert.equal((await stranger('POST', '/api/auth/verify', { email: 'new@example.com', code: '123456' })).status, 400);
+    const owner = client('198.51.100.31');
+    assert.equal((await signIn(owner, 'owner@example.com')).id, user.id);
+    assert.equal((await owner('POST', '/api/auth/signout', {})).status, 200);
+  } finally {
+    config.signupsOpen = true;
+  }
 });
 
 test('wrong codes are counted and the origin check blocks cross-site writes', async () => {
@@ -261,6 +279,18 @@ test('panic revokes every token and disconnects the browser', async () => {
   const sessions = (await web('GET', '/api/sessions')).body.sessions;
   assert.equal(sessions.length, 1);
   assert.ok(sessions[0].current);
+});
+
+test('deleting the account removes it and everything stored for it', async () => {
+  assert.equal((await web('DELETE', '/api/account', { confirm: 'someone@example.com' })).status, 400, 'the email must match');
+  const d = await web('DELETE', '/api/account', { confirm: 'Owner@Example.com' });
+  assert.equal(d.status, 200);
+  assert.equal((await web('GET', '/api/me')).status, 401, 'the session went with it');
+  for (const table of ['sessions', 'tokens', 'mods', 'events', 'known_ips', 'oauth_grants']) {
+    assert.equal(app.h.get(`SELECT COUNT(*) AS n FROM ${table} WHERE user_id = ?`, user.id).n, 0, `${table} is empty`);
+  }
+  const again = await signIn(web, 'owner@example.com');
+  assert.notEqual(again.id, user.id, 'signing in again starts a new account');
 });
 
 test.after(() => app.server.close());

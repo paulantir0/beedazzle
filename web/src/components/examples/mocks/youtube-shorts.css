@@ -1,0 +1,432 @@
+/* Example mock: the YouTube home page (mocks/youtube-shorts.tsx), the left part of a wide window
+   at three quarters of real size, scrolled so the masthead and chip bar sit over the feed. Before,
+   the Shorts shelf and its tall cards; with `.on` the shelf and the guide's Shorts entry are not
+   drawn and a row of 16:9 videos takes the space. Every picture is CSS gradients. */
+
+.xm-youtube-shorts {
+  background: #ffffff;
+  color: #0f0f0f;
+  font-family: Roboto, Arial, sans-serif;
+  font-size: 10.5px;
+  line-height: 15px;
+}
+
+/* ---- masthead ---- */
+
+.xm-youtube-shorts-menu {
+  position: absolute;
+  top: 12px;
+  left: 18px;
+  width: 18px;
+  height: 18px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 6h18M3 12h18M3 18h18' stroke='%230f0f0f' stroke-width='1.6'/%3E%3C/svg%3E") center / 18px no-repeat;
+}
+
+/* The red play tile and the name: a stand-in, not the real logo. */
+.xm-youtube-shorts-logo {
+  position: absolute;
+  top: 12px;
+  left: 54px;
+  height: 17px;
+  padding-left: 23px;
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: -1.1px;
+  line-height: 17px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 20'%3E%3Crect width='28' height='20' rx='5' fill='%23ff0033'/%3E%3Cpath d='M11.2 5.8v8.4l7.3-4.2z' fill='%23fff'/%3E%3C/svg%3E") 0 1.5px / 21px 15px no-repeat;
+}
+
+/* The search box runs on past the right edge of the crop. */
+.xm-youtube-shorts-search {
+  position: absolute;
+  top: 6px;
+  left: 238px;
+  width: 300px;
+  height: 30px;
+  padding-left: 13px;
+  box-sizing: border-box;
+  border: 1px solid #c6c6c6;
+  border-right: 0;
+  border-radius: 15px 0 0 15px;
+  box-shadow: inset 0 1px 2px #eeeeee;
+  color: #888888;
+  font-size: 12px;
+  line-height: 28px;
+}
+
+/* ---- the collapsed guide ---- */
+
+.xm-youtube-shorts-rail {
+  position: absolute;
+  top: 45px;
+  left: 0;
+  width: 54px;
+}
+
+.xm-youtube-shorts-rail span {
+  position: relative;
+  display: block;
+  height: 55.5px;
+  padding-top: 34.5px;
+  box-sizing: border-box;
+  font-size: 7.5px;
+  line-height: 10.5px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.xm-youtube-shorts-rail span::before {
+  content: '';
+  position: absolute;
+  top: 12px;
+  left: 18px;
+  width: 18px;
+  height: 18px;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 18px;
+}
+
+.xm-youtube-shorts-home::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 10.2 12 3.8l8 6.4V20h-5.6v-6.2H9.6V20H4z' fill='%230f0f0f' stroke='%230f0f0f' stroke-width='.6' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
+.xm-youtube-shorts-shorts::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='6.6' y='2.6' width='10.8' height='18.8' rx='5.4' transform='rotate(-26 12 12)' fill='none' stroke='%230f0f0f' stroke-width='1.5'/%3E%3Cpath d='M10.2 9.3v5.4l4.7-2.7z' fill='%230f0f0f'/%3E%3C/svg%3E");
+}
+
+.xm-youtube-shorts-subs::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230f0f0f' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3.75' y='9.25' width='16.5' height='11' rx='1.5'/%3E%3Cpath d='M6 6.25h12M8 3.25h8'/%3E%3Cpath d='M10.5 12.3v5l4.3-2.5z' fill='%230f0f0f' stroke='none'/%3E%3C/svg%3E");
+}
+
+.xm-youtube-shorts-you::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230f0f0f' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3.75' y='3.75' width='16.5' height='16.5' rx='3.5'/%3E%3Ccircle cx='12' cy='10.2' r='3'/%3E%3Cpath d='M7.2 18.4c1-2.3 2.7-3.4 4.8-3.4s3.8 1.1 4.8 3.4'/%3E%3C/svg%3E");
+}
+
+/* ---- chip bar ---- */
+
+.xm-youtube-shorts-chips {
+  position: absolute;
+  top: 42px;
+  left: 54px;
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 42px;
+  padding-left: 18px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.xm-youtube-shorts-chips span {
+  flex: none;
+  padding: 0 9px;
+  border-radius: 6px;
+  background: #f2f2f2;
+  font-weight: 500;
+  line-height: 24px;
+}
+
+.xm-youtube-shorts-chips .xm-youtube-shorts-all {
+  background: #0f0f0f;
+  color: #ffffff;
+}
+
+/* ---- the Shorts shelf (before only) ---- */
+
+.xm-youtube-shorts-shelf {
+  position: absolute;
+  top: 129px;
+  left: 72px;
+  display: flex;
+  gap: 12px;
+}
+
+.xm-youtube-shorts-head {
+  position: absolute;
+  top: -33px;
+  left: 0;
+  padding-left: 24px;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 21px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='6' y='2' width='12' height='20' rx='6' transform='rotate(-26 12 12)' fill='%23ff0033'/%3E%3Cpath d='M10 9.1v5.8l5-2.9z' fill='%23fff'/%3E%3C/svg%3E") 0 50% / 18px no-repeat;
+}
+
+.xm-youtube-shorts-tall {
+  position: relative;
+  flex: none;
+  width: 146px;
+  height: 260px;
+  border-radius: 9px;
+}
+
+/* The words burnt into each Short. */
+.xm-youtube-shorts-tall::before {
+  content: attr(data-cap);
+  position: absolute;
+  top: 34px;
+  left: 10px;
+  right: 10px;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  text-shadow:
+    -1px -1px 0 #000000,
+    1px -1px 0 #000000,
+    -1px 1px 0 #000000,
+    1px 1px 0 #000000,
+    0 1.5px 0 #000000;
+}
+
+/* Someone talking to the camera by a window, her caption in a white box. */
+.xm-youtube-shorts-short-a {
+  background:
+    radial-gradient(circle at 62px 108px, #24160f 0 2px, transparent 2.6px),
+    radial-gradient(circle at 84px 108px, #24160f 0 2px, transparent 2.6px),
+    radial-gradient(ellipse 5px 1.5px at 62px 101px, #3a2418 0 88%, transparent),
+    radial-gradient(ellipse 5px 1.5px at 84px 101px, #3a2418 0 88%, transparent),
+    radial-gradient(ellipse 7px 2.4px at 73px 127px, #b04a4f 0 88%, transparent),
+    radial-gradient(ellipse 5px 3px at 58px 119px, rgba(232, 120, 110, 0.35), transparent),
+    radial-gradient(ellipse 5px 3px at 88px 119px, rgba(232, 120, 110, 0.35), transparent),
+    radial-gradient(ellipse 20px 9px at 79px 86px, #2b1c16 0 97%, transparent),
+    radial-gradient(ellipse 22px 28px at 73px 110px, #f1c8a6 0 45%, #e0a985 90%, transparent 92%),
+    radial-gradient(ellipse 9px 16px at 73px 142px, #d39a77 0 97.5%, transparent),
+    radial-gradient(ellipse 32px 52px at 73px 124px, #2b1c16 0 97.5%, transparent),
+    radial-gradient(ellipse 66px 46px at 73px 200px, #f3c63f 0 98%, transparent),
+    radial-gradient(ellipse 26px 30px at 130px 150px, #4f8a4a 0 96%, transparent),
+    radial-gradient(ellipse 16px 18px at 118px 132px, #5f9c55 0 96%, transparent),
+    linear-gradient(#fffaf0, #fffaf0) 8px 18px / 38px 70px no-repeat,
+    linear-gradient(#e2cdb7, #e2cdb7) 6px 16px / 42px 74px no-repeat,
+    linear-gradient(#f1e4d6, #d9c3ad);
+}
+
+.xm-youtube-shorts-short-a::before {
+  top: 30px;
+  left: 18px;
+  right: 18px;
+  padding: 2px 4px;
+  border-radius: 4px;
+  background: #ffffff;
+  color: #0f0f0f;
+  font-size: 11px;
+  line-height: 14px;
+  text-shadow: none;
+}
+
+/* Pasta from above: a white bowl on a dark wooden table. */
+.xm-youtube-shorts-short-b {
+  background:
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.12) 0 1px, transparent 1px 13px),
+    linear-gradient(90deg, #3a2920, #4b3527 50%, #3a2920);
+}
+
+.xm-youtube-shorts-short-b::after {
+  content: '';
+  position: absolute;
+  top: 70px;
+  left: 15px;
+  width: 116px;
+  height: 116px;
+  box-sizing: border-box;
+  border: 14px solid #f6f3ec;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #d8d2c7;
+  background:
+    radial-gradient(ellipse 6px 3.5px at 60px 34px, #2f8a3a 0 88%, transparent),
+    radial-gradient(ellipse 5px 3px at 32px 58px, #2f8a3a 0 88%, transparent),
+    radial-gradient(ellipse 15px 11px at 38px 36px, #c63a22 0 90%, transparent),
+    radial-gradient(ellipse 11px 8px at 60px 58px, #c63a22 0 90%, transparent),
+    repeating-radial-gradient(circle at 44px 46px, #f4d27a 0 1.6px, #d8a84a 1.6px 2.6px);
+}
+
+/* A paint pour from above. */
+.xm-youtube-shorts-short-c {
+  background:
+    linear-gradient(#ff5a8a, #ff5a8a) 71px 0 / 4px 112px no-repeat,
+    repeating-radial-gradient(circle at 73px 124px, #ff5a8a 0 9px, #ffd23f 9px 15px, #19b5c8 15px 24px, #ffffff 24px 27px, #6a46e8 27px 35px);
+}
+
+/* ---- the video row (after only) ---- */
+
+.xm-youtube-shorts-grid {
+  position: absolute;
+  top: 94px;
+  left: 72px;
+  display: flex;
+  gap: 12px;
+}
+
+.xm-youtube-shorts-video {
+  position: relative;
+  display: grid;
+  flex: none;
+  grid-template-columns: 27px minmax(0, 1fr);
+  column-gap: 9px;
+  width: 232px;
+}
+
+/* The ⋮ menu by the title. */
+.xm-youtube-shorts-video::after {
+  content: '';
+  position: absolute;
+  top: 138px;
+  right: -4px;
+  width: 18px;
+  height: 18px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%230f0f0f'%3E%3Ccircle cx='12' cy='5.5' r='1.75'/%3E%3Ccircle cx='12' cy='12' r='1.75'/%3E%3Ccircle cx='12' cy='18.5' r='1.75'/%3E%3C/svg%3E") center / 18px no-repeat;
+}
+
+.xm-youtube-shorts-thumb {
+  position: relative;
+  grid-column: 1 / -1;
+  height: 130.5px;
+  margin-bottom: 9px;
+  border-radius: 9px;
+  overflow: hidden;
+}
+
+/* The big words on the thumbnail. */
+.xm-youtube-shorts-thumb::before {
+  content: attr(data-cap);
+  position: absolute;
+  top: 7px;
+  left: 9px;
+  color: #ffffff;
+  font-family: Arial, Roboto, sans-serif;
+  font-size: 21px;
+  font-weight: 900;
+  letter-spacing: -0.5px;
+  line-height: 24px;
+  text-shadow:
+    -1.5px -1.5px 0 #000000,
+    1.5px -1.5px 0 #000000,
+    -1.5px 1.5px 0 #000000,
+    1.5px 1.5px 0 #000000,
+    0 2.5px 0 #000000;
+}
+
+.xm-youtube-shorts-thumb::after {
+  content: attr(data-time);
+  position: absolute;
+  right: 4.5px;
+  bottom: 4.5px;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.6);
+  color: #ffffff;
+  font-size: 9px;
+  font-weight: 500;
+  line-height: 13.5px;
+}
+
+.xm-youtube-shorts-who {
+  grid-row: span 3;
+  width: 27px;
+  height: 27px;
+  border-radius: 50%;
+}
+
+.xm-youtube-shorts-title {
+  display: -webkit-box;
+  max-height: 33px;
+  padding-right: 16px;
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16.5px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.xm-youtube-shorts-by,
+.xm-youtube-shorts-views {
+  overflow: hidden;
+  color: #606060;
+  white-space: nowrap;
+}
+
+/* The grey verified tick after the channel. */
+.xm-youtube-shorts-by::after {
+  content: '';
+  display: inline-block;
+  width: 10.5px;
+  height: 10.5px;
+  margin-left: 3px;
+  vertical-align: -1.5px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='10' fill='%23606060'/%3E%3Cpath d='M7.6 12.3l3 3 5.8-6' fill='none' stroke='%23fff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 10.5px no-repeat;
+}
+
+/* A desk of birch ply in a workshop, the maker beside it pulling the usual face. */
+.xm-youtube-shorts-art-a {
+  background:
+    radial-gradient(circle at 172px 55px, #1d1d1d 0 1.7px, transparent 2.2px),
+    radial-gradient(circle at 188px 55px, #1d1d1d 0 1.7px, transparent 2.2px),
+    radial-gradient(circle at 172px 55px, #ffffff 0 3px, transparent 3.5px),
+    radial-gradient(circle at 188px 55px, #ffffff 0 3px, transparent 3.5px),
+    radial-gradient(ellipse 5px 1.6px at 172px 47px, #3b2618 0 88%, transparent),
+    radial-gradient(ellipse 5px 1.6px at 188px 47px, #3b2618 0 88%, transparent),
+    radial-gradient(ellipse 6.5px 2.4px at 180px 71.5px, #ffffff 0 88%, transparent),
+    radial-gradient(ellipse 7px 5.5px at 180px 73px, #6a1f1f 0 96%, transparent),
+    radial-gradient(ellipse 17.5px 9.5px at 180px 35px, #3b2618 0 97%, transparent),
+    radial-gradient(ellipse 17px 20px at 180px 58px, #f0bf97 0 45%, #dda077 90%, transparent 92%),
+    radial-gradient(ellipse 4px 6px at 163px 58px, #d99a70 0 96%, transparent),
+    radial-gradient(ellipse 4px 6px at 197px 58px, #d99a70 0 96%, transparent),
+    radial-gradient(ellipse 11px 9px at 180px 82px, #c98d66 0 97.5%, transparent),
+    radial-gradient(ellipse 11px 9px at 180px 96px, #e9dccb 0 97.5%, transparent),
+    radial-gradient(ellipse 42px 38px at 180px 130px, #2f5e8c 0 97.5%, transparent),
+    linear-gradient(#f2dcae, #ddb67b) 12px 68px / 116px 8px no-repeat,
+    repeating-linear-gradient(#b98a52 0 1px, #f3e1bd 1px 2px) 12px 76px / 116px 4px no-repeat,
+    linear-gradient(90deg, #c89a5e, #dcb57c) 18px 80px / 7px 36px no-repeat,
+    linear-gradient(90deg, #c89a5e, #dcb57c) 115px 80px / 7px 36px no-repeat,
+    linear-gradient(#e6c793, #d6ae73) 62px 80px / 53px 18px no-repeat,
+    radial-gradient(ellipse 64px 5px at 70px 116px, rgba(0, 0, 0, 0.28), transparent),
+    linear-gradient(#6b5141, #574235) 0 100% / 100% 18px no-repeat,
+    radial-gradient(circle, rgba(70, 45, 25, 0.35) 0 0.9px, transparent 1.2px) 3px 3px / 7px 7px,
+    linear-gradient(160deg, #d2a774, #a67a4c);
+}
+
+/* A metro map with a red ring round the stop it gets wrong; watched part way. */
+.xm-youtube-shorts-art-b {
+  background:
+    linear-gradient(#ff0033, #ff0033) 0 100% / 42% 3px no-repeat,
+    radial-gradient(circle at 80px 80px, transparent 0 16px, #ff2b2b 16.5px 19.5px, transparent 20px),
+    radial-gradient(circle at 80px 80px, #ffffff 0 3.4px, #1a1a1a 3.6px 4.9px, transparent 5.3px),
+    radial-gradient(circle at 132px 80px, #ffffff 0 3px, #1a1a1a 3.2px 4.4px, transparent 4.8px),
+    radial-gradient(circle at 36px 80px, #ffffff 0 3px, #1a1a1a 3.2px 4.4px, transparent 4.8px),
+    radial-gradient(circle at 80px 116px, #ffffff 0 3px, #1a1a1a 3.2px 4.4px, transparent 4.8px),
+    radial-gradient(circle at 112px 48px, #ffffff 0 3px, #1a1a1a 3.2px 4.4px, transparent 4.8px),
+    linear-gradient(#e2352d, #e2352d) 0 77.5px / 100% 5px no-repeat,
+    linear-gradient(#1f9d55, #1f9d55) 77.5px 0 / 5px 100% no-repeat,
+    linear-gradient(135deg, transparent calc(50% - 2.5px), #f2b705 calc(50% - 2.5px) calc(50% + 2.5px), transparent calc(50% + 2.5px)) 20px 20px / 120px 120px no-repeat,
+    linear-gradient(45deg, transparent calc(50% - 2.5px), #2a6fdb calc(50% - 2.5px) calc(50% + 2.5px), transparent calc(50% + 2.5px)) 72px 20px / 120px 120px no-repeat,
+    linear-gradient(160deg, transparent 58%, #cfe3f1 58% 70%, transparent 70%),
+    #f5f2ea;
+}
+
+.xm-youtube-shorts-art-b::before {
+  color: #ffde21;
+}
+
+/* The channels' pictures: the maker again, and a map pin badge. */
+.xm-youtube-shorts-who-a {
+  background:
+    radial-gradient(circle at 11.3px 13.2px, #1d1d1d 0 0.9px, transparent 1.3px),
+    radial-gradient(circle at 15.7px 13.2px, #1d1d1d 0 0.9px, transparent 1.3px),
+    radial-gradient(ellipse 2.4px 1.1px at 13.5px 17.6px, #8a2e2e 0 88%, transparent),
+    radial-gradient(ellipse 5.8px 2.8px at 13.5px 8.4px, #3b2618 0 94%, transparent),
+    radial-gradient(ellipse 5px 6px at 13.5px 13.6px, #f0bf97 0 45%, #dda077 90%, transparent 93%),
+    radial-gradient(ellipse 11px 7px at 13.5px 27.5px, #2f5e8c 0 95%, transparent),
+    linear-gradient(160deg, #e0bb86, #b0844f);
+}
+
+.xm-youtube-shorts-who-b {
+  background:
+    radial-gradient(circle at 13.5px 11.5px, #1c2b4a 0 2.2px, transparent 2.6px),
+    radial-gradient(circle at 13.5px 11.5px, #ffcf3f 0 5.6px, transparent 6px),
+    linear-gradient(135deg, transparent 0 46%, #ffcf3f 46% 54%, transparent 54%) 7.5px 11px / 12px 12px no-repeat,
+    #1c2b4a;
+}

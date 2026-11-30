@@ -167,6 +167,20 @@ export function registerDashboard(r, { h, sec, auth, tokens, relay, device, oaut
     sec.record(user.id, { action: 'token_revoked', ip: ctx.ip, actor: actor(ctx), target: t.name, detail: { kind: t.kind }, ua: ctx.ua });
     return { ok: true };
   });
+  // Deletes the account and everything stored for it (every table cascades from users). The body
+  // must repeat the account's email so a stray request can't do it.
+  r.route('DELETE', '/api/account', (ctx) => {
+    const { user } = need(ctx);
+    if (String(ctx.body.confirm ?? '').trim().toLowerCase() !== user.email.toLowerCase()) fail(400, 'confirm_email', 'Type your account email to confirm.');
+    relay.disconnectUser(user.id, 'account_deleted');
+    h.tx(() => {
+      h.run('DELETE FROM login_codes WHERE email = ?', user.email);
+      h.run('DELETE FROM users WHERE id = ?', user.id);
+    });
+    ctx.setCookie = auth.clearCookie;
+    return { ok: true };
+  });
+
   r.route('POST', '/api/panic', (ctx) => {
     const { user } = need(ctx);
     const count = tokens.revokeAll(user.id);

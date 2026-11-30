@@ -1,0 +1,700 @@
+/* The "Get set up" page (/docs). Same voice as the landing: the system font, big tight headings,
+   rounded tiles on the soft surface and one violet tint. A list of the sections stays in view on the
+   left of a wide window and sits above the text on a narrow one. Colors come from tokens only. */
+
+.docs {
+  --docs-edge: clamp(16px, 5vw, 48px);
+  --docs-bar: 52px;
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: var(--font-display);
+}
+
+.docs > :not(.docs-nav) {
+  width: calc(100% - 2 * var(--docs-edge));
+  max-width: 1120px;
+  margin-inline: auto;
+}
+
+/* ---- the bar at the top ---- */
+
+.docs-nav {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  border-bottom: 1px solid rgba(var(--color-ink-rgb), 0.08);
+  background: var(--material-bar);
+  -webkit-backdrop-filter: var(--material-blur);
+  backdrop-filter: var(--material-blur);
+}
+
+.docs-nav-in {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  max-width: calc(1120px + 2 * var(--docs-edge));
+  height: var(--docs-bar);
+  margin-inline: auto;
+  padding: 0 var(--docs-edge);
+}
+
+.docs-brand {
+  display: inline-flex;
+  border-radius: var(--radius-sm);
+  color: var(--color-ink);
+  font-size: 17px;
+}
+
+.docs-brand:hover {
+  color: var(--color-ink);
+}
+
+.docs-nav-links {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+}
+
+.docs-nav-link {
+  color: var(--color-ink-secondary);
+  font-size: 13px;
+}
+
+.docs-nav-link:hover {
+  color: var(--color-ink);
+}
+
+.docs-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  height: 40px;
+  padding: 0 20px;
+  border-radius: var(--radius-pill);
+  background: var(--color-brand-action);
+  color: var(--color-on-action);
+  font-size: 15px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    background-color var(--motion-duration-fast) var(--motion-ease-standard),
+    transform var(--motion-duration-fast) var(--motion-ease-standard);
+}
+
+.docs-pill:hover {
+  background: var(--color-brand-action-hover);
+  color: var(--color-on-action);
+}
+
+.docs-pill:active {
+  background: var(--color-brand-action-pressed);
+  transform: scale(0.97);
+}
+
+.docs-pill-sm {
+  height: 28px;
+  padding: 0 13px;
+  font-size: 13px;
+}
+
+/* ---- title ---- */
+
+.docs-head {
+  padding-top: clamp(40px, 8vh, 88px);
+}
+
+.docs-eyebrow {
+  color: var(--color-ink-secondary);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+/* The page title is set like the landing's headings: the serif, fading to grey. */
+.docs-title {
+  margin-top: var(--space-3);
+  padding-bottom: 0.08em;
+  background: var(--text-fade);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font-family: var(--font-serif);
+  font-size: clamp(52px, 7.6vw, 96px);
+  font-weight: 400;
+  line-height: 0.98;
+  letter-spacing: -0.012em;
+}
+
+.docs-sub {
+  max-width: 56ch;
+  margin-top: var(--space-5);
+  color: var(--color-ink-secondary);
+  font-size: clamp(19px, 1.9vw, 23px);
+  line-height: 1.36;
+  letter-spacing: -0.015em;
+  text-wrap: pretty;
+}
+
+/* ---- the list of sections beside the text ---- */
+
+.docs-grid {
+  display: grid;
+  grid-template-columns: 208px minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(32px, 6vw, 88px);
+  padding-top: clamp(48px, 9vh, 96px);
+}
+
+.docs-toc {
+  position: sticky;
+  top: calc(var(--docs-bar) + var(--space-6));
+  max-height: calc(100dvh - var(--docs-bar) - 2 * var(--space-6));
+  overflow-y: auto;
+}
+
+.docs-toc-title {
+  color: var(--color-ink-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.docs-toc-list {
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  border-left: 1px solid var(--color-border);
+  list-style: none;
+}
+
+.docs-toc-list a {
+  display: block;
+  margin-left: -1px;
+  padding: 5px 0 5px 14px;
+  border-left: 2px solid transparent;
+  color: var(--color-ink-secondary);
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+.docs-toc-list .sub a {
+  padding-left: 28px;
+  color: var(--color-ink-muted);
+  font-size: 13px;
+}
+
+.docs-toc-list a:hover {
+  color: var(--color-ink);
+}
+
+.docs-toc-list a.active {
+  border-left-color: var(--color-brand-action);
+  color: var(--color-brand-action);
+  font-weight: 500;
+}
+
+/* ---- sections ---- */
+
+.docs-body {
+  min-width: 0;
+  max-width: 800px;
+}
+
+/* A section linked from elsewhere lands below the bar, not under it. */
+.docs-body [id] {
+  scroll-margin-top: calc(var(--docs-bar) + var(--space-6));
+}
+
+.docs-sec + .docs-sec {
+  margin-top: clamp(72px, 12vh, 128px);
+}
+
+.docs-h2 {
+  font-size: clamp(30px, 3.8vw, 44px);
+  font-weight: 700;
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+.docs-h3 {
+  margin-top: clamp(48px, 8vh, 80px);
+  font-size: clamp(23px, 2.6vw, 30px);
+  font-weight: 700;
+  line-height: 1.12;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+
+.docs-lede {
+  max-width: 64ch;
+  margin-top: var(--space-4);
+  color: var(--color-ink-secondary);
+  font-size: clamp(17px, 1.5vw, 19px);
+  line-height: 1.45;
+  letter-spacing: -0.01em;
+  text-wrap: pretty;
+}
+
+.docs-note {
+  max-width: 64ch;
+  margin-top: var(--space-4);
+  color: var(--color-ink-muted);
+  font-size: 15px;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+.docs-actions {
+  display: flex;
+  margin-top: var(--space-5);
+}
+
+.docs-sec > .docs-tile,
+.docs-sec > .docs-stack,
+.docs-sec > .docs-pair {
+  margin-top: var(--space-6);
+}
+
+.docs-sec > .docs-copy-wrap {
+  max-width: 520px;
+}
+
+.docs-stack {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.docs-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-5);
+}
+
+/* ---- tiles ---- */
+
+.docs-tile {
+  min-width: 0;
+  margin-bottom: 0;
+  padding: clamp(22px, 3vw, 32px);
+  border-radius: var(--radius-xl);
+  background: var(--color-surface);
+}
+
+.docs-tile-title {
+  font-size: clamp(20px, 2vw, 23px);
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+.docs-tile-text {
+  margin-top: var(--space-3);
+  color: var(--color-ink-secondary);
+  font-size: 17px;
+  line-height: 1.45;
+  letter-spacing: -0.01em;
+  text-wrap: pretty;
+}
+
+.docs-body b {
+  color: var(--color-ink);
+  font-weight: 600;
+}
+
+.docs-body :is(.docs-lede, .docs-note, .docs-tile-text, .docs-steps, dd) a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* A word of code inside a sentence. */
+.docs-body :is(p, li, dt, dd) > code {
+  padding: 0.12em 0.38em;
+  border-radius: var(--radius-xs);
+  background: var(--color-code-surface);
+  color: var(--color-ink);
+  font-size: 0.82em;
+  overflow-wrap: anywhere;
+}
+
+/* ---- numbered steps ---- */
+
+.docs-steps {
+  display: grid;
+  gap: var(--space-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: docs-step;
+}
+
+.docs-tile-title + .docs-steps {
+  margin-top: var(--space-5);
+}
+
+.docs-steps > li {
+  position: relative;
+  min-height: 28px;
+  padding-left: 44px;
+  color: var(--color-ink-secondary);
+  font-size: 17px;
+  line-height: 1.45;
+  letter-spacing: -0.01em;
+  text-wrap: pretty;
+  counter-increment: docs-step;
+}
+
+.docs-steps > li::before {
+  content: counter(docs-step);
+  position: absolute;
+  top: -1px;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-pill);
+  background: var(--color-brand-subtle);
+  color: var(--color-brand-action);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- things to copy ---- */
+
+.docs-copy-wrap {
+  display: block;
+  margin-top: var(--space-3);
+}
+
+/* The text stays on one line; where it can't sit beside the button, the button drops under it. */
+.docs-copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-height: 44px;
+  padding: 7px 8px 7px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-canvas);
+}
+
+.docs-copy code {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  color: var(--color-ink);
+  font-size: 14px;
+  line-height: 28px;
+  letter-spacing: 0;
+  white-space: nowrap;
+  scrollbar-width: none;
+}
+
+.docs-copy .btn {
+  flex: none;
+  margin-left: auto;
+}
+
+.docs-copy-note {
+  display: block;
+  margin-top: var(--space-2);
+  color: var(--color-ink-muted);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+/* What the prompt writes for one agent. No copy button: the token in it is a stand-in. */
+.docs-code {
+  margin-top: var(--space-4);
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-canvas);
+}
+
+.docs-code-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px var(--space-4);
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-ink-muted);
+  font-size: 13px;
+}
+
+.docs-code-head span {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.docs-code-head a {
+  font-weight: 500;
+}
+
+.docs-code pre {
+  margin: 0;
+  padding: 14px;
+  color: var(--color-ink);
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 2;
+}
+
+.docs-line {
+  display: block;
+}
+
+.docs-line span {
+  white-space: nowrap;
+}
+
+/* ---- keys ---- */
+
+.docs-keys {
+  display: inline-flex;
+  gap: 3px;
+  vertical-align: 1px;
+  white-space: nowrap;
+}
+
+.docs-keys .kbd {
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  background: var(--color-canvas);
+  border-color: var(--color-border-strong);
+  color: var(--color-ink-secondary);
+  font-size: 12px;
+}
+
+/* ---- things to try ---- */
+
+.docs-ideas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.docs-after-steps {
+  margin-top: var(--space-6);
+}
+
+.docs-ideas li {
+  padding: 7px 14px;
+  border-radius: var(--radius-lg);
+  background: var(--color-canvas);
+  color: var(--color-ink-secondary);
+  font-size: 15px;
+  line-height: 1.35;
+}
+
+/* ---- permissions: a name and what it lets an agent do ---- */
+
+.docs-scopes {
+  margin: var(--space-3) 0 0;
+}
+
+.docs-scopes > div {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--space-1) var(--space-4);
+  padding: var(--space-3) 0;
+}
+
+.docs-scopes > div + div {
+  border-top: 1px solid var(--color-border);
+}
+
+.docs-scopes > div:last-child {
+  padding-bottom: 0;
+}
+
+.docs-scopes dt {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.docs-scopes dt code {
+  margin-left: 4px;
+  color: var(--color-ink-muted);
+  font-weight: 400;
+}
+
+.docs-scopes dd,
+.docs-trouble dd {
+  margin: 0;
+  color: var(--color-ink-secondary);
+  font-size: 17px;
+  line-height: 1.45;
+  letter-spacing: -0.01em;
+  text-wrap: pretty;
+}
+
+/* ---- what goes wrong, and the fix ---- */
+
+.docs-trouble > div {
+  padding: var(--space-5) 0;
+}
+
+.docs-trouble > div:first-child {
+  padding-top: 0;
+}
+
+.docs-trouble > div:last-child {
+  padding-bottom: 0;
+}
+
+.docs-trouble > div + div {
+  border-top: 1px solid var(--color-border);
+}
+
+.docs-trouble dt {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  text-wrap: pretty;
+}
+
+.docs-trouble dd {
+  max-width: 64ch;
+  margin-top: 6px;
+}
+
+/* ---- footer ---- */
+
+.docs-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  margin-top: clamp(72px, 12vh, 136px);
+  padding: var(--space-6) 0 var(--space-8);
+  border-top: 1px solid var(--color-border);
+  color: var(--color-ink-muted);
+  font-size: 13px;
+}
+
+.docs-foot-mark {
+  color: var(--color-ink-secondary);
+  font-size: 14px;
+}
+
+.docs-foot-text {
+  margin-right: auto;
+}
+
+.docs-foot-link {
+  color: var(--color-ink-muted);
+}
+
+.docs-foot-link:hover {
+  color: var(--color-ink);
+}
+
+/* ---- narrow windows: one column, the list of sections on top ---- */
+
+@media (max-width: 920px) {
+  .docs-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: clamp(48px, 9vh, 80px);
+    padding-top: var(--space-8);
+  }
+
+  .docs-toc {
+    position: static;
+    max-height: none;
+    padding: var(--space-5);
+    border-radius: var(--radius-xl);
+    background: var(--color-surface);
+  }
+
+  /* The sections as a row of chips that wraps; nothing is marked as current up here. */
+  .docs-toc-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    border-left: 0;
+  }
+
+  .docs-toc-list a,
+  .docs-toc-list .sub a,
+  .docs-toc-list a.active {
+    margin-left: 0;
+    padding: 8px 14px;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    font-size: 14px;
+    font-weight: 500;
+  }
+
+  .docs-toc-list .sub a,
+  .docs-toc-list .sub a.active {
+    color: var(--color-ink-secondary);
+    font-weight: 400;
+  }
+
+  .docs-body {
+    max-width: none;
+  }
+}
+
+@media (max-width: 680px) {
+  .docs-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .docs-scopes > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 560px) {
+  .docs-steps > li {
+    padding-left: 40px;
+  }
+
+  .docs-copy {
+    padding-left: 12px;
+  }
+
+  .docs-copy code {
+    font-size: 13px;
+  }
+
+  /* A little wider and smaller, so an address in a config file stays in one piece. */
+  .docs-code {
+    margin-inline: calc(-1 * var(--space-2));
+  }
+
+  .docs-code pre {
+    padding: var(--space-3);
+    font-size: 11.5px;
+  }
+
+  .docs-foot {
+    flex-wrap: wrap;
+    gap: var(--space-3);
+  }
+
+  .docs-foot-text {
+    flex: 1 1 100%;
+  }
+}

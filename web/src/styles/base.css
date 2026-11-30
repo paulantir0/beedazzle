@@ -347,7 +347,7 @@ button {
   padding: 0 var(--space-1);
   border: 1px solid var(--color-border);
   border-bottom-width: 2px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-xs);
   color: var(--color-ink-muted);
   font-family: var(--font-mono);
   font-size: 11px;
@@ -377,11 +377,11 @@ button {
   }
 }
 
-/* Brand: the mark plus "tamperagent" in TA Mono 600; the frame takes currentColor, the pencil the accent. */
+/* Brand: the mark (a purple tile that keeps its own colors) plus "tamperagent" in TA Mono 600. */
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 0.3em;
+  gap: 0.45em;
   color: inherit;
   font-family: var(--font-mono);
   font-weight: 600;
@@ -392,8 +392,8 @@ button {
 
 .brand-mark {
   flex: none;
-  width: 1.2em;
-  height: 1.2em;
+  width: 1.6em;
+  height: 1.6em;
 }
 
 .brand-text {

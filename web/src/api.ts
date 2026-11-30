@@ -307,6 +307,7 @@ export const api = {
   createToken: (name: string, scopes: Scope[]) => request<CreatedToken>('POST', '/api/tokens', { name, scopes }),
   revokeToken: (id: string) => request<{ ok: true }>('DELETE', `/api/tokens/${enc(id)}`),
   panic: () => request<{ ok: true }>('POST', '/api/panic'),
+  deleteAccount: (confirm: string) => request<{ ok: true }>('DELETE', '/api/account', { confirm }),
 
   // Linking a browser
   device: (userCode: string) => request<DeviceRequest>('GET', `/api/device/${enc(userCode)}`),

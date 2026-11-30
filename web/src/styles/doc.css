@@ -1,0 +1,76 @@
+/* Long-form text pages (the privacy policy): one readable column on the canvas. */
+
+.doc {
+  min-height: 100dvh;
+  padding: var(--space-12) var(--space-4) var(--space-16);
+  background: var(--color-canvas);
+  color: var(--color-ink);
+}
+
+.doc-body {
+  max-width: 680px;
+  margin: 0 auto;
+  font-size: var(--text-md);
+  line-height: 1.65;
+  color: var(--color-ink-secondary);
+  overflow-wrap: anywhere;
+}
+
+.doc-brand {
+  display: inline-flex;
+  margin-bottom: var(--space-10);
+  color: var(--color-ink);
+  font-size: var(--text-lg);
+}
+
+.doc-brand:hover {
+  color: var(--color-ink);
+}
+
+.doc-body h1 {
+  color: var(--color-ink);
+  font-size: var(--text-doc-title);
+  font-weight: 600;
+  line-height: 28px;
+  text-wrap: balance;
+}
+
+.doc-meta {
+  margin-top: var(--space-1);
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+}
+
+.doc-body h2 {
+  margin-top: var(--space-8);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border);
+  color: var(--color-ink);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.doc-body p,
+.doc-body ul {
+  margin-top: var(--space-3);
+  text-wrap: pretty;
+}
+
+.doc-body ul {
+  padding-left: var(--space-5);
+  list-style: disc;
+}
+
+.doc-body li + li {
+  margin-top: var(--space-2);
+}
+
+.doc-body strong {
+  color: var(--color-ink);
+  font-weight: 600;
+}
+
+.doc-meta + p {
+  margin-top: var(--space-6);
+}

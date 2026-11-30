@@ -1,0 +1,232 @@
+/* Example mock: Instagram's home feed on the desktop web (mocks/instagram-reels.tsx), the top left
+   of the window at about 78% of real size. White page, the script name over a sidebar of line
+   icons with their labels, and the feed scrolled to the end of a post. Before, the sidebar has
+   Reels and a shelf of tall reels comes next; with `.on` both are not drawn, so the items under
+   Reels move up and a friend's post sits where the shelf was. The pictures and icons are SVG set
+   as custom properties by the tsx. */
+
+.xm-instagram-reels {
+  background: #ffffff;
+  color: #000000;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  font-size: 11px;
+  line-height: 14px;
+}
+
+.xm-instagram-reels b {
+  font-weight: 600;
+}
+
+/* ---- the sidebar ---- */
+
+.xm-instagram-reels-side {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  box-sizing: border-box;
+  width: 190px;
+  padding: 58px 9px 0;
+  border-right: 1px solid #dbdbdb;
+}
+
+.xm-instagram-reels-logo {
+  position: absolute;
+  top: 22px;
+  left: 18px;
+  font-family: 'Brush Script MT', 'Segoe Script', 'Snell Roundhand', Z003, 'URW Chancery L', cursive;
+  font-size: 25px;
+  font-weight: 400;
+  line-height: 30px;
+  letter-spacing: -0.3px;
+  white-space: nowrap;
+}
+
+.xm-instagram-reels-nav {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 37px;
+  margin-top: 6px;
+  padding: 0 9px;
+  font-size: 12.5px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.xm-instagram-reels-nav::before {
+  content: '';
+  flex: none;
+  width: 19px;
+  height: 19px;
+  background: var(--i) center / 19px no-repeat;
+}
+
+.xm-instagram-reels-nav-home {
+  font-weight: 700;
+}
+
+/* Two unread chats: a red count on the Messages icon. */
+.xm-instagram-reels-nav-messages {
+  position: relative;
+}
+
+.xm-instagram-reels-nav-messages::after {
+  content: '2';
+  position: absolute;
+  top: 4px;
+  left: 20px;
+  box-sizing: border-box;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 4px;
+  border-radius: 7px;
+  background: #ff3040;
+  color: #ffffff;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+}
+
+/* ---- the feed ---- */
+
+.xm-instagram-reels-feed {
+  position: absolute;
+  top: 0;
+  left: 214px;
+  width: 367px;
+}
+
+.xm-instagram-reels-text {
+  margin-top: 4px;
+  white-space: nowrap;
+}
+
+.xm-instagram-reels-grey {
+  color: #737373;
+}
+
+/* The end of the post above: the foot of its photo, the actions, likes, caption and comments. */
+
+.xm-instagram-reels-end {
+  margin-bottom: 15px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #dbdbdb;
+}
+
+.xm-instagram-reels-bread {
+  box-sizing: border-box;
+  height: 16px;
+  border: 1px solid #dbdbdb;
+  border-top: 0;
+  border-radius: 0 0 3px 3px;
+  background: var(--bread) 0 100% / 367px 20px no-repeat;
+}
+
+.xm-instagram-reels-acts {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  height: 31px;
+}
+
+.xm-instagram-reels-acts span {
+  width: 19px;
+  height: 19px;
+  background: var(--i) center / 19px no-repeat;
+}
+
+.xm-instagram-reels-acts + .xm-instagram-reels-text {
+  margin-top: 0;
+}
+
+.xm-instagram-reels-add {
+  margin-top: 6px;
+}
+
+/* ---- the reels shelf (before only) ---- */
+
+.xm-instagram-reels-head {
+  display: block;
+  height: 14px;
+}
+
+.xm-instagram-reels-tiles {
+  display: flex;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.xm-instagram-reels-tile {
+  position: relative;
+  flex: none;
+  width: 76px;
+  height: 135px;
+  border-radius: 6px;
+  background: center / 100% 100% no-repeat;
+}
+
+.xm-instagram-reels-tile::before {
+  content: '';
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 13px;
+  height: 13px;
+  background: var(--reel-mark) center / 13px no-repeat;
+}
+
+.xm-instagram-reels-tile::after {
+  content: attr(data-views);
+  position: absolute;
+  bottom: 6px;
+  left: 6px;
+  padding-left: 13px;
+  background: var(--play) 0 50% / 10px no-repeat;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 13px;
+}
+
+/* ---- the friend's post (after only) ---- */
+
+.xm-instagram-reels-by {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  height: 33px;
+  white-space: nowrap;
+}
+
+/* The face in its story ring: the gradient as the border, a white gap, then the picture. */
+.xm-instagram-reels-ring {
+  box-sizing: border-box;
+  flex: none;
+  width: 33px;
+  height: 33px;
+  padding: 2px;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  background:
+    var(--olu) content-box,
+    linear-gradient(#ffffff, #ffffff) padding-box,
+    linear-gradient(45deg, #ffd600, #ff7a00 30%, #ff0069 55%, #d300c5 78%, #7638fa) border-box;
+  background-size: 100% 100%;
+  background-clip: content-box, padding-box, border-box;
+}
+
+.xm-instagram-reels-where {
+  font-size: 9.5px;
+  line-height: 12px;
+}
+
+.xm-instagram-reels-lake {
+  box-sizing: border-box;
+  height: 275px;
+  margin-top: 9px;
+  border: 1px solid #dbdbdb;
+  border-radius: 3px;
+  background: var(--lake) 0 0 / 367px 275px no-repeat;
+}

@@ -1,0 +1,263 @@
+/* Example mock: the X home timeline in its light theme (mocks/x-account-info.tsx), as a window
+   about 640px wide draws it, shown at three quarters of real size: the icon-only nav, the sticky
+   "For you" bar and three posts, the page scrolled just past the composer. With `.on` each name
+   line ends in a chip with a pin, the account's country and join year; the one that does not
+   match what it posts about is amber. The name line has a fixed height so nothing moves. */
+
+.xm-x-account-info {
+  --ink: #0f1419;
+  --grey: #536471;
+  --line: #eff3f4;
+  --blue: #1d9bf0;
+  background: #ffffff;
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  font-size: 11.25px;
+  line-height: 15px;
+}
+
+/* ---- the nav: icons only at this width, Home active ---- */
+
+.xm-x-account-info-logo {
+  position: absolute;
+  top: 6px;
+  left: 0;
+  width: 62px;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 28px;
+  text-align: center;
+}
+
+.xm-x-account-info-nav {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 62px;
+  height: 300px;
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.xm-x-account-info-nav .xm-x-account-info-solid {
+  fill: var(--ink);
+  stroke-width: 1;
+}
+
+/* Unread notifications. */
+.xm-x-account-info-badge {
+  position: absolute;
+  top: 136px;
+  left: 34px;
+  min-width: 13px;
+  height: 13px;
+  border: 1px solid #ffffff;
+  border-radius: 7px;
+  background: var(--blue);
+  color: #ffffff;
+  font-size: 8.5px;
+  font-weight: 700;
+  line-height: 11px;
+  text-align: center;
+}
+
+/* ---- the timeline column ---- */
+
+.xm-x-account-info-col {
+  position: absolute;
+  top: 0;
+  left: 62px;
+  right: 0;
+  height: 300px;
+  border-left: 1px solid var(--line);
+}
+
+.xm-x-account-info-tabs {
+  display: flex;
+  height: 40px;
+  border-bottom: 1px solid var(--line);
+  color: var(--grey);
+  font-weight: 500;
+  line-height: 40px;
+  text-align: center;
+}
+
+.xm-x-account-info-tabs span {
+  position: relative;
+  flex: 1;
+}
+
+.xm-x-account-info-tabs .xm-x-account-info-sel {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.xm-x-account-info-sel::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: 42px;
+  height: 3px;
+  margin-left: -21px;
+  border-radius: 2px;
+  background: var(--blue);
+}
+
+.xm-x-account-info-post {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  column-gap: 6px;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.xm-x-account-info-av {
+  grid-row: span 3;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+}
+
+/* Name, badge, handle and time on one line, the grey "more" dots at its end. Fixed height, and the
+   chip is no taller, so the post does not grow when it appears. */
+.xm-x-account-info-name {
+  position: relative;
+  height: 15px;
+  padding-right: 18px;
+  overflow: hidden;
+  color: var(--grey);
+  white-space: nowrap;
+}
+
+.xm-x-account-info-name b {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.xm-x-account-info-name::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 15px;
+  height: 15px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23536471'%3E%3Ccircle cx='5' cy='12' r='1.9'/%3E%3Ccircle cx='12' cy='12' r='1.9'/%3E%3Ccircle cx='19' cy='12' r='1.9'/%3E%3C/svg%3E") center / 15px no-repeat;
+}
+
+/* The blue badge, drawn after the name. */
+.xm-x-account-info-name .xm-x-account-info-tick {
+  padding-right: 16px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%231d9bf0' d='M12.0 0.8L12.9 1.2L13.8 2.0L14.4 3.0L15.0 3.8L15.7 4.1L16.6 4.0L17.8 3.7L19.0 3.7L19.9 4.1L20.3 5.0L20.3 6.2L20.0 7.4L19.9 8.3L20.2 9.0L21.0 9.6L22.0 10.2L22.8 11.1L23.1 12.0L22.8 12.9L22.0 13.8L21.0 14.4L20.2 15.0L19.9 15.7L20.0 16.6L20.3 17.8L20.3 19.0L19.9 19.9L19.0 20.3L17.8 20.3L16.6 20.0L15.7 19.9L15.0 20.2L14.4 21.0L13.8 22.0L12.9 22.8L12.0 23.1L11.1 22.8L10.2 22.0L9.6 21.0L9.0 20.2L8.3 19.9L7.4 20.0L6.2 20.3L5.0 20.3L4.1 19.9L3.7 19.0L3.7 17.8L4.0 16.6L4.1 15.7L3.8 15.0L3.0 14.4L2.0 13.8L1.2 12.9L0.8 12.0L1.2 11.1L2.0 10.2L3.0 9.6L3.8 9.0L4.1 8.3L4.0 7.4L3.7 6.2L3.7 5.0L4.1 4.1L5.0 3.7L6.2 3.7L7.4 4.0L8.3 4.1L9.0 3.8L9.6 3.0L10.2 2.0L11.1 1.2z'/%3E%3Cpath d='M7.4 12.3l3.1 3.1 6.1-6.6' fill='none' stroke='%23fff' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") right 2px center / 14px no-repeat;
+}
+
+.xm-x-account-info-text {
+  max-height: 30px;
+  overflow: hidden;
+}
+
+.xm-x-account-info-tag {
+  color: var(--blue);
+}
+
+/* Reply, repost, like, views, then bookmark and share. The icons are one picture; the counts are
+   one line of text with tab stops under them. */
+.xm-x-account-info-acts {
+  height: 15px;
+  margin-top: 9px;
+  padding-left: 17px;
+  color: var(--grey);
+  font-size: 9.75px;
+  white-space: pre;
+  tab-size: 85px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 357 14' fill='none' stroke='%23536471' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg transform='scale(.5833)'%3E%3Cpath d='M9.8 3.5h4.6a7.1 7.1 0 0 1 0 14.2h-1.2l-5.2 3.9v-4.1A7.1 7.1 0 0 1 9.8 3.5z'/%3E%3C/g%3E%3Cg transform='translate(85 0) scale(.5833)'%3E%3Cpath d='M5.5 19.5V7.8a2 2 0 0 1 2-2h5.2M2 16l3.5 3.5L9 16M18.5 4.5v11.7a2 2 0 0 1-2 2h-5.2M22 8l-3.5-3.5L15 8'/%3E%3C/g%3E%3Cg transform='translate(170 0) scale(.5833)'%3E%3Cpath d='M12 20.6S2.8 15.4 2.8 9a4.9 4.9 0 0 1 9.2-2.4A4.9 4.9 0 0 1 21.2 9c0 6.4-9.2 11.6-9.2 11.6z'/%3E%3C/g%3E%3Cg transform='translate(255 0) scale(.5833)'%3E%3Cpath d='M4.5 20.5v-8.5M9.5 20.5V3.5M14.5 20.5V9M19.5 20.5v-6'/%3E%3C/g%3E%3Cg transform='translate(313 0) scale(.5833)'%3E%3Cpath d='M6 3.5h12v17.2l-6-4.4-6 4.4z'/%3E%3C/g%3E%3Cg transform='translate(338 0) scale(.5833)'%3E%3Cpath d='M12 15.5V3.5M7.2 8.2 12 3.4l4.8 4.8M3.8 14.5v4.6a1.6 1.6 0 0 0 1.6 1.6h13.2a1.6 1.6 0 0 0 1.6-1.6v-4.6'/%3E%3C/g%3E%3C/svg%3E") 0 50% / 357px 14px no-repeat;
+}
+
+/* A photo under the last post, cut by the bottom of the window: the aurora from the ferry. */
+.xm-x-account-info-photo {
+  height: 200px;
+  margin-top: 9px;
+  border: 1px solid #cfd9de;
+  border-radius: 12px;
+  background:
+    radial-gradient(circle at 12% 18%, #ffffff 0 0.7px, transparent 1.1px),
+    radial-gradient(circle at 31% 9%, #ffffff 0 0.6px, transparent 1px),
+    radial-gradient(circle at 63% 7%, #ffffff 0 0.7px, transparent 1.1px),
+    radial-gradient(circle at 86% 15%, #ffffff 0 0.6px, transparent 1px),
+    radial-gradient(ellipse 150px 22px at 38% 30px, rgba(122, 255, 186, 0.85), rgba(60, 220, 160, 0.35) 55%, transparent 75%),
+    radial-gradient(ellipse 120px 16px at 74% 16px, rgba(160, 255, 210, 0.7), transparent 70%),
+    radial-gradient(ellipse 90px 30px at 20% 46px, rgba(150, 90, 230, 0.45), transparent 70%),
+    linear-gradient(#08142a, #0d2c40 45%, #123a4c 70%, #0a1a26);
+}
+
+/* ---- the avatars: small portraits, and a skyline for the city account ---- */
+
+.xm-x-account-info-av-ines {
+  background:
+    radial-gradient(circle at 12.8px 14.6px, #2e1c14 0 0.85px, transparent 1.25px),
+    radial-gradient(circle at 17.2px 14.6px, #2e1c14 0 0.85px, transparent 1.25px),
+    radial-gradient(ellipse 2.3px 1.1px at 15px 18.4px, #c25a55 0 85%, transparent),
+    radial-gradient(ellipse 5.4px 2.8px at 14.2px 9.4px, #3d2216 0 94%, transparent),
+    radial-gradient(ellipse 5.1px 6.3px at 15px 14.6px, #f3cba9 0 45%, #dea47f 88%, transparent 93%),
+    radial-gradient(ellipse 2.6px 4px at 15px 21.6px, #d9a47f 0 94%, transparent),
+    radial-gradient(ellipse 7.9px 10.6px at 15px 16.6px, #3d2216 0 94%, transparent),
+    radial-gradient(ellipse 11.5px 7px at 15px 30px, #fbf3e4 0 94%, transparent),
+    linear-gradient(155deg, #f6cf98, #dd7d52);
+}
+
+.xm-x-account-info-av-city {
+  background:
+    radial-gradient(ellipse 2.4px 1.5px at 15px 11.6px, #1d2033 0 90%, transparent),
+    linear-gradient(#1d2033, #1d2033) 14.5px 3.5px / 1px 12px no-repeat,
+    linear-gradient(#1d2033, #1d2033) 13.9px 12px / 2.2px 15px no-repeat,
+    linear-gradient(#1d2033, #1d2033) 4px 18px / 5px 10px no-repeat,
+    linear-gradient(#1d2033, #1d2033) 9.4px 20.5px / 3.6px 8px no-repeat,
+    linear-gradient(#1d2033, #1d2033) 17.4px 16.5px / 4px 12px no-repeat,
+    linear-gradient(#1d2033, #1d2033) 22px 19.5px / 5px 9px no-repeat,
+    linear-gradient(#2a3f6e, #2a3f6e) 0 25.5px / 30px 5px no-repeat,
+    linear-gradient(#ffb85e, #ef5f62 58%, #7b3e86);
+}
+
+.xm-x-account-info-av-tomas {
+  background:
+    radial-gradient(circle at 12.9px 14.3px, #222222 0 0.85px, transparent 1.25px),
+    radial-gradient(circle at 17.1px 14.3px, #222222 0 0.85px, transparent 1.25px),
+    radial-gradient(ellipse 5.9px 3.4px at 15px 9.8px, #2f2a2a 0 94%, transparent),
+    radial-gradient(ellipse 5.9px 1.3px at 15px 11.6px, #474040 0 94%, transparent),
+    radial-gradient(ellipse 4.6px 3.2px at 15px 19.2px, #8f5f33 0 94%, transparent),
+    radial-gradient(ellipse 5.1px 6.2px at 15px 14.8px, #efc19c 0 45%, #d99f78 88%, transparent 93%),
+    radial-gradient(ellipse 2.7px 3.6px at 15px 21.8px, #d49c78 0 94%, transparent),
+    radial-gradient(ellipse 12px 8px at 15px 30.5px, #c8452f 0 94%, transparent),
+    linear-gradient(170deg, #12304a, #1f7d6c 70%, #4fb98a);
+}
+
+/* ---- the mod's chip ---- */
+
+.xm-x-account-info-chip {
+  display: inline-block;
+  height: 15px;
+  margin-left: 5px;
+  padding: 0 6px 0 15px;
+  border: 1px solid #b6daf4;
+  border-radius: 8px;
+  background: #e8f5fd url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath fill='%231d9bf0' fill-rule='evenodd' d='M6 .8A4 4 0 0 0 2 4.8c0 3 4 6.6 4 6.6s4-3.6 4-6.6a4 4 0 0 0-4-4zm0 2.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3z'/%3E%3C/svg%3E") 4px 50% / 10px no-repeat;
+  box-sizing: border-box;
+  color: #0b4f7c;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 13px;
+  vertical-align: top;
+}
+
+/* Says it is a Toronto account; its About page says it is run from the other side of the world. */
+.xm-x-account-info-chip.xm-x-account-info-odd {
+  border-color: #f0b323;
+  background-color: #fff3cf;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath fill='%23e08e00' fill-rule='evenodd' d='M6 .8A4 4 0 0 0 2 4.8c0 3 4 6.6 4 6.6s4-3.6 4-6.6a4 4 0 0 0-4-4zm0 2.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3z'/%3E%3C/svg%3E");
+  color: #7a4a00;
+}

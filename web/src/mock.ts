@@ -796,6 +796,15 @@ const routes: Route[] = [
     },
   ],
   [
+    'DELETE',
+    /^\/api\/account$/,
+    (_m, b) => {
+      if (String(b?.confirm ?? '').trim().toLowerCase() !== user.email) return fail(400, 'Type your account email to confirm.', 'confirm_email')
+      setSignedIn(false)
+      return ok()
+    },
+  ],
+  [
     'POST',
     /^\/api\/panic$/,
     () => {

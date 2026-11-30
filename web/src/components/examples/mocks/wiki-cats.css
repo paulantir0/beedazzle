@@ -1,0 +1,373 @@
+/* Example mock (wiki-cats.tsx): a Wikipedia article in its current skin, at about 80% of its real
+   size. With the mod on, two pixel cats walk along the bottom edge and a third sits on the infobox.
+   Icons and the infobox photo are SVG in data URIs, so they cost no elements. */
+
+.xm-wiki-cats {
+  background: #ffffff;
+  color: #202122;
+  font: 11.2px/18px Helvetica, Arial, sans-serif;
+}
+
+.xm-wiki-cats-a,
+.xm-wiki-cats-toc > span,
+.xm-wiki-cats-user {
+  color: #3366cc;
+}
+
+/* A link to a page that does not exist yet. */
+.xm-wiki-cats-red {
+  color: #d73333;
+}
+
+/* ---- the header ---- */
+
+.xm-wiki-cats-head {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  height: 46px;
+  padding: 0 10px 0 11px;
+  white-space: nowrap;
+}
+
+.xm-wiki-cats-menu {
+  flex: none;
+  width: 16px;
+  height: 14px;
+  background:
+    linear-gradient(#202122, #202122) 0 1px / 16px 2px no-repeat,
+    linear-gradient(#202122, #202122) 0 6px / 16px 2px no-repeat,
+    linear-gradient(#202122, #202122) 0 11px / 16px 2px no-repeat;
+}
+
+/* A stand-in for the globe: a grey sphere with seams and a W. */
+.xm-wiki-cats-globe {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  margin-left: 10px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3CradialGradient id='g' cx='.38' cy='.3' r='.8'%3E%3Cstop offset='0' stop-color='%23ffffff'/%3E%3Cstop offset='.55' stop-color='%23e3e6e9'/%3E%3Cstop offset='1' stop-color='%238f959c'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='16' cy='16' r='15.6' fill='url(%23g)'/%3E%3Cpath d='M3 10.5c7 2.2 19 2.2 26 0M1.6 19.5c8 2.6 20.8 2.6 28.8 0M10.6 1.8c-3.6 8-3.6 20.4 0 28.4M21.4 1.8c3.6 8 3.6 20.4 0 28.4' fill='none' stroke='%237a8088' stroke-width='.7' opacity='.75'/%3E%3C/svg%3E");
+  color: #2a2c2e;
+  font: 400 15px/32px 'Linux Libertine', Georgia, Times, serif;
+  text-align: center;
+}
+
+.xm-wiki-cats-mark {
+  flex: none;
+  margin-left: 5px;
+  font: 15px/15px 'Linux Libertine', Georgia, Times, serif;
+  font-variant: small-caps;
+  letter-spacing: 0.2px;
+}
+
+.xm-wiki-cats-mark small {
+  display: block;
+  margin-top: 1px;
+  font: italic 8px/9px 'Linux Libertine', Georgia, Times, serif;
+  font-variant: normal;
+  letter-spacing: 0.3px;
+}
+
+.xm-wiki-cats-search {
+  flex: 0 1 113px;
+  min-width: 0;
+  overflow: hidden;
+  height: 26px;
+  box-sizing: border-box;
+  margin-left: 10px;
+  padding-left: 22px;
+  border: 1px solid #a2a9b1;
+  border-right: 0;
+  border-radius: 2px 0 0 2px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Ccircle cx='8' cy='8' r='5.6' fill='none' stroke='%23202122' stroke-width='2'/%3E%3Cpath d='M12 12l5.5 5.5' stroke='%23202122' stroke-width='2'/%3E%3C/svg%3E") 6px 6px / 13px 13px no-repeat;
+  color: #72777d;
+  line-height: 24px;
+  white-space: nowrap;
+}
+
+.xm-wiki-cats-go {
+  flex: none;
+  height: 26px;
+  box-sizing: border-box;
+  margin-right: 8px;
+  padding: 0 6px;
+  border: 1px solid #a2a9b1;
+  border-radius: 0 2px 2px 0;
+  background: #f8f9fa;
+  font-weight: 700;
+  line-height: 24px;
+}
+
+.xm-wiki-cats-user {
+  margin-left: 8px;
+}
+
+.xm-wiki-cats-go + .xm-wiki-cats-user {
+  margin-left: auto;
+}
+
+.xm-wiki-cats-more {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-left: 6px;
+  background:
+    radial-gradient(circle, #202122 1.6px, transparent 2px) 0 50% / 5.4px 5.4px repeat-x;
+}
+
+/* ---- the contents on the left ---- */
+
+.xm-wiki-cats-toc {
+  position: absolute;
+  left: 14px;
+  top: 58px;
+  width: 92px;
+  display: flex;
+  flex-direction: column;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.xm-wiki-cats-toc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid #a2a9b1;
+  font-weight: 700;
+}
+
+.xm-wiki-cats-toc-head span {
+  padding: 0 5px;
+  border: 1px solid #a2a9b1;
+  border-radius: 2px;
+  background: #f8f9fa;
+  font: 400 10px/15px Helvetica, Arial, sans-serif;
+}
+
+.xm-wiki-cats-toc > span {
+  position: relative;
+}
+
+/* The arrow that opens a section's subsections, hanging to the left of its name. */
+.xm-wiki-cats-fold::before {
+  content: '';
+  position: absolute;
+  left: -12px;
+  top: 6px;
+  width: 8px;
+  height: 8px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Cpath d='M2.5 1l3 3-3 3' fill='none' stroke='%2372777d' stroke-width='1.4'/%3E%3C/svg%3E");
+}
+
+/* ---- the article ---- */
+
+.xm-wiki-cats-main {
+  position: absolute;
+  left: 122px;
+  right: 12px;
+  top: 52px;
+}
+
+.xm-wiki-cats-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding-bottom: 3px;
+  border-bottom: 1px solid #a2a9b1;
+  font: 23px/31px 'Linux Libertine', Georgia, Times, serif;
+  white-space: nowrap;
+}
+
+/* The language button: the "translate" glyphs, the count and a chevron, in blue. */
+.xm-wiki-cats-langs {
+  padding: 0 13px 0 18px;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M1 4.6h9.6M5.8 2v2.6M3 4.6c1 4.2 3.6 7.4 7.4 9.2M8.6 4.6C7.6 8.8 5 12 1.2 13.8M10.8 18.6l4-10.6 4 10.6M12.2 15h5.2' fill='none' stroke='%233366cc' stroke-width='1.7'/%3E%3C/svg%3E") 0 50% / 14px 14px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1.5 3.2l3.5 3.5 3.5-3.5' fill='none' stroke='%233366cc' stroke-width='1.6'/%3E%3C/svg%3E") 100% 55% / 9px 9px no-repeat;
+  color: #3366cc;
+  font: 700 11.2px/18px Helvetica, Arial, sans-serif;
+}
+
+.xm-wiki-cats-tabs {
+  display: flex;
+  gap: 13px;
+  height: 27px;
+  color: #3366cc;
+  line-height: 26px;
+  white-space: nowrap;
+}
+
+.xm-wiki-cats-tabs b {
+  box-shadow: inset 0 -2px #202122;
+  color: #202122;
+  font-weight: 400;
+}
+
+.xm-wiki-cats-read {
+  margin-left: auto;
+}
+
+.xm-wiki-cats-tools {
+  padding-right: 12px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1.5 3.2l3.5 3.5 3.5-3.5' fill='none' stroke='%23202122' stroke-width='1.6'/%3E%3C/svg%3E") 100% 55% / 9px 9px no-repeat;
+  color: #202122;
+}
+
+.xm-wiki-cats-from {
+  margin: 6px 0 3px;
+  color: #54595d;
+  font-size: 10.5px;
+  line-height: 15px;
+}
+
+.xm-wiki-cats-note {
+  margin-bottom: 4px;
+  padding-left: 18px;
+  font-style: italic;
+}
+
+.xm-wiki-cats-main p {
+  margin: 0;
+}
+
+/* ---- the infobox ---- */
+
+.xm-wiki-cats-box {
+  position: relative;
+  float: right;
+  width: 142px;
+  box-sizing: border-box;
+  margin: 3px 0 6px 12px;
+  padding: 3px;
+  border: 1px solid #a2a9b1;
+  background: #f8f9fa;
+  font-size: 10px;
+  line-height: 14px;
+}
+
+.xm-wiki-cats-box > b {
+  display: block;
+  margin: 1px 0 3px;
+  font-size: 12px;
+  line-height: 15px;
+  text-align: center;
+}
+
+.xm-wiki-cats-box small {
+  display: block;
+  margin: 1px 0 3px;
+  font-size: 9.5px;
+  text-align: center;
+}
+
+/* A headland at golden hour: the tower and a cottage on the cliff, the beam, the sea. */
+.xm-wiki-cats-pic {
+  display: block;
+  height: 76px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 134 76' preserveAspectRatio='xMidYMid slice'%3E%3Cdefs%3E%3ClinearGradient id='s' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%234378b2'/%3E%3Cstop offset='.42' stop-color='%238fb6da'/%3E%3Cstop offset='.66' stop-color='%23f2dcbd'/%3E%3C/linearGradient%3E%3CradialGradient id='g' cx='.86' cy='.64' r='.42'%3E%3Cstop offset='0' stop-color='%23fff3d2'/%3E%3Cstop offset='1' stop-color='%23fff3d2' stop-opacity='0'/%3E%3C/radialGradient%3E%3CradialGradient id='k'%3E%3Cstop offset='0' stop-color='%23ffffff' stop-opacity='.75'/%3E%3Cstop offset='1' stop-color='%23ffffff' stop-opacity='0'/%3E%3C/radialGradient%3E%3ClinearGradient id='w' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%236d97b4'/%3E%3Cstop offset='.4' stop-color='%23356283'/%3E%3Cstop offset='1' stop-color='%23173750'/%3E%3C/linearGradient%3E%3ClinearGradient id='c' x2='.7' y2='1'%3E%3Cstop offset='0' stop-color='%23857660'/%3E%3Cstop offset='.45' stop-color='%235a4e40'/%3E%3Cstop offset='1' stop-color='%232a2521'/%3E%3C/linearGradient%3E%3ClinearGradient id='h' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%2397ad5e'/%3E%3Cstop offset='1' stop-color='%234e6a2f'/%3E%3C/linearGradient%3E%3ClinearGradient id='t' x2='1'%3E%3Cstop offset='0' stop-color='%23fbfbf9'/%3E%3Cstop offset='.5' stop-color='%23f3f1ec'/%3E%3Cstop offset='1' stop-color='%23aab0b7'/%3E%3C/linearGradient%3E%3CradialGradient id='f' cy='.5' r='.5'%3E%3Cstop offset='0' stop-color='%23ffffff' stop-opacity='.7'/%3E%3Cstop offset='1' stop-color='%23ffffff' stop-opacity='0'/%3E%3C/radialGradient%3E%3CradialGradient id='l'%3E%3Cstop offset='0' stop-color='%23fffbe8'/%3E%3Cstop offset='.4' stop-color='%23ffe7a0' stop-opacity='.8'/%3E%3Cstop offset='1' stop-color='%23ffe7a0' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Crect width='134' height='76' fill='url(%23s)'/%3E%3Crect width='134' height='76' fill='url(%23g)'/%3E%3Cellipse cx='98' cy='16' rx='26' ry='3.6' fill='url(%23k)'/%3E%3Cellipse cx='118' cy='26' rx='16' ry='2.4' fill='url(%23k)'/%3E%3Cellipse cx='70' cy='8' rx='18' ry='2.6' fill='url(%23k)'/%3E%3Cpath d='M76 49c10-2.6 22-3.6 34-3.4 9 .1 17 .8 24 1.6V50z' fill='%237b8a99'/%3E%3Crect y='49.6' width='134' height='26.4' fill='url(%23w)'/%3E%3Cpath d='M98 51.4h24v.7H98zM92 54h34v.7H92zM102 57h20v.7h-20zM96 60.4h30v.7H96zM104 64.4h18v.7h-18z' fill='%23ffefc8' opacity='.5'/%3E%3Cpath d='M0 76V31c10-4 22-6 34-6 11 0 19 2 26 7 7 5 11 12 14 22l4 22z' fill='url(%23c)'/%3E%3Cpath d='M44 33c7 3 13 8 17 16 3 6 5 14 6 27H52c0-12-2-22-6-30-2-5-4-9-6-12z' fill='%23a08e72' opacity='.28'/%3E%3Cellipse cx='75' cy='60' rx='9' ry='2.4' fill='url(%23f)'/%3E%3Cellipse cx='80' cy='71' rx='11' ry='3' fill='url(%23f)'/%3E%3Cpath d='M0 33c10-5 22-7 34-7 11 0 19 2 26 7-8-2.6-17-3.6-26-3.4C22 29.8 10 32 0 36z' fill='url(%23h)'/%3E%3Cellipse cx='37' cy='5' rx='9' ry='6' fill='url(%23l)'/%3E%3Cpath d='M30.6 29.4l2.2-20.4h8.4l2.2 20.4z' fill='url(%23t)'/%3E%3Cpath d='M32.2 15h9.6v.9h-9.6zM31.4 22.4h11.2v.9H31.4z' fill='%23d9dce0' opacity='.8'/%3E%3Cpath d='M31.6 8.2h10.8v1.6H31.6z' fill='%2324282d'/%3E%3Cpath d='M33.4 3.4h7.2v4.8h-7.2z' fill='%23ffe9a6'/%3E%3Cpath d='M33.4 3.4h1v4.8h-1zM36.6 3.4h.8v4.8h-.8zM39.6 3.4h1v4.8h-1z' fill='%232a2e33'/%3E%3Cpath d='M33 3.6c.6-3 7.4-3 8 0z' fill='%231f2327'/%3E%3Cpath d='M44 26.4h13v4.4H44z' fill='%23f3f1ea'/%3E%3Cpath d='M43.2 26.8l7.3-3.6 7.3 3.6z' fill='%234d5156'/%3E%3Cpath d='M47 28.2h1.6v2h-1.6zM52.4 28.2H54v2h-1.6z' fill='%234f565e'/%3E%3C/svg%3E")
+    center / cover;
+}
+
+.xm-wiki-cats-row {
+  display: flex;
+  padding: 1px 0;
+  white-space: nowrap;
+}
+
+.xm-wiki-cats-row b {
+  flex: none;
+  width: 62px;
+}
+
+/* ---- the cats ---- */
+
+.xm-wiki-cats-sit,
+.xm-wiki-cats-walk,
+.xm-wiki-cats-walk::before,
+.xm-wiki-cats-walk::after {
+  background-size: 100% 100%;
+}
+
+.xm-wiki-cats-sit {
+  position: absolute;
+  right: 10px;
+  bottom: 100%;
+  width: 32px;
+  height: 28px;
+}
+
+.xm-wiki-cats-walk {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 40px;
+  height: 26px;
+  background-image: var(--xm-wiki-cats-body);
+}
+
+.xm-wiki-cats-walk::before,
+.xm-wiki-cats-walk::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: var(--xm-wiki-cats-a);
+  animation: xm-wiki-cats-step 0.64s steps(1) infinite;
+}
+
+.xm-wiki-cats-walk::after {
+  background-image: var(--xm-wiki-cats-b);
+  opacity: 0;
+  animation-delay: -0.32s;
+}
+
+/* Where each walker stands when nothing moves; the walk carries it across the whole page. */
+.xm-wiki-cats-walk-right {
+  transform: translateX(232px);
+  animation: xm-wiki-cats-right 48s -25s linear infinite;
+}
+
+.xm-wiki-cats-walk-left {
+  transform: translateX(396px);
+  animation: xm-wiki-cats-left 60s -10s linear infinite;
+}
+
+@keyframes xm-wiki-cats-right {
+  from {
+    transform: translateX(-46px);
+  }
+  to {
+    transform: translateX(484px);
+  }
+}
+
+@keyframes xm-wiki-cats-left {
+  from {
+    transform: translateX(484px);
+  }
+  to {
+    transform: translateX(-46px);
+  }
+}
+
+@keyframes xm-wiki-cats-step {
+  0% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .xm-wiki-cats-walk,
+  .xm-wiki-cats-walk::before,
+  .xm-wiki-cats-walk::after {
+    animation: none;
+  }
+}
