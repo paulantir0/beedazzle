@@ -155,7 +155,7 @@ export function Landing() {
       </dialog>
       <dialog ref={privacyDialog} className="privacy-dialog" aria-labelledby="privacy-title" onClick={closeBackdrop}><button className="dialog-close" onClick={() => privacyDialog.current?.close()} aria-label="Close privacy policy">×</button><PrivacyContent embedded /></dialog>
       <dialog ref={creditsDialog} aria-labelledby="credits-title" onClick={closeBackdrop}>
-        <button className="dialog-close" onClick={() => creditsDialog.current?.close()} aria-label="Close credits">×</button><h2 id="credits-title">A little credit.</h2><p>BeeDazzle is free and open source. The code is on <a href={REPO} target="_blank" rel="noreferrer">GitHub</a>.</p><p>The blocky landing-page bee is a reconstruction of <a href="https://sketchfab.com/3d-models/cute-minecraft-bee-8c084ec12ae64a48993e3b285d6b659e" target="_blank" rel="noreferrer">Astral Star’s Cute Minecraft Bee!</a>, under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>. Geometry, pixel colours and animation were recreated. The other bees are original BeeDazzle art.</p><p>Type: Fraunces by Undercase Type, under the SIL Open Font License. Agent names and marks belong to their owners.</p>
+        <button className="dialog-close" onClick={() => creditsDialog.current?.close()} aria-label="Close credits">×</button><h2 id="credits-title">A little credit.</h2><p>BeeDazzle is free and open source. The code is on <a href={REPO} target="_blank" rel="noreferrer">GitHub</a>.</p><p>The bees are original BeeDazzle art.</p><p>Type: Fraunces by Undercase Type, under the SIL Open Font License. Agent names and marks belong to their owners.</p>
       </dialog>
     </div>
   )

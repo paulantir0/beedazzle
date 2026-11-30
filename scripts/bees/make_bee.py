@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates bee.glb: the BeeDazzle mascot, a plump rounded toy bee.
+"""Generates bee.glb: the BeeDazzle mascot, a chunky soft-cornered box of a bee.
 
 Standard library only. Run:  python3 make_bee.py [out.glb]
 
@@ -167,42 +167,40 @@ def bezier(p0, p1, p2, p3, n):
         out.append(tuple(a * p0[k] + b * p1[k] + c * p2[k] + d * p3[k] for k in range(3)))
     return out
 
-# ---------------------------------------------------------------- the body: a plump egg along Z
-BODY_ZC, BODY_A, BODY_R, BODY_YS = -0.03, 0.44, 0.385, 0.94
-BODY_DROP = 0.0
+# ---------------------------------------------------------------- the body: a soft rounded box
+# The surface is the superquadric |x/W|^P + |y/H|^P + |(z-ZC)/A|^P = 1: a cube whose edges and corners
+# melt into each other, shaded smooth. A bit wider than tall.
+BODY_W, BODY_H, BODY_A, BODY_ZC, BODY_P = 0.405, 0.335, 0.365, -0.02, 5.0
+
+def spow(v, e): return math.copysign(abs(v) ** e, v)
 
 def profile(t):
-    """t = 0 at the nose (+Z), pi at the tail. Returns (radius, z)."""
-    s = math.sin(t)
-    back = (1 - math.cos(t)) / 2            # 0 front .. 1 back
-    r = BODY_R * (s ** 0.72) * (1 - 0.20 * back ** 1.6)
-    return r, BODY_ZC + BODY_A * math.cos(t)
+    """t = 0 at the middle of the front face (+Z), pi at the back. Returns (section scale, z)."""
+    return max(0.0, math.sin(t)) ** (2 / BODY_P), BODY_ZC + BODY_A * spow(math.cos(t), 2 / BODY_P)
 
 def body_point(t, ph):
-    r, z = profile(t)
-    return (r * math.cos(ph), r * math.sin(ph) * BODY_YS + BODY_DROP, z)
+    k, z = profile(t)
+    c, s = math.cos(ph), math.sin(ph)
+    f = (abs(c) ** BODY_P + abs(s) ** BODY_P) ** (-1 / BODY_P)
+    return (BODY_W * k * f * c, BODY_H * k * f * s, z)
 
 def t_of_z(z):
-    return math.acos(max(-1.0, min(1.0, (z - BODY_ZC) / BODY_A)))
+    return math.acos(max(-1.0, min(1.0, spow((z - BODY_ZC) / BODY_A, BODY_P / 2))))
+
+def gradient(p):
+    q = BODY_P - 1
+    return norm((spow(p[0] / BODY_W, q) / BODY_W, spow(p[1] / BODY_H, q) / BODY_H, spow((p[2] - BODY_ZC) / BODY_A, q) / BODY_A))
 
 def face_point(x, y):
-    """The point on the front of the body above (x, y), with its outward normal."""
-    target = math.hypot(x, y / BODY_YS)
-    lo, hi = 0.0, math.pi / 2
-    for _ in range(40):
-        mid = (lo + hi) / 2
-        if profile(mid)[0] < target: lo = mid
-        else: hi = mid
-    t = (lo + hi) / 2
-    ph = math.atan2(y / BODY_YS, x)
-    p = body_point(t, ph)
-    e = 1e-4
-    dt = sub(body_point(t + e, ph), body_point(t - e, ph))
-    dp = sub(body_point(t, ph + e), body_point(t, ph - e))
-    n = norm(cross(dp, dt))
-    if dot(n, (p[0], p[1], p[2] - BODY_ZC)) < 0:
-        n = mul(n, -1)
-    return p, n
+    """The point on the front of the body at (x, y), with its outward normal."""
+    r = max(0.0, 1 - abs(x / BODY_W) ** BODY_P - abs(y / BODY_H) ** BODY_P)
+    p = (x, y, BODY_ZC + BODY_A * r ** (1 / BODY_P))
+    return p, gradient(p)
+
+def top_point(x, z):
+    r = max(0.0, 1 - abs(x / BODY_W) ** BODY_P - abs((z - BODY_ZC) / BODY_A) ** BODY_P)
+    p = (x, BODY_H * r ** (1 / BODY_P), z)
+    return p, gradient(p)
 
 def frame(n):
     side = norm(cross((0.0, 1.0, 0.0), n))
@@ -210,17 +208,17 @@ def frame(n):
     return side, up
 
 # stripe layout along z (front to back): face | stripe | honey | stripe | honey tail
-STRIPES = [(0.085, -0.075), (-0.215, -0.345)]
+STRIPES = [(0.165, 0.020), (-0.105, -0.250)]
 
 def body_color(t, ph, band_dark):
     p = body_point(t, ph)
-    down = smooth(0.05, -0.36, p[1])                 # 0 on top .. 1 underneath
+    down = smooth(0.05, -0.34, p[1])                 # 0 on top .. 1 underneath
     if band_dark:
         return lerp(STRIPE_LIT, STRIPE, down)
     c = lerp(HONEY, HONEY_DEEP, down * 0.75)
     # a soft pale glow on the face so the features sit on a lighter field
-    glow = smooth(0.34, 0.02, math.hypot(p[0], p[1] - 0.02)) * smooth(0.10, 0.30, p[2])
-    return lerp(c, HONEY_PALE, glow * 0.55)
+    glow = smooth(0.36, 0.04, math.hypot(p[0] * 0.85, p[1] - 0.02)) * smooth(0.16, 0.32, p[2])
+    return lerp(c, HONEY_PALE, glow * 0.5)
 
 def build_body(b):
     cuts = [0.0]
@@ -232,70 +230,69 @@ def build_body(b):
     for k in range(len(cuts) - 1):
         t0, t1 = cuts[k], cuts[k + 1]
         dark = k % 2 == 1
-        steps = max(3, int(round((t1 - t0) / (math.pi / 34))))
-        rows = []
-        for i in range(steps + 1):
-            t = t0 + (t1 - t0) * i / steps
-            rows.append([(body_point(t, 2 * math.pi * j / NV), body_color(t, 2 * math.pi * j / NV, dark)) for j in range(NV)])
+        ts = [t0 + (t1 - t0) * i / 8 for i in range(9)]
+        if k == 0:     # the flat front face needs rings close to its middle
+            ts = [0.0, 0.0004, 0.002, 0.008, 0.025, 0.06, 0.12, 0.2, 0.3, 0.42, 0.55, 0.7, 0.85] + [t for t in ts if t > 0.95]
+        if k == len(cuts) - 2:
+            m = [math.pi - x for x in (0.0, 0.0004, 0.002, 0.008, 0.025, 0.06, 0.12, 0.2, 0.3, 0.42, 0.55, 0.7, 0.85)]
+            ts = [t for t in ts if t < math.pi - 0.95] + m[::-1]
+        rows = [[(body_point(t, 2 * math.pi * j / NV), body_color(t, 2 * math.pi * j / NV, dark)) for j in range(NV)] for t in ts]
         b.part(rows, new_group=first)   # all bands share a group: one smooth surface
         first = False
 
 # ---------------------------------------------------------------- face
+EYE_X, EYE_Y = 0.160, 0.040
+
 def build_face(b):
     for sx in (1, -1):
-        # eye: a big glossy bead sunk into the face
-        c, n = face_point(sx * 0.150, 0.045)
+        # eye: a big glossy round bead sunk into the face
+        c, n = face_point(sx * EYE_X, EYE_Y)
         side, up = frame(n)
-        ru, rv, rn = 0.082, 0.104, 0.052
+        ru, rv, rn = 0.086, 0.106, 0.054
         centre = sub(c, mul(n, 0.012))
-        eye_col = lambda x, y, z: lerp(EYE_RIM, EYE, smooth(-0.2, 0.7, z))
-        # axes order (x, y, z) of the unit sphere -> (side, n, up) so the pole points out of the face
         b.part(ellipsoid(centre, (mul(side, ru), mul(n, rn), mul(up, rv)),
                          lambda x, y, z: lerp(EYE_RIM, EYE, smooth(0.0, 0.8, y)), 12, 20))
-        # catchlights: a big one up and to the light side, a small one opposite
-        for (du, dv, r) in ((-0.026, 0.036, 0.027), (0.026, -0.034, 0.012)):
+        for (du, dv, r) in ((-0.026, 0.036, 0.028), (0.026, -0.034, 0.013)):
             h = rn * math.sqrt(max(0.0, 1 - (du / ru) ** 2 - (dv / rv) ** 2))
             pc = add(centre, add(add(mul(side, du), mul(up, dv)), mul(n, h - r * 0.25)))
             b.part(ellipsoid(pc, (mul(side, r), mul(n, r * 0.55), mul(up, r)), WHITE, 7, 12))
-        # blush
-        c, n = face_point(sx * 0.262, -0.070)
+        c, n = face_point(sx * 0.292, -0.085)
         side, up = frame(n)
         b.part(ellipsoid(sub(c, mul(n, 0.004)), (mul(side, 0.058), mul(n, 0.011), mul(up, 0.038)), BLUSH, 6, 16))
-    # smile: a little "u"
     path, radii = [], []
     N = 12
     for i in range(N + 1):
         s = -1 + 2 * i / N
-        p, n = face_point(0.060 * s, -0.070 + 0.036 * s * s)
+        p, n = face_point(0.060 * s, -0.080 + 0.036 * s * s)
         path.append(add(p, mul(n, 0.002)))
         radii.append(0.012 * math.sqrt(max(0.0, 1 - s ** 6)))
     b.part(tube(path, radii, MOUTH, 8))
 
 # ---------------------------------------------------------------- antennae, legs, stinger
+def antenna(b, sx):
+    base = sub(top_point(sx * 0.115, 0.215)[0], (0.0, 0.03, 0.0))
+    tip = (sx * 0.235, BODY_H + 0.215, 0.335)
+    path = bezier(base, add(base, (sx * 0.02, 0.17, 0.0)), add(tip, (-sx * 0.05, 0.0, -0.12)), tip, 12)
+    radii = [0.021 - 0.005 * i / 12 for i in range(13)]
+    radii[0] = radii[-1] = 0.0
+    b.part(tube(path, radii, INK, 8))
+    b.part(ellipsoid(tip, ((0.048, 0, 0), (0, 0.048, 0), (0, 0, 0.048)), HONEY, 9, 14))
+
+LEG_Z = (0.19, -0.02, -0.23)
+def leg(sx, z):
+    return ellipsoid((sx * 0.225, -BODY_H - 0.030, z), ((0.050, 0, 0), (0, 0.085, 0), (0, 0, 0.050)), INK, 8, 12)
+
+def stinger(b):
+    tail_z = BODY_ZC - BODY_A
+    b.part(tube([(0, -0.02, tail_z + 0.05 - 0.02 * i) for i in range(8)],
+                [0.0, 0.040, 0.046, 0.040, 0.032, 0.022, 0.012, 0.0], INK, 10))
+
 def build_extras(b):
     for sx in (1, -1):
-        base = body_point(t_of_z(0.21), math.atan2(1.0, sx * 0.26))
-        base = sub(base, (0.0, 0.03, 0.0))
-        tip = (sx * 0.215, 0.565, 0.375)
-        path = bezier(base, add(base, (sx * 0.02, 0.17, 0.0)), add(tip, (-sx * 0.05, 0.0, -0.12)), tip, 12)
-        radii = [0.021 - 0.005 * i / 12 for i in range(13)]
-        radii[0] = 0.0
-        radii[-1] = 0.0
-        b.part(tube(path, radii, INK, 8))
-        b.part(ellipsoid(tip, ((0.047, 0, 0), (0, 0.047, 0), (0, 0, 0.047)), HONEY, 9, 14))
-        # six stubby feet
-        for z in (0.16, -0.01, -0.18):
-            ang = math.radians(-62)
-            p = body_point(t_of_z(z), math.atan2(math.sin(ang), sx * math.cos(ang)))
-            out = norm((p[0], p[1] * 0.9, 0.0))
-            side = norm(cross(out, (0.0, 0.0, 1.0)))
-            centre = add(p, mul(out, 0.022))
-            b.part(ellipsoid(centre, (mul(side, 0.036), mul(out, 0.062), (0, 0, 0.036)), INK, 8, 12))
-    # stinger: a tiny rounded cone
-    tail_z = BODY_ZC - BODY_A
-    path = [(0, 0.0, tail_z + 0.05 - 0.02 * i) for i in range(8)]
-    radii = [0.0, 0.040, 0.046, 0.040, 0.032, 0.022, 0.012, 0.0]
-    b.part(tube(path, radii, INK, 10))
+        antenna(b, sx)
+        for z in LEG_Z:
+            b.part(leg(sx, z))
+    stinger(b)
 
 # ---------------------------------------------------------------- wings (local space, hinge at origin)
 def wing_rows(length, half_width, thickness, sweep_deg, side, nu=14, nv=20):
@@ -326,18 +323,18 @@ def wing_rows(length, half_width, thickness, sweep_deg, side, nu=14, nv=20):
 
 def build_wing(side):
     b = Builder()
-    b.part(wing_rows(0.46, 0.20, 0.030, 14, side))
+    b.part(wing_rows(0.44, 0.20, 0.030, 14, side))
     hind = wing_rows(0.30, 0.135, 0.024, 58, side, 12, 18)
     hind = [[((p[0], p[1] - 0.012, p[2]), c) for p, c in ring] for ring in hind]
     b.part(hind)
     return b.done()
 
 TWIST = math.radians(24)
-HINGE = (0.075, 0.325, -0.045)
+HINGE = (0.085, BODY_H - 0.012, -0.060)
 SCALE, LIFT = 1.1, -0.07   # overall size, and a nudge down so bee + wings sit centred
 FLAPS = 8                 # per 2-second loop
 KEYS_PER_FLAP = 10
-WING_MID, WING_AMP = math.radians(39), math.radians(24)
+WING_MID, WING_AMP = math.radians(35), math.radians(23)
 
 # ---------------------------------------------------------------- glb
 def write_glb(path, meshes, nodes, anim):

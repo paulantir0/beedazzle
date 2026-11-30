@@ -9,8 +9,8 @@ const out=document.createElement('pre');out.id='out';
 try{
 const q=new URLSearchParams(location.search),CH=q.get('char')||'captain';
 const CELL=256,GLS=512,COLS=12,FRAMES=[12,6,12,12,6,12];
-const H=0.83,CY=0.145,ELEV=0.20,YAW=0.40,FOOT_Y=-0.53;
-const B=window.BEE;
+const H=0.80,CY=0.085,ELEV=0.20,YAW=0.32;
+const B=window.BEE,FOOT_Y=B.footY;
 const glc=document.createElement('canvas');glc.width=glc.height=GLS;
 const gl=glc.getContext('webgl',{alpha:true,antialias:true,premultipliedAlpha:true,preserveDrawingBuffer:true});
 function shader(kind,src){const s=gl.createShader(kind);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s;}
@@ -37,16 +37,16 @@ function bind(b,l){gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.enableVertexAttribArray(l
 function draw(name,m){const mesh=M[name];gl.uniformMatrix4fv(loc.uMVP,false,mul(VP,m));gl.uniformMatrix3fv(loc.uN,false,nmat(m));bind(mesh.p,loc.aPosition);bind(mesh.n,loc.aNormal);bind(mesh.c,loc.aColour);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,mesh.i);gl.drawElements(gl.TRIANGLES,mesh.count,gl.UNSIGNED_SHORT,0);}
 const TAU=Math.PI*2;
 function pose(row,f){
- const o={y:0.028*Math.sin(TAU*f/12),yaw:YAW,roll:0.025*Math.sin(TAU*f/12+1.2),sx:1,sy:1,eyes:'open',mouth:'smile',arm:null,sway:0.05*Math.sin(TAU*f/12+.5),
+ const o={y:0.028*Math.sin(TAU*f/12),yaw:YAW,roll:0.025*Math.sin(TAU*f/12+1.2),sx:1,sy:1,eyes:'open',mouth:'smile',arm:null,sway:0.03+0.03*Math.sin(TAU*f/12+.5),
   wing:B.wingMid+B.wingAmp*Math.sin(TAU*f/4+.6)};
  if(row===1)o.eyes=['open','half','shut','shut','half','open'][f];
- if(row===2){const k=[0,-.3,-.72,-.86,-.86,-.55,-.1,.2,.32,.32,.18,0][f];o.yaw+=k;o.roll+=-k*.09;}
- if(row===3){o.eyes='happy';o.roll=0.11*Math.sin(TAU*f/12);o.arm=0.95+0.45*Math.sin(TAU*f/6);o.sway=-0.07+0.08*Math.sin(TAU*f/6+1);o.roll=0.09*Math.sin(TAU*f/12);}
- if(row===4){const k=[[1.10,.94,.03,'open'],[.68,1.15,0,'shut'],[.83,1.10,0,'shut'],[1.08,.95,.03,'open'],[.97,1.02,0,'open'],[1,1,0,'open']][f];
+ if(row===2){const k=[0,-.3,-.72,-.86,-.86,-.55,-.1,.16,.25,.25,.14,0][f];o.yaw+=k;o.roll+=-k*.09;}
+ if(row===3){o.eyes='happy';o.roll=0.11*Math.sin(TAU*f/12);o.arm=0.95+0.45*Math.sin(TAU*f/6);o.sway=0.13+0.13*Math.sin(TAU*f/6+1);o.roll=0.09*Math.sin(TAU*f/12);}
+ if(row===4){const k=[[1.06,.96,.01,'open'],[.70,1.10,0,'shut'],[.84,1.06,0,'shut'],[1.05,.97,.01,'open'],[.97,1.02,0,'open'],[1,1,0,'open']][f];
   o.sy=k[0];o.sx=k[1];o.y=k[2];o.eyes=k[3];o.roll=0;if(f===1||f===2)o.wing=B.wingMid-B.wingAmp*(f===1?1:.4);if(f===0)o.wing=B.wingMid+B.wingAmp*.5;}
- if(row===5){const ys=[0,0,.05,.09,.115,.125,.115,.09,.05,0,0,0],sq=[1,.86,1.07,1.03,1,1,1,1,1.02,.88,1.04,1];
-  o.y=ys[f];o.sy=sq[f];o.sx=1+(1-sq[f])*.7;o.roll=0;if(f>=3&&f<=8)o.yaw+=TAU*(f-2)/6;if(f>=1&&f<=9)o.eyes='happy';if(f>=2&&f<=9)o.mouth='open';
-  if(f>=2&&f<=8)o.arm=0.55+.25*Math.sin(TAU*f/3);o.sway=-0.05+0.07*Math.sin(TAU*f/4);}
+ if(row===5){const ys=[0,0,.04,.075,.095,.10,.095,.075,.04,0,0,0],sq=[1,.86,1.07,1.03,1,1,1,1,1.02,.88,1.04,1];
+  o.y=ys[f];o.sy=sq[f];o.sx=1+(1-sq[f])*.6;o.roll=0;if(f>=3&&f<=8)o.yaw+=TAU*(f-2)/6;if(f>=1&&f<=9)o.eyes='happy';if(f>=2&&f<=9)o.mouth='open';
+  if(f>=2&&f<=8)o.arm=0.55+.25*Math.sin(TAU*f/3);o.sway=0.08+0.08*Math.sin(TAU*f/4);}
  return o;
 }
 function frame(row,f){
@@ -54,13 +54,13 @@ function frame(row,f){
  const o=pose(row,f),holds=CH==='flag'||CH==='lookout';
  const root=mul(T(0,o.y,0),Rz(o.roll),Ry(o.yaw),about([0,FOOT_Y,0],S(o.sx,o.sy,o.sx)));
  draw('body',root);
- if(!holds)draw('foot_px',root);
- if(o.arm===null)draw('foot_nx',root);else draw('arm',mul(root,T(...B.armHinge),Rz(o.arm)));
+ draw('foot_nx',root);
+ if(!holds){if(o.arm===null)draw('foot_px',root);else draw('arm',mul(root,T(...B.armHinge),Rz(-o.arm)));}
  if(o.eyes==='open')draw('eyes',root);else if(o.eyes==='half')draw('eyes',mul(root,about([0,B.eyeY,0],S(1,.42,1))));else draw('eyes_'+o.eyes,root);
  draw(o.mouth==='open'?'mouth_open':'mouth',root);
  draw('wing_r',mul(root,T(B.hinge[0],B.hinge[1],B.hinge[2]),Rz(o.wing)));
  draw('wing_l',mul(root,T(-B.hinge[0],B.hinge[1],B.hinge[2]),Rz(-o.wing)));
- draw('acc_'+CH,CH==='flag'?mul(root,about(B.flagPivot,Rz(o.sway))):root);
+ draw('acc_'+CH,holds?mul(root,about(CH==='flag'?B.flagPivot:B.lookPivot,Rz(o.sway))):root);
  gl.finish();
 }
 const sheet=document.createElement('canvas');sheet.width=COLS*CELL;sheet.height=FRAMES.length*CELL;
