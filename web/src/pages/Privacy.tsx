@@ -12,11 +12,18 @@ export function Privacy() {
   useEffect(() => setTitle('Privacy policy'), [])
   return (
     <main className="doc">
+      <PrivacyContent />
+    </main>
+  )
+}
+
+export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
+  return (
       <article className="doc-body">
-        <Link to="/" className="doc-brand" aria-label="TamperAgent home">
+        {!embedded && <Link to="/" className="doc-brand" aria-label="TamperAgent home">
           <Wordmark />
-        </Link>
-        <h1>Privacy policy</h1>
+        </Link>}
+        {embedded ? <h2 id="privacy-title">Privacy policy</h2> : <h1>Privacy policy</h1>}
         <p className="doc-meta">Last updated {UPDATED}</p>
 
         <p>
@@ -145,6 +152,5 @@ export function Privacy() {
           Questions about privacy: <a href={`mailto:${CONTACT}`}>{CONTACT}</a>.
         </p>
       </article>
-    </main>
   )
 }

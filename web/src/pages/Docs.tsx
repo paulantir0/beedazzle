@@ -12,7 +12,7 @@ import { SCOPE_TEXT } from '../lib/labels'
 import { setTitle } from '../lib/title'
 import '../styles/docs.css'
 
-const TOC: { id: string; label: string; sub?: boolean }[] = [
+export const DOC_TOC: { id: string; label: string; sub?: boolean }[] = [
   { id: 'install', label: 'Install the extension' },
   { id: 'connect', label: 'Connect an agent' },
   { id: 'claude-code', label: 'Claude Code', sub: true },
@@ -179,7 +179,7 @@ function useActive(ids: string[]): string {
   return active
 }
 
-const IDS = TOC.map((t) => t.id)
+const IDS = DOC_TOC.map((t) => t.id)
 
 export function Docs() {
   const active = useActive(IDS)
@@ -222,7 +222,7 @@ export function Docs() {
         <nav className="docs-toc" aria-label="On this page">
           <p className="docs-toc-title">On this page</p>
           <ol className="docs-toc-list">
-            {TOC.map((t) => (
+            {DOC_TOC.map((t) => (
               <li key={t.id} className={t.sub ? 'sub' : undefined}>
                 <a href={`#${t.id}`} className={active === t.id ? 'active' : undefined} aria-current={active === t.id ? 'location' : undefined}>
                   {t.label}
@@ -232,9 +232,77 @@ export function Docs() {
           </ol>
         </nav>
 
+        <DocsContent />
+      </div>
+
+      <footer className="docs-foot">
+        <Wordmark size={16} className="docs-foot-mark" />
+        <span className="docs-foot-text">Your browser, your changes. Agents get in only with a token or connector you approved.</span>
+        <Link to="/privacy" className="docs-foot-link">
+          Privacy
+        </Link>
+      </footer>
+    </main>
+  )
+}
+
+/** Something to copy on one line: an address or a chrome:// page that can't be linked. */
+function CopyLine({ text, name, note }: { text: string; name?: string; note?: string }) {
+  return (
+    <span className="docs-copy-wrap">
+      <span className="docs-copy">
+        <code translate="no">{text}</code>
+        <CopyButton text={text} name={name ?? `Copy ${text}`} size="sm" />
+      </span>
+      {note ? <span className="docs-copy-note">{note}</span> : null}
+    </span>
+  )
+}
+
+/** What gets written for one agent. Shown without a copy button because the token in it is a stand-in. */
+function Shape({ where, code, label }: { where: string; code: string; label: string }) {
+  return (
+    <div className="docs-code">
+      <div className="docs-code-head">
+        <span translate="no">{where}</span>
+        <Link to="/dashboard/connect">Get it with your token</Link>
+      </div>
+      <pre tabIndex={0} aria-label={label}>
+        <code translate="no">
+          {/* In a narrow window a long line wraps: the rest of it hangs two characters in from where the
+              line starts, and a --flag is never split. */}
+          {code.split('\n').map((line, i) => {
+            const hang = `${line.length - line.trimStart().length + 2}ch`
+            return (
+              <span key={i} className="docs-line" style={{ paddingLeft: hang, textIndent: `-${hang}` }}>
+                {line ? line.split(/(--[a-z-]+)/).map((part, j) => (j % 2 ? <span key={j}>{part}</span> : part)) : '\n'}
+              </span>
+            )
+          })}
+        </code>
+      </pre>
+    </div>
+  )
+}
+
+function Keys({ keys }: { keys: string[] }) {
+  return (
+    <span className="docs-keys">
+      {keys.map((k) => (
+        <kbd key={k} className="kbd">
+          {k}
+        </kbd>
+      ))}
+    </span>
+  )
+}
+
+/** The same complete instructions in both the landing tabs and the standalone guide. */
+export function DocsContent({ activeSection }: { activeSection?: string }) {
+  return (
         <div className="docs-body">
           {/* ---- install ---- */}
-          <section className="docs-sec" id="install" aria-labelledby="install-title">
+          <section className="docs-sec" id="install" hidden={activeSection !== undefined && activeSection !== 'install'} role={activeSection ? 'tabpanel' : undefined} tabIndex={activeSection ? 0 : undefined} aria-labelledby={activeSection ? 'tab-install' : 'install-title'}>
             <h2 id="install-title" className="docs-h2">
               Install the extension
             </h2>
@@ -276,7 +344,7 @@ export function Docs() {
           </section>
 
           {/* ---- connect ---- */}
-          <section className="docs-sec" id="connect" aria-labelledby="connect-title">
+          <section className="docs-sec" id="connect" hidden={activeSection !== undefined && activeSection !== 'connect'} role={activeSection ? 'tabpanel' : undefined} tabIndex={activeSection ? 0 : undefined} aria-labelledby={activeSection ? 'tab-connect' : 'connect-title'}>
             <h2 id="connect-title" className="docs-h2">
               Connect an agent
             </h2>
@@ -362,7 +430,7 @@ export function Docs() {
           </section>
 
           {/* ---- ask ---- */}
-          <section className="docs-sec" id="ask" aria-labelledby="ask-title">
+          <section className="docs-sec" id="ask" hidden={activeSection !== undefined && activeSection !== 'ask'} role={activeSection ? 'tabpanel' : undefined} tabIndex={activeSection ? 0 : undefined} aria-labelledby={activeSection ? 'tab-ask' : 'ask-title'}>
             <h2 id="ask-title" className="docs-h2">
               Ask for a change
             </h2>
@@ -417,7 +485,7 @@ export function Docs() {
           </section>
 
           {/* ---- launcher ---- */}
-          <section className="docs-sec" id="launcher" aria-labelledby="launcher-title">
+          <section className="docs-sec" id="launcher" hidden={activeSection !== undefined && activeSection !== 'launcher'} role={activeSection ? 'tabpanel' : undefined} tabIndex={activeSection ? 0 : undefined} aria-labelledby={activeSection ? 'tab-launcher' : 'launcher-title'}>
             <h2 id="launcher-title" className="docs-h2">
               Answer without a session open
             </h2>
@@ -453,7 +521,7 @@ export function Docs() {
           </section>
 
           {/* ---- permissions ---- */}
-          <section className="docs-sec" id="permissions" aria-labelledby="permissions-title">
+          <section className="docs-sec" id="permissions" hidden={activeSection !== undefined && activeSection !== 'permissions'} role={activeSection ? 'tabpanel' : undefined} tabIndex={activeSection ? 0 : undefined} aria-labelledby={activeSection ? 'tab-permissions' : 'permissions-title'}>
             <h2 id="permissions-title" className="docs-h2">
               Permissions and safety
             </h2>
@@ -511,7 +579,7 @@ export function Docs() {
           </section>
 
           {/* ---- own key ---- */}
-          <section className="docs-sec" id="own-key" aria-labelledby="own-key-title">
+          <section className="docs-sec" id="own-key" hidden={activeSection !== undefined && activeSection !== 'own-key'} role={activeSection ? 'tabpanel' : undefined} tabIndex={activeSection ? 0 : undefined} aria-labelledby={activeSection ? 'tab-own-key' : 'own-key-title'}>
             <h2 id="own-key-title" className="docs-h2">
               Use your own API key
             </h2>
@@ -556,7 +624,7 @@ export function Docs() {
           </section>
 
           {/* ---- trouble ---- */}
-          <section className="docs-sec" id="trouble" aria-labelledby="trouble-title">
+          <section className="docs-sec" id="trouble" hidden={activeSection !== undefined && activeSection !== 'trouble'} role={activeSection ? 'tabpanel' : undefined} tabIndex={activeSection ? 0 : undefined} aria-labelledby={activeSection ? 'tab-trouble' : 'trouble-title'}>
             <h2 id="trouble-title" className="docs-h2">
               If something goes wrong
             </h2>
@@ -573,66 +641,5 @@ export function Docs() {
             </dl>
           </section>
         </div>
-      </div>
-
-      <footer className="docs-foot">
-        <Wordmark size={16} className="docs-foot-mark" />
-        <span className="docs-foot-text">Your browser, your changes. Agents get in only with a token or connector you approved.</span>
-        <Link to="/privacy" className="docs-foot-link">
-          Privacy
-        </Link>
-      </footer>
-    </main>
-  )
-}
-
-/** Something to copy on one line: an address or a chrome:// page that can't be linked. */
-function CopyLine({ text, name, note }: { text: string; name?: string; note?: string }) {
-  return (
-    <span className="docs-copy-wrap">
-      <span className="docs-copy">
-        <code translate="no">{text}</code>
-        <CopyButton text={text} name={name ?? `Copy ${text}`} size="sm" />
-      </span>
-      {note ? <span className="docs-copy-note">{note}</span> : null}
-    </span>
-  )
-}
-
-/** What gets written for one agent. Shown without a copy button because the token in it is a stand-in. */
-function Shape({ where, code, label }: { where: string; code: string; label: string }) {
-  return (
-    <div className="docs-code">
-      <div className="docs-code-head">
-        <span translate="no">{where}</span>
-        <Link to="/dashboard/connect">Get it with your token</Link>
-      </div>
-      <pre tabIndex={0} aria-label={label}>
-        <code translate="no">
-          {/* In a narrow window a long line wraps: the rest of it hangs two characters in from where the
-              line starts, and a --flag is never split. */}
-          {code.split('\n').map((line, i) => {
-            const hang = `${line.length - line.trimStart().length + 2}ch`
-            return (
-              <span key={i} className="docs-line" style={{ paddingLeft: hang, textIndent: `-${hang}` }}>
-                {line ? line.split(/(--[a-z-]+)/).map((part, j) => (j % 2 ? <span key={j}>{part}</span> : part)) : '\n'}
-              </span>
-            )
-          })}
-        </code>
-      </pre>
-    </div>
-  )
-}
-
-function Keys({ keys }: { keys: string[] }) {
-  return (
-    <span className="docs-keys">
-      {keys.map((k) => (
-        <kbd key={k} className="kbd">
-          {k}
-        </kbd>
-      ))}
-    </span>
   )
 }

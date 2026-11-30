@@ -92,6 +92,7 @@ function Row({ items, reverse, offset, drawn, live }: { items: typeof EXAMPLES; 
     let raf = 0
     let last = 0
     let hover = false
+    let focused = false
     let drag: { id: number; x: number; t: number; v: number } | null = null
 
     const place = () => {
@@ -103,7 +104,7 @@ function Row({ items, reverse, offset, drawn, live }: { items: typeof EXAMPLES; 
       const dt = last ? Math.min(64, now - last) : 0
       last = now
       if (!drag) {
-        if (!hover) x += ((reverse ? 1 : -1) * half * dt) / (DRIFT * 1000)
+        if (!hover && !focused) x += ((reverse ? 1 : -1) * half * dt) / (DRIFT * 1000)
         // A fling slows to a stop over about half a second.
         x += v * dt
         v *= 0.994 ** dt
@@ -164,6 +165,20 @@ function Row({ items, reverse, offset, drawn, live }: { items: typeof EXAMPLES; 
       x -= e.deltaX
       place()
     }
+    const focus = () => { focused = true }
+    const blur = () => { focused = false }
+    const key = (e: KeyboardEvent) => {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return
+      e.preventDefault()
+      v = 0
+      if (e.key === 'Home') x = 0
+      else if (e.key === 'End') x = -half + row.clientWidth
+      else x += (e.key === 'ArrowLeft' ? 1 : -1) * 424
+      place()
+    }
+    row.addEventListener('focus', focus)
+    row.addEventListener('blur', blur)
+    row.addEventListener('keydown', key)
     row.addEventListener('pointerdown', down)
     row.addEventListener('pointermove', moveTo)
     row.addEventListener('pointerup', up)
@@ -175,6 +190,9 @@ function Row({ items, reverse, offset, drawn, live }: { items: typeof EXAMPLES; 
       if (raf) cancelAnimationFrame(raf)
       kick.current = () => {}
       sized.disconnect()
+      row.removeEventListener('focus', focus)
+      row.removeEventListener('blur', blur)
+      row.removeEventListener('keydown', key)
       row.removeEventListener('pointerdown', down)
       row.removeEventListener('pointermove', moveTo)
       row.removeEventListener('pointerup', up)
@@ -188,7 +206,15 @@ function Row({ items, reverse, offset, drawn, live }: { items: typeof EXAMPLES; 
 
   // The list twice, so the drift can loop without a seam. The second copy is for the eye only.
   return (
-    <div className={`ex-row ${reverse ? 'reverse' : ''}`} ref={rowRef}>
+    <div className={`ex-row ${reverse ? 'reverse' : ''}`} ref={rowRef} tabIndex={0} aria-label={`Use cases, row ${reverse ? 2 : 1}. Drag, swipe, or use left and right arrow keys.`} onKeyDown={(event) => {
+      if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+      event.preventDefault()
+      const row = event.currentTarget
+      if (event.key === 'Home') row.scrollLeft = 0
+      else if (event.key === 'End') row.scrollLeft = row.scrollWidth
+      else row.scrollBy({ left: (event.key === 'ArrowRight' ? 1 : -1) * row.clientWidth * 0.8 })
+    }}>
       <div className="ex-track" ref={trackRef}>
         {[0, 1].map((copy) => (
           <div key={copy} className="ex-set" aria-hidden={copy === 1}>
