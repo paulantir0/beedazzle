@@ -1,4 +1,4 @@
-// The website's API (tamperagent.com/api/*), authenticated by the session cookie.
+// The website's API (beedazzle.app/api/*), authenticated by the session cookie.
 import { config } from './config.js';
 import { fail } from './http.js';
 import { setupSnippets, SCOPES } from './tokens.js';

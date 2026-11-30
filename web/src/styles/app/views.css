@@ -47,9 +47,9 @@
 }
 
 .tag-accent {
-  border-color: rgba(var(--color-brand-action-rgb), 0.35);
-  background: var(--color-brand-subtle);
-  color: var(--color-brand-action);
+  border-color: var(--color-accent-line);
+  background: var(--color-accent-wash);
+  color: var(--color-ink);
 }
 
 .ok-text {
@@ -331,7 +331,7 @@
 }
 
 .act-row.failed {
-  background: rgba(var(--color-ink-rgb), 0.015);
+  background: var(--color-tint-faint);
 }
 
 .act-time {
@@ -690,7 +690,7 @@
   flex-direction: column;
   gap: var(--space-2);
   padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
-  border: 1px solid rgba(var(--color-brand-action-rgb), 0.35);
+  border: 1px solid var(--color-accent-line);
   border-radius: var(--radius-md);
   background: var(--color-surface);
 }
@@ -704,7 +704,7 @@
 }
 
 .secret-head > svg {
-  color: var(--color-brand-action);
+  color: var(--color-ink);
 }
 
 .secret-title {

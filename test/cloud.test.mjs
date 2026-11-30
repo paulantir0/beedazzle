@@ -231,7 +231,7 @@ try {
     const path = await import('node:path');
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'ta-launcher-'));
     const file = (rel) => new URL(rel, import.meta.url).pathname;
-    const launcher = spawn(process.execPath, [file('../launcher/tamperagent-launcher.mjs'), '--once', '--command', `"${process.execPath}" "${file('./fake-agent.mjs')}" {prompt}`], {
+    const launcher = spawn(process.execPath, [file('../launcher/beedazzle-launcher.mjs'), '--once', '--command', `"${process.execPath}" "${file('./fake-agent.mjs')}" {prompt}`], {
       env: { ...process.env, HOME: home, TAMPERAGENT_TOKEN: agentSecret, TAMPERAGENT_MCP_URL: `${BASE}/mcp` },
       stdio: ['ignore', 'pipe', 'pipe'],
     });

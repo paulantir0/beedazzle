@@ -43,7 +43,7 @@ export function SitesView() {
           />
         ) : !list?.length ? (
           <Empty
-            title="No changes yet. Ask TamperAgent to change a page."
+            title="No changes yet. Ask BeeDazzle to change a page."
             action={
               <TLink className="btn btn-sm" to="/dashboard/connect">
                 Connect an agent

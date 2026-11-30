@@ -25,7 +25,7 @@ export const ACTOR_TYPE: Record<ActorType, string> = {
   agent: 'Agent token',
   oauth: 'Connector',
   browser: 'Browser',
-  system: 'TamperAgent',
+  system: 'BeeDazzle',
 }
 
 /** What an agent's tool call did, as a verb phrase ("read the page"). Unknown tools fall back to their name. */

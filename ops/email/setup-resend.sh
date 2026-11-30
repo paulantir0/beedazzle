@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Resend setup for TamperAgent. Never prints API keys.
+# Resend setup for BeeDazzle (beedazzle.app; DOMAIN=tamperagent.com for the old one). Never prints API keys.
 #
 #   ops/email/setup-resend.sh          add/get the domain, turn tracking off, create the sending key,
 #                                      write ops/email/dns-records.json
@@ -11,12 +11,12 @@
 #   RESEND_API_KEY=re_...
 set -euo pipefail
 
-DOMAIN=${DOMAIN:-tamperagent.com}
+DOMAIN=${DOMAIN:-beedazzle.app}
 REGION=${REGION:-us-east-1}
-KEY_NAME=${KEY_NAME:-tamperagent-api}
+KEY_NAME=${KEY_NAME:-beedazzle-api}
 CFG=${XDG_CONFIG_HOME:-$HOME/.config}/tamperagent
 ADMIN_ENV=$CFG/resend-admin.env
-OUT_ENV=$CFG/resend.env
+OUT_ENV=${OUT_ENV:-$CFG/resend-beedazzle.env}
 HERE=$(cd "$(dirname "$0")" && pwd)
 
 command -v jq >/dev/null || { echo "jq is required" >&2; exit 1; }

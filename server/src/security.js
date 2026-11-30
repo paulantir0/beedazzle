@@ -70,8 +70,8 @@ export function createSecurity(h) {
     if (!user?.alert_new_ip) return;
     h.run('UPDATE known_ips SET alerted_at = ? WHERE user_id = ? AND ip_key = ?', t, userId, key);
     record(userId, { action: 'new_ip_alert', ip, actor, detail: { by: action }, ua });
-    alert(user, `New address used your TamperAgent account: ${ip}`, [
-      { text: `Your TamperAgent account was just used from an address it hasn't seen before.` },
+    alert(user, `New address used your BeeDazzle account: ${ip}`, [
+      { text: `Your BeeDazzle account was just used from an address it hasn't seen before.` },
       { text: `Address: ${ip}` },
       { text: `By: ${describe(actor)}, doing "${action.replace(/_/g, ' ')}"` },
       { text: `When: ${new Date(t).toUTCString()}` },

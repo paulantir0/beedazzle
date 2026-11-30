@@ -8,7 +8,7 @@ export function Solo({ children, foot }: { children: ReactNode; foot?: ReactNode
   return (
     <main className="solo">
       <div className="solo-card">
-        <Link to="/" className="solo-brand" aria-label="TamperAgent home">
+        <Link to="/" className="solo-brand" aria-label="BeeDazzle home">
           <Wordmark />
         </Link>
         {children}

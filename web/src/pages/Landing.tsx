@@ -4,16 +4,17 @@ import { Agents } from '../components/Agents'
 import { BeeSky } from '../components/BeeSky'
 import type { BeeController } from '../components/bees/scene'
 import { Examples } from '../components/Examples'
+import { ThemeToggle } from '../components/ThemeToggle'
 import { safeNext } from '../lib/next'
 import { DOC_TOC, DocsContent } from './Docs'
 import { PrivacyContent } from './Privacy'
 import '../styles/beedazzle.css'
 
-const REPO = 'https://github.com/paulantir0/tamperagent'
+const REPO = 'https://github.com/paulantir0/beedazzle'
 const TOPICS = DOC_TOC.filter((topic) => !topic.sub)
 const STEPS = [
   ['Add the extension', 'Load it in Chrome and it opens a page to link itself to your account. One click to approve.'],
-  ['Paste one prompt into your agent', 'The dashboard writes a setup prompt with your token in it. Your agent adds TamperAgent to its own config and checks the connection.'],
+  ['Paste one prompt into your agent', 'The dashboard writes a setup prompt with your token in it. Your agent adds BeeDazzle to its own config and checks the connection.'],
   ['Ask for a change', 'Press Ctrl Shift K on any page, or tell your agent. Each change is saved as a mod that runs every time you visit.'],
 ]
 const CAN = [
@@ -42,16 +43,12 @@ export function Landing() {
 
   useEffect(() => {
     document.title = 'BeeDazzle — Bee the change you want to see'
-    const theme = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
-    const oldTheme = theme?.content
-    if (theme) theme.content = '#ffffff'
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
     const changed = () => setPaused(motion.matches)
     motion.addEventListener('change', changed)
     return () => {
       motion.removeEventListener('change', changed)
       cancelAnimationFrame(scrollFrame.current)
-      if (theme && oldTheme !== undefined) theme.content = oldTheme
     }
   }, [])
 
@@ -124,6 +121,7 @@ export function Landing() {
             <a href="#use-cases">Use cases</a><a href="#agents">Agents</a><a href="#how-it-works">How it works</a><a href="#install">Setup</a><a href="#docs">Docs</a>
             <a href={REPO} target="_blank" rel="noreferrer">GitHub</a>
           </div>
+          <ThemeToggle className="nav-theme" />
           <button className="button button-yellow get-now" onClick={() => { setMenuOpen(false); installDialog.current?.showModal() }}>Get now</button>
         </nav>
       </header>
@@ -144,7 +142,7 @@ export function Landing() {
         </section>
         <section className="capabilities section-wrap" aria-labelledby="can-title"><h2 id="can-title">What your agent can do</h2><ul>{CAN.map(([title, text]) => <li key={title}><h3>{title}</h3><p>{text}</p></li>)}</ul></section>
         <section className="source-docs section-wrap" id="docs" aria-labelledby="docs-title">
-          <div className="docs-intro"><span className="eyebrow">Docs</span><h2 id="docs-title">Get set up</h2><p>TamperAgent is a Chrome extension and a small hosted service that let your AI agent read, operate and restyle the pages you use, in your own signed-in browser. By the end of this page the extension is in Chrome, your agent is connected to it, and you can change a page by asking.</p></div>
+          <div className="docs-intro"><span className="eyebrow">Docs</span><h2 id="docs-title">Get set up</h2><p>BeeDazzle is a Chrome extension and a small hosted service that let your AI agent read, operate and restyle the pages you use, in your own signed-in browser. By the end of this page the extension is in Chrome, your agent is connected to it, and you can change a page by asking.</p></div>
           <div className="docs-layout"><div className="docs-tabs" role="tablist" aria-label="Documentation topics" aria-orientation="vertical">{TOPICS.map((topic, i) => <button key={topic.id} role="tab" id={`tab-${topic.id}`} aria-controls={topic.id} aria-selected={activeDoc === topic.id} tabIndex={activeDoc === topic.id ? 0 : -1} onClick={() => setActiveDoc(topic.id)} onKeyDown={(event) => tabKey(event, i)}>{topic.label}</button>)}</div><div className="docs-panels"><DocsContent activeSection={activeDoc} /></div></div>
         </section>
       </main>
@@ -157,7 +155,7 @@ export function Landing() {
       </dialog>
       <dialog ref={privacyDialog} className="privacy-dialog" aria-labelledby="privacy-title" onClick={closeBackdrop}><button className="dialog-close" onClick={() => privacyDialog.current?.close()} aria-label="Close privacy policy">×</button><PrivacyContent embedded /></dialog>
       <dialog ref={creditsDialog} aria-labelledby="credits-title" onClick={closeBackdrop}>
-        <button className="dialog-close" onClick={() => creditsDialog.current?.close()} aria-label="Close credits">×</button><h2 id="credits-title">A little credit.</h2><p>BeeDazzle is the landing page for <a href={REPO} target="_blank" rel="noreferrer">TamperAgent</a>. Installation and agent connections use the same service.</p><p>The reconstructed 3D bee is based on <a href="https://sketchfab.com/3d-models/cute-minecraft-bee-8c084ec12ae64a48993e3b285d6b659e" target="_blank" rel="noreferrer">Astral Star’s Cute Minecraft Bee!</a>, under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>. Geometry, pixel colours and animation were recreated.</p><p>Type: Fraunces by Undercase Type, under the SIL Open Font License. Agent names and marks belong to their owners.</p>
+        <button className="dialog-close" onClick={() => creditsDialog.current?.close()} aria-label="Close credits">×</button><h2 id="credits-title">A little credit.</h2><p>BeeDazzle is free and open source. The code is on <a href={REPO} target="_blank" rel="noreferrer">GitHub</a>.</p><p>The bees are original BeeDazzle art.</p><p>Type: Fraunces by Undercase Type, under the SIL Open Font License. Agent names and marks belong to their owners.</p>
       </dialog>
     </div>
   )

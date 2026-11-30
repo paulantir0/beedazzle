@@ -1,7 +1,7 @@
 # Example mocks
 
 Each file in `mocks/` is one card in the landing's "What you can ask for" rows: a small picture of
-a real kind of site, as it was and with a TamperAgent mod on. `Examples.tsx` finds the files on its
+a real kind of site, as it was and with a BeeDazzle mod on. `Examples.tsx` finds the files on its
 own; nothing else needs editing to add one.
 
 ## The contract

@@ -1,11 +1,17 @@
 /*
- * TamperAgent design tokens. The only file in web/src that holds raw color values.
- * The site is black and white: pure black, white type, grey hairlines, no accent color (the mark
- * keeps its own purple). index.html sets data-theme="dark", so the dark roles below are what
- * everyone sees; the light roles are kept in step for the day a light theme is wanted.
+ * BeeDazzle design tokens. The only file in web/src that holds raw color values (the landing's
+ * beedazzle.css and the example mocks keep a few of their own).
+ *
+ * The look follows the landing: a white page, black type, hairlines, honey yellow for the main
+ * action and Fraunces for headings. Dark is a near-black page with white type and the same yellow.
+ * Every color role is one light-dark() pair, so a theme is just a color-scheme:
+ *   - no data-theme on <html>: follow the system setting (color-scheme: light dark)
+ *   - data-theme="light" / "dark": the choice made with the theme toggle (src/lib/theme.ts,
+ *     applied before the first paint by public/theme.js)
+ * The mark keeps its own colors in both themes: a yellow tile with a black B.
  */
 
-/* TA Mono: the brand mono for the wordmark, ids, tokens, IPs, domains and code. */
+/* TA Mono: the mono for ids, tokens, IPs, domains and code. */
 @font-face {
   font-family: 'TA Mono';
   src: url('/fonts/ta-mono-400.woff2') format('woff2');
@@ -22,259 +28,143 @@
   font-display: swap;
 }
 
+/* Fraunces (Undercase Type, SIL OFL): headings everywhere, and the whole landing. A variable font
+   with optical size, softness and wonk axes. */
+@font-face {
+  font-family: Fraunces;
+  src: url('../assets/beedazzle/Fraunces.ttf') format('truetype');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: Fraunces;
+  src: url('../assets/beedazzle/Fraunces-Italic.ttf') format('truetype');
+  font-weight: 100 900;
+  font-style: italic;
+  font-display: swap;
+}
+
 :root {
-  color-scheme: light;
+  color-scheme: light dark;
 
-  /* Paper and ink primitives */
+  /* Primitives */
   --palette-paper: #ffffff;
-  --palette-paper-rgb: 255, 255, 255;
-  --palette-paper-soft: #f5f5f7;
-  --palette-paper-recessed: #ededf0;
-  --palette-ink: #1d1d1f;
-  --palette-ink-rgb: 29, 29, 31;
-  --palette-ink-secondary: #424245;
-  --palette-ink-muted: #6e6e73;
-  --palette-rule: #e3e3e8;
-  --palette-rule-strong: #c7c7cc;
-  --palette-action: #1d1d1f;
-  --palette-action-rgb: 29, 29, 31;
-  --palette-action-hover: #000000;
-  --palette-action-pressed: #000000;
-  --palette-action-wash: #ededf0;
-  --palette-focus: #1d1d1f;
-  --palette-focus-rgb: 29, 29, 31;
+  --palette-night: #0b0b0c;
+  --palette-black: #000000;
+  --palette-honey: #ffd739;
+  --palette-honey-hover: #f3ca27;
+  --palette-honey-pressed: #e6bd1c;
+  --palette-honey-deep: #e0b000;
 
-  /* Mark primitives: the logo's own colors, the same in both themes */
-  --palette-mark-purple: #7a3cf0;
-  --palette-mark-white: #fffdf7;
+  /* The mark: the same in both themes */
+  --color-mark-tile: var(--palette-honey);
+  --color-mark-shape: var(--palette-black);
 
-  /* Dark primitives: pure black, white type, hairlines. This is the look the site ships with. */
-  --palette-dark-canvas: #000000;
-  --palette-dark-surface: #0e0e0e;
-  --palette-dark-raised: #161616;
-  --palette-dark-recessed: #0a0a0a;
-  --palette-dark-ink: #f0f0f0;
-  --palette-dark-ink-rgb: 240, 240, 240;
-  --palette-dark-secondary: #a1a4a5;
-  --palette-dark-muted: #7f8388;
-  --palette-dark-rule: rgba(255, 255, 255, 0.1);
-  --palette-dark-rule-strong: rgba(255, 255, 255, 0.2);
-  --palette-dark-action: #ffffff;
-  --palette-dark-action-rgb: 255, 255, 255;
-  --palette-dark-action-hover: #e2e2e2;
-  --palette-dark-action-pressed: #c8c8c8;
-  --palette-dark-action-wash: rgba(255, 255, 255, 0.08);
-  --palette-dark-focus: #ffffff;
-  --palette-dark-focus-rgb: 255, 255, 255;
+  /* Surfaces */
+  --color-canvas: light-dark(var(--palette-paper), var(--palette-night));
+  --color-surface: light-dark(#f8f8f5, #141415);
+  --color-surface-raised: light-dark(var(--palette-paper), #161618);
+  --color-surface-recessed: light-dark(#f0f0eb, #1b1b1d);
+  /* A soft page with white cards on it (solo pages); near-black with grey cards in dark. */
+  --color-backdrop: light-dark(#f8f8f5, var(--palette-night));
+  --color-card: light-dark(var(--palette-paper), #141415);
+  --color-code-surface: light-dark(#f4f4f0, #18181a);
 
-  /* Feedback primitives */
-  --palette-success: #166534;
-  --palette-success-surface: #f0fdf4;
-  --palette-success-border: #bbf7d0;
-  --palette-warning: #92400e;
-  --palette-warning-surface: #fff7ed;
-  --palette-warning-border: #fed7aa;
-  --palette-danger: #b42318;
-  --palette-danger-text: #991b1b;
-  --palette-danger-surface: #fef2f2;
-  --palette-danger-border: #fecaca;
+  /* Type */
+  --color-ink: light-dark(var(--palette-black), #ffffff);
+  --color-ink-secondary: light-dark(#3b3b38, #c8c8c3);
+  --color-ink-muted: light-dark(#6b6b66, #8f8f8a);
 
-  --palette-dark-success: #9be5a6;
-  --palette-dark-success-surface: rgba(46, 125, 50, 0.16);
-  --palette-dark-success-border: rgba(115, 200, 125, 0.36);
-  --palette-dark-warning: #f6c177;
-  --palette-dark-warning-surface: rgba(184, 122, 25, 0.16);
-  --palette-dark-warning-border: rgba(246, 193, 119, 0.34);
-  --palette-dark-danger: #ffb4a8;
-  --palette-dark-danger-surface: rgba(185, 28, 28, 0.18);
-  --palette-dark-danger-border: rgba(255, 130, 112, 0.34);
+  /* Hairlines */
+  --color-border: light-dark(#e4e4e0, rgba(255, 255, 255, 0.11));
+  --color-border-strong: light-dark(#c8c8c3, rgba(255, 255, 255, 0.22));
 
-  /* Semantic roles: light */
-  --color-canvas: var(--palette-paper);
-  --color-surface: var(--palette-paper-soft);
-  --color-surface-raised: var(--palette-paper);
-  --color-surface-recessed: var(--palette-paper-recessed);
-  /* A soft page with white cards on it (solo pages, landing tiles); black with grey cards in dark. */
-  --color-backdrop: var(--palette-paper-soft);
-  --color-card: var(--palette-paper);
-  --color-ink: var(--palette-ink);
-  --color-ink-rgb: var(--palette-ink-rgb);
-  --color-ink-secondary: var(--palette-ink-secondary);
-  --color-ink-muted: var(--palette-ink-muted);
-  --color-border: var(--palette-rule);
-  --color-border-strong: var(--palette-rule-strong);
-  --color-brand-action: var(--palette-action);
-  --color-brand-action-rgb: var(--palette-action-rgb);
-  --color-brand-action-hover: var(--palette-action-hover);
-  --color-brand-action-pressed: var(--palette-action-pressed);
-  --color-brand-subtle: var(--palette-action-wash);
-  --color-mark-tile: var(--palette-mark-purple);
-  --color-mark-shape: var(--palette-mark-white);
-  --color-focus: var(--palette-focus);
-  --color-focus-rgb: var(--palette-focus-rgb);
-  --color-on-action: var(--palette-paper);
-  --color-selection: rgba(var(--color-brand-action-rgb), 0.24);
-  --color-hover: rgba(var(--color-ink-rgb), 0.04);
-  --color-active: rgba(var(--color-ink-rgb), 0.07);
+  /* Washes over any surface: hover, the active row, a soft tag fill, a barely-there row tint */
+  --color-hover: light-dark(rgba(0, 0, 0, 0.04), rgba(255, 255, 255, 0.05));
+  --color-active: light-dark(rgba(0, 0, 0, 0.065), rgba(255, 255, 255, 0.09));
+  --color-tint: light-dark(rgba(0, 0, 0, 0.05), rgba(255, 255, 255, 0.07));
+  --color-tint-faint: light-dark(rgba(0, 0, 0, 0.015), rgba(255, 255, 255, 0.02));
 
-  --color-success: var(--palette-success);
-  --color-success-surface: var(--palette-success-surface);
-  --color-success-border: var(--palette-success-border);
-  --color-warning: var(--palette-warning);
-  --color-warning-surface: var(--palette-warning-surface);
-  --color-warning-border: var(--palette-warning-border);
-  --color-danger: var(--palette-danger);
-  --color-danger-text: var(--palette-danger-text);
-  --color-danger-surface: var(--palette-danger-surface);
-  --color-danger-border: var(--palette-danger-border);
+  /* Honey: the one accent. A fill (buttons, badges, the active row), never text on the page. */
+  --color-accent: var(--palette-honey);
+  --color-accent-hover: light-dark(var(--palette-honey-hover), #ffe066);
+  --color-accent-pressed: light-dark(var(--palette-honey-pressed), var(--palette-honey-hover));
+  --color-on-accent: var(--palette-black);
+  /* Small marks that must show on white too: dots, the progress bar, a bar beside the current item */
+  --color-accent-strong: light-dark(var(--palette-honey-deep), var(--palette-honey));
+  --color-accent-wash: light-dark(#fff3bd, rgba(255, 215, 57, 0.15));
+  --color-accent-line: light-dark(#e9c437, rgba(255, 215, 57, 0.45));
 
-  --color-code-surface: var(--palette-paper-recessed);
-  --color-overlay: rgba(var(--color-ink-rgb), 0.32);
-  --shadow-color-rgb: var(--palette-ink-rgb);
-  --shadow-soft: 0 1px 2px rgba(var(--shadow-color-rgb), 0.05);
-  --shadow-menu: 0 12px 36px rgba(var(--shadow-color-rgb), 0.12), 0 2px 8px rgba(var(--shadow-color-rgb), 0.05);
-  --shadow-card: 0 1px 2px rgba(var(--shadow-color-rgb), 0.04), 0 8px 28px rgba(var(--shadow-color-rgb), 0.06);
-  --shadow-float: 0 30px 80px rgba(var(--shadow-color-rgb), 0.16), 0 6px 20px rgba(var(--shadow-color-rgb), 0.06);
-  /* Translucent bars and sheets that blur what is behind them. */
-  --material-bar: rgba(255, 255, 255, 0.72);
-  --material-sheet: rgba(250, 250, 252, 0.8);
-  --material-blur: saturate(180%) blur(20px);
-  /* A card lit from above, a glass button, the fade on big headings, and the light behind the hero. */
-  --material-card: linear-gradient(180deg, rgba(29, 29, 31, 0.035), rgba(29, 29, 31, 0.015));
-  --material-glass: linear-gradient(180deg, rgba(29, 29, 31, 0.06), rgba(29, 29, 31, 0.02));
-  --material-glass-hover: linear-gradient(180deg, rgba(29, 29, 31, 0.1), rgba(29, 29, 31, 0.05));
-  --text-fade: linear-gradient(to bottom right, #1d1d1f 30%, rgba(29, 29, 31, 0.6));
-  --glow-hero: radial-gradient(closest-side, rgba(29, 29, 31, 0.06), transparent);
-  --glow-beam: linear-gradient(90deg, transparent, rgba(29, 29, 31, 0.3), transparent);
+  /* Links read as ink; prose links are underlined (base.css). */
+  --color-link: var(--color-ink);
+  --color-focus: var(--color-ink);
+  --color-focus-ring: light-dark(rgba(255, 215, 57, 0.6), rgba(255, 215, 57, 0.35));
+  --color-selection: var(--palette-honey);
+  --color-on-selection: var(--palette-black);
+
+  /* Feedback */
+  --color-success: light-dark(#166534, #9be5a6);
+  --color-success-surface: light-dark(#f0fdf4, rgba(46, 125, 50, 0.16));
+  --color-success-border: light-dark(#bbf7d0, rgba(115, 200, 125, 0.36));
+  --color-warning: light-dark(#92400e, #f6c177);
+  --color-warning-surface: light-dark(#fff7ed, rgba(184, 122, 25, 0.16));
+  --color-warning-border: light-dark(#fed7aa, rgba(246, 193, 119, 0.34));
+  --color-danger: light-dark(#b42318, #ffb4a8);
+  --color-danger-text: light-dark(#991b1b, #ffb4a8);
+  --color-danger-surface: light-dark(#fef2f2, rgba(185, 28, 28, 0.18));
+  --color-danger-border: light-dark(#fecaca, rgba(255, 130, 112, 0.34));
+  --color-on-danger: light-dark(#ffffff, var(--palette-night));
+
+  /* Depth: soft shadows on white, none on near-black (hairlines do the work there) */
+  --color-overlay: light-dark(rgba(0, 0, 0, 0.22), rgba(0, 0, 0, 0.6));
+  --shadow-soft: 0 1px 2px light-dark(rgba(0, 0, 0, 0.05), transparent);
+  --shadow-menu: 0 12px 36px light-dark(rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0.5)), 0 2px 8px light-dark(rgba(0, 0, 0, 0.05), transparent);
+  --shadow-card: 0 1px 2px light-dark(rgba(0, 0, 0, 0.04), transparent), 0 8px 28px light-dark(rgba(0, 0, 0, 0.06), transparent);
+  --shadow-float: 0 30px 80px light-dark(rgba(0, 0, 0, 0.16), rgba(0, 0, 0, 0.6)), 0 6px 20px light-dark(rgba(0, 0, 0, 0.06), transparent);
+  /* Translucent bars that blur what is behind them */
+  --material-bar: light-dark(rgba(255, 255, 255, 0.86), rgba(11, 11, 12, 0.82));
+  --material-blur: saturate(160%) blur(16px);
 
   /* Component contracts */
-  --button-primary-background: var(--color-brand-action);
-  --button-primary-background-hover: var(--color-brand-action-hover);
-  --button-primary-background-pressed: var(--color-brand-action-pressed);
-  --button-primary-foreground: var(--color-on-action);
+  --button-primary-background: var(--color-accent);
+  --button-primary-background-hover: var(--color-accent-hover);
+  --button-primary-background-pressed: var(--color-accent-pressed);
+  --button-primary-foreground: var(--color-on-accent);
   --button-secondary-background: var(--color-surface-raised);
-  --button-secondary-background-hover: var(--color-brand-subtle);
+  --button-secondary-background-hover: var(--color-hover);
   --button-secondary-foreground: var(--color-ink);
   --button-secondary-border: var(--color-border);
-  --button-secondary-border-hover: var(--color-brand-action);
+  --button-secondary-border-hover: var(--color-border-strong);
   --button-danger-foreground: var(--color-danger-text);
   --field-background: var(--color-surface-raised);
   --field-foreground: var(--color-ink);
   --field-placeholder: var(--color-ink-muted);
   --field-border: var(--color-border);
   --field-border-hover: var(--color-border-strong);
-  --field-border-focus: var(--color-focus);
+  --field-border-focus: var(--color-ink);
+}
 
+/* The theme toggle's choice wins over the system setting. */
+:root[data-theme='light'] {
+  color-scheme: light;
 }
 
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --color-canvas: var(--palette-dark-canvas);
-  --color-surface: var(--palette-dark-surface);
-  --color-surface-raised: var(--palette-dark-surface);
-  --color-surface-recessed: var(--palette-dark-recessed);
-  --color-ink: var(--palette-dark-ink);
-  --color-ink-rgb: var(--palette-dark-ink-rgb);
-  --color-ink-secondary: var(--palette-dark-secondary);
-  --color-ink-muted: var(--palette-dark-muted);
-  --color-border: var(--palette-dark-rule);
-  --color-border-strong: var(--palette-dark-rule-strong);
-  --color-brand-action: var(--palette-dark-action);
-  --color-brand-action-rgb: var(--palette-dark-action-rgb);
-  --color-brand-action-hover: var(--palette-dark-action-hover);
-  --color-brand-action-pressed: var(--palette-dark-action-pressed);
-  --color-brand-subtle: var(--palette-dark-action-wash);
-  --color-focus: var(--palette-dark-focus);
-  --color-focus-rgb: var(--palette-dark-focus-rgb);
-  --color-on-action: var(--palette-dark-canvas);
-  --color-success: var(--palette-dark-success);
-  --color-success-surface: var(--palette-dark-success-surface);
-  --color-success-border: var(--palette-dark-success-border);
-  --color-warning: var(--palette-dark-warning);
-  --color-warning-surface: var(--palette-dark-warning-surface);
-  --color-warning-border: var(--palette-dark-warning-border);
-  --color-danger: var(--palette-dark-danger);
-  --color-danger-text: var(--palette-dark-danger);
-  --color-danger-surface: var(--palette-dark-danger-surface);
-  --color-danger-border: var(--palette-dark-danger-border);
-  --color-code-surface: var(--palette-dark-recessed);
-  --color-backdrop: var(--palette-dark-canvas);
-  --color-card: var(--palette-dark-surface);
-  --color-overlay: rgba(0, 0, 0, 0.5);
-  --shadow-color-rgb: 0, 0, 0;
-  --shadow-soft: none;
-  --shadow-menu: 0 12px 36px rgba(0, 0, 0, 0.5);
-  --shadow-card: none;
-  --shadow-float: 0 30px 80px rgba(0, 0, 0, 0.6);
-  --material-bar: rgba(0, 0, 0, 0.7);
-  --material-sheet: rgba(8, 8, 8, 0.9);
-  --material-card: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.015));
-  --material-glass: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.04));
-  --material-glass-hover: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.07));
-  --text-fade: linear-gradient(to bottom right, #ffffff 30%, rgba(255, 255, 255, 0.5));
-  --glow-hero: radial-gradient(closest-side, rgba(255, 255, 255, 0.11), transparent);
-  --glow-beam: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) {
-    color-scheme: dark;
-    --color-canvas: var(--palette-dark-canvas);
-    --color-surface: var(--palette-dark-surface);
-    --color-surface-raised: var(--palette-dark-surface);
-    --color-surface-recessed: var(--palette-dark-recessed);
-    --color-ink: var(--palette-dark-ink);
-    --color-ink-rgb: var(--palette-dark-ink-rgb);
-    --color-ink-secondary: var(--palette-dark-secondary);
-    --color-ink-muted: var(--palette-dark-muted);
-    --color-border: var(--palette-dark-rule);
-    --color-border-strong: var(--palette-dark-rule-strong);
-    --color-brand-action: var(--palette-dark-action);
-    --color-brand-action-rgb: var(--palette-dark-action-rgb);
-    --color-brand-action-hover: var(--palette-dark-action-hover);
-    --color-brand-action-pressed: var(--palette-dark-action-pressed);
-    --color-brand-subtle: var(--palette-dark-action-wash);
-    --color-focus: var(--palette-dark-focus);
-    --color-focus-rgb: var(--palette-dark-focus-rgb);
-    --color-on-action: var(--palette-dark-canvas);
-    --color-success: var(--palette-dark-success);
-    --color-success-surface: var(--palette-dark-success-surface);
-    --color-success-border: var(--palette-dark-success-border);
-    --color-warning: var(--palette-dark-warning);
-    --color-warning-surface: var(--palette-dark-warning-surface);
-    --color-warning-border: var(--palette-dark-warning-border);
-    --color-danger: var(--palette-dark-danger);
-    --color-danger-text: var(--palette-dark-danger);
-    --color-danger-surface: var(--palette-dark-danger-surface);
-    --color-danger-border: var(--palette-dark-danger-border);
-    --color-code-surface: var(--palette-dark-recessed);
-    --color-backdrop: var(--palette-dark-canvas);
-    --color-card: var(--palette-dark-surface);
-    --color-overlay: rgba(0, 0, 0, 0.5);
-    --shadow-color-rgb: 0, 0, 0;
-    --shadow-soft: none;
-    --shadow-menu: 0 12px 36px rgba(0, 0, 0, 0.5);
-    --shadow-card: none;
-    --shadow-float: 0 30px 80px rgba(0, 0, 0, 0.6);
-    --material-bar: rgba(0, 0, 0, 0.7);
-    --material-sheet: rgba(8, 8, 8, 0.9);
-    --material-card: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.015));
-    --material-glass: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.04));
-    --material-glass-hover: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.07));
-    --text-fade: linear-gradient(to bottom right, #ffffff 30%, rgba(255, 255, 255, 0.5));
-    --glow-hero: radial-gradient(closest-side, rgba(255, 255, 255, 0.11), transparent);
-    --glow-beam: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
-  }
 }
 
 :root {
-  /* Type */
-  /* The system font on Apple devices (San Francisco); Inter, its closest relative, everywhere else. */
+  /* Type. Body and UI in a clean sans: the system font on Apple devices, Inter elsewhere.
+     Headings in Fraunces. */
   --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
-  --font-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
-  /* Big headings only: a high-contrast serif, set light and tight. */
-  --font-serif: 'Instrument Serif', 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  --font-serif: Fraunces, 'Iowan Old Style', Baskerville, 'Times New Roman', serif;
+  --font-display: var(--font-serif);
   --font-mono: 'TA Mono', 'SFMono-Regular', ui-monospace, Consolas, monospace;
+  /* Fraunces' axes: big headings soft and a little wonky (as on the landing), small ones plain. */
+  --serif-display: 'opsz' 144, 'SOFT' 80, 'WONK' 1;
+  --serif-text: 'SOFT' 30, 'WONK' 0;
   --text-xs: 12px;
   --text-sm: 13px;
   --text-md: 14px;
@@ -282,8 +172,8 @@
   --text-xl: 20px;
   --text-2xl: 24px;
   /* Roles: view header title, document title (post, solo pages), prose measure */
-  --text-view-title: 15px;
-  --text-doc-title: 22px;
+  --text-view-title: 18px;
+  --text-doc-title: 34px;
   --measure: 72ch;
 
   /* Spacing, 4px grid */
@@ -298,12 +188,12 @@
   --space-12: 48px;
   --space-16: 64px;
 
-  /* Radii: keycaps, controls, panels, cards, tiles, pills */
-  --radius-xs: 5px;
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
-  --radius-xl: 24px;
+  /* Radii: tight, like the landing's buttons and cards. Keycaps, controls, panels, cards, tiles, pills */
+  --radius-xs: 3px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 10px;
   --radius-pill: 999px;
 
   /* Motion */

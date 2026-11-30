@@ -1,6 +1,6 @@
 # Security model
 
-TamperAgent gives AI agents real control of a real, signed-in browser. Everything below exists to
+BeeDazzle gives AI agents real control of a real, signed-in browser. Everything below exists to
 keep that control in the owner's hands, make every use of it visible, and make it quick to cut off.
 
 ## Who can do what
@@ -27,13 +27,13 @@ tools its token allows, and every call is checked on the server before it reache
 
 ## Browser linking
 The extension starts a device flow; the owner approves the code while signed in on
-tamperagent.com, and sees the browser's name and the address it asked from. The browser token is
+beedazzle.app, and sees the browser's name and the address it asked from. The browser token is
 handed out once. Linking a browser emails the owner. Unlinking it from the dashboard closes its
 connection immediately, and the extension forgets the token.
 
 ## OAuth for connectors
 OAuth 2.1 with dynamic client registration and PKCE (S256 only). Every client is public; redirect
-URIs must be https, or http on localhost. Consent happens on tamperagent.com with the client's name,
+URIs must be https, or http on localhost. Consent happens on beedazzle.app with the client's name,
 its redirect host and the permissions in plain words.
 
 ## Seeing everything

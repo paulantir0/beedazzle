@@ -5,7 +5,7 @@ import { setTitle } from '../lib/title'
 import '../styles/doc.css'
 
 const UPDATED = '29 November 2026'
-const CONTACT = 'support@tamperagent.com'
+const CONTACT = 'support@beedazzle.app'
 
 /** The privacy policy. Linked from the Chrome Web Store listing, the site footer and Settings. */
 export function Privacy() {
@@ -20,14 +20,14 @@ export function Privacy() {
 export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
   return (
       <article className="doc-body">
-        {!embedded && <Link to="/" className="doc-brand" aria-label="TamperAgent home">
+        {!embedded && <Link to="/" className="doc-brand" aria-label="BeeDazzle home">
           <Wordmark />
         </Link>}
         {embedded ? <h2 id="privacy-title">Privacy policy</h2> : <h1>Privacy policy</h1>}
         <p className="doc-meta">Last updated {UPDATED}</p>
 
         <p>
-          TamperAgent is a Chrome extension and a hosted service (tamperagent.com and api.tamperagent.com) that let an AI agent you choose read, operate and permanently
+          BeeDazzle is a Chrome extension and a hosted service (beedazzle.app and api.beedazzle.app) that let an AI agent you choose read, operate and permanently
           change the web pages you use. This policy explains what the extension and the service handle, what we keep, and what we never do.
         </p>
 
@@ -35,7 +35,7 @@ export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
         <ul>
           <li>Page content, screenshots, network and console logs pass through our servers only on their way to an agent you connected, and are not stored.</li>
           <li>We store your email address, the mods you save, your linked browsers and tokens, and an activity log of what agents did and from which IP address.</li>
-          <li>We don't sell data, show ads, use data for anything but running TamperAgent, or let anyone read it except to keep the service secure or when the law requires it.</li>
+          <li>We don't sell data, show ads, use data for anything but running BeeDazzle, or let anyone read it except to keep the service secure or when the law requires it.</li>
           <li>You can delete your account and everything stored with it from Settings at any time.</li>
         </ul>
 
@@ -55,8 +55,8 @@ export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
         <p>The extension sends data out of your browser only in these three ways, and only the one you set up in its Settings is used:</p>
         <ul>
           <li>
-            <strong>TamperAgent Cloud</strong> (the default). Results of agent requests, such as page text, screenshots and logs, go over an encrypted WebSocket to
-            api.tamperagent.com, which passes them to the agent that asked and does not store them. Messages you type in the TamperAgent menu or side panel go the same
+            <strong>BeeDazzle Cloud</strong> (the default). Results of agent requests, such as page text, screenshots and logs, go over an encrypted WebSocket to
+            api.beedazzle.app, which passes them to the agent that asked and does not store them. Messages you type in the BeeDazzle menu or side panel go the same
             way.
           </li>
           <li>
@@ -67,7 +67,7 @@ export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
           </li>
           <li>
             <strong>Local bridge.</strong> For development, the extension talks to a program on your own computer (127.0.0.1) and nothing leaves your machine through
-            TamperAgent.
+            BeeDazzle.
           </li>
         </ul>
         <p>
@@ -103,7 +103,7 @@ export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
 
         <h2>How we use it</h2>
         <p>
-          Only to run TamperAgent: to sign you in, relay requests between your agents and your browsers, show your dashboard, send sign-in codes and security alerts,
+          Only to run BeeDazzle: to sign you in, relay requests between your agents and your browsers, show your dashboard, send sign-in codes and security alerts,
           and protect your account (for example, alerting you when a token is used from a new address). We don't use your data for advertising, don't sell or rent it,
           don't use it to train AI models, and don't use it to decide creditworthiness or for lending.
         </p>
@@ -112,10 +112,10 @@ export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
         <ul>
           <li>Amazon Web Services (Lightsail, United States) hosts the server and database.</li>
           <li>Resend sends our email (sign-in codes and security alerts) and sees your email address and the message.</li>
-          <li>Google Fonts serves the website's typeface, so Google sees your IP address and browser when you load tamperagent.com.</li>
+          <li>Google Fonts serves the website's typeface, so Google sees your IP address and browser when you load beedazzle.app.</li>
         </ul>
         <p>
-          We share data with no one else, except when required by law or to protect the security of the service and its users. If TamperAgent is ever sold or merged,
+          We share data with no one else, except when required by law or to protect the security of the service and its users. If BeeDazzle is ever sold or merged,
           this policy will continue to apply to data collected under it.
         </p>
 
@@ -140,7 +140,7 @@ export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
         </p>
 
         <h2>Children</h2>
-        <p>TamperAgent is not meant for children under 13, and we don't knowingly collect their data.</p>
+        <p>BeeDazzle is not meant for children under 13, and we don't knowingly collect their data.</p>
 
         <h2>Changes</h2>
         <p>

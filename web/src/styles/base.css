@@ -14,8 +14,8 @@ html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
   /* Browser surfaces follow the palette: checkboxes, carets, scrollbars. */
-  accent-color: var(--color-brand-action);
-  caret-color: var(--color-brand-action);
+  accent-color: var(--color-accent);
+  caret-color: var(--color-ink);
   scrollbar-color: var(--color-border-strong) transparent;
 }
 
@@ -39,6 +39,7 @@ body {
 
 ::selection {
   background: var(--color-selection);
+  color: var(--color-on-selection);
 }
 
 h1,
@@ -56,14 +57,34 @@ h4 {
   font-weight: 500;
 }
 
+/* Headings set in Fraunces: .serif on any element, and the big titles that opt in. */
+.serif {
+  font-family: var(--font-serif);
+  font-optical-sizing: auto;
+  font-variation-settings: var(--serif-text);
+  letter-spacing: -0.015em;
+}
+
 a {
-  color: var(--color-brand-action);
+  color: var(--color-link);
   text-decoration: none;
   transition: var(--motion-transition-control);
 }
 
 a:hover {
-  color: var(--color-brand-action-hover);
+  color: var(--color-link);
+}
+
+/* Links inside running text are underlined, as on the landing. */
+:where(.doc-body, .docs-body, .solo-body, .solo-foot, .section-lede, .step-lede, .help-text, .empty-hint) a:where(:not(.btn, .docs-pill)) {
+  text-decoration: underline;
+  text-decoration-color: var(--color-border-strong);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+:where(.doc-body, .docs-body, .solo-body, .solo-foot, .section-lede, .step-lede, .help-text, .empty-hint) a:where(:not(.btn, .docs-pill)):hover {
+  text-decoration-color: currentColor;
 }
 
 code,
@@ -156,6 +177,11 @@ button {
   color: var(--button-primary-foreground);
 }
 
+.btn-primary:active:not(:disabled) {
+  background: var(--button-primary-background-pressed);
+  border-color: var(--button-primary-background-pressed);
+}
+
 .btn-ghost {
   background: transparent;
   border-color: transparent;
@@ -204,13 +230,13 @@ button {
 .btn-danger-solid {
   background: var(--color-danger);
   border-color: var(--color-danger);
-  color: var(--color-on-action);
+  color: var(--color-on-danger);
 }
 
 .btn-danger-solid:hover:not(:disabled) {
   background: var(--color-danger-text);
   border-color: var(--color-danger-text);
-  color: var(--color-on-action);
+  color: var(--color-on-danger);
 }
 
 .btn-sm {
@@ -294,7 +320,7 @@ button {
 .textarea:focus {
   outline: none;
   border-color: var(--field-border-focus);
-  box-shadow: 0 0 0 3px rgba(var(--color-focus-rgb), 0.14);
+  box-shadow: 0 0 0 3px var(--color-focus-ring);
 }
 
 .field:focus-visible,
@@ -377,25 +403,71 @@ button {
   }
 }
 
-/* Brand: the mark (a purple tile that keeps its own colors) plus "tamperagent" in TA Mono 600. */
+/* Brand: the mark (a yellow tile with a black B, the same in both themes) plus "BeeDazzle" in Fraunces. */
 .brand {
   display: inline-flex;
   align-items: center;
   gap: 0.45em;
   color: inherit;
-  font-family: var(--font-mono);
+  font-family: var(--font-serif);
+  font-optical-sizing: auto;
+  font-variation-settings: 'opsz' 144, 'SOFT' 100, 'WONK' 1;
   font-weight: 600;
   line-height: 1;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.045em;
   white-space: nowrap;
 }
 
 .brand-mark {
   flex: none;
-  width: 1.6em;
-  height: 1.6em;
+  width: 1.5em;
+  height: 1.5em;
 }
 
 .brand-text {
   display: block;
+  font-size: 1.12em;
+}
+
+/* Theme toggle (components/ThemeToggle.tsx): System, Light, Dark as one small segmented control. */
+.theme-toggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  height: var(--control-height-compact);
+  padding: 2px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-raised);
+}
+
+.theme-toggle button {
+  -webkit-tap-highlight-color: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--color-ink-muted);
+  cursor: pointer;
+  transition: var(--motion-transition-control);
+}
+
+.theme-toggle button:hover {
+  background: var(--color-hover);
+  color: var(--color-ink);
+}
+
+.theme-toggle button[aria-checked='true'] {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.theme-toggle button:focus-visible {
+  outline-offset: 1px;
 }

@@ -8,6 +8,7 @@ import { Link } from 'react-router'
 import { MCP_URL, SCOPES } from '../api'
 import { Wordmark } from '../components/Brand'
 import { CopyButton } from '../components/CopyButton'
+import { ThemeToggle } from '../components/ThemeToggle'
 import { SCOPE_TEXT } from '../lib/labels'
 import { setTitle } from '../lib/title'
 import '../styles/docs.css'
@@ -38,7 +39,7 @@ const AGENTS: { id: string; name: string; text: ReactNode; where: string; code: 
     name: 'Claude Code',
     text: 'One command, run in a terminal. Nothing to edit by hand.',
     where: 'run in a terminal',
-    code: `claude mcp add --scope user --transport http tamperagent ${MCP_URL} --header "Authorization: Bearer ${TOKEN}"`,
+    code: `claude mcp add --scope user --transport http beedazzle ${MCP_URL} --header "Authorization: Bearer ${TOKEN}"`,
   },
   {
     id: 'codex',
@@ -50,7 +51,7 @@ const AGENTS: { id: string; name: string; text: ReactNode; where: string; code: 
       </>
     ),
     where: '~/.codex/config.toml',
-    code: `[mcp_servers.tamperagent]\nurl = "${MCP_URL}"\nbearer_token_env_var = "TAMPERAGENT_TOKEN"\n\n# then, in your shell profile:\nexport TAMPERAGENT_TOKEN="${TOKEN}"`,
+    code: `[mcp_servers.beedazzle]\nurl = "${MCP_URL}"\nbearer_token_env_var = "BEEDAZZLE_TOKEN"\n\n# then, in your shell profile:\nexport BEEDAZZLE_TOKEN="${TOKEN}"`,
   },
   {
     id: 'gemini-cli',
@@ -61,7 +62,7 @@ const AGENTS: { id: string; name: string; text: ReactNode; where: string; code: 
       </>
     ),
     where: '~/.gemini/settings.json',
-    code: `{\n  "mcpServers": {\n    "tamperagent": {\n      "httpUrl": "${MCP_URL}",\n      "headers": { "Authorization": "Bearer ${TOKEN}" }\n    }\n  }\n}`,
+    code: `{\n  "mcpServers": {\n    "beedazzle": {\n      "httpUrl": "${MCP_URL}",\n      "headers": { "Authorization": "Bearer ${TOKEN}" }\n    }\n  }\n}`,
   },
   {
     id: 'cursor',
@@ -72,7 +73,7 @@ const AGENTS: { id: string; name: string; text: ReactNode; where: string; code: 
       </>
     ),
     where: '~/.cursor/mcp.json',
-    code: `{\n  "mcpServers": {\n    "tamperagent": {\n      "url": "${MCP_URL}",\n      "headers": { "Authorization": "Bearer ${TOKEN}" }\n    }\n  }\n}`,
+    code: `{\n  "mcpServers": {\n    "beedazzle": {\n      "url": "${MCP_URL}",\n      "headers": { "Authorization": "Bearer ${TOKEN}" }\n    }\n  }\n}`,
   },
 ]
 
@@ -87,7 +88,7 @@ const TROUBLE: { sign: string; fix: ReactNode }[] = [
     fix: (
       <>
         Allow User Scripts is off. Agents can still read and click, but the changes they save won’t load. Open <code>chrome://extensions</code>, choose Details under
-        TamperAgent and turn it on.
+        BeeDazzle and turn it on.
       </>
     ),
   },
@@ -109,7 +110,7 @@ const TROUBLE: { sign: string; fix: ReactNode }[] = [
     fix: 'Open the panel’s settings and choose Link this browser, then approve the code in the tab that opens. A link code lasts 15 minutes; if it expired, start again.',
   },
   {
-    sign: 'The TamperAgent tools don’t show up in your agent after you pasted the prompt.',
+    sign: 'The BeeDazzle tools don’t show up in your agent after you pasted the prompt.',
     fix: 'Restart the agent’s session. The tools load when it starts.',
   },
   {
@@ -131,7 +132,7 @@ const TROUBLE: { sign: string; fix: ReactNode }[] = [
     ),
   },
   {
-    sign: 'The menu doesn’t open, or the panel says “TamperAgent can’t change this page”.',
+    sign: 'The menu doesn’t open, or the panel says “BeeDazzle can’t change this page”.',
     fix: (
       <>
         Chrome keeps extensions out of its own pages, the ones that start with <code>chrome://</code>, and out of the Chrome Web Store. Open a regular website
@@ -140,7 +141,7 @@ const TROUBLE: { sign: string; fix: ReactNode }[] = [
     ),
   },
   {
-    sign: 'Chrome shows a bar saying TamperAgent started debugging this browser.',
+    sign: 'Chrome shows a bar saying BeeDazzle started debugging this browser.',
     fix: 'That is expected while an agent uses real clicks and typing, or reads the network and console. It goes away after a minute of quiet.',
   },
   {
@@ -195,13 +196,14 @@ export function Docs() {
     <main className="docs">
       <header className="docs-nav">
         <div className="docs-nav-in">
-          <Link to="/" className="docs-brand" aria-label="TamperAgent home">
+          <Link to="/" className="docs-brand" aria-label="BeeDazzle home">
             <Wordmark />
           </Link>
           <nav className="docs-nav-links" aria-label="Site">
             <Link className="docs-nav-link" to="/signin">
               Sign in
             </Link>
+            <ThemeToggle />
             <Link className="docs-pill docs-pill-sm" to="/dashboard">
               Dashboard
             </Link>
@@ -213,7 +215,7 @@ export function Docs() {
         <p className="docs-eyebrow">Docs</p>
         <h1 className="docs-title">Get set up</h1>
         <p className="docs-sub">
-          TamperAgent is a Chrome extension and a small hosted service that let your AI agent read, operate and restyle the pages you use, in your own signed-in
+          BeeDazzle is a Chrome extension and a small hosted service that let your AI agent read, operate and restyle the pages you use, in your own signed-in
           browser. By the end of this page the extension is in Chrome, your agent is connected to it, and you can change a page by asking.
         </p>
       </div>
@@ -317,7 +319,7 @@ export function DocsContent({ activeSection }: { activeSection?: string }) {
                   ticks each step off as soon as it’s done.
                 </li>
                 <li>
-                  On Setup, choose <b>Download extension</b>. TamperAgent isn’t in the Chrome Web Store yet, so it installs as an unpacked extension. Unzip it
+                  On Setup, choose <b>Download extension</b>. BeeDazzle isn’t in the Chrome Web Store yet, so it installs as an unpacked extension. Unzip it
                   somewhere it can stay, like your Documents folder.
                 </li>
                 <li>
@@ -328,7 +330,7 @@ export function DocsContent({ activeSection }: { activeSection?: string }) {
                   A tab opens here with a code and the question “Link this browser?”. Check the code matches the one in the extension, then choose <b>Approve</b>.
                 </li>
                 <li>
-                  Back on the extensions page, choose <b>Details</b> under TamperAgent and turn on <b>Allow User Scripts</b>. Chrome asks for this before any
+                  Back on the extensions page, choose <b>Details</b> under BeeDazzle and turn on <b>Allow User Scripts</b>. Chrome asks for this before any
                   extension can run code on pages. Without it, agents can still read and click, but the changes they save won’t load.
                 </li>
               </ol>
@@ -358,14 +360,14 @@ export function DocsContent({ activeSection }: { activeSection?: string }) {
                   In the dashboard, open Setup or Connect and choose <b>Copy setup prompt</b>. This creates a token with every permission and copies the prompt.
                 </li>
                 <li>
-                  Paste it into your agent and send it. The agent adds a server called <code>tamperagent</code> to its own settings and keeps every setting that
+                  Paste it into your agent and send it. The agent adds a server called <code>beedazzle</code> to its own settings and keeps every setting that
                   was already there.
                 </li>
                 <li>
                   It also installs the <a href="#launcher">launcher</a> as a login service on macOS or Linux, so what you type in the menu is answered even when
                   no agent session is open.
                 </li>
-                <li>The agent asks you to restart its session. Do that, so the TamperAgent tools load.</li>
+                <li>The agent asks you to restart its session. Do that, so the BeeDazzle tools load.</li>
                 <li>
                   After the restart it calls the <code>status</code> tool and tells you what it says: which browsers are linked and connected, and what its token
                   may do.
@@ -399,12 +401,12 @@ export function DocsContent({ activeSection }: { activeSection?: string }) {
                 </section>
               ))}
             </div>
-            <p className="docs-note">Any other agent: TamperAgent is a Streamable HTTP MCP server at this address, with your token in an Authorization: Bearer header.</p>
+            <p className="docs-note">Any other agent: BeeDazzle is a Streamable HTTP MCP server at this address, with your token in an Authorization: Bearer header.</p>
             <CopyLine text={MCP_URL} name="Copy MCP URL" />
 
             <h3 className="docs-h3">Claude.ai and ChatGPT</h3>
             <p className="docs-lede">
-              These connect with OAuth, so there is no token and nothing to copy but the address. You approve the connector on tamperagent.com, and you can
+              These connect with OAuth, so there is no token and nothing to copy but the address. You approve the connector on beedazzle.app, and you can
               disconnect it any time in Security.
             </p>
             <div className="docs-pair">
@@ -420,7 +422,7 @@ export function DocsContent({ activeSection }: { activeSection?: string }) {
                       <CopyLine text={MCP_URL} name="Copy connector URL" />
                     </li>
                     <li>
-                      A TamperAgent page opens and asks whether to allow it. It lists what the connector will be able to do and where it returns to. Choose{' '}
+                      A BeeDazzle page opens and asks whether to allow it. It lists what the connector will be able to do and where it returns to. Choose{' '}
                       <b>Allow</b>.
                     </li>
                   </ol>
@@ -465,7 +467,7 @@ export function DocsContent({ activeSection }: { activeSection?: string }) {
                 <div className="docs-tile">
                   <h3 className="docs-tile-title">The side panel</h3>
                   <p className="docs-tile-text">
-                    Click the TamperAgent icon in Chrome’s toolbar, or choose <b>Open panel</b> in the menu. The panel holds the full conversation and shows every
+                    Click the BeeDazzle icon in Chrome’s toolbar, or choose <b>Open panel</b> in the menu. The panel holds the full conversation and shows every
                     step your agent takes. <b>New chat</b> starts over.
                   </p>
                 </div>
@@ -501,21 +503,21 @@ export function DocsContent({ activeSection }: { activeSection?: string }) {
                 </li>
                 <li>
                   Download the launcher. It is one file with nothing to install, and needs Node 18 or later.
-                  <CopyLine text={`curl -fsSLo ~/tamperagent-launcher.mjs ${window.location.origin}/download/tamperagent-launcher.mjs`} name="Copy the download command" />
+                  <CopyLine text={`curl -fsSLo ~/beedazzle-launcher.mjs ${window.location.origin}/download/beedazzle-launcher.mjs`} name="Copy the download command" />
                 </li>
                 <li>
-                  Run it in a terminal with your token, and leave it running. Or put the token in <code>~/.tamperagent/token</code> (private: chmod 600) and leave
-                  out <code>TAMPERAGENT_TOKEN</code>:
-                  <Shape where="run in a terminal" code={`TAMPERAGENT_TOKEN=${TOKEN} node ~/tamperagent-launcher.mjs`} label="Starting the launcher" />
+                  Run it in a terminal with your token, and leave it running. Or put the token in <code>~/.beedazzle/token</code> (private: chmod 600) and leave
+                  out <code>BEEDAZZLE_TOKEN</code>:
+                  <Shape where="run in a terminal" code={`BEEDAZZLE_TOKEN=${TOKEN} node ~/beedazzle-launcher.mjs`} label="Starting the launcher" />
                 </li>
                 <li>Ask from the menu or the side panel. Your agent works in the background and answers in the chat.</li>
               </ol>
             </div>
             <p className="docs-note">
               It starts the first agent it finds: Claude Code, Codex, Cursor’s agent or Gemini CLI. Choose one with <code>--agent codex</code>, or any other program
-              with <code>--command "my-agent {'{prompt}'}"</code>. The agent gets TamperAgent’s tools and nothing else on your computer: Claude Code runs with no
+              with <code>--command "my-agent {'{prompt}'}"</code>. The agent gets BeeDazzle’s tools and nothing else on your computer: Claude Code runs with no
               shell and no file access, and Codex in a read-only sandbox. It can do what the token allows. For Gemini CLI, add <code>"trust": true</code> to the
-              tamperagent server in <code>~/.gemini/settings.json</code> so it can use the tools with nobody there to approve them. Messages are answered one at a
+              beedazzle server in <code>~/.gemini/settings.json</code> so it can use the tools with nobody there to approve them. Messages are answered one at a
               time; <Keys keys={['Ctrl', 'C']} /> stops it.
             </p>
           </section>
@@ -590,12 +592,12 @@ export function DocsContent({ activeSection }: { activeSection?: string }) {
             </p>
             <div className="docs-tile">
               <ol className="docs-steps">
-                <li>Click the TamperAgent icon in Chrome’s toolbar to open the side panel, then open its settings.</li>
+                <li>Click the BeeDazzle icon in Chrome’s toolbar to open the side panel, then open its settings.</li>
                 <li>
                   Under <b>Who answers</b>, choose <b>A model of your choice, with your own API key</b>.
                 </li>
                 <li>
-                  Pick the <b>Provider</b> and paste its key. TamperAgent checks the key and lists the models it can use; pick one and choose <b>Save</b>. You can
+                  Pick the <b>Provider</b> and paste its key. BeeDazzle checks the key and lists the models it can use; pick one and choose <b>Save</b>. You can
                   make a key at{' '}
                   <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer">
                     Anthropic

@@ -38,7 +38,7 @@ export function Shell() {
       setMe(await api.me())
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) toSignIn()
-      else setMeError(e instanceof Error ? e.message : 'Could not reach TamperAgent.')
+      else setMeError(e instanceof Error ? e.message : 'Could not reach BeeDazzle.')
     }
   }, [toSignIn])
 
@@ -194,7 +194,7 @@ function Sidebar({ ctx, open, onClose }: { ctx: ShellCtx; open: boolean; onClose
       <span className="sb-glide-active" aria-hidden="true" />
       <span className="sb-glide-hover" aria-hidden="true" />
       <div className="sb-top">
-        <Link className="sb-brand" to="/" aria-label="TamperAgent home">
+        <Link className="sb-brand" to="/" aria-label="BeeDazzle home">
           <Wordmark />
         </Link>
         <button ref={closeRef} className="btn btn-ghost btn-sm btn-icon nav-close" onClick={onClose} aria-label="Close menu">

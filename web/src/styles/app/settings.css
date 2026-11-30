@@ -336,10 +336,12 @@
 
 .solo-title {
   font-family: var(--font-serif);
-  font-size: 36px;
-  font-weight: 400;
-  line-height: 1.08;
-  letter-spacing: -0.01em;
+  font-optical-sizing: auto;
+  font-variation-settings: var(--serif-display);
+  font-size: 34px;
+  font-weight: 500;
+  line-height: 1.1;
+  letter-spacing: -0.035em;
   text-wrap: balance;
   overflow-wrap: anywhere;
 }
@@ -403,8 +405,12 @@
 
 .solo-section-title {
   margin-bottom: var(--space-2);
-  font-size: var(--text-sm);
+  font-family: var(--font-serif);
+  font-optical-sizing: auto;
+  font-variation-settings: var(--serif-text);
+  font-size: var(--text-lg);
   font-weight: 600;
+  letter-spacing: -0.015em;
 }
 
 .solo-section .solo-actions {

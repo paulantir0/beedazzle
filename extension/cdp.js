@@ -1,5 +1,5 @@
 // Chrome DevTools Protocol through chrome.debugger: real input events (act), screenshots of any
-// tab, network and console capture, and raw commands. While attached, Chrome shows a "TamperAgent
+// tab, network and console capture, and raw commands. While attached, Chrome shows a "BeeDazzle
 // started debugging this browser" bar; we detach after a minute of quiet unless a capture is on.
 import { locate, pageStep } from './page-tools.js';
 

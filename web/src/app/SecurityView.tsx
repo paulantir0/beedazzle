@@ -210,7 +210,7 @@ function SessionsSection({ sessions }: { sessions: Poll<Session[]> }) {
 function BrowsersSection({ browsers }: { browsers: Poll<LinkedBrowser[]> }) {
   const row = useRowAction()
   return (
-    <Section id="browsers-title" title="Browsers" count={browsers.data?.length} lede="Chrome profiles running the TamperAgent extension. Agents act through these.">
+    <Section id="browsers-title" title="Browsers" count={browsers.data?.length} lede="Chrome profiles running the BeeDazzle extension. Agents act through these.">
       <LoadState
         poll={browsers}
         label="Loading browsers…"

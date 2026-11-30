@@ -1,4 +1,4 @@
-// One painted Clawd from the crew sheets (public/crew, ClaudeAnimationBase, MIT), looping one
+// One bee from the crew sheets (public/crew: original BeeDazzle art, made by scripts/bees/), looping one
 // animation with CSS steps. Small status moments only: the landing scene has its own engine.
 // Under reduced motion it holds the first frame.
 

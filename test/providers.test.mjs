@@ -102,7 +102,7 @@ await check('turn: streamed text and a split tool call, run, answered, then the 
   const fetch = async (url, init) => {
     assert.equal(url, 'https://openrouter.ai/api/v1/chat/completions');
     assert.equal(init.headers.authorization, 'Bearer sk-or-test');
-    assert.equal(init.headers['X-Title'], 'TamperAgent');
+    assert.equal(init.headers['X-Title'], 'BeeDazzle');
     const body = JSON.parse(init.body);
     bodies.push(body);
     round++;
@@ -246,7 +246,7 @@ await check("any model: one that refuses a system message gets the instructions 
   await runCompatTurn({ provider: 'openai', apiKey: 'k', model: 'o1-mini-test', messages, fetch, execTool: async () => ({}), onEvent: () => {} });
   assert.equal(bodies.length, 2);
   assert.equal(bodies[1].messages[0].role, 'user');
-  assert.match(bodies[1].messages[0].content, /^<instructions>\nYou are TamperAgent/);
+  assert.match(bodies[1].messages[0].content, /^<instructions>\nYou are BeeDazzle/);
   assert.match(bodies[1].messages[0].content, /<request>hi<\/request>$/);
   // What's stored stays clean.
   assert.equal(messages[0].content, '<request>hi</request>');

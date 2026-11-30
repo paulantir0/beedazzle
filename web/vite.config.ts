@@ -1,7 +1,7 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv } from 'vite'
 
-// The API server (server/) in development. In production Caddy serves dist/ at tamperagent.com and
+// The API server (server/) in development. In production Caddy serves dist/ at beedazzle.app and
 // proxies /api to the same server, so the session cookie stays first-party.
 const api = 'http://127.0.0.1:8787'
 

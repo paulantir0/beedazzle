@@ -1,10 +1,10 @@
-# TamperAgent
+# BeeDazzle
 
-Change any website by asking. TamperAgent is a Chrome extension and a small hosted service that
+Change any website by asking. BeeDazzle is a Chrome extension and a small hosted service that
 let your AI agent read, operate and permanently restyle the pages you use, in your own signed-in
 browser, with every action logged and revocable.
 
-![tamperagent.com fixing itself: it loads as an ugly old site, and a swarm of cursors led by five little Clawds restyles it](docs/screenshots/landing.png)
+![beedazzle.app fixing itself: it loads as an ugly old site, and a swarm of cursors led by five little Clawds restyles it](docs/screenshots/landing.png)
 
 - **Ask from anywhere.** Press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd> on any page for a
   small menu: ask for a change, or switch this site's changes on and off. The side panel has the
@@ -13,7 +13,7 @@ browser, with every action logged and revocable.
   on every visit until you turn it off. Your dashboard lists every site you've changed and what
   each mod does.
 - **Any agent.** Claude Code, Codex, Gemini CLI, Cursor, Claude.ai and ChatGPT connect to one MCP
-  endpoint, `https://api.tamperagent.com/mcp`, with a token or OAuth.
+  endpoint, `https://api.beedazzle.app/mcp`, with a token or OAuth.
 - **Real control, for debugging too.** Agents can read pages, click and type with real input
   events, take screenshots (full page, background tabs), read network requests and console errors,
   and send raw DevTools commands.
@@ -33,11 +33,11 @@ browser, with every action logged and revocable.
 ## How it works
 
 ```
- your agent ──MCP──▶ api.tamperagent.com ◀──WebSocket── TamperAgent extension ──▶ your tabs
+ your agent ──MCP──▶ api.beedazzle.app ◀──WebSocket── BeeDazzle extension ──▶ your tabs
  (Claude Code,        sign-in, tokens, OAuth,           (runs tools, saves mods
   ChatGPT, …)         audit log, relay                   as Chrome user scripts)
                              ▲
-                      tamperagent.com: your dashboard
+                      beedazzle.app: your dashboard
 ```
 
 The extension keeps one WebSocket to the API from its background worker, so it works with the
@@ -47,7 +47,7 @@ result back. Messages you type in the menu or panel reach the agent's `wait_for_
 
 ## Get started
 
-Sign in at [tamperagent.com](https://tamperagent.com) with your email. The dashboard opens on
+Sign in at [beedazzle.app](https://beedazzle.app) with your email. The dashboard opens on
 **Setup**, a checklist that ticks itself off as you go:
 
 1. **Add the extension.** Download it from Setup (it isn't in the Chrome Web Store yet), unzip it,
@@ -55,19 +55,19 @@ Sign in at [tamperagent.com](https://tamperagent.com) with your email. The dashb
    it opens a page to link itself to your account: check the code and approve.
 2. **Turn on Allow User Scripts** on the extension's Details page, so saved changes can run.
 3. **Paste one prompt into your agent.** **Copy setup prompt** creates a token and copies a prompt
-   that tells Claude Code, Codex, Gemini CLI or Cursor how to add TamperAgent to its own config,
+   that tells Claude Code, Codex, Gemini CLI or Cursor how to add BeeDazzle to its own config,
    restart, and check the connection with the `status` tool. Claude.ai and ChatGPT add a custom
-   connector with the URL `https://api.tamperagent.com/mcp` and sign in with OAuth.
+   connector with the URL `https://api.beedazzle.app/mcp` and sign in with OAuth.
 4. **Ask.** <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd> on any page, or tell your agent: "hide the
    Shorts shelf on YouTube", "make Hacker News dark", "why does this page's checkout button do
    nothing? check the console and network".
 
 ![Setup](docs/screenshots/setup.png)
 
-No agent session open? Run the **launcher** (`launcher/tamperagent-launcher.mjs`, also at
-tamperagent.com/download/tamperagent-launcher.mjs) with an agent token: it listens for your messages
+No agent session open? Run the **launcher** (`launcher/beedazzle-launcher.mjs`, also at
+beedazzle.app/download/beedazzle-launcher.mjs) with an agent token: it listens for your messages
 and starts Claude Code, Codex, Cursor's agent or Gemini CLI in the background for each one, with only
-TamperAgent's tools.
+BeeDazzle's tools.
 
 No account? Settings also offers **a model of your choice, with your own API key** (the panel calls
 Anthropic, OpenAI, Google Gemini or OpenRouter directly) and a **local bridge** for offline development
@@ -95,7 +95,7 @@ agent sees. See [docs/SECURITY.md](docs/SECURITY.md) for the full security model
 |---|---|
 | `extension/` | The Chrome extension (Manifest V3): background worker, keybind menu, side panel, page tools |
 | `server/` | The API: Node 24, SQLite via `node:sqlite`, MCP, OAuth 2.1, browser relay, audit log |
-| `web/` | tamperagent.com and the dashboard (Vite + React) |
+| `web/` | beedazzle.app and the dashboard (Vite + React) |
 | `bridge/` | A local MCP bridge for offline development |
 | `ops/` | Server provisioning and deploy (AWS Lightsail, Caddy, systemd), DNS (Porkbun), email (Resend) |
 | `test/` | End-to-end tests: the real server and extension code, a fake Chrome, a real MCP client |
@@ -111,8 +111,9 @@ node scripts/pack-extension.mjs   # zip extension/ for the site's download (web'
 
 ## Credits
 
-The little Clawds on the site and in the extension are the ClaudeAnimationBase sprite sheets
-(MIT, `web/public/crew/LICENSE-ClaudeAnimationBase.txt`). The landing's cursor swarm was inspired by
+The bees are original BeeDazzle art: the 3D bee on the landing and the five sprite sheets in
+`web/public/crew` and `extension/crew` are generated by the scripts in `scripts/bees/` (the landing design is
+by di4rm4d4; headings use Fraunces, OFL). The older landing's cursor swarm was inspired by
 Joel Califa's [Swarm](https://github.com/califa/swarm-site), a site that builds itself with a flock
 of cursors; the choreography and code here are our own. Design passes used Anthropic's
 [frontend-design](https://github.com/anthropics/skills) skill, [unslop](https://github.com/heydamir/unslop)

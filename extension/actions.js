@@ -1,4 +1,4 @@
-// What TamperAgent can do in the browser: read and act on tabs, save/apply/switch off mods, and
+// What BeeDazzle can do in the browser: read and act on tabs, save/apply/switch off mods, and
 // debug pages. Used by the side panel (Claude API mode, the mod list) and by the background
 // worker (agents over the cloud or the local bridge), so nothing here touches the panel's DOM.
 import { getMods, putMods, newModId, registerAll, runInTab, cssCode, jsCode, undoCode } from './shared.js';

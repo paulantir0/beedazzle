@@ -3,12 +3,12 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>TamperAgent</title>
+    <title>BeeDazzle</title>
     <link rel="stylesheet" href="sidepanel.css" />
   </head>
   <body>
     <header>
-      <div class="brand"><svg width="18" height="18" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#7a3cf0"/><g fill="#fffdf7" stroke="#7a3cf0" stroke-width="2.1" stroke-linejoin="round"><g transform="translate(15.23 19.32) scale(.88) translate(-16 -15.6)"><path transform="rotate(-45 16 15.6) translate(0 -4.2)" d="M13.5 2.49V8.4h5V2.49A6.6 6.6 0 0 1 19.2 14.37V27.6a3.2 3.2 0 0 1-6.4 0V14.37A6.6 6.6 0 0 1 13.5 2.49z"/><g transform="rotate(45 16 15.6) translate(0 -4.2)"><path d="M13.6 14.6h4.8l.8 12.6a3.2 3.2 0 0 1-6.4 0z"/><rect x="10.2" y="10.8" width="11.6" height="3.8"/><path d="M10.2 10.8L9.6 3.4l3.2-1.9 3.2 1.9 3.2-1.9 3.2 1.9-.6 7.4z"/></g></g></g></svg>tamperagent</div>
+      <div class="brand"><svg width="20" height="20" viewBox="3 3 34 34" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="9" fill="#ffd739"/><path fill="#000" d="M12 10h9c7 0 9 8 3 10 8 2 6 11-2 11H12zm6 4v5h3c3 0 3-5 0-5zm0 9v5h4c3 0 3-5 0-5z"/></svg>BeeDazzle</div>
       <div class="header-actions">
         <button id="new-chat" class="ghost" type="button">New chat</button>
         <button id="toggle-settings" class="ghost icon" type="button" aria-label="Settings" title="Settings">
@@ -18,15 +18,15 @@
     </header>
 
     <section id="banner" class="banner" hidden>
-      <p><strong>One more step.</strong> Chrome needs your OK before TamperAgent can change pages.
+      <p><strong>One more step.</strong> Chrome needs your OK before BeeDazzle can change pages.
         On the page that opens, turn on <strong>Allow User Scripts</strong>, then come back here.</p>
-      <button id="open-details" class="primary" type="button">Open TamperAgent settings in Chrome</button>
+      <button id="open-details" class="primary" type="button">Open BeeDazzle settings in Chrome</button>
     </section>
 
     <section id="settings" class="settings" hidden>
       <label for="brain">Who answers</label>
       <select id="brain">
-        <option value="cloud">Your agents, through TamperAgent Cloud</option>
+        <option value="cloud">Your agents, through BeeDazzle Cloud</option>
         <option value="local">Your agents, through the local bridge (development)</option>
         <option value="api">A model of your choice, with your own API key</option>
       </select>
@@ -35,10 +35,10 @@
         <div class="row">
           <button id="link" class="primary" type="button">Link this browser</button>
           <button id="unlink" class="ghost" type="button" hidden>Unlink</button>
-          <a id="dashboard" class="ghost-link" href="https://tamperagent.com/dashboard" target="_blank" rel="noreferrer">Dashboard</a>
+          <a id="dashboard" class="ghost-link" href="https://beedazzle.app/dashboard" target="_blank" rel="noreferrer">Dashboard</a>
         </div>
       </div>
-      <p id="local-hint" class="hint">Run <code>npm run bridge</code> in the TamperAgent folder, then connect your coding agent to
+      <p id="local-hint" class="hint">Run <code>npm run bridge</code> in the BeeDazzle source folder, then connect your coding agent to
         <code>http://127.0.0.1:8799/mcp</code>.</p>
       <div id="api-fields">
         <label for="provider">Provider</label>
@@ -55,7 +55,7 @@
         <button id="save-settings" class="primary" type="button">Save</button>
         <button id="remove-key" class="ghost" type="button">Remove key</button>
       </div>
-      <p class="hint"><a href="https://tamperagent.com/privacy" target="_blank" rel="noreferrer">Privacy policy</a></p>
+      <p class="hint"><a href="https://beedazzle.app/privacy" target="_blank" rel="noreferrer">Privacy policy</a></p>
     </section>
 
     <section class="site">
@@ -69,7 +69,8 @@
     <main id="log" class="log" aria-live="polite">
       <div id="empty" class="empty">
         <span class="clawd" aria-hidden="true"></span>
-        <p>Tell TamperAgent what to change on this page. Changes stay on the site until you turn them off.</p>
+        <p class="lede">What should change on this page?</p>
+        <p>Ask BeeDazzle. Changes stay on the site until you turn them off.</p>
         <div class="chips">
           <button type="button" class="chip">Make this page dark</button>
           <button type="button" class="chip">Hide everything except the main content</button>

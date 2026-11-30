@@ -1,6 +1,6 @@
 // OAuth 2.1 authorization server for MCP connectors (Claude.ai, ChatGPT and others): metadata,
 // dynamic client registration, authorization code + PKCE (S256 only), refresh token rotation with
-// reuse detection. Consent happens on the website (tamperagent.com/oauth/consent).
+// reuse detection. Consent happens on the website (beedazzle.app/oauth/consent).
 import { config, LIMITS } from './config.js';
 import { fail, sendJson, sendRedirect } from './http.js';
 import { ALL_SCOPES, SCOPES, cleanScopes } from './tokens.js';
@@ -15,7 +15,7 @@ export function protectedResourceMetadata() {
     authorization_servers: [ISSUER()],
     scopes_supported: ALL_SCOPES,
     bearer_methods_supported: ['header'],
-    resource_name: 'TamperAgent',
+    resource_name: 'BeeDazzle',
     resource_documentation: `${config.webUrl}/dashboard/connect`,
   };
 }
@@ -179,7 +179,7 @@ export function createOAuth({ h, sec, limit }) {
         const actor = { type: 'oauth', id: row.grant_id, name: row.client_name };
         sec.record(row.user_id, { action: 'refresh_reuse', ip, actor, ok: false, ua });
         const user = h.get('SELECT * FROM users WHERE id = ?', row.user_id);
-        sec.alert(user, `TamperAgent revoked "${row.client_name}": its token was reused`, [
+        sec.alert(user, `BeeDazzle revoked "${row.client_name}": its token was reused`, [
           { text: `A refresh token for the connector "${row.client_name}" was used a second time, from ${ip}. That usually means it was copied, so the connector's access has been revoked.` },
           { text: 'Reconnect the connector from its app if this was you.' },
           { link: `${config.webUrl}/dashboard/security`, label: 'Review security' },

@@ -1,4 +1,4 @@
-// The Claude side of TamperAgent: prompt, tools and the tool-use loop for one chat turn.
+// The Claude side of BeeDazzle: prompt, tools and the tool-use loop for one chat turn.
 // Kept free of chrome.* calls so it can be tested in Node; the side panel supplies the client
 // and the tool implementations.
 
@@ -19,7 +19,7 @@ export const MOD_GUIDE = `Writing mods:
 - Give every mod a short name and a one-sentence description of what it changes; the user sees both in the extension and on their dashboard.
 - Don't send page content or user data anywhere, don't load remote scripts, and don't read or change password or payment fields.`;
 
-export const SYSTEM_PROMPT = `You are TamperAgent, built into the user's Chrome browser. The user is looking at a web page and asks you to change it: hide things, restyle it, add small features, clean up clutter. You make changes by saving mods: small CSS and/or JavaScript that runs on matching pages every time the user visits them, until they remove it.
+export const SYSTEM_PROMPT = `You are BeeDazzle, built into the user's Chrome browser. The user is looking at a web page and asks you to change it: hide things, restyle it, add small features, clean up clutter. You make changes by saving mods: small CSS and/or JavaScript that runs on matching pages every time the user visits them, until they remove it.
 
 How it works:
 - Each user message comes with the current page's URL and title, an outline of its DOM when the page is new to this chat, and the mods already saved for this page (with their code).

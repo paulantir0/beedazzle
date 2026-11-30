@@ -83,7 +83,7 @@
   border-radius: 14px;
   background: var(--color-card);
   box-shadow:
-    0 0 0 1px rgba(var(--color-ink-rgb), 0.1),
+    0 0 0 1px var(--color-border),
     var(--shadow-card);
 }
 
@@ -376,7 +376,7 @@
 }
 
 .xlab-pair > div {
-  box-shadow: 0 0 0 1px rgba(var(--color-ink-rgb), 0.15);
+  box-shadow: 0 0 0 1px var(--color-border-strong);
 }
 
 .xlab-cards {

@@ -1,4 +1,4 @@
-// REST client for the TamperAgent website API (docs/API.md, "Website API (cookie)").
+// REST client for the BeeDazzle website API (docs/API.md, "Website API (cookie)").
 // Every call goes through request(): relative /api/... URLs with credentials, so the ta_session
 // cookie rides along. With VITE_MOCK=1 the same wrapper hands calls to src/mock.ts instead.
 
@@ -236,7 +236,7 @@ export async function request<T>(method: Method, path: string, body?: unknown): 
         body: body === undefined ? undefined : JSON.stringify(body),
       })
     } catch {
-      throw new ApiError(0, 'Could not reach TamperAgent. Check your connection and try again.', 'network')
+      throw new ApiError(0, 'Could not reach BeeDazzle. Check your connection and try again.', 'network')
     }
     return await read<T>(res)
   } finally {
@@ -324,4 +324,4 @@ export const api = {
 }
 
 /** The public MCP endpoint agents connect to. */
-export const MCP_URL = 'https://api.tamperagent.com/mcp'
+export const MCP_URL = 'https://api.beedazzle.app/mcp'

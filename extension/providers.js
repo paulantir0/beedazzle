@@ -38,7 +38,7 @@ export const PROVIDERS = {
     keyUrl: 'https://openrouter.ai/keys',
     fallbackModel: 'anthropic/claude-sonnet-4.5',
     // OpenRouter's optional app attribution.
-    headers: { 'HTTP-Referer': 'https://tamperagent.com', 'X-Title': 'TamperAgent' },
+    headers: { 'HTTP-Referer': 'https://beedazzle.app', 'X-Title': 'BeeDazzle' },
   },
 };
 export const PROVIDER_IDS = Object.keys(PROVIDERS);
@@ -70,7 +70,7 @@ export class ProviderError extends Error {
 export function providerErrorText(e) {
   if (!(e instanceof ProviderError)) return null;
   const who = e.provider;
-  if (e.code === 'no_tools') return `That model can't use tools, which TamperAgent needs to change pages. Pick another model in settings.`;
+  if (e.code === 'no_tools') return `That model can't use tools, which BeeDazzle needs to change pages. Pick another model in settings.`;
   if (e.status === 0) return `Could not reach ${who}. Check your connection.`;
   if (e.status === 401) return `${who} rejected your API key. Check it in settings.`;
   if (e.status === 402) return `${who} says this account is out of credit.`;

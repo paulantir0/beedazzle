@@ -66,7 +66,7 @@ function EmailEntry({ onSent }: { onSent: (email: string) => void }) {
 
   return (
     <Solo foot={<Link to="/privacy">Privacy policy</Link>}>
-      <h1 className="solo-title">Sign in to TamperAgent</h1>
+      <h1 className="solo-title">Sign in to BeeDazzle</h1>
       <p className="solo-body">We'll email you a 6-digit code and a sign-in link. No password.</p>
       <form className="solo-form" onSubmit={submit}>
         <div className="field-group">

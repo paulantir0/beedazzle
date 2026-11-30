@@ -4,8 +4,8 @@
 //   npm run mcp -- get_page
 //   npm run mcp -- run_js '{"code": "return document.title"}'
 //   npm run mcp -- batch '[{"tool": "list_tabs"}, {"tool": "screenshot"}]'   (one connection, in order)
-// TamperAgent Cloud instead of the local bridge:
-//   TAMPERAGENT_MCP_URL=https://api.tamperagent.com/mcp TAMPERAGENT_TOKEN=ta_agent_… npm run mcp -- status
+// BeeDazzle Cloud instead of the local bridge:
+//   TAMPERAGENT_MCP_URL=https://api.beedazzle.app/mcp TAMPERAGENT_TOKEN=ta_agent_… npm run mcp -- status
 // Screenshots are saved as JPEG files and their paths printed (set TAMPERAGENT_OUT to choose the folder).
 import fs from 'node:fs';
 import os from 'node:os';

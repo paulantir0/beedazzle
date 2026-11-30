@@ -1,14 +1,14 @@
 #!/usr/bin/env node
-// TamperAgent launcher: answers what you type in the TamperAgent panel or Ctrl+Shift+K menu with an
+// BeeDazzle launcher: answers what you type in the BeeDazzle panel or Ctrl+Shift+K menu with an
 // agent on this computer, without an agent session left open and listening.
 //
-// It waits for your messages on TamperAgent (the wait_for_message tool, so the extension shows that
+// It waits for your messages on BeeDazzle (the wait_for_message tool, so the extension shows that
 // an agent is listening), and for each one starts your agent's command-line tool in the background:
 // Claude Code, Codex, Cursor's agent or Gemini CLI. The agent gets your message, the page it was
-// sent from and TamperAgent's browser tools, and nothing else on this computer: no shell, no files.
-// What it says at the end is shown in your TamperAgent chat. One message at a time; the rest wait.
+// sent from and BeeDazzle's browser tools, and nothing else on this computer: no shell, no files.
+// What it says at the end is shown in your BeeDazzle chat. One message at a time; the rest wait.
 //
-//   TAMPERAGENT_TOKEN=ta_agent_… node tamperagent-launcher.mjs
+//   BEEDAZZLE_TOKEN=ta_agent_… node beedazzle-launcher.mjs
 //
 // Options:
 //   --agent claude|codex|cursor|gemini   which agent to start (default: the first one installed, in that order)
@@ -17,10 +17,10 @@
 //   --timeout 600                        seconds an agent may take before it is stopped (default 600)
 //   --once                               answer one message, then exit
 // Environment:
-//   TAMPERAGENT_TOKEN    an agent token from https://tamperagent.com/dashboard/connect (needs "Read" at least;
+//   BEEDAZZLE_TOKEN      an agent token from https://beedazzle.app/dashboard/connect (needs "Read" at least;
 //                        the agent can only do what the token allows). Without it, the token is read from
-//                        ~/.tamperagent/token (keep that file private: chmod 600), which suits a login service.
-//   TAMPERAGENT_MCP_URL  default https://api.tamperagent.com/mcp; http://127.0.0.1:8799/mcp for the local bridge
+//                        ~/.beedazzle/token (keep that file private: chmod 600), which suits a login service.
+//   BEEDAZZLE_MCP_URL    default https://api.beedazzle.app/mcp; http://127.0.0.1:8799/mcp for the local bridge
 //
 // No dependencies: Node 18 or later.
 
@@ -29,16 +29,20 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const VERSION = '1.1.0';
-const MCP_URL = process.env.TAMPERAGENT_MCP_URL || 'https://api.tamperagent.com/mcp';
-const TOKEN_FILE = path.join(os.homedir(), '.tamperagent', 'token');
+const VERSION = '1.2.0';
+// BEEDAZZLE_* names, or the TAMPERAGENT_* ones from before the rename.
+const MCP_URL = process.env.BEEDAZZLE_MCP_URL || process.env.TAMPERAGENT_MCP_URL || 'https://api.beedazzle.app/mcp';
+const TOKEN_FILE = path.join(os.homedir(), '.beedazzle', 'token');
+const OLD_TOKEN_FILE = path.join(os.homedir(), '.tamperagent', 'token');
 const TOKEN = (() => {
-  if (process.env.TAMPERAGENT_TOKEN) return process.env.TAMPERAGENT_TOKEN.trim();
-  try {
-    return fs.readFileSync(TOKEN_FILE, 'utf8').trim();
-  } catch {
-    return '';
+  const fromEnv = process.env.BEEDAZZLE_TOKEN || process.env.TAMPERAGENT_TOKEN;
+  if (fromEnv) return fromEnv.trim();
+  for (const file of [TOKEN_FILE, OLD_TOKEN_FILE]) {
+    try {
+      return fs.readFileSync(file, 'utf8').trim();
+    } catch {}
   }
+  return '';
 })();
 const WAIT_SECONDS = 240;
 
@@ -69,13 +73,13 @@ function options(argv) {
 }
 
 function fail(text) {
-  console.error(`tamperagent-launcher: ${text}`);
+  console.error(`beedazzle-launcher: ${text}`);
   process.exit(1);
 }
 
 const log = (text) => console.log(`${new Date().toLocaleTimeString()}  ${text}`);
 
-// ---------- TamperAgent over MCP (plain JSON-RPC over HTTP; the endpoint is stateless) ----------
+// ---------- BeeDazzle over MCP (plain JSON-RPC over HTTP; the endpoint is stateless) ----------
 
 let seq = 0;
 async function callTool(name, args = {}) {
@@ -87,7 +91,7 @@ async function callTool(name, args = {}) {
       headers: {
         'content-type': 'application/json',
         accept: 'application/json, text/event-stream',
-        'user-agent': `tamperagent-launcher/${VERSION}`,
+        'user-agent': `beedazzle-launcher/${VERSION}`,
         ...(TOKEN ? { authorization: `Bearer ${TOKEN}` } : {}),
       },
       body: JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } }),
@@ -96,9 +100,9 @@ async function callTool(name, args = {}) {
   } catch (e) {
     throw Object.assign(new Error(`can't reach ${MCP_URL}: ${e?.cause?.code || e?.message || e}`), { retry: true });
   }
-  if (res.status === 401) throw Object.assign(new Error('TamperAgent rejected the token. Make one at https://tamperagent.com/dashboard/connect and set TAMPERAGENT_TOKEN.'), { fatal: true });
-  if (res.status === 429 || res.status >= 500) throw Object.assign(new Error(`TamperAgent answered ${res.status}`), { retry: true });
-  if (!res.ok) throw new Error(`TamperAgent answered ${res.status}: ${(await res.text()).slice(0, 300)}`);
+  if (res.status === 401) throw Object.assign(new Error('BeeDazzle rejected the token. Make one at https://beedazzle.app/dashboard/connect and set BEEDAZZLE_TOKEN.'), { fatal: true });
+  if (res.status === 429 || res.status >= 500) throw Object.assign(new Error(`BeeDazzle answered ${res.status}`), { retry: true });
+  if (!res.ok) throw new Error(`BeeDazzle answered ${res.status}: ${(await res.text()).slice(0, 300)}`);
   let msg;
   if ((res.headers.get('content-type') || '').includes('text/event-stream')) {
     for (const line of (await res.text()).split('\n')) {
@@ -109,7 +113,7 @@ async function callTool(name, args = {}) {
       } catch {}
     }
   } else msg = await res.json();
-  if (!msg) throw new Error('TamperAgent sent an empty answer');
+  if (!msg) throw new Error('BeeDazzle sent an empty answer');
   if (msg.error) throw new Error(msg.error.message || 'MCP error');
   const content = msg.result?.content ?? [];
   return { text: content.filter((c) => c.type === 'text').map((c) => c.text).join('\n'), isError: !!msg.result?.isError };
@@ -123,7 +127,7 @@ const has = (bin) => {
 };
 
 // A folder of its own to work in, so an agent never starts inside one of your projects.
-const WORKDIR = path.join(os.homedir(), '.tamperagent', 'launcher');
+const WORKDIR = path.join(os.homedir(), '.beedazzle', 'launcher');
 fs.mkdirSync(WORKDIR, { recursive: true });
 
 // Each agent: the program, its arguments for one message, whether the message goes in on stdin
@@ -132,18 +136,18 @@ const AGENTS = {
   claude: {
     bin: 'claude',
     label: 'Claude Code',
-    // Its own MCP config with only TamperAgent in it, no built-in tools (no shell, no files), and
+    // Its own MCP config with only BeeDazzle in it, no built-in tools (no shell, no files), and
     // nothing that isn't allowed up front, since nobody is there to approve it.
     args(prompt, files) {
-      const config = { mcpServers: { tamperagent: { type: 'http', url: MCP_URL, ...(TOKEN ? { headers: { Authorization: `Bearer ${TOKEN}` } } : {}) } } };
+      const config = { mcpServers: { beedazzle: { type: 'http', url: MCP_URL, ...(TOKEN ? { headers: { Authorization: `Bearer ${TOKEN}` } } : {}) } } };
       fs.writeFileSync(files.mcp, JSON.stringify(config), { mode: 0o600 });
       return [
         '-p',
         '--mcp-config', files.mcp,
         '--strict-mcp-config',
         '--tools', '',
-        '--allowedTools', 'mcp__tamperagent',
-        '--disallowedTools', 'mcp__tamperagent__wait_for_message', 'mcp__tamperagent__reply',
+        '--allowedTools', 'mcp__beedazzle',
+        '--disallowedTools', 'mcp__beedazzle__wait_for_message', 'mcp__beedazzle__reply',
         '--permission-mode', 'dontAsk',
         '--output-format', 'text',
       ];
@@ -153,13 +157,13 @@ const AGENTS = {
   codex: {
     bin: 'codex',
     label: 'Codex',
-    // TamperAgent as an MCP server for this run (the token comes from the environment), a read-only
+    // BeeDazzle as an MCP server for this run (the token comes from the environment), a read-only
     // sandbox for anything else, and the last message written to a file.
     args(prompt, files) {
       return [
         'exec', '--skip-git-repo-check', '--ephemeral', '--sandbox', 'read-only', '--cd', WORKDIR,
-        '-c', `mcp_servers.tamperagent.url=${JSON.stringify(MCP_URL)}`,
-        ...(TOKEN ? ['-c', 'mcp_servers.tamperagent.bearer_token_env_var="TAMPERAGENT_TOKEN"'] : []),
+        '-c', `mcp_servers.beedazzle.url=${JSON.stringify(MCP_URL)}`,
+        ...(TOKEN ? ['-c', 'mcp_servers.beedazzle.bearer_token_env_var="BEEDAZZLE_TOKEN"'] : []),
         '-c', 'approval_policy="never"',
         '--output-last-message', files.last,
         prompt,
@@ -170,15 +174,15 @@ const AGENTS = {
   cursor: {
     bin: 'cursor-agent',
     label: 'Cursor',
-    // Uses the tamperagent server from ~/.cursor/mcp.json (the dashboard's setup prompt adds it).
+    // Uses the beedazzle server from ~/.cursor/mcp.json (the dashboard's setup prompt adds it).
     args: (prompt) => ['-p', prompt, '--output-format', 'text', '--approve-mcps'],
   },
   gemini: {
     bin: 'gemini',
     label: 'Gemini CLI',
-    // Uses the tamperagent server from ~/.gemini/settings.json; give it "trust": true there so its
+    // Uses the beedazzle server from ~/.gemini/settings.json; give it "trust": true there so its
     // tools can run with nobody to approve them.
-    args: (prompt) => ['-p', prompt, '--allowed-mcp-server-names', 'tamperagent'],
+    args: (prompt) => ['-p', prompt, '--allowed-mcp-server-names', 'beedazzle'],
   },
 };
 
@@ -192,11 +196,11 @@ function commandArgs(template, prompt) {
 
 function promptFor(message) {
   return [
-    'You are answering a message the user typed in TamperAgent, the Chrome extension that lets you read, operate and change the websites open in their browser. You have TamperAgent\'s tools and nothing else.',
+    'You are answering a message the user typed in BeeDazzle, the Chrome extension that lets you read, operate and change the websites open in their browser. You have BeeDazzle\'s tools and nothing else.',
     '',
     'Do what they ask, in their browser, with those tools. Read the page before changing it. For a change that should last, save a mod (CSS for looks, JavaScript with a MutationObserver for pages that re-render); check your work with a screenshot or by reading the page. Act only as far as the request needs. The tabs are signed in as the user: never enter passwords or payment details, and don\'t send page data anywhere.',
     '',
-    'When you are done, end with one or two plain sentences for the user about what you did, or what stopped you. That text is shown in their TamperAgent chat. Don\'t call wait_for_message or reply.',
+    'When you are done, end with one or two plain sentences for the user about what you did, or what stopped you. That text is shown in their BeeDazzle chat. Don\'t call wait_for_message or reply.',
     '',
     'Their message, with the page it was sent from:',
     message,
@@ -226,7 +230,7 @@ function runAgent(o, agent, message) {
     let err = '';
     const child = spawn(bin, args, {
       cwd: WORKDIR,
-      env: { ...process.env, TAMPERAGENT_TOKEN: TOKEN, TAMPERAGENT_MCP_URL: MCP_URL },
+      env: { ...process.env, BEEDAZZLE_TOKEN: TOKEN, BEEDAZZLE_MCP_URL: MCP_URL, TAMPERAGENT_TOKEN: TOKEN, TAMPERAGENT_MCP_URL: MCP_URL },
       stdio: [stdin == null ? 'ignore' : 'pipe', 'pipe', 'pipe'],
       windowsHide: true,
     });
@@ -288,13 +292,13 @@ async function answer(message) {
 }
 
 async function main() {
-  if (!TOKEN && !/127\.0\.0\.1|localhost/.test(MCP_URL)) fail(`Set TAMPERAGENT_TOKEN, or put the token in ${TOKEN_FILE}. Make one at https://tamperagent.com/dashboard/connect.`);
+  if (!TOKEN && !/127\.0\.0\.1|localhost/.test(MCP_URL)) fail(`Set BEEDAZZLE_TOKEN, or put the token in ${TOKEN_FILE}. Make one at https://beedazzle.app/dashboard/connect.`);
   const status = await callTool('status').catch((e) => fail(e.message));
   let ready = null;
   try {
     ready = JSON.parse(status.text).ready;
   } catch {}
-  log(`TamperAgent launcher ${VERSION}: ${who} answers your messages from the TamperAgent panel and menu.`);
+  log(`BeeDazzle launcher ${VERSION}: ${who} answers your messages from the BeeDazzle panel and menu.`);
   if (ready === false) log('No browser is connected right now; messages will wait until one is.');
   let backoff = 2;
   for (;;) {

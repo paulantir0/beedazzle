@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Make the tamperagent.com zone at Porkbun match ops/dns/desired.sh (records.json + ops/email/dns-records.json).
+# Make a zone at Porkbun match ops/dns/desired.sh: records.json (beedazzle.app) + ops/email/dns-records.json.
+# For the old domain: DNS_RECORDS=ops/dns/records.tamperagent.com.json EMAIL_RECORDS=ops/email/dns-records.tamperagent.com.json
 #
 #   ops/dns/porkbun-apply.sh             dry run (default): print the plan, change nothing
 #   ops/dns/porkbun-apply.sh --apply     make the changes, then re-read the zone

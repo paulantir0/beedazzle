@@ -1,6 +1,7 @@
-/* The "Get set up" page (/docs). Same voice as the landing: the system font, big tight headings,
-   rounded tiles on the soft surface and one violet tint. A list of the sections stays in view on the
-   left of a wide window and sits above the text on a narrow one. Colors come from tokens only. */
+/* The "Get set up" page (/docs). Same voice as the landing: Fraunces headings, tight and soft, tiles
+   on the soft surface, honey for the main action and the step numbers; the text itself in the sans.
+   A list of the sections stays in view on the left of a wide window and sits above the text on a
+   narrow one. Colors come from tokens only. */
 
 .docs {
   --docs-edge: clamp(16px, 5vw, 48px);
@@ -10,7 +11,7 @@
   min-height: 100dvh;
   background: var(--color-canvas);
   color: var(--color-ink);
-  font-family: var(--font-display);
+  font-family: var(--font-sans);
 }
 
 .docs > :not(.docs-nav) {
@@ -25,7 +26,7 @@
   position: sticky;
   top: 0;
   z-index: 10;
-  border-bottom: 1px solid rgba(var(--color-ink-rgb), 0.08);
+  border-bottom: 1px solid var(--color-border);
   background: var(--material-bar);
   -webkit-backdrop-filter: var(--material-blur);
   backdrop-filter: var(--material-blur);
@@ -56,12 +57,13 @@
 .docs-nav-links {
   display: flex;
   align-items: center;
-  gap: var(--space-5);
+  gap: var(--space-4);
 }
 
 .docs-nav-link {
   color: var(--color-ink-secondary);
   font-size: 13px;
+  white-space: nowrap;
 }
 
 .docs-nav-link:hover {
@@ -73,11 +75,11 @@
   align-items: center;
   justify-content: center;
   flex: none;
-  height: 40px;
-  padding: 0 20px;
-  border-radius: var(--radius-pill);
-  background: var(--color-brand-action);
-  color: var(--color-on-action);
+  height: 44px;
+  padding: 0 22px;
+  border-radius: var(--radius-xs);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
   font-size: 15px;
   font-weight: 500;
   white-space: nowrap;
@@ -87,12 +89,12 @@
 }
 
 .docs-pill:hover {
-  background: var(--color-brand-action-hover);
-  color: var(--color-on-action);
+  background: var(--color-accent-hover);
+  color: var(--color-on-accent);
 }
 
 .docs-pill:active {
-  background: var(--color-brand-action-pressed);
+  background: var(--color-accent-pressed);
   transform: scale(0.97);
 }
 
@@ -114,19 +116,18 @@
   font-weight: 500;
 }
 
-/* The page title is set like the landing's headings: the serif, fading to grey. */
+/* The page title is set like the landing's headings: Fraunces, soft, wonky and tight. */
 .docs-title {
   margin-top: var(--space-3);
   padding-bottom: 0.08em;
-  background: var(--text-fade);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: var(--color-ink);
   font-family: var(--font-serif);
+  font-optical-sizing: auto;
+  font-variation-settings: 'opsz' 144, 'SOFT' 100, 'WONK' 1;
   font-size: clamp(52px, 7.6vw, 96px);
-  font-weight: 400;
-  line-height: 0.98;
-  letter-spacing: -0.012em;
+  font-weight: 600;
+  line-height: 1.02;
+  letter-spacing: -0.05em;
 }
 
 .docs-sub {
@@ -190,9 +191,9 @@
 }
 
 .docs-toc-list a.active {
-  border-left-color: var(--color-brand-action);
-  color: var(--color-brand-action);
-  font-weight: 500;
+  border-left-color: var(--color-accent-strong);
+  color: var(--color-ink);
+  font-weight: 600;
 }
 
 /* ---- sections ---- */
@@ -211,21 +212,33 @@
   margin-top: clamp(72px, 12vh, 128px);
 }
 
+.docs-h2,
+.docs-h3,
+.docs-tile-title {
+  font-family: var(--font-serif);
+  font-optical-sizing: auto;
+  font-variation-settings: var(--serif-display);
+  font-weight: 500;
+  text-wrap: balance;
+}
+
 .docs-h2 {
   font-size: clamp(30px, 3.8vw, 44px);
-  font-weight: 700;
-  line-height: 1.08;
-  letter-spacing: -0.03em;
-  text-wrap: balance;
+  line-height: 1.1;
+  letter-spacing: -0.045em;
 }
 
 .docs-h3 {
   margin-top: clamp(48px, 8vh, 80px);
   font-size: clamp(23px, 2.6vw, 30px);
-  font-weight: 700;
-  line-height: 1.12;
-  letter-spacing: -0.025em;
-  text-wrap: balance;
+  line-height: 1.14;
+  letter-spacing: -0.035em;
+}
+
+/* Smaller headings keep Fraunces' text cut: steadier strokes and room between the words. */
+.docs-tile-title {
+  font-variation-settings: var(--serif-text);
+  font-weight: 600;
 }
 
 .docs-lede {
@@ -285,8 +298,7 @@
 
 .docs-tile-title {
   font-size: clamp(20px, 2vw, 23px);
-  font-weight: 600;
-  line-height: 1.15;
+  line-height: 1.18;
   letter-spacing: -0.02em;
 }
 
@@ -356,8 +368,8 @@
   width: 28px;
   height: 28px;
   border-radius: var(--radius-pill);
-  background: var(--color-brand-subtle);
-  color: var(--color-brand-action);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
   font-size: 14px;
   font-weight: 700;
   letter-spacing: 0;
@@ -667,6 +679,11 @@
 }
 
 @media (max-width: 560px) {
+  /* Room for the theme toggle: Dashboard leads to sign-in anyway. */
+  .docs-nav-link {
+    display: none;
+  }
+
   .docs-steps > li {
     padding-left: 40px;
   }

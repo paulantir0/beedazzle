@@ -1,6 +1,6 @@
-// TamperAgent API server. Caddy terminates TLS in front of it and routes:
-//   tamperagent.com/api/*  -> the website API (session cookie)
-//   api.tamperagent.com/*  -> MCP, OAuth, extension linking and the browser relay
+// BeeDazzle API server. Caddy terminates TLS in front of it and routes:
+//   beedazzle.app/api/*  -> the website API (session cookie)
+//   api.beedazzle.app/*  -> MCP, OAuth, extension linking and the browser relay
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -61,7 +61,7 @@ export function createApp({ dbFile } = {}) {
       return sendJson(res, 200, out ?? { ok: true }, ctx.setCookie ? { 'set-cookie': ctx.setCookie } : {});
     }
 
-    // ---- everything below is api.tamperagent.com: no cookies, open CORS ----
+    // ---- everything below is api.beedazzle.app: no cookies, open CORS ----
     if (req.method === 'OPTIONS') {
       res.writeHead(204, OPEN_CORS);
       return res.end();
@@ -89,7 +89,7 @@ export function createApp({ dbFile } = {}) {
     if (p === '/v1/device/start' && req.method === 'POST') return sendJson(res, 200, device.start(await readParams(req), ip, ua));
     if (p === '/v1/device/poll' && req.method === 'POST') return sendJson(res, 200, device.poll(await readParams(req), ip, ua));
     if (p === '/' && req.method === 'GET') {
-      return sendJson(res, 200, { name: 'TamperAgent API', mcp: `${config.apiUrl}/mcp`, docs: `${config.webUrl}/dashboard/connect` });
+      return sendJson(res, 200, { name: 'BeeDazzle API', mcp: `${config.apiUrl}/mcp`, docs: `${config.webUrl}/dashboard/connect` });
     }
     return sendJson(res, 404, { error: 'Not found.', code: 'not_found' });
   }
@@ -134,7 +134,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const dbFile = path.join(config.dataDir, 'tamperagent.db');
   const app = createApp({ dbFile });
   app.server.listen(config.port, config.bind, () => {
-    console.log(`TamperAgent API on http://${config.bind}:${config.port} (web ${config.webUrl}, api ${config.apiUrl}${config.resendKey ? '' : ', emails logged not sent'})`);
+    console.log(`BeeDazzle API on http://${config.bind}:${config.port} (web ${config.webUrl}, api ${config.apiUrl}${config.resendKey ? '' : ', emails logged not sent'})`);
   });
   app.maintain();
   setInterval(app.maintain, 6 * 3600_000).unref();

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// Zips extension/ into a folder named "tamperagent" inside the archive, for people who install it
-// with Load unpacked. The website serves the result at /download/tamperagent-extension.zip (web's
+// Zips extension/ into a folder named "beedazzle" inside the archive, for people who install it
+// with Load unpacked. The website serves the result at /download/beedazzle-extension.zip (web's
 // prebuild runs this). With --store it writes the Chrome Web Store upload instead: manifest.json at
-// the root of the zip, to dist/tamperagent-<version>.zip unless an output path is given.
+// the root of the zip, to dist/beedazzle-<version>.zip unless an output path is given.
 //   node scripts/pack-extension.mjs [out.zip]
 //   node scripts/pack-extension.mjs --store [out.zip]
 // No dependencies: a plain zip writer (deflate via zlib, CRC from zlib.crc32), with fixed
@@ -17,8 +17,8 @@ const args = process.argv.slice(2);
 const store = args.includes('--store');
 const outArg = args.find((a) => a !== '--store');
 const { version } = JSON.parse(fs.readFileSync(path.join(src, 'manifest.json'), 'utf8'));
-const out = path.resolve(outArg ?? path.join(root, store ? `dist/tamperagent-${version}.zip` : 'web/public/download/tamperagent-extension.zip'));
-const PREFIX = store ? '' : 'tamperagent/';
+const out = path.resolve(outArg ?? path.join(root, store ? `dist/beedazzle-${version}.zip` : 'web/public/download/beedazzle-extension.zip'));
+const PREFIX = store ? '' : 'beedazzle/';
 // 2026-01-01 00:00 in DOS time.
 const DOS_TIME = 0;
 const DOS_DATE = ((2026 - 1980) << 9) | (1 << 5) | 1;

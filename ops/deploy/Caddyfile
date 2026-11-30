@@ -1,4 +1,4 @@
-# /etc/caddy/Caddyfile on the TamperAgent server. Caddy gets and renews the TLS certificates.
+# /etc/caddy/Caddyfile on the BeeDazzle server (formerly TamperAgent). Caddy gets and renews the TLS certificates.
 # The API trusts only the X-Real-IP header set here, so clients can't fake their address.
 {
 	servers {
@@ -25,7 +25,8 @@
 	}
 }
 
-tamperagent.com {
+# The website: the built site, with /api proxied to the API so the session cookie stays first-party.
+(site) {
 	import hardening
 	encode zstd gzip
 	header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
@@ -50,11 +51,8 @@ tamperagent.com {
 	}
 }
 
-www.tamperagent.com {
-	redir https://tamperagent.com{uri} permanent
-}
-
-api.tamperagent.com {
+# The API, MCP endpoint and browser relay.
+(api) {
 	import hardening
 	request_body {
 		max_size 8MB
@@ -67,4 +65,26 @@ api.tamperagent.com {
 			write_timeout 6m
 		}
 	}
+}
+
+beedazzle.app {
+	import site
+}
+
+www.beedazzle.app {
+	redir https://beedazzle.app{uri} permanent
+}
+
+api.beedazzle.app {
+	import api
+}
+
+# The old name: the site redirects to beedazzle.app, and the API keeps answering on api.tamperagent.com
+# for extensions and agents set up before the rename.
+tamperagent.com, www.tamperagent.com {
+	redir https://beedazzle.app{uri} permanent
+}
+
+api.tamperagent.com {
+	import api
 }

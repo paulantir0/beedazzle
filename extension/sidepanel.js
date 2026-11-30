@@ -1,4 +1,4 @@
-// TamperAgent side panel: the chat UI, the per-site list of mods, and settings.
+// BeeDazzle side panel: the chat UI, the per-site list of mods, and settings.
 // In API mode (the user's own key for Anthropic, OpenAI, Google or OpenRouter) the panel runs the
 // conversation itself. In local-agent mode it sends the
 // user's messages to the bridge, and the background worker carries out the agent's requests;
@@ -13,7 +13,7 @@ const $ = (id) => document.getElementById(id);
 const J = JSON.stringify;
 
 const state = {
-  brain: 'cloud',        // 'cloud' or 'local': the user's agents answer (through TamperAgent Cloud or the local bridge); 'api': a model with the user's key
+  brain: 'cloud',        // 'cloud' or 'local': the user's agents answer (through BeeDazzle Cloud or the local bridge); 'api': a model with the user's key
   bridge: null,          // { connected, agentListening } as reported by the background worker
   waiting: null,         // the "waiting for the agent" line in local mode
   rendered: new Map(),   // local-agent log entry id -> its element in the chat
@@ -224,7 +224,7 @@ function renderAgentStatus() {
   let text;
   if (!s) [tone, text] = ['', 'Connecting…'];
   else if (cloud && !s.linked) [tone, text] = ['bad', 'This browser isn\'t linked yet: open settings to link it'];
-  else if (!s.connected) [tone, text] = ['bad', cloud ? 'Reconnecting to TamperAgent…' : 'Bridge not running: npm run bridge'];
+  else if (!s.connected) [tone, text] = ['bad', cloud ? 'Reconnecting to BeeDazzle…' : 'Bridge not running: npm run bridge'];
   else if (s.agentListening) [tone, text] = ['ok', cloud ? `Connected${s.email ? ` as ${s.email}` : ''}. Your agent is listening` : 'Local agent connected'];
   else [tone, text] = ['warn', cloud ? `Connected${s.email ? ` as ${s.email}` : ''}. No agent listening right now` : 'Bridge running, no agent listening yet'];
   el.className = `agent-status ${tone}`;
@@ -245,9 +245,9 @@ function renderCloud() {
     code.textContent = s.linking.user_code;
     p.append(code);
   } else if (linked) {
-    p.textContent = `Linked${s.email ? ` to ${s.email}` : ''}. Your agents connect to https://api.tamperagent.com/mcp; set them up from the dashboard.`;
+    p.textContent = `Linked${s.email ? ` to ${s.email}` : ''}. Your agents connect to https://api.beedazzle.app/mcp; set them up from the dashboard.`;
   } else {
-    p.textContent = s.notice ?? 'Link this browser to your TamperAgent account so your agents (Claude Code, Codex, ChatGPT, Claude…) can work in it from anywhere.';
+    p.textContent = s.notice ?? 'Link this browser to your BeeDazzle account so your agents (Claude Code, Codex, ChatGPT, Claude…) can work in it from anywhere.';
   }
 }
 
@@ -258,7 +258,7 @@ async function send(text) {
   if (!text || state.running) return;
   const tab = await activeTab();
   if (!editable(tab)) {
-    addLine('notice error', "TamperAgent can't change this page. Open a regular website and try again.");
+    addLine('notice error', "BeeDazzle can't change this page. Open a regular website and try again.");
     return;
   }
   $('input').value = '';
@@ -288,7 +288,7 @@ function renderComposer() {
     : state.brain === 'cloud' && s && !s.linked
       ? 'Link this browser first (settings)'
       : state.brain === 'cloud' && s && !s.connected
-        ? 'Reconnecting to TamperAgent…'
+        ? 'Reconnecting to BeeDazzle…'
         : state.brain === 'local' && s && !s.connected
           ? 'Start the bridge first: npm run bridge'
           : state.brain === 'api' && !currentKey()
@@ -563,7 +563,7 @@ async function init() {
     try {
       where = new URL(entry.url).host || where;
     } catch {}
-    addLine('notice error', `“${entry.modName}” hit an error on ${where}. Mention it in your next message and TamperAgent will try to fix it.`);
+    addLine('notice error', `“${entry.modName}” hit an error on ${where}. Mention it in your next message and BeeDazzle will try to fix it.`);
   });
 
   // Chrome doesn't tell the panel when user scripts get allowed, so check while the banner shows.

@@ -73,9 +73,9 @@ export function createMcp({ sec, tokens, relay, limit }) {
   function statusHint(browsers) {
     const setup = `${config.webUrl}/dashboard/setup`;
     const live = browsers.filter((b) => b.connected);
-    if (!browsers.length) return `No browser is linked yet. Ask the user to add the TamperAgent extension to Chrome and link it: the steps are at ${setup}.`;
+    if (!browsers.length) return `No browser is linked yet. Ask the user to add the BeeDazzle extension to Chrome and link it: the steps are at ${setup}.`;
     if (!live.length) return 'No linked browser is connected right now. Ask the user to open Chrome (the extension connects on its own).';
-    if (live.every((b) => b.user_scripts === false)) return `Connected, but saved mods can't run: Chrome's "Allow User Scripts" switch is off for TamperAgent. Reading and acting work. Tell the user to turn it on (chrome://extensions, TamperAgent, Details); ${setup} shows how.`;
+    if (live.every((b) => b.user_scripts === false)) return `Connected, but saved mods can't run: Chrome's "Allow User Scripts" switch is off for BeeDazzle. Reading and acting work. Tell the user to turn it on (chrome://extensions, BeeDazzle, Details); ${setup} shows how.`;
     return 'Ready. Page tools act on the user\'s current tab unless you pass tab_id.';
   }
 
@@ -148,8 +148,8 @@ export function createMcp({ sec, tokens, relay, limit }) {
     const auth = secret ? tokens.resolve(secret, ip, ua, 'mcp') : null;
     if (!auth || auth.kind === 'browser') {
       if (secret) limit(`mcp:bad:${ip}`, 30, 600_000) || (await new Promise((r) => setTimeout(r, 1000)));
-      return sendJson(res, 401, { error: 'A TamperAgent token is required.', code: 'unauthorized' }, {
-        'www-authenticate': `Bearer realm="tamperagent", resource_metadata="${config.apiUrl}/.well-known/oauth-protected-resource"`,
+      return sendJson(res, 401, { error: 'A BeeDazzle token is required.', code: 'unauthorized' }, {
+        'www-authenticate': `Bearer realm="beedazzle", resource_metadata="${config.apiUrl}/.well-known/oauth-protected-resource"`,
       });
     }
     if (!limit(`mcp:${auth.actor.id}`, 1200, 60_000)) return sendJson(res, 429, { error: 'Too many requests for this token.', code: 'rate_limited' }, { 'retry-after': '10' });
@@ -164,7 +164,7 @@ export function createMcp({ sec, tokens, relay, limit }) {
     }
 
     const ctx = { ip, ua };
-    const server = new Server({ name: 'tamperagent', version: VERSION }, { capabilities: { tools: {} }, instructions: SERVER_INSTRUCTIONS });
+    const server = new Server({ name: 'beedazzle', version: VERSION }, { capabilities: { tools: {} }, instructions: SERVER_INSTRUCTIONS });
     server.setRequestHandler(ListToolsRequestSchema, async () => ({
       tools: TOOLS.filter((t) => t.name === 'batch' || auth.scopes.includes(t.scope)).map((t) => ({
         name: t.name, description: t.description, inputSchema: t.inputSchema,

@@ -34,10 +34,10 @@ export function createAuth({ h, sec, limit }) {
     if (user) sec.record(user.id, { action: 'code_sent', ip, actor: { type: 'web' }, ua });
     await sendEmail({
       to: email,
-      subject: `Your TamperAgent code: ${code}`,
-      text: `Your TamperAgent sign-in code is ${code}\n\nOr open this link: ${url}\n\nIt expires in ${LIMITS.loginMinutes} minutes. Requested from ${ip}. If you didn't ask for it, ignore this email.`,
+      subject: `Your BeeDazzle code: ${code}`,
+      text: `Your BeeDazzle sign-in code is ${code}\n\nOr open this link: ${url}\n\nIt expires in ${LIMITS.loginMinutes} minutes. Requested from ${ip}. If you didn't ask for it, ignore this email.`,
       html: layout([
-        { text: 'Your TamperAgent sign-in code:' },
+        { text: 'Your BeeDazzle sign-in code:' },
         { code },
         { link: url, label: 'Or sign in with this link' },
         { muted: `It expires in ${LIMITS.loginMinutes} minutes. Requested from ${ip}. If you didn't ask for it, ignore this email.` },

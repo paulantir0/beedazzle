@@ -25,11 +25,11 @@ export const TOOLS = [
   // ---- server-side ----
   { name: 'status', scope: 'read', where: 'server', description: 'Which browsers are linked and connected, and your token\'s permissions. Call first if anything fails.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
   { name: 'browsers', scope: 'read', where: 'server', description: 'List the user\'s linked browsers (id, name, connected, last seen).', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
-  { name: 'wait_for_message', scope: 'read', where: 'server', description: 'Wait for the next message the user types in the TamperAgent panel or keybind menu. Returns the message with its page and that page\'s saved mods, or a note that none arrived in time.', inputSchema: { type: 'object', properties: { timeout_seconds: { type: 'integer', minimum: 1, maximum: 300, description: 'Default 60.' } }, additionalProperties: false } },
+  { name: 'wait_for_message', scope: 'read', where: 'server', description: 'Wait for the next message the user types in the BeeDazzle panel or keybind menu. Returns the message with its page and that page\'s saved mods, or a note that none arrived in time.', inputSchema: { type: 'object', properties: { timeout_seconds: { type: 'integer', minimum: 1, maximum: 300, description: 'Default 60.' } }, additionalProperties: false } },
   { name: 'batch', scope: 'read', where: 'server', description: 'Run several tool calls in one round trip, in order. Each needs its own permission. Returns every result.', inputSchema: { type: 'object', properties: { calls: { type: 'array', maxItems: 25, items: { type: 'object', properties: { tool: { type: 'string' }, args: { type: 'object' } }, required: ['tool'], additionalProperties: false } }, stop_on_error: { type: 'boolean', description: 'Default false.' } }, required: ['calls'], additionalProperties: false } },
 
   // ---- chat ----
-  { name: 'reply', scope: 'read', where: 'browser', description: 'Show a message from you in the user\'s TamperAgent chat.', inputSchema: obj({ text: { type: 'string' } }, ['text']) },
+  { name: 'reply', scope: 'read', where: 'browser', description: 'Show a message from you in the user\'s BeeDazzle chat.', inputSchema: obj({ text: { type: 'string' } }, ['text']) },
 
   // ---- tabs ----
   { name: 'list_tabs', scope: 'read', where: 'browser', description: 'Every open tab in every window (id, title, URL, active) and which one the user is looking at.', inputSchema: obj({}) },
@@ -64,7 +64,7 @@ export const TOOLS = [
 
 export const TOOL_BY_NAME = new Map(TOOLS.map((t) => [t.name, t]));
 
-export const SERVER_INSTRUCTIONS = `TamperAgent connects you to the user's own Chrome: read and act on any tab, save mods (CSS/JS that keeps changing a site on every visit), and debug pages (network, console, DevTools protocol).
+export const SERVER_INSTRUCTIONS = `BeeDazzle connects you to the user's own Chrome: read and act on any tab, save mods (CSS/JS that keeps changing a site on every visit), and debug pages (network, console, DevTools protocol).
 
 Chat loop: wait_for_message, do the work, reply in a sentence or two, wait again.
 Be efficient: batch several calls into one; find gives selectors for "the X button"; get_page mode "text" for reading; screenshot to check visual changes; prefer CSS mods for visual changes and MutationObserver in JS mods for pages that re-render.

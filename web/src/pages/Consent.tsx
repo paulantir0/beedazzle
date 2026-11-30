@@ -58,7 +58,7 @@ export function Consent() {
     try {
       const { redirect } = allow ? await api.approveOAuth(req.id) : await api.denyOAuth(req.id)
       const target = safeRedirect(redirect)
-      if (!target) throw new Error('The app sent an address TamperAgent will not open.')
+      if (!target) throw new Error('The app sent an address BeeDazzle will not open.')
       setState({ kind: 'leaving', host: req.client.redirect_host, allowed: allow })
       window.location.assign(target)
     } catch (e) {
@@ -70,7 +70,7 @@ export function Consent() {
   if (meError) {
     return (
       <Solo>
-        <h1 className="solo-title">Could not reach TamperAgent</h1>
+        <h1 className="solo-title">Could not reach BeeDazzle</h1>
         <p className="solo-body">{meError}</p>
         <div className="solo-actions">
           <button className="btn btn-primary" onClick={retry}>
@@ -109,7 +109,7 @@ export function Consent() {
     return (
       <Solo foot={foot}>
         <h1 className="solo-title">{state.kind === 'gone' ? 'This request has expired' : 'Could not load this request'}</h1>
-        <p className="solo-body">{state.kind === 'gone' ? 'Go back to the app you were connecting and add TamperAgent again.' : state.message}</p>
+        <p className="solo-body">{state.kind === 'gone' ? 'Go back to the app you were connecting and add BeeDazzle again.' : state.message}</p>
         <div className="solo-actions">
           {state.kind === 'error' ? (
             <button className="btn btn-primary" onClick={() => setAttempt((n) => n + 1)}>
@@ -128,7 +128,7 @@ export function Consent() {
   const { req } = state
   return (
     <Solo foot={foot}>
-      <h1 className="solo-title">Allow {req.client.name} to use TamperAgent?</h1>
+      <h1 className="solo-title">Allow {req.client.name} to use BeeDazzle?</h1>
       <p className="solo-body">
         {req.client.name} will act as an agent in the browsers linked to your account. It will be able to:
       </p>

@@ -1,4 +1,4 @@
-// Mods: how TamperAgent stores site changes and turns them into Chrome user scripts.
+// Mods: how BeeDazzle stores site changes and turns them into Chrome user scripts.
 // A mod is { id, name, matches: [match patterns], css, js, enabled, createdAt, updatedAt },
 // kept in chrome.storage.local under "mods" (an object keyed by id).
 
@@ -17,7 +17,7 @@ export function newModId() {
 }
 
 // chrome.userScripts only exists once the user turns on "Allow User Scripts" for this
-// extension (chrome://extensions → TamperAgent → Details).
+// extension (chrome://extensions → BeeDazzle → Details).
 export function userScriptsOn() {
   try {
     chrome.userScripts.getScripts().catch(() => {});
@@ -51,7 +51,7 @@ export function jsCode(mod) {
 ${mod.js}
 })().then(() => ({ ok: true }), (e) => {
   const message = String((e && e.stack) || e);
-  console.error('[TamperAgent] ' + ${J(mod.name)} + ':', e);
+  console.error('[BeeDazzle] ' + ${J(mod.name)} + ':', e);
   try { chrome.runtime.sendMessage({ tamperagent: 'error', mod: ${J(mod.id)}, message, url: location.href }); } catch {}
   return { ok: false, error: message };
 })`;
@@ -80,7 +80,7 @@ export function toUserScripts(mod) {
 // Makes Chrome's registered user scripts match the enabled mods in storage.
 // Returns a list of registration errors (for example an invalid match pattern).
 export async function registerAll() {
-  if (!userScriptsOn()) return ['User scripts are not allowed for TamperAgent yet.'];
+  if (!userScriptsOn()) return ['User scripts are not allowed for BeeDazzle yet.'];
   return navigator.locks.request('tamperagent-register', async () => {
     try {
       await chrome.userScripts.configureWorld({ messaging: true });

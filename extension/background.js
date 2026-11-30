@@ -1,6 +1,6 @@
-// TamperAgent background worker. It keeps Chrome's user scripts in step with the saved mods, opens
+// BeeDazzle background worker. It keeps Chrome's user scripts in step with the saved mods, opens
 // the side panel and the keybind menu, and carries out what agents ask for. Agents reach it
-// through TamperAgent Cloud (a WebSocket to api.tamperagent.com, the default) or the local MCP
+// through BeeDazzle Cloud (a WebSocket to api.beedazzle.app, the default) or the local MCP
 // bridge (development). It runs here so it keeps working with the panel closed.
 import { registerAll, editLog, getMods, userScriptsOn } from './shared.js';
 import { activeTab, editable, execTool, browserTool, describeTool, describeResult, modSummary, modsFor, readPage } from './actions.js';
@@ -10,10 +10,11 @@ import Anthropic from './lib/anthropic.mjs';
 const VERSION = chrome.runtime.getManifest().version;
 const LOCAL_BRIDGE = 'http://127.0.0.1:8799';
 const BRIDGE_HEADERS = { 'x-tamperagent-panel': '1' };
-const DEFAULT_CLOUD = 'https://api.tamperagent.com';
+// The server answers on api.tamperagent.com too; a cloudApi saved in storage still wins over this.
+const DEFAULT_CLOUD = 'https://api.beedazzle.app';
 
 chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
-const syncScripts = () => registerAll().catch((e) => console.warn('TamperAgent: registering mods failed', e));
+const syncScripts = () => registerAll().catch((e) => console.warn('BeeDazzle: registering mods failed', e));
 chrome.runtime.onInstalled.addListener(syncScripts);
 chrome.runtime.onStartup.addListener(syncScripts);
 
@@ -90,7 +91,7 @@ async function showReply(text) {
   if (lastAskTab != null) chrome.tabs.sendMessage(lastAskTab, { type: 'tamperagent-reply', text }).catch(() => {});
 }
 
-// ---------- TamperAgent Cloud ----------
+// ---------- BeeDazzle Cloud ----------
 
 let ws = null;
 let backoff = 1000;
@@ -190,7 +191,7 @@ async function linkStart() {
   const s = await settings();
   const res = await fetch(`${s.api}/v1/device/start`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ browser_name: browserName() }) });
   const d = await res.json();
-  if (!res.ok) throw new Error(d.error ?? `TamperAgent answered ${res.status}`);
+  if (!res.ok) throw new Error(d.error ?? `BeeDazzle answered ${res.status}`);
   linking = true;
   await setStatus({ mode: 'cloud', linking: { user_code: d.user_code, verification_uri: d.verification_uri, expires_at: Date.now() + d.expires_in * 1000 }, notice: null });
   chrome.tabs.create({ url: d.verification_uri });
@@ -248,7 +249,7 @@ async function localLoop() {
           if (cmd.kind === 'reload') return chrome.runtime.reload();
           const out = cmd.kind === 'reply' ? await runCommand('reply', { text: cmd.text }) : await handleCall(cmd.id, cmd.name, cmd.input);
           await fetch(`${LOCAL_BRIDGE}/ext/result`, { method: 'POST', headers: BRIDGE_HEADERS, body: JSON.stringify({ id: cmd.id, content: out.content, isError: !!out.isError, image: out.image }) }).catch(() => {});
-        })().catch((e) => console.error('TamperAgent: command failed', e));
+        })().catch((e) => console.error('BeeDazzle: command failed', e));
       }
     }
   } finally {
@@ -267,7 +268,7 @@ async function sendChat(text, tab) {
   lastAskTab = tab.id;
   const s = await settings();
   if (s.mode === 'cloud') {
-    if (!ws || ws.readyState !== 1) throw new Error(status.linked ? 'Not connected to TamperAgent right now. It reconnects on its own; try again in a moment.' : 'Link this browser to your TamperAgent account first (panel → settings).');
+    if (!ws || ws.readyState !== 1) throw new Error(status.linked ? 'Not connected to BeeDazzle right now. It reconnects on its own; try again in a moment.' : 'Link this browser to your BeeDazzle account first (panel → settings).');
     ws.send(JSON.stringify({ type: 'chat', text, url: tab.url, title: tab.title, mods, errors }));
     return { ok: true, agentListening: !!status.agentListening };
   }
@@ -283,7 +284,7 @@ async function sendChat(text, tab) {
 // API mode from the keybind menu: one self-contained turn with the chosen provider.
 async function apiAsk(text, tab) {
   const { provider, key, model } = apiSettings(await chrome.storage.local.get(API_SETTING_KEYS));
-  if (!key) return showReply(`Add your ${PROVIDERS[provider].name} API key in the TamperAgent panel settings first.`);
+  if (!key) return showReply(`Add your ${PROVIDERS[provider].name} API key in the BeeDazzle panel settings first.`);
   const mods = (await modsFor(tab)).map(modSummary);
   let page;
   try {
@@ -317,7 +318,7 @@ chrome.commands.onCommand.addListener(async (command) => {
   try {
     await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['palette.js'] });
   } catch (e) {
-    console.warn('TamperAgent: could not open the menu here', e?.message);
+    console.warn('BeeDazzle: could not open the menu here', e?.message);
   }
 });
 
@@ -387,6 +388,6 @@ chrome.runtime.onInstalled.addListener(start);
 chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   if (reason !== 'install') return;
   const s = await settings();
-  if (s.mode === 'cloud' && !s.token) linkStart().catch((e) => console.warn('TamperAgent: could not start linking', e));
+  if (s.mode === 'cloud' && !s.token) linkStart().catch((e) => console.warn('BeeDazzle: could not start linking', e));
 });
 start();

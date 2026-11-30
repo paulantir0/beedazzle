@@ -1,6 +1,6 @@
-# tamperagent.com
+# beedazzle.app
 
-The landing page, sign-in, and dashboard for TamperAgent: Vite, React 19, react-router, TypeScript.
+The landing page, sign-in, and dashboard for BeeDazzle: Vite, React 19, react-router, TypeScript.
 It talks only to the website API in [`../docs/API.md`](../docs/API.md), through one fetch wrapper
 (`src/api.ts`) that sends relative `/api/...` requests with the `ta_session` cookie.
 
@@ -20,6 +20,14 @@ npm run build      # typecheck, then build to dist/
 In plain `dev` the browser's `Origin` is `http://localhost:5197`, so the server's Origin check has
 to allow it in development.
 
+## Light and dark
+
+Every page follows the system setting unless the theme toggle (landing nav, docs bar, dashboard
+header) pins Light or Dark. The choice is kept in `localStorage` under `bd-theme`;
+`public/theme.js` applies it before the first paint (a file, because the CSP allows no inline
+script) and `src/lib/theme.ts` keeps it in step after that. Colors are `light-dark()` pairs in
+`src/styles/tokens.css`, switched by `color-scheme`, which `[data-theme]` sets.
+
 ## Mock mode
 
 `src/mock.ts` stands in for the server: demo user `demo@example.com`, six sites, about forty
@@ -34,7 +42,7 @@ Production builds compile the mock out (`__TA_MOCK__` is a build-time constant).
 
 ## Deploy
 
-`dist/` is static. Caddy serves it at `tamperagent.com`, proxies `/api/*` to the server so the
+`dist/` is static. Caddy serves it at `beedazzle.app`, proxies `/api/*` to the server so the
 session cookie stays first-party, and falls back to `index.html` for client routes (`/signin`,
 `/link`, `/oauth/consent`, `/dashboard/*`).
 

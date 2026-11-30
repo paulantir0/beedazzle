@@ -44,7 +44,7 @@ export function SetupView() {
             <Crew sheet={current === 'agent' && promptMade ? 'headphones' : 'lookout'} anim={current === 'agent' && promptMade ? 'wave' : 'look'} />
           )}
           <div>
-            <h2 className="setup-title">{!s ? 'Checking your setup…' : current === null ? 'You’re all set' : 'Get TamperAgent working in a few minutes'}</h2>
+            <h2 className="setup-title">{!s ? 'Checking your setup…' : current === null ? 'You’re all set' : 'Get BeeDazzle working in a few minutes'}</h2>
             <p className="section-lede">
               {!s
                 ? ' '
@@ -71,7 +71,7 @@ export function SetupView() {
             summary={s?.extension.browser ? `${s.extension.browser.name} is linked${s.extension.connected ? ' and connected' : ''}.` : undefined}
           >
             <p className="step-lede">
-              TamperAgent isn’t in the Chrome Web Store yet, so it installs as an unpacked extension. It links itself to this account the first time it runs.
+              BeeDazzle isn’t in the Chrome Web Store yet, so it installs as an unpacked extension. It links itself to this account the first time it runs.
             </p>
             <div className="step-actions">
               <a className="btn btn-primary" href={EXTENSION_ZIP} download>
@@ -101,7 +101,7 @@ export function SetupView() {
             </p>
             <ol className="howto">
               <li>
-                Open <Copyable text="chrome://extensions" /> and choose <b>Details</b> under TamperAgent.
+                Open <Copyable text="chrome://extensions" /> and choose <b>Details</b> under BeeDazzle.
               </li>
               <li>
                 Turn on <b>Allow User Scripts</b>. This page notices within a few seconds.
@@ -117,7 +117,7 @@ export function SetupView() {
             summary={s?.agent.name ? `${s.agent.name} has connected.` : undefined}
           >
             <p className="step-lede">
-              Paste one prompt into your agent. It adds TamperAgent to its own settings, sets up the launcher so your messages are answered even with no session open, asks you to restart it, then checks that it can reach your browser.
+              Paste one prompt into your agent. It adds BeeDazzle to its own settings, sets up the launcher so your messages are answered even with no session open, asks you to restart it, then checks that it can reach your browser.
             </p>
             <AgentPrompt onCreated={() => setPromptMade(true)} />
             {promptMade ? (

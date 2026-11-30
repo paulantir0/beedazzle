@@ -201,8 +201,8 @@ export function createRelay({ h, sec, tokens, limit }) {
       const linked = h.get("SELECT COUNT(*) AS n FROM tokens WHERE user_id = ? AND kind = 'browser' AND revoked_at IS NULL", userId).n;
       return Promise.resolve({
         content: linked
-          ? `No linked browser is connected${browserId ? ` with id ${browserId}` : ''}. Ask the user to open Chrome (TamperAgent reconnects on its own), then call status.`
-          : 'No browser is linked to this account yet. Ask the user to install the TamperAgent extension and link it from its panel (Settings → Connect).',
+          ? `No linked browser is connected${browserId ? ` with id ${browserId}` : ''}. Ask the user to open Chrome (BeeDazzle reconnects on its own), then call status.`
+          : 'No browser is linked to this account yet. Ask the user to install the BeeDazzle extension and link it from its panel (Settings → Connect).',
         isError: true,
       });
     }

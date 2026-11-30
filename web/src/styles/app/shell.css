@@ -54,7 +54,7 @@
   padding: 0 var(--space-2);
   border-radius: var(--radius-sm);
   color: var(--color-ink);
-  font-size: 15px;
+  font-size: 17px;
   text-decoration: none;
 }
 
@@ -96,7 +96,7 @@
 }
 
 .sb-link.active {
-  background: var(--color-active);
+  background: var(--color-accent-wash);
   color: var(--color-ink);
   font-weight: 500;
 }
@@ -121,10 +121,17 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Something new wants a look (unknown IPs): the accent, never red. */
+/* Something new wants a look (unknown IPs): a honey badge, never red. */
 .sb-count.hl {
-  color: var(--color-brand-action);
-  font-weight: 500;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-weight: 600;
+  line-height: 18px;
+  justify-content: center;
 }
 
 .sb-bottom {
@@ -313,7 +320,7 @@
   height: 2px;
   overflow: hidden;
   pointer-events: none;
-  background: rgba(var(--color-brand-action-rgb), 0.12);
+  background: var(--color-accent-wash);
   animation: content-in var(--motion-duration-fast) var(--motion-ease-standard) both;
 }
 
@@ -322,7 +329,7 @@
   position: absolute;
   inset: 0;
   width: 40%;
-  background: var(--color-brand-action);
+  background: var(--color-accent-strong);
   animation: progress-sweep 1.1s var(--motion-ease-standard) infinite;
 }
 
@@ -348,7 +355,7 @@
     animation: none !important;
     width: 100%;
     opacity: 0.5;
-    background: var(--color-brand-action);
+    background: var(--color-accent-strong);
   }
 }
 
@@ -372,7 +379,7 @@
 }
 
 .sb-glide-active {
-  background: var(--color-active);
+  background: var(--color-accent-wash);
 }
 
 .sb-glide-hover {

@@ -23,7 +23,7 @@ export function useSignedIn(): { me: Me | null; error: string; retry: () => void
         if (!alive) return
         if (e instanceof ApiError && e.status === 401) {
           navigate(`/signin?next=${encodeURIComponent(window.location.pathname + window.location.search)}`, { replace: true })
-        } else setError(e instanceof Error ? e.message : 'Could not reach TamperAgent.')
+        } else setError(e instanceof Error ? e.message : 'Could not reach BeeDazzle.')
       })
     return () => {
       alive = false
@@ -91,7 +91,7 @@ export function LinkBrowser() {
   if (meError) {
     return (
       <Solo>
-        <h1 className="solo-title">Could not reach TamperAgent</h1>
+        <h1 className="solo-title">Could not reach BeeDazzle</h1>
         <p className="solo-body">{meError}</p>
         <div className="solo-actions">
           <button className="btn btn-primary" onClick={retry}>
@@ -175,7 +175,7 @@ export function LinkBrowser() {
   return (
     <Solo foot={foot}>
       <h1 className="solo-title">Link this browser?</h1>
-      <p className="solo-body">Approve only if you just chose Link this browser in the TamperAgent extension and it shows this code.</p>
+      <p className="solo-body">Approve only if you just chose Link this browser in the BeeDazzle extension and it shows this code.</p>
       <p className="link-code mono" aria-label={`Code ${req.user_code.split('').join(' ')}`}>
         {req.user_code}
       </p>
@@ -236,7 +236,7 @@ function CodeForm({ onCode, foot }: { onCode: (code: string) => void; foot: Reac
   return (
     <Solo foot={foot}>
       <h1 className="solo-title">Link a browser</h1>
-      <p className="solo-body">Enter the code shown in the TamperAgent extension's side panel.</p>
+      <p className="solo-body">Enter the code shown in the BeeDazzle extension's side panel.</p>
       <form className="solo-form" onSubmit={submit}>
         <div className="field-group">
           <label className="label" htmlFor="link-code">

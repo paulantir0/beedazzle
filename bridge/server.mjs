@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// TamperAgent local bridge: lets a coding agent (Claude Code, Codex, ...) be the brain behind the
-// TamperAgent chat panel, over MCP. No API key needed: the agent you already run does the work.
+// BeeDazzle local bridge: lets a coding agent (Claude Code, Codex, ...) be the brain behind the
+// BeeDazzle chat panel, over MCP. No API key needed: the agent you already run does the work.
 //
 //   npm run bridge                      (listens on 127.0.0.1:8799)
 //   claude mcp add --transport http tamperagent http://127.0.0.1:8799/mcp
@@ -52,7 +52,7 @@ function flushToPanel() {
 function askPanel(command, timeoutMs = 30000) {
   if (!panelConnected()) {
     return Promise.resolve({
-      content: 'The TamperAgent panel is not connected. Ask the user to open the TamperAgent side panel in Chrome, with Settings → "Who answers" set to "Local agent".',
+      content: 'The BeeDazzle panel is not connected. Ask the user to open the BeeDazzle side panel in Chrome, with Settings → "Who answers" set to "Local agent".',
       isError: true,
     });
   }
@@ -64,7 +64,7 @@ function askPanel(command, timeoutMs = 30000) {
       if (i >= 0) outbox.splice(i, 1);
       const why = i >= 0 ? 'never picked it up (the side panel may have been closed)' : 'picked it up but did not answer within 30 seconds';
       console.log(`${command.kind}:${command.name ?? ''} timed out: the panel ${why}`);
-      resolve({ content: `The TamperAgent panel ${why}.`, isError: true });
+      resolve({ content: `The BeeDazzle panel ${why}.`, isError: true });
     }, timeoutMs);
     results.set(id, (answer) => {
       clearTimeout(timer);
@@ -106,7 +106,7 @@ function deliverMessage(m) {
 
 // ---------- MCP ----------
 
-const INSTRUCTIONS = `This server connects you to TamperAgent, a Chrome extension the user chats with in a side panel to change the websites they visit, and gives you control of their browser. You are the brain behind that chat. You make lasting changes by saving mods: small CSS and/or JavaScript that runs on matching pages every time the user visits them, until they remove it.
+const INSTRUCTIONS = `This server connects you to BeeDazzle, a Chrome extension the user chats with in a side panel to change the websites they visit, and gives you control of their browser. You are the brain behind that chat. You make lasting changes by saving mods: small CSS and/or JavaScript that runs on matching pages every time the user visits them, until they remove it.
 
 Loop: call wait_for_message. When a message arrives, look at the page, make the change with save_mod (or delete_mod), check it, then answer with reply in a sentence or two. Then call wait_for_message again. If it returns no message, call it again unless the user has asked you to stop.
 
@@ -114,7 +114,7 @@ Page tools act on the tab the user is looking at, or on any tab you pass as tab_
 
 ${MOD_GUIDE}`;
 
-// The same browser tools as TamperAgent Cloud (server/src/tools.js), minus browser_id: the bridge
+// The same browser tools as BeeDazzle Cloud (server/src/tools.js), minus browser_id: the bridge
 // talks to one browser.
 const noArgs = { type: 'object', properties: {}, additionalProperties: false };
 const withoutBrowser = ({ browser_id, ...properties }) => properties;
@@ -127,12 +127,12 @@ const BROWSER_TOOLS = CLOUD_TOOLS.filter((t) => t.where === 'browser').map((t) =
 const MCP_TOOLS = [
   {
     name: 'wait_for_message',
-    description: 'Wait for the next message the user types in the TamperAgent panel or keybind menu. Returns the message with its page and that page\'s saved mods, or a note that nothing arrived in time.',
+    description: 'Wait for the next message the user types in the BeeDazzle panel or keybind menu. Returns the message with its page and that page\'s saved mods, or a note that nothing arrived in time.',
     inputSchema: { type: 'object', properties: { timeout_seconds: { type: 'integer', minimum: 1, maximum: 300, description: 'Default 60.' } }, additionalProperties: false },
   },
   ...BROWSER_TOOLS,
-  { name: 'status', description: 'Whether the TamperAgent extension is connected to this bridge.', inputSchema: noArgs },
-  { name: 'reload_extension', description: 'Reload the TamperAgent extension so it picks up changes to its code on disk (for working on TamperAgent itself). It reconnects within a few seconds; check with status.', inputSchema: noArgs },
+  { name: 'status', description: 'Whether the BeeDazzle extension is connected to this bridge.', inputSchema: noArgs },
+  { name: 'reload_extension', description: 'Reload the BeeDazzle extension so it picks up changes to its code on disk (for working on BeeDazzle itself). It reconnects within a few seconds; check with status.', inputSchema: noArgs },
 ];
 
 async function callTool(name, args) {
@@ -149,7 +149,7 @@ async function callTool(name, args) {
     case 'status':
       return text(JSON.stringify({ panelConnected: panelConnected(), queuedMessages: inbox.length }));
     case 'reload_extension': {
-      if (!panelConnected()) return text('The TamperAgent extension is not connected, so it cannot be reloaded from here.', true);
+      if (!panelConnected()) return text('The BeeDazzle extension is not connected, so it cannot be reloaded from here.', true);
       outbox.push({ id: randomUUID(), kind: 'reload' }); // the extension reloads instead of answering
       flushToPanel();
       lastPoll = 0; // it is disconnected until it polls again
@@ -184,7 +184,7 @@ async function readJson(req) {
   return body ? JSON.parse(body) : undefined;
 }
 
-const USAGE = `TamperAgent bridge
+const USAGE = `BeeDazzle bridge
 MCP endpoint (Streamable HTTP): http://127.0.0.1:${PORT}/mcp
   claude mcp add --transport http tamperagent http://127.0.0.1:${PORT}/mcp
 Panel connected: `;
@@ -267,11 +267,11 @@ const httpServer = http.createServer(async (req, res) => {
 
 httpServer.on('error', (e) => {
   if (e.code !== 'EADDRINUSE') throw e;
-  console.log(`A TamperAgent bridge (or something else) is already running on 127.0.0.1:${PORT}.`);
+  console.log(`A BeeDazzle bridge (or something else) is already running on 127.0.0.1:${PORT}.`);
   console.log(`Check it at http://127.0.0.1:${PORT}/ . Stop the other one first if you want to restart it.`);
   process.exit(1);
 });
 
 httpServer.listen(PORT, '127.0.0.1', () => {
-  console.log(`TamperAgent bridge on http://127.0.0.1:${PORT} (MCP at /mcp)`);
+  console.log(`BeeDazzle bridge on http://127.0.0.1:${PORT} (MCP at /mcp)`);
 });

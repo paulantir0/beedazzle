@@ -1,4 +1,4 @@
-// "Works with": the agents TamperAgent connects to, each a link to its own site, drawn in the
+// "Works with": the agents BeeDazzle connects to, each a link to its own site, drawn in the
 // page's ink. Claude, Gemini and Cursor are the single-color glyphs from Simple Icons
 // (simpleicons.org, CC0). ChatGPT and Codex carry OpenAI's Blossom, taken unaltered from the
 // diagram on openai.com/brand (OpenAI publishes no separate mark for either). The names and marks

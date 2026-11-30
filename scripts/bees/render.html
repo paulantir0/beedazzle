@@ -1,0 +1,72 @@
+<!doctype html><meta charset="utf-8"><title>bee crew render</title>
+<body style="margin:0;background:transparent">
+<script src="meshes.js"></script>
+<script>
+/* Renders one crew member's sprite sheet (12 x 6 cells) at 2x: each cell is drawn by WebGL at 4x with
+   MSAA, then drawn down into a 2D canvas. ?char=captain|flag|bow|headphones|lookout. The PNG data URL
+   lands in <pre id=out>. Shading is the one from web/src/components/bees/scene.js. */
+const out=document.createElement('pre');out.id='out';
+try{
+const q=new URLSearchParams(location.search),CH=q.get('char')||'captain';
+const CELL=256,GLS=512,COLS=12,FRAMES=[12,6,12,12,6,12];
+const H=0.83,CY=0.145,ELEV=0.20,YAW=0.40,FOOT_Y=-0.53;
+const B=window.BEE;
+const glc=document.createElement('canvas');glc.width=glc.height=GLS;
+const gl=glc.getContext('webgl',{alpha:true,antialias:true,premultipliedAlpha:true,preserveDrawingBuffer:true});
+function shader(kind,src){const s=gl.createShader(kind);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s;}
+const p=gl.createProgram();
+gl.attachShader(p,shader(gl.VERTEX_SHADER,'attribute vec3 aPosition;attribute vec3 aNormal;attribute vec3 aColour;uniform mat4 uMVP;uniform mat3 uN;varying vec3 vN;varying vec3 vC;void main(){gl_Position=uMVP*vec4(aPosition,1.0);vN=uN*aNormal;vC=aColour;}'));
+gl.attachShader(p,shader(gl.FRAGMENT_SHADER,'precision highp float;varying vec3 vN;varying vec3 vC;void main(){vec3 n=normalize(vN);float k=max(dot(n,normalize(vec3(-3.0,6.0,5.0))),0.0);float f=max(dot(n,normalize(vec3(4.0,2.0,-3.0))),0.0);vec3 c=vC*(vec3(.54+.17*n.y)+vec3(.61,.57,.48)*k+vec3(.16,.18,.21)*f);vec3 srgb=mix(12.92*c,1.055*pow(max(c,0.0),vec3(1.0/2.4))-.055,step(vec3(.0031308),c));gl_FragColor=vec4(clamp(srgb,0.0,1.0),1.0);}'));
+gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error('link');gl.useProgram(p);
+const loc={};for(const n of['aPosition','aNormal','aColour'])loc[n]=gl.getAttribLocation(p,n);for(const n of['uMVP','uN'])loc[n]=gl.getUniformLocation(p,n);
+function buf(data,target=gl.ARRAY_BUFFER){const b=gl.createBuffer();gl.bindBuffer(target,b);gl.bufferData(target,data,gl.STATIC_DRAW);return b;}
+const M={};for(const[k,m]of Object.entries(B.meshes))M[k]={p:buf(new Float32Array(m.p)),n:buf(new Float32Array(m.n)),c:buf(new Float32Array(m.c)),i:buf(new Uint16Array(m.i),gl.ELEMENT_ARRAY_BUFFER),count:m.i.length};
+const I=()=>new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
+function mul(...ms){return ms.reduce((a,b)=>{const o=new Float32Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++)for(let k=0;k<4;k++)o[c*4+r]+=a[k*4+r]*b[c*4+k];return o;});}
+const T=(x,y,z)=>{const m=I();m[12]=x;m[13]=y;m[14]=z;return m;};
+const S=(x,y,z)=>{const m=I();m[0]=x;m[5]=y;m[10]=z;return m;};
+const Rx=a=>{const c=Math.cos(a),s=Math.sin(a),m=I();m[5]=c;m[6]=s;m[9]=-s;m[10]=c;return m;};
+const Ry=a=>{const c=Math.cos(a),s=Math.sin(a),m=I();m[0]=c;m[2]=-s;m[8]=s;m[10]=c;return m;};
+const Rz=a=>{const c=Math.cos(a),s=Math.sin(a),m=I();m[0]=c;m[1]=s;m[4]=-s;m[5]=c;return m;};
+const about=(pt,m)=>mul(T(pt[0],pt[1],pt[2]),m,T(-pt[0],-pt[1],-pt[2]));
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+function nmat(m){const a=[m[0],m[1],m[2]],b=[m[4],m[5],m[6]],c=[m[8],m[9],m[10]];return new Float32Array([...cross(b,c),...cross(c,a),...cross(a,b)]);}
+const proj=new Float32Array([1/H,0,0,0,0,1/H,0,0,0,0,-1/6,0,0,-CY/H,0,1]);
+const VP=mul(proj,Rx(ELEV));
+function bind(b,l){gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,3,gl.FLOAT,false,0,0);}
+function draw(name,m){const mesh=M[name];gl.uniformMatrix4fv(loc.uMVP,false,mul(VP,m));gl.uniformMatrix3fv(loc.uN,false,nmat(m));bind(mesh.p,loc.aPosition);bind(mesh.n,loc.aNormal);bind(mesh.c,loc.aColour);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,mesh.i);gl.drawElements(gl.TRIANGLES,mesh.count,gl.UNSIGNED_SHORT,0);}
+const TAU=Math.PI*2;
+function pose(row,f){
+ const o={y:0.028*Math.sin(TAU*f/12),yaw:YAW,roll:0.025*Math.sin(TAU*f/12+1.2),sx:1,sy:1,eyes:'open',mouth:'smile',arm:null,sway:0.05*Math.sin(TAU*f/12+.5),
+  wing:B.wingMid+B.wingAmp*Math.sin(TAU*f/4+.6)};
+ if(row===1)o.eyes=['open','half','shut','shut','half','open'][f];
+ if(row===2){const k=[0,-.3,-.72,-.86,-.86,-.55,-.1,.2,.32,.32,.18,0][f];o.yaw+=k;o.roll+=-k*.09;}
+ if(row===3){o.eyes='happy';o.roll=0.11*Math.sin(TAU*f/12);o.arm=0.95+0.45*Math.sin(TAU*f/6);o.sway=-0.07+0.08*Math.sin(TAU*f/6+1);o.roll=0.09*Math.sin(TAU*f/12);}
+ if(row===4){const k=[[1.10,.94,.03,'open'],[.68,1.15,0,'shut'],[.83,1.10,0,'shut'],[1.08,.95,.03,'open'],[.97,1.02,0,'open'],[1,1,0,'open']][f];
+  o.sy=k[0];o.sx=k[1];o.y=k[2];o.eyes=k[3];o.roll=0;if(f===1||f===2)o.wing=B.wingMid-B.wingAmp*(f===1?1:.4);if(f===0)o.wing=B.wingMid+B.wingAmp*.5;}
+ if(row===5){const ys=[0,0,.05,.09,.115,.125,.115,.09,.05,0,0,0],sq=[1,.86,1.07,1.03,1,1,1,1,1.02,.88,1.04,1];
+  o.y=ys[f];o.sy=sq[f];o.sx=1+(1-sq[f])*.7;o.roll=0;if(f>=3&&f<=8)o.yaw+=TAU*(f-2)/6;if(f>=1&&f<=9)o.eyes='happy';if(f>=2&&f<=9)o.mouth='open';
+  if(f>=2&&f<=8)o.arm=0.55+.25*Math.sin(TAU*f/3);o.sway=-0.05+0.07*Math.sin(TAU*f/4);}
+ return o;
+}
+function frame(row,f){
+ gl.viewport(0,0,GLS,GLS);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);
+ const o=pose(row,f),holds=CH==='flag'||CH==='lookout';
+ const root=mul(T(0,o.y,0),Rz(o.roll),Ry(o.yaw),about([0,FOOT_Y,0],S(o.sx,o.sy,o.sx)));
+ draw('body',root);
+ if(!holds)draw('foot_px',root);
+ if(o.arm===null)draw('foot_nx',root);else draw('arm',mul(root,T(...B.armHinge),Rz(o.arm)));
+ if(o.eyes==='open')draw('eyes',root);else if(o.eyes==='half')draw('eyes',mul(root,about([0,B.eyeY,0],S(1,.42,1))));else draw('eyes_'+o.eyes,root);
+ draw(o.mouth==='open'?'mouth_open':'mouth',root);
+ draw('wing_r',mul(root,T(B.hinge[0],B.hinge[1],B.hinge[2]),Rz(o.wing)));
+ draw('wing_l',mul(root,T(-B.hinge[0],B.hinge[1],B.hinge[2]),Rz(-o.wing)));
+ draw('acc_'+CH,CH==='flag'?mul(root,about(B.flagPivot,Rz(o.sway))):root);
+ gl.finish();
+}
+const sheet=document.createElement('canvas');sheet.width=COLS*CELL;sheet.height=FRAMES.length*CELL;
+const ctx=sheet.getContext('2d');ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+for(let r=0;r<FRAMES.length;r++)for(let f=0;f<FRAMES[r];f++){frame(r,f);ctx.drawImage(glc,f*CELL,r*CELL,CELL,CELL);}
+out.textContent=sheet.toDataURL('image/png');
+}catch(e){out.textContent='ERROR '+e.stack;}
+document.body.appendChild(out);
+</script>

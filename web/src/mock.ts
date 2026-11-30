@@ -1,4 +1,4 @@
-// In-browser stand-in for the TamperAgent server (VITE_MOCK=1 / `npm run dev:mock`).
+// In-browser stand-in for the BeeDazzle server (VITE_MOCK=1 / `npm run dev:mock`).
 // request() in api.ts hands every call here instead of fetch(). Demo data only: the user is
 // demo@example.com, IPs come from the documentation ranges (192.0.2.x, 198.51.100.x, 203.0.113.x,
 // 2001:db8::/32), and nothing leaves the page. State lives in memory; sign-in survives reloads.
@@ -62,7 +62,7 @@ const A = {
   chatgpt: { type: 'oauth', id: 'tok_Og3Vp8sK', name: 'ChatGPT' },
   mac: { type: 'browser', id: 'brw_M4cB7kQe', name: 'Chrome on MacBook' },
   work: { type: 'browser', id: 'brw_W0rk2LxN', name: 'Chrome on work laptop' },
-  system: { type: 'system', id: 'system', name: 'TamperAgent' },
+  system: { type: 'system', id: 'system', name: 'BeeDazzle' },
 } satisfies Record<string, Actor>
 
 const user = {
@@ -526,12 +526,12 @@ function randomBase62(n: number): string {
 
 function setupFor(secret: string) {
   return {
-    claude_code: `claude mcp add --transport http --scope user tamperagent ${MCP_URL} \\\n  --header "Authorization: Bearer ${secret}"`,
-    codex: `[mcp_servers.tamperagent]\nurl = "${MCP_URL}"\nhttp_headers = { Authorization = "Bearer ${secret}" }`,
+    claude_code: `claude mcp add --transport http --scope user beedazzle ${MCP_URL} \\\n  --header "Authorization: Bearer ${secret}"`,
+    codex: `[mcp_servers.beedazzle]\nurl = "${MCP_URL}"\nhttp_headers = { Authorization = "Bearer ${secret}" }`,
     gemini: JSON.stringify(
       {
         mcpServers: {
-          tamperagent: {
+          beedazzle: {
             httpUrl: MCP_URL,
             headers: { Authorization: `Bearer ${secret}` },
           },
@@ -543,7 +543,7 @@ function setupFor(secret: string) {
     cursor: JSON.stringify(
       {
         mcpServers: {
-          tamperagent: {
+          beedazzle: {
             url: MCP_URL,
             headers: { Authorization: `Bearer ${secret}` },
           },
@@ -554,26 +554,26 @@ function setupFor(secret: string) {
     ),
     generic_url: MCP_URL,
     agent_prompt: [
-      'Set up TamperAgent on this machine. It lets you read, operate and change the websites I have open in Chrome, through my TamperAgent extension.',
+      'Set up BeeDazzle on this machine. It lets you read, operate and change the websites I have open in Chrome, through my BeeDazzle extension.',
       '',
-      '1. Add the "tamperagent" MCP server so it loads in every session. Keep every existing setting.',
-      `   - Claude Code: run\n     claude mcp add --scope user --transport http tamperagent ${MCP_URL} --header "Authorization: Bearer ${secret}"`,
-      `   - Codex: add to ~/.codex/config.toml\n     [mcp_servers.tamperagent]\n     url = "${MCP_URL}"\n     bearer_token_env_var = "TAMPERAGENT_TOKEN"\n     and add this line to my shell profile (~/.zshrc or ~/.bashrc): export TAMPERAGENT_TOKEN="${secret}"`,
-      `   - Gemini CLI: in ~/.gemini/settings.json, under "mcpServers", add "tamperagent": { "httpUrl": "${MCP_URL}", "headers": { "Authorization": "Bearer ${secret}" }, "trust": true }`,
-      `   - Cursor: in ~/.cursor/mcp.json, under "mcpServers", add "tamperagent": { "url": "${MCP_URL}", "headers": { "Authorization": "Bearer ${secret}" } }`,
+      '1. Add the "beedazzle" MCP server so it loads in every session. Keep every existing setting.',
+      `   - Claude Code: run\n     claude mcp add --scope user --transport http beedazzle ${MCP_URL} --header "Authorization: Bearer ${secret}"`,
+      `   - Codex: add to ~/.codex/config.toml\n     [mcp_servers.beedazzle]\n     url = "${MCP_URL}"\n     bearer_token_env_var = "BEEDAZZLE_TOKEN"\n     and add this line to my shell profile (~/.zshrc or ~/.bashrc): export BEEDAZZLE_TOKEN="${secret}"`,
+      `   - Gemini CLI: in ~/.gemini/settings.json, under "mcpServers", add "beedazzle": { "httpUrl": "${MCP_URL}", "headers": { "Authorization": "Bearer ${secret}" }, "trust": true }`,
+      `   - Cursor: in ~/.cursor/mcp.json, under "mcpServers", add "beedazzle": { "url": "${MCP_URL}", "headers": { "Authorization": "Bearer ${secret}" } }`,
       `   - Any other agent: it is a Streamable HTTP MCP server at ${MCP_URL} with the header Authorization: Bearer ${secret}`,
       "   The token is a secret. Don't repeat it back to me or commit it anywhere.",
       '',
-      '2. Install the TamperAgent launcher, so what I type in the TamperAgent menu or side panel gets answered even when no agent session is open. It is one file that starts an agent on this machine in the background for each message, with only TamperAgent\'s tools.',
-      `   - Download it: mkdir -p ~/.tamperagent && curl -fsSLo ~/.tamperagent/tamperagent-launcher.mjs ${window.location.origin}/download/tamperagent-launcher.mjs`,
-      '   - Put the token in ~/.tamperagent/token, alone on one line, and make the file private: chmod 600 ~/.tamperagent/token',
-      '   - Make it start at login and restart if it stops. Run it with the absolute path to node (version 18 or later) and a PATH that includes the folders of node and of your own command-line tool:\n     macOS: a LaunchAgent at ~/Library/LaunchAgents/com.tamperagent.launcher.plist with RunAtLoad and KeepAlive, loaded with launchctl\n     Linux: a systemd user service at ~/.config/systemd/user/tamperagent-launcher.service with Restart=always, then systemctl --user enable --now tamperagent-launcher',
-      '   - The command: node ~/.tamperagent/tamperagent-launcher.mjs --agent X, where X is claude, codex, cursor or gemini: you, if your command-line tool is installed here, otherwise one that is.',
+      '2. Install the BeeDazzle launcher, so what I type in the BeeDazzle menu or side panel gets answered even when no agent session is open. It is one file that starts an agent on this machine in the background for each message, with only BeeDazzle\'s tools.',
+      `   - Download it: mkdir -p ~/.beedazzle && curl -fsSLo ~/.beedazzle/beedazzle-launcher.mjs ${window.location.origin}/download/beedazzle-launcher.mjs`,
+      '   - Put the token in ~/.beedazzle/token, alone on one line, and make the file private: chmod 600 ~/.beedazzle/token',
+      '   - Make it start at login and restart if it stops. Run it with the absolute path to node (version 18 or later) and a PATH that includes the folders of node and of your own command-line tool:\n     macOS: a LaunchAgent at ~/Library/LaunchAgents/com.beedazzle.launcher.plist with RunAtLoad and KeepAlive, loaded with launchctl\n     Linux: a systemd user service at ~/.config/systemd/user/beedazzle-launcher.service with Restart=always, then systemctl --user enable --now beedazzle-launcher',
+      '   - The command: node ~/.beedazzle/beedazzle-launcher.mjs --agent X, where X is claude, codex, cursor or gemini: you, if your command-line tool is installed here, otherwise one that is.',
       '   - Check that its log says it answers my messages. On Windows, or without Node 18 or later, skip this step and tell me why.',
       '',
-      '3. Tell me to restart this session so the tamperagent tools load.',
+      '3. Tell me to restart this session so the beedazzle tools load.',
       '',
-      `4. After the restart, call the tamperagent status tool and tell me what it says. If no browser is ready, walk me through ${window.location.origin}/dashboard/setup.`,
+      `4. After the restart, call the beedazzle status tool and tell me what it says. If no browser is ready, walk me through ${window.location.origin}/dashboard/setup.`,
     ].join('\n'),
   }
 }

@@ -1,5 +1,5 @@
 // Linking a browser to an account (an OAuth-style device flow). The extension asks for a code,
-// the user approves it on tamperagent.com/link, and the extension's poll then receives a
+// the user approves it on beedazzle.app/link, and the extension's poll then receives a
 // browser token, once.
 import { config, LIMITS } from './config.js';
 import { fail } from './http.js';
@@ -59,7 +59,7 @@ export function createDevice({ h, sec, tokens, limit }) {
     const actor = { type: 'web', name: 'dashboard' };
     sec.record(user.id, { action: approve ? 'browser_linked' : 'browser_link_denied', ip, actor, target: r.browser_name, detail: { from_ip: r.ip }, ua });
     if (approve && user.alert_new_browser) {
-      sec.alert(user, `A browser was linked to your TamperAgent account`, [
+      sec.alert(user, `A browser was linked to your BeeDazzle account`, [
         { text: `"${r.browser_name}" was linked to your account, approved from ${ip}. The browser asked from ${r.ip}.` },
         { text: 'If this wasn\'t you, unlink it now; agents with your tokens can control a linked browser.' },
         { link: `${config.webUrl}/dashboard/security`, label: 'Review linked browsers' },

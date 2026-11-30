@@ -1,9 +1,16 @@
-# TamperAgent
+# BeeDazzle
+
+Renamed from TamperAgent on 2026-11-30 (site https://beedazzle.app, API https://api.beedazzle.app;
+tamperagent.com redirects there and api.tamperagent.com still answers for older installs and agent configs).
+Internal names kept on purpose: chrome.storage keys and runtime message types (`tamperagent-chat`…), token
+prefixes (`ta_agent_`, `ta_browser_`), the server's /opt/tamperagent, /etc/tamperagent/env, tamperagent.service
+and tamperagent.db, ~/.config/tamperagent and the SSH key name. Email still goes out from @tamperagent.com
+until a beedazzle.app sending domain is set up in Resend (ops/email/setup-resend.sh needs a full-access key).
 
 Change any website by asking. A Chrome extension (MV3, `extension/`) saves per-site CSS/JS "mods"
 as `chrome.userScripts` and gives AI agents control of the browser. Agents connect to the hosted
-API (`server/`, live at https://api.tamperagent.com/mcp) over MCP; the extension holds a WebSocket
-to the same server. The website and dashboard (`web/`) live at https://tamperagent.com.
+API (`server/`, live at https://api.beedazzle.app/mcp) over MCP; the extension holds a WebSocket
+to the same server. The website and dashboard (`web/`) live at https://beedazzle.app.
 docs/API.md is the contract between the parts; docs/SECURITY.md is the security model.
 
 ## Layout
@@ -14,37 +21,37 @@ docs/API.md is the contract between the parts; docs/SECURITY.md is the security 
   agent.js (the prompt, tools and Claude loop for API mode), providers.js (API mode with the user's own key: Anthropic,
   and OpenAI, Google Gemini and OpenRouter through one Chat Completions loop), shared.js (mod storage and user-script
   registration).
-  The panel and the menu wear the site's black and white whatever the system setting; the ring of color
-  around the menu and the purple mark are their only color. store/art.html (the Chrome Web Store images,
-  `bash store/render.sh`) follows the same look.
+  The panel and the menu wear the site's look (white, black type, honey yellow #FFD739, a serif for headings)
+  and follow the system light/dark setting; the menu's glow is honey. store/art.html (the Chrome Web Store images,
+  `bash store/render.sh`, which also screenshots the extension via store/capture.mjs) follows the same look.
 - `server/`: Node 24, no framework, SQLite through `node:sqlite`. main.js wires auth.js (email
   sign-in, sessions), tokens.js (agent/browser tokens, scopes), oauth.js (OAuth 2.1 for connectors),
   device.js (browser linking), relay.js (browser WebSockets), mcp.js + tools.js (the MCP endpoint
   and tool list), dashboard.js (website API), security.js (audit log, IP tracking, alert emails).
-- `web/`: Vite + React 19 site and dashboard. The look is black and white, modelled on resend.com: pure black,
-  white type, grey hairline cards, glass buttons, big headings in a serif (Instrument Serif) that fades to grey,
-  and no accent color (only the mark keeps its purple). index.html sets `data-theme="dark"`, so the dark roles are
-  the ones everyone sees; the dashboard stays dense. All colors, radii and shadows are tokens in
-  web/src/styles/tokens.css. `VITE_MOCK=1` runs it on demo data with no
-  server (`?fresh` / `?fresh=install` on /dashboard/setup shows a half-set-up account;
-  `#intro=5.4` on the landing freezes its makeover at that second, `#intro=off` skips it). The landing demos the
-  product on itself (web/src/components/Makeover.tsx): it loads under an "old web" skin laid exactly over the real
-  hero, the menu drops in, an ask types itself, and a crew of Clawds (the five leads and six smaller helpers, each
-  riding a cursor) fixes it: every piece that changes is changed by one of them, before the real page is wiped in; any scroll, key or click skips it. Under the hero are the agents row
-  (web/src/components/Agents.tsx, marks from Simple Icons) and the examples (web/src/components/Examples.tsx): each
-  file in web/src/components/examples/mocks is one before/after card of a site (the contract is in
-  examples/README.md; /lab/examples in the demo build shows every mock at full size). The rows are most of the
-  landing's elements, so they draw their mocks only near the screen, pause off screen and move only by transforms. /docs
-  (web/src/pages/Docs.tsx) is the public setup guide. The crew sprites are in web/public/crew (MIT); the extension
-  carries two of them in extension/crew.
+- `web/`: Vite + React 19 site and dashboard in BeeDazzle's look, designed by Paul's girlfriend (GitHub di4rm4d4):
+  white page, black type, honey yellow #FFD739 as a fill (buttons, active rows, badges; never as text), Fraunces
+  headings (web/src/assets/beedazzle/, OFL) with Inter for UI, and her yellow "B" tile as the mark. Light AND dark
+  everywhere: tokens in web/src/styles/tokens.css are light-dark() pairs; public/theme.js (blocking, before the CSS;
+  the CSP forbids inline scripts) applies the saved choice from localStorage `bd-theme`, and src/lib/theme.ts +
+  components/ThemeToggle.tsx (System / Light / Dark) sit in the landing nav, the /docs bar and every dashboard
+  header. `VITE_MOCK=1` runs it on demo data with no server (`?fresh` / `?fresh=install` on /dashboard/setup shows a
+  half-set-up account). The landing (web/src/pages/Landing.tsx + styles/beedazzle.css) is her design: the big
+  "BeeDazzle" hero, draggable 3D bees (components/BeeSky.tsx + bees/scene.js, a tiny WebGL glTF renderer, drawing
+  web/src/assets/beedazzle/bee.glb, which scripts/bees/make_bee.py generates), the examples, the agents row,
+  setup steps, and the docs and privacy content in tabs and dialogs. The examples (web/src/components/Examples.tsx):
+  each file in web/src/components/examples/mocks is one before/after card of a site (the contract is in
+  examples/README.md; /lab/examples in the demo build shows every mock at full size); the rows draw their mocks only
+  near the screen, pause off screen, move only by transforms, and can be dragged. /docs (web/src/pages/Docs.tsx) is
+  the public setup guide. The bee crew (captain, flag, bow, headphones, lookout: 12x6 sprite sheets rendered from the
+  3D bee by scripts/bees/) is in web/public/crew, used by components/Clawd.tsx; the extension carries two in
+  extension/crew. All bees are original art: never use the Minecraft bee or other existing characters.
 - `scripts/pack-extension.mjs`: zips extension/ for the site's download (web's prebuild runs it).
-- The mark (a white wrench crossed with a paintbrush, cut out of a purple tile) has two cuts: detailed for 40px and
-  up, plain below.
-  web/src/components/Brand.tsx draws both; extension/icons/icon.svg and icon-small.svg, web/public/brand/ and
+- The mark is her yellow rounded square with a black "B" (a hand-tuned cut for 16px).
+  web/src/components/Brand.tsx draws it; extension/icons/icon.svg and icon-small.svg, web/public/brand/ and
   store/art.html hold copies. `bash scripts/render-icons.sh` re-renders the extension's PNG icons.
-- `launcher/tamperagent-launcher.mjs`: one dependency-free file people run on their computer (`npm run launcher`, served at
+- `launcher/beedazzle-launcher.mjs`: one dependency-free file people run on their computer (`npm run launcher`, served at
   /download/ by web's prebuild). It listens with wait_for_message and starts their agent CLI headless for each message
-  (Claude Code with only TamperAgent's tools, Codex read-only, Cursor, Gemini, or any --command), then posts its answer
+  (Claude Code with only BeeDazzle's tools, Codex read-only, Cursor, Gemini, or any --command), then posts its answer
   with reply. test/cloud.test.mjs drives it with test/fake-agent.mjs.
 - `bridge/`: the older local MCP bridge for offline development (`npm run bridge`).
 - `ops/`: provision.sh and deploy.sh (Lightsail + Caddy + systemd), Porkbun DNS, Resend setup.

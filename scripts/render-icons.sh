@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Renders the extension's PNG icons from the two SVG cuts of the mark with headless Chrome:
-# extension/icons/icon-small.svg (plain cut) for 16 and 32, extension/icons/icon.svg (detailed cut) for 48 and 128.
+# Renders the extension's PNG icons from the two SVG cuts of the BeeDazzle mark with headless Chrome:
+# extension/icons/icon-small.svg (the B fitted to the 16px pixel grid) for 16 and 32, extension/icons/icon.svg
+# (the full mark, as in web/public/brand/beedazzle.svg) for 48 and 128.
 #   bash scripts/render-icons.sh
 set -euo pipefail
 icons=$(cd "$(dirname "$0")/../extension/icons" && pwd)
