@@ -49,8 +49,14 @@
             if (mod.js?.trim()) {
               if (!mod.js.includes('onCleanup(')) throw new Error('JavaScript reconstruction must register onCleanup(fn) so Undo can restore the UI.');
               const AsyncFunction = Object.getPrototypeOf(async function(){}).constructor;
-              const execute = scripts[mod.id] || new AsyncFunction('onCleanup', mod.js);
-              await execute(fn => { if (typeof fn !== 'function') throw new Error('Cleanup must be a function.'); record.cleanups.push(fn); });
+              const execute = scripts[mod.id] || new AsyncFunction('onCleanup', 'storage', mod.js);
+              const prefix = 'beedazzle:mod:' + mod.id + ':';
+              const storage = {
+                get(key, fallback = null) { const raw = localStorage.getItem(prefix + key); return raw === null ? fallback : JSON.parse(raw); },
+                set(key, value) { localStorage.setItem(prefix + key, JSON.stringify(value)); },
+                delete(key) { localStorage.removeItem(prefix + key); }
+              };
+              await execute(fn => { if (typeof fn !== 'function') throw new Error('Cleanup must be a function.'); record.cleanups.push(fn); }, storage);
             }
           } catch (e) { clean(mod.id); throw e; }
         }

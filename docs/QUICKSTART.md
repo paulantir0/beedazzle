@@ -1,4 +1,4 @@
-# Test BeeDazzle 0.9
+# Test BeeDazzle 0.10
 
 ## Browser: target setup under two minutes
 
@@ -18,12 +18,13 @@ CSS needs no extra toggle. If a request needs JavaScript, the extension tells yo
 
 1. Put **BeeDazzle.app** in a stable location, open it, and select **Discord** or **Notion**. The selected official app must be installed. Your existing session stays in that app; there is no separate BeeDazzle sign-in.
 2. Finish any unsaved work, then click **Enable & reopen Discord/Notion**. BeeDazzle asks the app to quit normally and reopens it with a local renderer connection. It never force-quits. Wait for **Connected to installed Discord/Notion**.
-3. With **Codex · ready** or **Claude Code · ready**, ask **“Hide the member list and make Discord messages 16px”**, or **“Make Notion’s sidebar compact and use a serif font for page text.”** Watch the change in the actual app window. This requires no message or document submission.
-4. Quit the selected app with **⌘Q**. It should stay closed. Open its usual Dock icon. BeeDazzle may reopen it once to attach, then should restore the saved change without another agent request.
-5. Close the BeeDazzle window. Use its **wand icon in the menu bar → Change Discord/Notion** for the next request. **Undo** restores the preceding patch set; **Restore original** removes all changes for that app.
-6. Turn on **Open BeeDazzle at login** if you want this after restarting your Mac. The helper must be running to restore changes. Moving/replacing the development app may require enabling login again.
+3. Under **Connect any agent**, name your agent and click **Create & copy setup**. Paste into your agent and have it add the local MCP server. After the connection appears, make requests in that agent’s own chat. This does not require the Codex/Claude quick-request picker to be signed in. Alternatively, that picker still lets a signed-in Codex/Claude Code CLI answer inside BeeDazzle.
+4. Ask your connected agent: **“In Discord, add a compact command palette for the existing channel controls and save it so it returns after reopening. Preserve the composer.”** Or: **“In Notion, rebuild the sidebar as a top navigation bar and add a locally saved focus toggle.”** The agent can inspect, run arbitrary frontend JavaScript, use the app’s JS world when necessary, interact with controls, capture screenshots and save persistent changes. No message or document submission is needed to test these examples.
+5. Quit the selected app with **⌘Q**. It should stay closed. Open its usual Dock icon. BeeDazzle may reopen it once to attach, then should restore the saved change without another agent request.
+6. Close the BeeDazzle window. Use its **wand icon in the menu bar → Change Discord/Notion** for the next request. **Undo** restores the preceding patch set; **Restore original** removes all changes for that app.
+7. Turn on **Open BeeDazzle at login** if you want this after restarting your Mac. The helper must be running to restore changes. Moving/replacing the development app may require enabling login again.
 
-Changes apply to the selected app’s windows. Notion, Discord and local demos have separate saved patches. If several app windows are open, focus the intended window when the agent asks to inspect it.
+Connections can access both enabled apps and can be revoked independently under **Connected agents**. See [connection formats and capabilities](../desktop/CONNECTING.md). Changes apply to the selected app’s windows. Notion, Discord and local demos have separate saved patches. If several app windows are open, focus the intended window when the agent asks to inspect it.
 
 For an offline test, expand **Browser extension & testing → Open local reconstruction demo**, then click **Reconstruct navigation** and **Undo**. This is an explicitly separate test fixture.
 

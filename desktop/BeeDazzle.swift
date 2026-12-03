@@ -51,6 +51,9 @@ struct AgentInfo: Identifiable {
     let installed: Bool
     let ready: Bool
 }
+struct AgentConnection: Identifiable {
+    let id: String, name: String
+}
 
 @MainActor
 final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
@@ -67,6 +70,11 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
     @Published var agents: [AgentInfo] = []
     @Published var selectedAgent = "codex"
     @Published var pairing: [String: String]?
+    @Published var connectionName = "My agent"
+    @Published var connections: [AgentConnection] = []
+    @Published var connectionExport: [String: String] = [:]
+    @Published var copyStatus = ""
+    @Published var externalActivity = ""
     let world = WKContentWorld.world(name: "BeeDazzle")
     var views: [String: WKWebView] = [:]
     var worker: Process?
@@ -124,6 +132,13 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
                 status = busy ? "Your agent is working…" : agentReady ? "Your agent is ready" : "Sign in to Claude Code or Codex"
             case "pair": pairing = ["id": m["id"] as? String ?? "", "code": m["code"] as? String ?? "", "origin": m["origin"] as? String ?? ""]
             case "paired": pairing = nil
+            case "connections":
+                connections = (m["connections"] as? [[String: Any]] ?? []).filter { $0["revoked"] as? Bool != true }.map { AgentConnection(id: $0["id"] as? String ?? "", name: $0["name"] as? String ?? "Agent") }
+                if !connections.contains(where: { $0.id == connectionExport["id"] }) { connectionExport = [:] }
+            case "agent-export":
+                connectionExport = m.compactMapValues { $0 as? String }
+                copyConnection("setup")
+            case "external-activity": externalActivity = "\(m["name"] as? String ?? "Agent") · \(m["tool"] as? String ?? "") · \(m["app"] as? String ?? "")"
             case "reply": replies[m["target"] as? String ?? key] = m["text"] as? String ?? ""
             case "error": error = m["text"] as? String ?? "Something went wrong."
             case "native": handleNative(m)
@@ -168,6 +183,7 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
                 switch name {
                 case "inventory": result = ["apps": InstalledAppHost.inventory()]
                 case "launch-installed": result = try await InstalledAppHost.launch(app: input["app"] as? String ?? "", expectedPID: input["expectedPID"] as? Int ?? 0, port: input["port"] as? Int ?? 0)
+                case "focus-installed": try InstalledAppHost.focus(input["app"] as? String ?? ""); result = ["ok": true]
                 default: throw InstalledAppHost.failure("Unknown app operation.")
                 }
                 send(["type": "host-result", "id": id, "result": result])
@@ -180,6 +196,12 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
     }
     func focusApp() {
         do { try InstalledAppHost.focus(app) } catch { self.error = error.localizedDescription }
+    }
+    func copyConnection(_ kind: String) {
+        let value = kind == "http" ? "URL: \(connectionExport["url"] ?? "")\nAuthorization: Bearer \(connectionExport["token"] ?? "")" : connectionExport[kind] ?? ""
+        guard !value.isEmpty else { return }
+        NSPasteboard.general.clearContents(); NSPasteboard.general.setString(value, forType: .string)
+        copyStatus = "Copied. Paste into your agent's MCP setup."
     }
     func loginChanged(_ enabled: Bool) {
         Task { @MainActor in
@@ -303,8 +325,28 @@ struct HarnessView: View {
                         }
                     }
                 }.padding(16).background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 12))
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Connect any agent").font(.headline)
+                    Text("Use your own agent's chat to rebuild either app: layouts, controls, shortcuts, interaction behavior and custom frontend features. Works with MCP clients on this Mac.").font(.callout).foregroundStyle(.secondary)
+                    HStack {
+                        TextField("Agent name", text: $model.connectionName).textFieldStyle(.roundedBorder)
+                        Button("Create & copy setup") { model.error = ""; model.send(["type": "create-connection", "name": model.connectionName]) }.disabled(model.connectionName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                    if !model.connectionExport.isEmpty {
+                        HStack { Button("Copy MCP JSON") { model.copyConnection("config") }; Button("Copy HTTP credentials") { model.copyConnection("http") } }.font(.caption)
+                    }
+                    if !model.copyStatus.isEmpty { Text(model.copyStatus).font(.caption).foregroundStyle(.secondary) }
+                    if !model.externalActivity.isEmpty { Text(model.externalActivity).font(.caption).textSelection(.enabled) }
+                    if !model.connections.isEmpty {
+                        DisclosureGroup("Connected agents (\(model.connections.count))") {
+                            ForEach(model.connections) { connection in
+                                HStack { Text(connection.name); Spacer(); Button("Copy setup") { model.send(["type": "export-connection", "id": connection.id]) }; Button("Revoke") { model.send(["type": "revoke-connection", "id": connection.id]) } }.font(.caption).padding(.vertical, 4)
+                            }
+                        }.font(.caption)
+                    }
+                }.padding(16).background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 12))
                 HStack {
-                    Text("Ask your agent").font(.headline)
+                    Text("Or ask here").font(.headline)
                     Spacer()
                     Text(model.status).font(.caption).foregroundStyle(.secondary)
                 }

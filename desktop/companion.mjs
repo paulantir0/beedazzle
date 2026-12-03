@@ -8,6 +8,7 @@ import { PORT, secret, equalSecret, allowedOrigin, validHost, Pairing, Relay, Na
 import { detectAgents, runAgent } from './agents.mjs';
 import { reconstructionPreset } from './presets.mjs';
 import { InstalledApps } from './installed.mjs';
+import { AgentConnections, connectedRequest, appCall, PINNED_TOOLS, CONNECTED_INSTRUCTIONS } from './connected.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const dataDir = process.env.BEEDAZZLE_DATA_DIR || path.join(os.homedir(), 'Library/Application Support/BeeDazzle');
@@ -24,6 +25,7 @@ const persist = () => {
   persistTail = write.catch(() => {}); return write;
 };
 const emit = (type, value = {}) => process.stdout.write(JSON.stringify({ type, ...value }) + '\n');
+const connections = await new AgentConnections(dataDir, { notify: emit }).load();
 let agents = [], browserSeen = 0, job = null;
 const nativePending = new Map(), relay = new Relay();
 const emitStatus = () => emit('status', { agents: agents.map(({ binary, ...a }) => a), selectedAgent: state.agent, browserConnected: Date.now() - browserSeen < 8000, busy: !!job });
@@ -45,6 +47,7 @@ const installed = new InstalledApps({ state, persist, runtime: await fs.readFile
 const conversations = new Map();
 
 async function scopedCall(target, name, input) {
+  if (target.key.endsWith(':installed')) return appCall(installed, mods, name, { ...input, app: target.key.split(':')[0] });
   validateTool(name, input);
   if (target.kind === 'browser') return relay.call(name, input, target);
   if (name === 'list_mods') return { content: JSON.stringify(mods.list(target.key)) };
@@ -84,7 +87,15 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'none'" });
       return res.end(await fs.readFile(path.join(root, 'web/browser-demo.html')));
     }
-    if (url.pathname === '/health' && req.method === 'GET') return json(res, 200, { name: 'BeeDazzle', version: '0.9.0' });
+    if (url.pathname === '/health' && req.method === 'GET') return json(res, 200, { name: 'BeeDazzle', version: '0.10.0' });
+    if (url.pathname === '/agent/mcp') {
+      const response = await connectedRequest({ method: req.method, host: req.headers.host, origin, authorization: req.headers.authorization, protocol: req.headers['mcp-protocol-version'], message: req.method === 'POST' ? await readJSON(req) : undefined }, connections, async (name, args, connection) => {
+        const result = await appCall(installed, mods, name, args);
+        emit('external-activity', { name: connection.name, tool: name, app: args.app || 'apps' });
+        return result;
+      });
+      return json(res, response.code, response.body);
+    }
     const extensionOrigin = origin || (/^[a-p]{32}$/.test(req.headers['x-beedazzle-extension'] || '') ? 'chrome-extension://' + req.headers['x-beedazzle-extension'] : null);
     if (url.pathname.startsWith('/pair/')) {
       if (!extensionOrigin || req.method !== 'POST' || req.headers['x-beedazzle'] !== '1') return json(res, 403, { error: 'Use the BeeDazzle extension to pair.' });
@@ -100,7 +111,7 @@ const server = http.createServer(async (req, res) => {
       const result = await rpc(await readJSON(req), (name, args) => {
         if (job !== active || active.controller.signal.aborted) throw new Error('This job has ended.');
         return scopedCall(active.target, name, args);
-      });
+      }, active.target.key.endsWith(':installed') ? { tools: PINNED_TOOLS, instructions: CONNECTED_INSTRUCTIONS } : {});
       return json(res, result ? 200 : 202, result);
     }
     if (!extensionOrigin || extensionOrigin !== state.browser?.origin || !equalSecret(req.headers.authorization, `Bearer ${state.browser?.token}`)) return json(res, 401, { error: 'Pair the extension with BeeDazzle.' });
@@ -129,6 +140,10 @@ lines.on('line', async line => {
     const m = JSON.parse(line);
     if (['native-result', 'host-result'].includes(m.type)) { const p = nativePending.get(m.id); if (p) { clearTimeout(p.timer); nativePending.delete(m.id); if (m.error) p.reject(new Error(m.error)); else p.resolve(m.result); } return; }
     if (m.type === 'approve-pair') { state.browser = pairing.approve(m.id); await persist(); emit('paired'); }
+    else if (m.type === 'create-connection') emit('agent-export', await connections.create(m.name));
+    else if (m.type === 'export-connection') emit('agent-export', await connections.export(m.id));
+    else if (m.type === 'revoke-connection') await connections.revoke(m.id);
+    else if (m.type === 'connections') connections.status();
     else if (m.type === 'agents') { agents = await detectAgents(); if (!agents.some(a => a.name === state.agent && a.ready)) state.agent = agents.find(a => a.ready)?.name || 'codex'; emitStatus(); }
     else if (m.type === 'select-agent') { if (!['codex', 'claude'].includes(m.name)) throw new Error('Unknown agent.'); state.agent = m.name; await persist(); emitStatus(); }
     else if (m.type === 'ask') { assertTarget(m.target); await ask({ kind: 'native', key: m.target }, m.text); }

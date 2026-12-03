@@ -12,7 +12,7 @@
     "test:agent": "node test/agent-smoke.mjs",
     "test": "npm run test:quickstart && node test/background.test.mjs && node test/cloud.test.mjs && node test/providers.test.mjs && npm --prefix server test",
     "deploy": "bash ops/deploy/deploy.sh",
-    "test:quickstart": "node --test test/companion.test.mjs test/quickstart.test.mjs test/installed.test.mjs",
+    "test:quickstart": "node --test test/companion.test.mjs test/quickstart.test.mjs test/installed.test.mjs test/connected.test.mjs",
     "build:macos": "bash scripts/build-macos.sh"
   },
   "devDependencies": {
