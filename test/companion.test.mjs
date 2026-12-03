@@ -80,6 +80,15 @@ test('concurrent changes to native mods serialize without losing a patch', async
   await Promise.all([mods.change('x','save_mod',{name:'A',css:'a{}'}),mods.change('x','save_mod',{name:'B',css:'b{}'})]);
   assert.equal(mods.list('x').length,2); await mods.undo('x'); assert.equal(mods.list('x')[0].name,'A');
 });
+test('automatic reapply waits for the whole save transaction and uses its committed state', async () => {
+  let finishSave;const gate=new Promise(resolve=>{finishSave=resolve;});const state={mods:{},history:{}};
+  const mods=new NativeMods(state,()=>gate,async()=>({content:'ok'}));
+  const saved=mods.change('x','save_mod',{name:'New feature',js:'onCleanup(()=>{});'});
+  let reapplied;
+  const refresh=mods.reapply('x',async(_t,_n,args)=>{reapplied=args.mods;return {content:'ok'};});
+  await new Promise(resolve=>setImmediate(resolve));assert.equal(reapplied,undefined);
+  finishSave();await Promise.all([saved,refresh]);assert.equal(reapplied[0].name,'New feature');assert.equal(state.history.x.length,1);
+});
 test('agent launch uses temporary config, no built-in Claude tools, and no shell interpolation', () => {
   const config={url:'http://127.0.0.1:8798/mcp',token:'test',dir:'/tmp/a directory',prompt:'$(do not execute)',otherServers:[{name:'existing-server',type:'stdio'},{name:'http-server',type:'streamable_http'}]};
   const claude=launchSpec({name:'claude',binary:'/a path/claude'},config); assert.equal(claude.args[claude.args.indexOf('--tools')+1],''); assert(claude.args.includes('--strict-mcp-config')); assert.equal(claude.input,config.prompt);

@@ -43,6 +43,7 @@ function requestHost(type, message) {
 }
 const mods = new NativeMods(state, persist, nativeCall);
 const installed = new InstalledApps({ state, persist, runtime: await fs.readFile(path.join(root, 'runtime.js'), 'utf8'), patches: target => mods.list(target), emit,
+  reapply: (target, endpoint) => mods.reapply(target, (_target, _name, args) => endpoint.sync(args.mods)),
   host: (name, input) => requestHost('host', { name, input }) });
 const conversations = new Map();
 

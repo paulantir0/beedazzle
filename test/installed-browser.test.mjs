@@ -90,6 +90,6 @@ for (const app of ['notion', 'discord']) test(`${app} real renderer: custom feat
     if (browser) { await browser.send('Browser.close').catch(() => {}); browser.close(); }
     if (child.exitCode === null) child.kill('SIGTERM');
     await new Promise(resolve => { if (child.exitCode !== null) resolve(); else { child.once('exit', resolve); setTimeout(resolve, 3000).unref(); } });
-    await fs.rm(dir, { recursive: true, force: true });
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });

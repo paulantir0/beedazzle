@@ -136,6 +136,10 @@ export class NativeMods {
     const operation = this.tail.then(() => this.commit(target, structuredClone(this.list(target)), []));
     this.tail = operation.catch(() => {}); return operation;
   }
+  reapply(target, invoke = this.invoke) {
+    const operation = this.tail.then(() => invoke(target, 'apply_mods', { mods: this.list(target) }));
+    this.tail = operation.catch(() => {}); return operation;
+  }
 }
 
 // Minimal stateless Streamable HTTP MCP. Job authentication and target scope are enforced by the caller.

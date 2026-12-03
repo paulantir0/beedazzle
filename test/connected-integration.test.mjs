@@ -5,6 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { AgentConnections, connectedRequest, AGENT_URL } from '../desktop/connected.mjs';
 import { PORT } from '../desktop/core.mjs';
 
@@ -33,6 +35,9 @@ test('independent MCP SDK clients connect over HTTP and stdio without a BeeDazzl
     assert.deepEqual(calls.map(c => c.args.app), ['discord', 'notion']);
     await registry.revoke(first.id); await assert.rejects(one.listTools());
     assert((await two.listTools()).tools.length > 10);
+    const cli = await promisify(execFile)(process.execPath, [fileURLToPath(new URL('../desktop/mcp-stdio.mjs', import.meta.url)), '--connection', second.id, '--data-dir', dir, '--call', 'list_apps', '--arguments', '{}'], { timeout: 10000 });
+    const listed = JSON.parse(JSON.parse(cli.stdout).result.content[0].text);
+    assert.deepEqual(listed.map(a => a.app), ['notion', 'discord']);
   } finally {
     await one.close().catch(() => {}); await two.close().catch(() => {});
     await new Promise(resolve => server.close(resolve)); await fs.rm(dir, { recursive: true, force: true });

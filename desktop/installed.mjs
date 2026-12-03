@@ -4,8 +4,8 @@ import { APPS, AppEndpoint, freePort } from './cdp.mjs';
 // launch gets one graceful restart with the connection enabled. Quitting an app
 // never causes it to reopen; a refused quit is never escalated to a force-quit.
 export class InstalledApps {
-  constructor({ state, persist, host, runtime, patches, emit, endpoint = (...args) => new AppEndpoint(...args), allocate = freePort, now = Date.now }) {
-    Object.assign(this, { state, persist, host, runtime, patches, emit, endpoint, allocate, now });
+  constructor({ state, persist, host, runtime, patches, emit, reapply, endpoint = (...args) => new AppEndpoint(...args), allocate = freePort, now = Date.now }) {
+    Object.assign(this, { state, persist, host, runtime, patches, emit, reapply, endpoint, allocate, now });
     state.installed ||= {};
     this.sessions = new Map(); this.inventory = []; this.failures = new Map(); this.restarts = new Map(); this.lastStatus = ''; this.tail = Promise.resolve();
     this.info = Object.fromEntries(APPS.map(app => [app, { app, enabled: !!state.installed[app]?.enabled, status: 'checking', message: 'Looking for the installed app…' }]));
@@ -52,7 +52,8 @@ export class InstalledApps {
       session = this.sessions.get(app);
     }
     try {
-      await session.endpoint.sync(this.patches(app + ':installed'));
+      if (this.reapply) await this.reapply(app + ':installed', session.endpoint);
+      else await session.endpoint.sync(this.patches(app + ':installed'));
       session.connected = true; this.status(app, 'ready', 'Connected to your installed app. Changes are saved automatically.');
     } catch (e) {
       const elapsed = this.now() - session.started;
