@@ -98,8 +98,16 @@ export class NativeMods {
     return { content: JSON.stringify(after) };
   }
   async commit(target, before, after, undo = false) {
-    const result = await this.invoke(target, 'apply_mods', { mods: after });
-    if (result.isError) { await this.invoke(target, 'apply_mods', { mods: before }); throw new Error(result.content); }
+    try {
+      const result = await this.invoke(target, 'apply_mods', { mods: after });
+      if (result.isError) throw new Error(result.content);
+    } catch (e) {
+      // A later window can fail after an earlier one applied the patch. Transport
+      // exceptions need the same rollback as explicit runtime error results.
+      try { await this.invoke(target, 'apply_mods', { mods: before }); }
+      catch { throw new Error(`${e.message} Reopen the app to restore the last saved changes.`); }
+      throw e;
+    }
     const previousHistory = structuredClone(this.state.history[target] || []);
     this.state.mods[target] = after;
     this.state.history[target] = undo ? previousHistory.slice(0, -1) : [...previousHistory, before].slice(-20);

@@ -89,7 +89,7 @@ test('renderer restores after navigation, changes startup code, and cleans up on
   const runtime = await fs.readFile(new URL('../desktop/runtime.js', import.meta.url), 'utf8');
   const styles = [], handlers = {}, scripts = new Map(), calls = []; let context;
   const reset = (url = 'https://discord.com/channels/@me') => {
-    const doc = { readyState: 'complete', createElement: () => ({ dataset: {}, remove() { styles.splice(styles.indexOf(this), 1); } }), head: { append: el => styles.push(el) } };
+    const doc = { readyState: 'complete', createElement: () => ({ dataset: {}, isConnected: false, remove() { this.isConnected=false; styles.splice(styles.indexOf(this), 1); } }), head: { append: el => { el.isConnected=true; styles.push(el); } } };
     context = vm.createContext({ document: doc, location: { href: url }, URL }); context.window = context; context.top = context;
     handlers['Runtime.executionContextsCleared']?.({});
   };

@@ -69,6 +69,12 @@ test('a runtime or disk failure rolls back the visible and persisted native chan
   await assert.rejects(mods.change('x','save_mod',{name:'Second',css:'b{}'}),/rolled back/);
   assert.equal(mods.list('x').length,1); assert.deepEqual(applied.at(-1),state.mods.x);
 });
+test('transport exceptions after partial application roll back the visible patch set', async () => {
+  const state={mods:{x:[{id:'original',name:'Original',css:'a{}'}]},history:{}};const applied=[];
+  const mods=new NativeMods(state,async()=>{},async(t,n,{mods})=>{applied.push(mods);if(mods.length>1)throw new Error('Second window disconnected');return {content:'ok'};});
+  await assert.rejects(mods.change('x','save_mod',{name:'Second',css:'b{}'}),/disconnected/);
+  assert.equal(mods.list('x').length,1);assert.deepEqual(applied.at(-1),state.mods.x);assert.equal(state.history.x,undefined);
+});
 test('concurrent changes to native mods serialize without losing a patch', async () => {
   const state={mods:{},history:{}};const mods=new NativeMods(state,async()=>{},async()=>({content:'ok'}));
   await Promise.all([mods.change('x','save_mod',{name:'A',css:'a{}'}),mods.change('x','save_mod',{name:'B',css:'b{}'})]);
@@ -93,7 +99,7 @@ test('reconstruction presets keep editor/composer nodes and include cleanup', ()
   assert.throws(()=>reconstructionPreset('notion:live'),/inspect/);
 });
 test('native runtime undoes JS and CSS, and rolls back a failed script', async () => {
-  const styles=[];const document={createElement:()=>({dataset:{},textContent:'',remove(){styles.splice(styles.indexOf(this),1);}}),head:{append(el){styles.push(el);}}};
+  const styles=[];const document={createElement:()=>({dataset:{},textContent:'',isConnected:false,remove(){this.isConnected=false;styles.splice(styles.indexOf(this),1);}}),head:{append(el){el.isConnected=true;styles.push(el);}}};
   const context=vm.createContext({document});vm.runInContext(await fs.readFile(new URL('../desktop/runtime.js',import.meta.url),'utf8'),context);
   const call=(mods)=>context.BeeDazzleHarness.invoke('apply_mods',{mods});
   let result=await call([{id:'a',css:'a{}',js:'globalThis.changed = true; onCleanup(() => { globalThis.changed = false; });'}]);

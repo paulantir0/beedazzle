@@ -6,7 +6,14 @@
     const old = running.get(id);
     if (!old) return;
     for (const fn of old.cleanups.reverse()) { try { fn(); } catch {} }
+    if (old.sheet) document.adoptedStyleSheets = document.adoptedStyleSheets.filter(sheet => sheet !== old.sheet);
     old.style?.remove(); running.delete(id);
+  };
+  const keepStyles = () => {
+    for (const { sheet, style } of running.values()) {
+      if (sheet && !document.adoptedStyleSheets.includes(sheet)) document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+      if (style && !style.isConnected) (document.head || document.documentElement)?.append(style);
+    }
   };
   const safeHTML = el => {
     const copy = el.cloneNode(true);
@@ -25,12 +32,19 @@
           const signature = JSON.stringify([mod.css, mod.js]);
           if (running.get(mod.id)?.signature === signature) continue;
           clean(mod.id);
-          const record = { signature, cleanups: [], style: null };
+          const record = { signature, cleanups: [], style: null, sheet: null };
           running.set(mod.id, record);
           try {
             if (mod.css?.trim()) {
-              const style = document.createElement('style'); style.dataset.beedazzleMod = mod.id; style.textContent = mod.css;
-              (document.head || document.documentElement).append(style); record.style = style;
+              if (typeof CSSStyleSheet !== 'undefined' && 'adoptedStyleSheets' in document) {
+                // CSSOM sheets work with strict app CSP without changing that
+                // policy. Ordinary injected <style> tags may be silently blocked.
+                const sheet = new CSSStyleSheet(); sheet.replaceSync(mod.css);
+                document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]; record.sheet = sheet;
+              } else {
+                const style = document.createElement('style'); style.dataset.beedazzleMod = mod.id; style.textContent = mod.css;
+                (document.head || document.documentElement).append(style); record.style = style;
+              }
             }
             if (mod.js?.trim()) {
               if (!mod.js.includes('onCleanup(')) throw new Error('JavaScript reconstruction must register onCleanup(fn) so Undo can restore the UI.');
@@ -40,6 +54,7 @@
             }
           } catch (e) { clean(mod.id); throw e; }
         }
+        keepStyles();
         return { content: JSON.stringify({ applied: [...running.keys()] }) };
       }
       if (name === 'query_page') {
@@ -66,7 +81,5 @@
     } catch (e) { return { content: e.message || String(e), isError: true }; }
   }
   globalThis.BeeDazzleHarness = { invoke };
-  if (typeof MutationObserver !== 'undefined') new MutationObserver(() => {
-    for (const { style } of running.values()) if (style && !style.isConnected) (document.head || document.documentElement)?.append(style);
-  }).observe(document, { childList: true, subtree: true });
+  if (typeof MutationObserver !== 'undefined') new MutationObserver(keepStyles).observe(document, { childList: true, subtree: true });
 })();
