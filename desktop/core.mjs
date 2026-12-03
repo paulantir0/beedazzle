@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { IMAGE_MARKER, imageRecord, materializeImages, retainedImages } from './image-background.mjs';
 
 export const PORT = 8798;
 export const secret = () => randomBytes(32).toString('hex');
@@ -81,6 +82,18 @@ export class Relay {
 export class NativeMods {
   constructor(state, persist, invoke) { this.state = state; this.persist = persist; this.invoke = invoke; this.tail = Promise.resolve(); }
   list(target) { return this.state.mods[target] || []; }
+  saveImage(target, input, image) {
+    const operation = this.tail.then(async () => {
+      if (typeof input.css !== 'string' || !input.css.includes(IMAGE_MARKER)) throw new Error(`Include url("${IMAGE_MARKER}") in the background CSS.`);
+      const record = imageRecord(image), previousImages = this.state.images;
+      const total = Object.values(previousImages || {}).reduce((n, asset) => n + asset.data.length, 0);
+      if (!previousImages?.[record.id] && total + image.data.length > 140 * 1024 * 1024) throw new Error('Saved backgrounds and Undo history are full. Remove older image changes first.');
+      this.state.images = { ...previousImages, [record.id]: { mime: image.mime, data: image.data } };
+      try { return await this.edit(target, 'save_mod', { ...input, image: record }); }
+      catch (e) { if (previousImages) this.state.images = previousImages; else delete this.state.images; throw e; }
+    });
+    this.tail = operation.catch(() => {}); return operation;
+  }
   async change(target, name, input) {
     const operation = this.tail.then(() => this.edit(target, name, input));
     this.tail = operation.catch(() => {}); return operation;
@@ -91,7 +104,9 @@ export class NativeMods {
     if (name === 'save_mod') {
       const index = input.id ? after.findIndex(m => m.id === input.id) : -1;
       if (input.id && index < 0) throw new Error('Unknown mod.');
-      const mod = { ...input, id: input.id || randomUUID(), enabled: true, updatedAt: Date.now() };
+      const retainedImage = index >= 0 && input.css?.includes(IMAGE_MARKER) ? after[index].image : undefined;
+      if (input.css?.includes(IMAGE_MARKER) && !input.image && !retainedImage) throw new Error('Use save_image_background with an attachment to create this background first.');
+      const mod = { ...(retainedImage ? { image: retainedImage } : {}), ...input, id: input.id || randomUUID(), enabled: true, updatedAt: Date.now() };
       if (index < 0) after.push(mod); else after[index] = mod;
     } else {
       const mod = after.find(m => m.id === input.id);
@@ -104,23 +119,26 @@ export class NativeMods {
   }
   async commit(target, before, after, undo = false) {
     try {
-      const result = await this.invoke(target, 'apply_mods', { mods: after });
+      const result = await this.invoke(target, 'apply_mods', { mods: materializeImages(after, this.state.images) });
       if (result.isError) throw new Error(result.content);
     } catch (e) {
       // A later window can fail after an earlier one applied the patch. Transport
       // exceptions need the same rollback as explicit runtime error results.
-      try { await this.invoke(target, 'apply_mods', { mods: before }); }
+      try { await this.invoke(target, 'apply_mods', { mods: materializeImages(before, this.state.images) }); }
       catch { throw new Error(`${e.message} Reopen the app to restore the last saved changes.`); }
       throw e;
     }
     const previousHistory = structuredClone(this.state.history[target] || []);
+    const previousImages = this.state.images;
     this.state.mods[target] = after;
     this.state.history[target] = undo ? previousHistory.slice(0, -1) : [...previousHistory, before].slice(-20);
+    if (previousImages) this.state.images = retainedImages(this.state.mods, this.state.history, previousImages);
     try { await this.persist(); }
     catch (e) {
       this.state.mods[target] = before; 
       this.state.history[target] = previousHistory;
-      await this.invoke(target, 'apply_mods', { mods: before });
+      if (previousImages) this.state.images = previousImages;
+      await this.invoke(target, 'apply_mods', { mods: materializeImages(before, this.state.images) });
       throw new Error(`Could not save the change; it was rolled back: ${e.message}`);
     }
 
@@ -137,7 +155,7 @@ export class NativeMods {
     this.tail = operation.catch(() => {}); return operation;
   }
   reapply(target, invoke = this.invoke) {
-    const operation = this.tail.then(() => invoke(target, 'apply_mods', { mods: this.list(target) }));
+    const operation = this.tail.then(() => invoke(target, 'apply_mods', { mods: materializeImages(this.list(target), this.state.images) }));
     this.tail = operation.catch(() => {}); return operation;
   }
 }
@@ -147,7 +165,7 @@ export async function rpc(message, call, { tools = TOOLS, instructions = 'Only c
   if (!message || message.jsonrpc !== '2.0' || typeof message.method !== 'string') return { jsonrpc: '2.0', id: message?.id ?? null, error: { code: -32600, message: 'Invalid request' } };
   if (message.id === undefined) return null;
   const base = { jsonrpc: '2.0', id: message.id };
-  if (message.method === 'initialize') return { ...base, result: { protocolVersion: ['2024-11-05', '2025-03-26', '2025-06-18', '2025-11-25'].includes(message.params?.protocolVersion) ? message.params.protocolVersion : '2025-11-25', capabilities: { tools: {} }, serverInfo: { name: 'beedazzle', version: '0.13.0' }, instructions } };
+  if (message.method === 'initialize') return { ...base, result: { protocolVersion: ['2024-11-05', '2025-03-26', '2025-06-18', '2025-11-25'].includes(message.params?.protocolVersion) ? message.params.protocolVersion : '2025-11-25', capabilities: { tools: {} }, serverInfo: { name: 'beedazzle', version: '0.13.1' }, instructions } };
   if (message.method === 'ping') return { ...base, result: {} };
   if (message.method === 'tools/list') return { ...base, result: { tools } };
   if (message.method === 'tools/call') {

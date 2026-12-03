@@ -12,6 +12,7 @@ import { NativeMods } from '../desktop/core.mjs';
 import { SAMPLE_PANEL } from '../desktop/mac-apps.mjs';
 import { MacApps } from '../desktop/mac-apps.mjs';
 import { SharedEngines } from '../desktop/engines.mjs';
+import { IMAGE_MARKER } from '../desktop/image-background.mjs';
 
 for (const app of ['notion', 'discord', 'unfamiliar']) test(`${app} real renderer: custom features, app-world logic, interaction, reload, reopen and undo`, { skip: process.env.BEEDAZZLE_BROWSER_TEST !== '1', timeout: 90000 }, async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'beedazzle-renderer-')), port = await freePort();
@@ -37,7 +38,7 @@ for (const app of ['notion', 'discord', 'unfamiliar']) test(`${app} real rendere
       await controller.send('Page.enable');
       await controller.send('Fetch.enable', { patterns: [{ urlPattern: '*', requestStage: 'Request' }] });
       controller.on('Fetch.requestPaused', e => {
-        void controller.send('Fetch.fulfillRequest', { requestId: e.requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'text/html' }, { name: 'Content-Security-Policy', value: "default-src 'none'; script-src 'none'; style-src 'none'" }], body: Buffer.from(html).toString('base64') }).catch(() => {});
+        void controller.send('Fetch.fulfillRequest', { requestId: e.requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'text/html' }, { name: 'Content-Security-Policy', value: "default-src 'none'; script-src 'none'; style-src 'none'; img-src data:" }], body: Buffer.from(html).toString('base64') }).catch(() => {});
       });
       await controller.send('Page.navigate', { url });
       await waitFor(controller, '!!document.querySelector("#editor")');
@@ -104,6 +105,21 @@ for (const app of ['notion', 'discord', 'unfamiliar']) test(`${app} real rendere
     await mods.undo(app + ':installed');
     assert.equal(await evalIn(page.controller, '!!document.querySelector("#sidebar #page") && !document.querySelector("#new-nav")'), true);
     assert.notEqual(await evalIn(page.controller, 'getComputedStyle(document.body).fontSize'), '23px');
+    if (app === 'discord') {
+      const data = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4f8viPwAH/gMRC61SqwAAAABJRU5ErkJggg==';
+      const applied = await mods.saveImage(app + ':installed', { name: 'Uploaded image', css: `body{background-image:url("${IMAGE_MARKER}") !important}` }, { name: 'pixel.png', mime: 'image/png', data });
+      assert(!applied.content.includes(data), 'image bytes never enter the agent result');
+      assert((await evalIn(page.controller, 'getComputedStyle(document.body).backgroundImage')).includes(data));
+      await evalIn(page.controller, `globalThis.imageDecoded=false;const img=new Image();img.onload=()=>globalThis.imageDecoded=img.naturalWidth===1;img.src=${JSON.stringify('data:image/png;base64,' + data)};`);
+      await waitFor(page.controller, 'imageDecoded');
+      await page.controller.send('Page.reload'); await waitFor(page.controller, 'getComputedStyle(document.body).backgroundImage.startsWith(\'url("data:image/png\')');
+      const imageStore = JSON.parse(JSON.stringify(mods.state));
+      await endpoint.close(); endpoint = connect();
+      mods = new NativeMods(imageStore, async () => {}, (_, name, input) => endpoint.invoke(name, input));
+      await mods.reapply(app + ':installed');
+      assert((await evalIn(page.controller, 'getComputedStyle(document.body).backgroundImage')).includes(data));
+      await mods.undo(app + ':installed'); assert.equal(await evalIn(page.controller, 'getComputedStyle(document.body).backgroundImage'), 'none');
+    }
     await page.controller.send('Page.navigate', { url: 'https://example.test/foreign' });
     await waitFor(page.controller, 'location.hostname==="example.test" && !!document.querySelector("#editor")');
     await assert.rejects(endpoint.invoke('get_page', {}), /workspace|selected app|signing in/);

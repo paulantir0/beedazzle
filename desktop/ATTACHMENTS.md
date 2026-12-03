@@ -18,3 +18,11 @@ In Chrome, requests go through the paired extension into the existing website. R
 Local Claude/Codex subscription sign-ins and indefinite overall run duration are unchanged. Other connected agents receive file metadata from `next_request` and use `list_attachments`/`read_attachment` while that request is claimed. They must already be watching the request queue.
 
 Verification covers request isolation, file snapshots, limits, binary/text reads, image MCP responses, PDF extraction, cancellation/revocation cleanup, and the real companion handoff. Interactive file-picker, drag/drop and floating-window focus still need hands-on Mac testing.
+
+## Image backgrounds in 0.13.1
+
+For an installed Discord/Notion/Electron frontend, the agent can use `save_image_background` with an attachment ID and a short CSS template. BeeDazzle decodes the image locally, preserves original PNG/JPEG/GIF/WebP bytes (HEIC uses the PNG preview), and inserts it directly into the renderer. The image does not need to be copied through model text or uploaded to a third-party image host.
+
+Applied images are saved in the private state file, deduplicated by content hash, and retained while referenced by a saved mod or its Undo history. They survive request completion and app restart. Raw request attachments are still released at completion/cancellation. Agent-facing saved-mod results contain a small image descriptor and CSS marker, not the image bytes. Native Cocoa surfaces and Chrome do not support this direct-image tool yet.
+
+The popup shows the current tool stage, elapsed time and last completed step. After 30 seconds without new app-tool activity, it says so and offers Stop without automatically ending the run. Simple background requests should inspect briefly, save the image once, verify once and finish. Provider response time still depends on the selected local subscription agent.

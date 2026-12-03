@@ -1,4 +1,4 @@
-# Test BeeDazzle 0.13.0
+# Test BeeDazzle 0.13.1
 
 ## New: shared engines and mappings
 
@@ -11,6 +11,10 @@ Quit the previous BeeDazzle, open this build, and switch to an app. Click its be
 For Chrome, requests now change the current website through the paired extension. Reload the extension in `chrome://extensions` after updating BeeDazzle. If it is not connected, the popup asks you to connect; it does not create a separate companion window.
 
 Select a signed-in Codex/Claude Code agent, enable the target and click **Make the change** for automatic requests. Runs have **no elapsed-time limit**, and you can Stop at any time. Other connected agents receive queued requests while they actively poll BeeDazzle. Cocoa/SwiftUI apps support [reconstructed native regions](../desktop/NATIVE-RECONSTRUCTION.md) wired to exposed Accessibility controls. Escape reveals the original; Undo restores the previous design.
+
+## Uploaded background image: 0.13.1
+
+Quit the older BeeDazzle and open 0.13.1. In Discord’s bee popup, attach the original image and ask **“Make this image the background. Keep text readable.”** The agent now has a direct image tool, so it only passes the file ID and short styling instructions. The popup shows reading/applying/checking progress instead of only “Working”. Saved images return after reopening; Undo restores the previous appearance. No overall agent timeout was added.
 
 ## Browser: target setup under two minutes
 

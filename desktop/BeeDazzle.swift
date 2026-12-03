@@ -73,6 +73,9 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
     @Published var replies: [String: String] = [:]
     @Published var error = ""
     @Published var busy = false
+    @Published var progressTarget = ""
+    @Published var progressText = ""
+    @Published var progressDetail = ""
     @Published var browserConnected = false
     @Published var agents: [AgentInfo] = []
     @Published var selectedAgent = "codex"
@@ -144,7 +147,9 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
                 agents = (m["agents"] as? [[String: Any]] ?? []).map { AgentInfo(name: $0["name"] as? String ?? "", installed: $0["installed"] as? Bool ?? false, ready: $0["ready"] as? Bool ?? false) }
                 selectedAgent = m["selectedAgent"] as? String ?? "codex"
                 busy = m["busy"] as? Bool ?? false; browserConnected = m["browserConnected"] as? Bool ?? false
-                status = busy ? "Your agent is working…" : agentReady ? "Your agent is ready" : "Sign in to Claude Code or Codex"
+                let progress = m["progress"] as? [String: Any] ?? [:]
+                progressTarget = progress["target"] as? String ?? ""; progressText = progress["text"] as? String ?? ""; progressDetail = progress["detail"] as? String ?? ""
+                status = busy ? (progressText.isEmpty ? "Starting your agent…" : progressText) : agentReady ? "Your agent is ready" : "Sign in to Claude Code or Codex"
             case "pair": pairing = ["id": m["id"] as? String ?? "", "code": m["code"] as? String ?? "", "origin": m["origin"] as? String ?? ""]
             case "paired": pairing = nil
             case "connections":
@@ -436,6 +441,7 @@ struct HarnessView: View {
                     Button("Refresh agents") { model.send(["type": "agents"]) }
                 }
                 RequestComposer(text: $model.prompt, files: attachmentFiles).disabled(model.submitting)
+                if model.busy && model.progressTarget == model.key && !model.progressDetail.isEmpty { Text(model.progressDetail).font(.caption).foregroundStyle(.secondary) }
                 Text(model.app == "discord" ? "Try: Hide the member list and make messages easier to read." : "Try: Turn the sidebar into a compact top navigation bar.").font(.caption).foregroundStyle(.secondary)
                 HStack {
                     Button(model.busy ? "Working…" : "Change \(model.appName) ↗") { model.demo = false; model.ask() }.buttonStyle(.borderedProminent).tint(honey).foregroundStyle(.black).disabled(model.busy || model.submitting || !model.targetReady || !model.agentReady || model.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)

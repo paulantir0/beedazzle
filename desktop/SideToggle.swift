@@ -390,6 +390,10 @@ struct SideComposer: View {
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 6) {
+                    if model.busy && model.progressTarget == controller.targetKey {
+                        Text(model.progressText).font(.caption).textSelection(.enabled)
+                        if !model.progressDetail.isEmpty { Text(model.progressDetail).font(.caption).foregroundStyle(.secondary) }
+                    }
                     if let key = controller.targetKey, let reply = model.replies[key] { Text(reply).font(.caption).textSelection(.enabled) }
                     if !model.error.isEmpty { Text(model.error).font(.caption).foregroundStyle(.red).textSelection(.enabled) }
                     if !canAsk { Text("Sign in to the selected agent, or create a connection with Mac app access in BeeDazzle.").font(.caption).foregroundStyle(.secondary) }

@@ -1,4 +1,4 @@
-# BeeDazzle for macOS · 0.13.0 preview
+# BeeDazzle for macOS · 0.13.1 preview
 
 **A single request box for your Mac apps.** Click the yellow tab → **What do you want to change?** → ask your agent. Other Mac apps can have persistent companion panels and controls through Accessibility; Discord/Notion retain direct renderer reconstruction. The request box supports file attachments, drag/drop and Finder paste. See [the side-toggle guide and capability limits](SIDE-TOGGLE.md). Built-in agent runs now have **no elapsed-time limit** with manual Stop.
 

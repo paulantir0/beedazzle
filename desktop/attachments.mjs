@@ -52,6 +52,18 @@ export class Attachments {
   release(id) { const batch = this.batches.get(id); if (batch) { this.allocated -= batch.reserved; this.batches.delete(id); } }
   list(id) { return this.require(id).files.map(metadata); }
   require(id) { const batch = this.batches.get(id); if (!batch) throw new Error('This request has ended or has no attachment access.'); return batch; }
+  async prepareImage(batchID, id) {
+    const batch = this.require(batchID), file = batch.files.find(f => f.id === id);
+    if (!file || !file.mime.startsWith('image/')) throw new Error('Choose an image attached to this request.');
+    // Decode once in the native host before persisting it. The original bytes
+    // of browser-supported formats stay intact; HEIC uses the PNG preview.
+    if (!file.preview) file.preview = this.preview({ data: file.data.toString('base64'), mime: file.mime });
+    let preview; try { preview = await file.preview; } catch (e) { delete file.preview; throw e; }
+    if (this.batches.get(batchID) !== batch) throw new Error('This request ended while preparing the image.');
+    if (!preview.image) throw new Error('The attachment could not be decoded as an image.');
+    const original = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(file.mime);
+    return { name: file.name, mime: original ? file.mime : 'image/png', data: original ? file.data.toString('base64') : preview.image };
+  }
   async invoke(batchID, name, args = {}) {
     const batch = this.require(batchID);
     if (name === 'list_attachments') return { content: JSON.stringify(batch.files.map(metadata)) };

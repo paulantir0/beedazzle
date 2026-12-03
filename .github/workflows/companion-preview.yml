@@ -21,6 +21,9 @@ jobs:
       - run: node --test test/connected-integration.test.mjs
         env:
           BEEDAZZLE_MCP_TEST: '1'
+      - run: node --test test/image-background-integration.test.mjs
+        env:
+          BEEDAZZLE_MCP_TEST: '1'
       - run: node --test test/installed-browser.test.mjs
         env:
           BEEDAZZLE_BROWSER_TEST: '1'
