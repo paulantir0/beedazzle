@@ -147,7 +147,7 @@ export async function rpc(message, call, { tools = TOOLS, instructions = 'Only c
   if (!message || message.jsonrpc !== '2.0' || typeof message.method !== 'string') return { jsonrpc: '2.0', id: message?.id ?? null, error: { code: -32600, message: 'Invalid request' } };
   if (message.id === undefined) return null;
   const base = { jsonrpc: '2.0', id: message.id };
-  if (message.method === 'initialize') return { ...base, result: { protocolVersion: ['2024-11-05', '2025-03-26', '2025-06-18', '2025-11-25'].includes(message.params?.protocolVersion) ? message.params.protocolVersion : '2025-11-25', capabilities: { tools: {} }, serverInfo: { name: 'beedazzle', version: '0.10.0' }, instructions } };
+  if (message.method === 'initialize') return { ...base, result: { protocolVersion: ['2024-11-05', '2025-03-26', '2025-06-18', '2025-11-25'].includes(message.params?.protocolVersion) ? message.params.protocolVersion : '2025-11-25', capabilities: { tools: {} }, serverInfo: { name: 'beedazzle', version: '0.11.0' }, instructions } };
   if (message.method === 'ping') return { ...base, result: {} };
   if (message.method === 'tools/list') return { ...base, result: { tools } };
   if (message.method === 'tools/call') {

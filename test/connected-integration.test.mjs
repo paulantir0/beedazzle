@@ -5,10 +5,12 @@ import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
+import readline from 'node:readline';
 import { promisify } from 'node:util';
 import { AgentConnections, connectedRequest, AGENT_URL } from '../desktop/connected.mjs';
 import { PORT } from '../desktop/core.mjs';
+import { SAMPLE_PANEL } from '../desktop/mac-apps.mjs';
 
 test('independent MCP SDK clients connect over HTTP and stdio without a BeeDazzle-launched agent job', { skip: process.env.BEEDAZZLE_MCP_TEST !== '1', timeout: 30000 }, async () => {
   const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
@@ -41,5 +43,69 @@ test('independent MCP SDK clients connect over HTTP and stdio without a BeeDazzl
   } finally {
     await one.close().catch(() => {}); await two.close().catch(() => {});
     await new Promise(resolve => server.close(resolve)); await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('the real companion routes side-toggle requests, native panels, revocation and restart persistence', { skip: process.env.BEEDAZZLE_MCP_TEST !== '1', timeout: 30000 }, async () => {
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+  const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'beedazzle-side-'));
+  let child, client, errors = ''; const messages = [], waiters = [], hostCalls = [];
+  const send = message => child.stdin.write(JSON.stringify(message) + '\n');
+  const wait = predicate => {
+    const existing = messages.find(predicate); if (existing) return Promise.resolve(existing);
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('Companion event did not arrive. ' + errors)), 12000);
+      waiters.push({ predicate, resolve: value => { clearTimeout(timer); resolve(value); } });
+    });
+  };
+  async function start() {
+    messages.length = 0;
+    child = spawn(process.execPath, [fileURLToPath(new URL('../desktop/companion.mjs', import.meta.url))], { env: { ...process.env, BEEDAZZLE_DATA_DIR: dir }, stdio: ['pipe', 'pipe', 'pipe'] });
+    child.stderr.on('data', d => { errors += d; });
+    readline.createInterface({ input: child.stdout }).on('line', line => {
+      const m = JSON.parse(line); messages.push(m);
+      if (m.type === 'host') {
+        hostCalls.push(m);
+        send({ type: 'host-result', id: m.id, result: m.name === 'inventory' ? { apps: [] } : m.name === 'mac-inspect_app' ? { app: m.input.app, elements: [{ id: 'fixture', role: 'AXButton' }] } : { ok: true } });
+      }
+      for (let i = waiters.length - 1; i >= 0; i--) if (waiters[i].predicate(m)) { const w = waiters.splice(i, 1)[0]; w.resolve(m); }
+    });
+    await wait(m => m.type === 'listening');
+  }
+  async function stop() {
+    await client?.close().catch(() => {}); client = null;
+    if (child && child.exitCode === null) { const exited = new Promise(resolve => child.once('exit', resolve)); child.stdin.end(); await exited; }
+  }
+  async function connect(token) {
+    client = new Client({ name: 'side-toggle-agent', version: '1.0' });
+    await client.connect(new StreamableHTTPClientTransport(new URL(AGENT_URL), { requestInit: { headers: { authorization: 'Bearer ' + token } } }));
+  }
+  const tool = async (name, args = {}) => client.callTool({ name, arguments: args });
+  const target = 'mac:com.apple.TextEdit';
+  try {
+    await start(); send({ type: 'create-connection', name: 'Independent side agent', macos: true });
+    const connection = await wait(m => m.type === 'agent-export'); await connect(connection.token);
+    assert((await tool('inspect_app', { app: target })).isError, 'native app requires local enablement');
+    send({ type: 'enable-mac-app', app: target, name: 'TextEdit' }); await wait(m => m.type === 'mac-apps' && m.apps.some(a => a.app === target));
+    const inspected = await tool('inspect_app', { app: target }); assert(!inspected.isError);
+    assert.equal(JSON.parse(inspected.content[0].text).app, target);
+    send({ type: 'queue-request', connection: connection.id, target, text: 'Add a notes panel' });
+    await wait(m => m.type === 'reply' && m.target === target && m.text.startsWith('Queued'));
+    const request = JSON.parse((await tool('next_request')).content[0].text); assert.equal(request.app, target);
+    const saved = await tool('save_panel', { app: target, version: 0, ...SAMPLE_PANEL }); assert(!saved.isError);
+    assert.equal(hostCalls.filter(m => m.name === 'mac-sync').at(-1).input.panels[target].name, 'Quick notes');
+    assert(!(await tool('complete_request', { id: request.id, text: 'Saved the custom panel.' })).isError);
+    await wait(m => m.type === 'reply' && m.text === 'Saved the custom panel.');
+    await stop(); await start(); await connect(connection.token);
+    const restored = JSON.parse((await tool('get_panel', { app: target })).content[0].text); assert.equal(restored.panel.name, 'Quick notes');
+    assert(!(await tool('undo_panel', { app: target })).isError);
+    assert.equal(JSON.parse((await tool('get_panel', { app: target })).content[0].text).panel, null);
+    send({ type: 'disable-mac-app', app: target }); await wait(m => m.type === 'mac-apps' && !m.apps.some(a => a.app === target));
+    assert((await tool('inspect_app', { app: target })).isError);
+    send({ type: 'revoke-connection', id: connection.id }); await wait(m => m.type === 'connections' && m.connections.some(c => c.id === connection.id && c.revoked));
+    await assert.rejects(client.listTools());
+  } finally {
+    await stop(); await fs.rm(dir, { recursive: true, force: true });
   }
 });

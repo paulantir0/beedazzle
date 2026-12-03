@@ -1,4 +1,8 @@
-# Connect your agent to Discord and Notion
+# Connect your agent to BeeDazzle
+
+Version 0.11 adds **Mac apps I enable with the side toggle** as an explicit connection scope. These native apps offer companion panels and Accessibility tools. Existing tokens keep their earlier scope. See [the side-toggle guide](SIDE-TOGGLE.md) for a no-agent test and exact capability boundaries. Direct frontend reconstruction remains available for Discord/Notion as described below.
+
+To accept popup requests in a connected third-party agent, have it poll `next_request`, use the returned app and request, and call `complete_request`. Queued requests are pinned to that connection and app. MCP does not start an idle agent. The built-in Codex/Claude Code launcher can start from the popup automatically and allows **20 minutes per run**.
 
 1. Keep BeeDazzle.app in a stable location, preferably Applications, and open it.
 2. Enable Discord and Notion once. Each installed app should show Connected.

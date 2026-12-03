@@ -1,4 +1,6 @@
-# BeeDazzle for macOS · 0.10 preview
+# BeeDazzle for macOS · 0.11 preview
+
+**New: a floating side toggle for ordinary Mac apps.** Click the yellow tab → **What do you want to change?** → ask your agent. Other Mac apps can have persistent companion panels and controls through Accessibility; Discord/Notion retain direct renderer reconstruction. Try **Quick notes** without an agent. See [the side-toggle guide and capability limits](SIDE-TOGGLE.md). Built-in agent runs now have a **20-minute limit** with manual Stop.
 
 The native menu-bar companion attaches to the **installed Notion and Discord apps**, reconstructs their interface using any connected MCP-compatible agent, and restores saved changes when those apps reopen. Existing official-app sessions and accounts remain in those apps. The former embedded live-account webviews have been removed from the product flow. Local WebKit reconstructions remain explicit demo fixtures.
 

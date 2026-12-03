@@ -9,6 +9,7 @@ import { spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { CDP, AppEndpoint, freePort } from '../desktop/cdp.mjs';
 import { NativeMods } from '../desktop/core.mjs';
+import { SAMPLE_PANEL } from '../desktop/mac-apps.mjs';
 
 for (const app of ['notion', 'discord']) test(`${app} real renderer: custom features, app-world logic, interaction, reload, reopen and undo`, { skip: process.env.BEEDAZZLE_BROWSER_TEST !== '1', timeout: 60000 }, async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'beedazzle-renderer-')), port = await freePort();
@@ -85,6 +86,37 @@ for (const app of ['notion', 'discord']) test(`${app} real renderer: custom feat
     await page.controller.send('Page.navigate', { url: 'https://example.test/foreign' });
     await waitFor(page.controller, 'location.hostname==="example.test" && !!document.querySelector("#editor")');
     await assert.rejects(endpoint.invoke('get_page', {}), /workspace|selected app|signing in/);
+    if (app === 'notion') {
+      // The same panel shell/runtime shipped to WKWebView, exercised with the
+      // native message bridge stubbed. Native AppKit/AX still need Mac testing.
+      const { targetId } = await browser.send('Target.createTarget', { url: 'about:blank' });
+      const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+      const panel = await CDP.connect(targets.find(t => t.id === targetId).webSocketDebuggerUrl); controllers.push(panel);
+      await panel.send('Page.enable');
+      const shell = await fs.readFile(new URL('../desktop/web/panel-shell.html', import.meta.url), 'utf8');
+      const bootstrap = await fs.readFile(new URL('../desktop/panel-runtime.js', import.meta.url), 'utf8');
+      const { frameTree } = await panel.send('Page.getFrameTree');
+      await panel.send('Page.setDocumentContent', { frameId: frameTree.frame.id, html: shell });
+      await evalIn(panel, `globalThis.saved={};globalThis.webkit={messageHandlers:{beedazzlePanel:{postMessage:async ({operation,key,value})=>{if(operation==='storage_get')return {found:key in saved,value:saved[key]};saved[key]=value;return {ok:true};}}}};`);
+      const run = async source => {
+        const result = await panel.send('Runtime.evaluate', { expression: `(async()=>{${source}\n})()`, awaitPromise: true, returnByValue: true });
+        assert(!result.exceptionDetails, JSON.stringify(result.exceptionDetails)); return result.result?.value;
+      };
+      const mount = () => run(`const html=${JSON.stringify(SAMPLE_PANEL.html)},css=${JSON.stringify(SAMPLE_PANEL.css)};${bootstrap}\n${SAMPLE_PANEL.js}`);
+      await mount(); assert.equal(await evalIn(panel, 'document.querySelector("#note").value'), '');
+      await evalIn(panel, 'document.querySelector("#note").value="A note that survives reopening"');
+      const point = await evalIn(panel, '(()=>{const r=document.querySelector("#save").getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()');
+      await panel.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...point, button: 'left', clickCount: 1 });
+      await panel.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...point, button: 'left', clickCount: 1 });
+      await waitFor(panel, 'document.querySelector("#status").textContent.includes("Saved")');
+      assert.equal(await evalIn(panel, 'saved.note'), 'A note that survives reopening');
+      await mount(); assert.equal(await evalIn(panel, 'document.querySelector("#note").value'), 'A note that survives reopening');
+      assert.equal(await evalIn(panel, 'getComputedStyle(document.querySelector("#save")).backgroundColor'), 'rgb(255, 218, 56)');
+      assert.equal(await run('try{await fetch("https://example.test/blocked");return false}catch{return true}'), true, 'panels cannot send network requests');
+      await run('const s=document.createElement("script");s.textContent="globalThis.inlineRan=true";document.body.append(s);');
+      assert.equal(await evalIn(panel, 'globalThis.inlineRan===true'), false);
+      assert.deepEqual(await evalIn(panel, '__beeErrors'), []);
+    }
   } finally {
     await endpoint?.close().catch(() => {});
     for (const controller of controllers) controller.close();

@@ -1,4 +1,10 @@
-# Test BeeDazzle 0.10
+# Test BeeDazzle 0.11
+
+## New: the side toggle
+
+Quit the previous BeeDazzle, open this build, and switch to an app such as TextEdit. Click the yellow tab on the app’s right edge. The **What do you want to change?** popup follows the current app. Click **Try sample panel** for a persistent notes panel without any agent setup. Save a note, switch apps and back, then quit/reopen to check it returns. **Undo** removes the sample. [Full steps and supported changes](../desktop/SIDE-TOGGLE.md).
+
+Select a signed-in Codex/Claude Code agent, enable the target and click **Make the change** for automatic requests. Runs now allow **20 minutes**, and you can Stop at any time. Other connected agents receive queued requests while they actively poll BeeDazzle. Native apps support companion panels and accessible controls; arbitrary native frontend rewriting requires an app-specific adapter.
 
 ## Browser: target setup under two minutes
 

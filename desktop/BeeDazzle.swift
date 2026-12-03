@@ -28,10 +28,11 @@ struct BeeDazzleMenu: View {
         model.demo = false; openWindow(id: "main"); NSApp.activate(ignoringOtherApps: true)
     }
     var body: some View {
-        Button("Change the current app…") { show() }
+        Button("Change the current app…") { model.sideToggle?.toggle() }
         Button("Change Discord…") { show("discord") }
         Button("Change Notion…") { show("notion") }
         Divider()
+        Toggle("Show side toggle", isOn: $model.sideToggleEnabled)
         Button("Undo last change in \(model.appName)") { model.demo = false; model.action("undo") }.disabled(model.busy)
         Button("Open BeeDazzle") { show(model.app) }
         Divider()
@@ -53,6 +54,7 @@ struct AgentInfo: Identifiable {
 }
 struct AgentConnection: Identifiable {
     let id: String, name: String
+    let apps: [String]
 }
 
 @MainActor
@@ -75,6 +77,12 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
     @Published var connectionExport: [String: String] = [:]
     @Published var copyStatus = ""
     @Published var externalActivity = ""
+    @Published var allowMacApps = true
+    @Published var macApps: [[String: String]] = []
+    @Published var sideToggleEnabled = UserDefaults.standard.object(forKey: "sideToggleEnabled") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(sideToggleEnabled, forKey: "sideToggleEnabled"); sideToggle?.update() }
+    }
+    var sideToggle: SideToggleController?
     let world = WKContentWorld.world(name: "BeeDazzle")
     var views: [String: WKWebView] = [:]
     var worker: Process?
@@ -90,6 +98,7 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
     override init() {
         resources = Bundle.main.resourceURL!
         super.init()
+        sideToggle = SideToggleController(model: self)
         startWorker()
     }
     func send(_ message: [String: Any]) {
@@ -115,7 +124,7 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
             Task { @MainActor in self?.error = String(text.suffix(1000)) }
         }
         process.terminationHandler = { [weak self] _ in Task { @MainActor in self?.status = "Companion stopped. Reopen BeeDazzle." } }
-        do { try process.run(); worker = process }
+        do { try process.run(); worker = process; send(["type": "mac-apps"]) }
         catch { self.error = "Could not start bundled runtime: \(error.localizedDescription)" }
     }
     func receive(_ data: Data) {
@@ -133,7 +142,7 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
             case "pair": pairing = ["id": m["id"] as? String ?? "", "code": m["code"] as? String ?? "", "origin": m["origin"] as? String ?? ""]
             case "paired": pairing = nil
             case "connections":
-                connections = (m["connections"] as? [[String: Any]] ?? []).filter { $0["revoked"] as? Bool != true }.map { AgentConnection(id: $0["id"] as? String ?? "", name: $0["name"] as? String ?? "Agent") }
+                connections = (m["connections"] as? [[String: Any]] ?? []).filter { $0["revoked"] as? Bool != true }.map { AgentConnection(id: $0["id"] as? String ?? "", name: $0["name"] as? String ?? "Agent", apps: $0["apps"] as? [String] ?? []) }
                 if !connections.contains(where: { $0.id == connectionExport["id"] }) { connectionExport = [:] }
             case "agent-export":
                 connectionExport = m.compactMapValues { $0 as? String }
@@ -143,6 +152,7 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
             case "error": error = m["text"] as? String ?? "Something went wrong."
             case "native": handleNative(m)
             case "host": handleHost(m)
+            case "mac-apps": macApps = (m["apps"] as? [[String: Any]] ?? []).map { $0.compactMapValues { $0 as? String } }
             case "installed-status":
                 installedApps = (m["apps"] as? [[String: Any]] ?? []).map { a in
                     InstalledInfo(app: a["app"] as? String ?? "", status: a["status"] as? String ?? "checking", message: a["message"] as? String ?? "", path: a["path"] as? String ?? "", installed: a["installed"] as? Bool ?? false, enabled: a["enabled"] as? Bool ?? false, changes: a["changes"] as? Int ?? 0)
@@ -184,6 +194,10 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
                 case "inventory": result = ["apps": InstalledAppHost.inventory()]
                 case "launch-installed": result = try await InstalledAppHost.launch(app: input["app"] as? String ?? "", expectedPID: input["expectedPID"] as? Int ?? 0, port: input["port"] as? Int ?? 0)
                 case "focus-installed": try InstalledAppHost.focus(input["app"] as? String ?? ""); result = ["ok": true]
+                case "mac-sync": sideToggle?.sync(input); result = ["ok": true]
+                case let operation where operation.hasPrefix("mac-"):
+                    guard let sideToggle else { throw InstalledAppHost.failure("The side toggle is not ready.") }
+                    result = try await sideToggle.call(String(operation.dropFirst(4)), input: input)
                 default: throw InstalledAppHost.failure("Unknown app operation.")
                 }
                 send(["type": "host-result", "id": id, "result": result])
@@ -299,6 +313,17 @@ struct HarnessView: View {
                     VStack(alignment: .leading) { Text("BeeDazzle").font(.title2.bold()); Text("Your apps. Your interface.").foregroundStyle(.secondary) }
                     Spacer()
                 }
+                VStack(alignment: .leading, spacing: 8) {
+                    Toggle("Show the side toggle in my apps", isOn: $model.sideToggleEnabled).font(.headline)
+                    Text("Switch to any app and click the yellow tab at its right edge. Describe your change in the small popup. Native apps support custom panels and accessible controls; Discord and Notion also support direct frontend reconstruction.").font(.caption).foregroundStyle(.secondary)
+                    if !model.macApps.isEmpty {
+                        DisclosureGroup("Enabled Mac apps (\(model.macApps.count))") {
+                            ForEach(model.macApps, id: \.self) { item in
+                                HStack { Text(item["name"] ?? "App"); Spacer(); Button("Disable") { model.send(["type": "disable-mac-app", "app": item["app"] ?? ""]) } }.font(.caption)
+                            }
+                        }
+                    }
+                }.padding(14).background(honey.opacity(0.10), in: RoundedRectangle(cornerRadius: 12))
                 Picker("App", selection: $model.app) { Text("Discord").tag("discord"); Text("Notion").tag("notion") }.pickerStyle(.segmented)
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
@@ -327,10 +352,11 @@ struct HarnessView: View {
                 }.padding(16).background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 12))
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Connect any agent").font(.headline)
-                    Text("Use your own agent's chat to rebuild either app: layouts, controls, shortcuts, interaction behavior and custom frontend features. Works with MCP clients on this Mac.").font(.callout).foregroundStyle(.secondary)
+                    Text("Connect your agent to app tools and side-toggle requests. Works with MCP clients on this Mac. Connected agents must watch the request queue; Codex and Claude Code can start directly from the popup.").font(.callout).foregroundStyle(.secondary)
+                    Toggle("Include Mac apps I enable with the side toggle", isOn: $model.allowMacApps).font(.caption)
                     HStack {
                         TextField("Agent name", text: $model.connectionName).textFieldStyle(.roundedBorder)
-                        Button("Create & copy setup") { model.error = ""; model.send(["type": "create-connection", "name": model.connectionName]) }.disabled(model.connectionName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        Button("Create & copy setup") { model.error = ""; model.send(["type": "create-connection", "name": model.connectionName, "macos": model.allowMacApps]) }.disabled(model.connectionName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                     if !model.connectionExport.isEmpty {
                         HStack { Button("Copy MCP JSON") { model.copyConnection("config") }; Button("Copy HTTP credentials") { model.copyConnection("http") } }.font(.caption)
