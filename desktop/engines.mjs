@@ -22,7 +22,8 @@ export class SharedEngines {
       dom: { available: metadata.runtime === 'electron', connected: renderer?.status === 'ready', status: renderer?.message || (metadata.runtime === 'electron' ? 'Enable & reopen the frontend engine from the side toggle.' : 'No injectable web renderer is exposed by this app.'), scope },
       accessibility: { available: isMacApp(app), permission: !!metadata.accessibility },
       panel: { available: isMacApp(app) },
-      reconstruction: { available: isMacApp(app) && metadata.runtime === 'native', permission: !!metadata.accessibility, mode: 'attached_region', status: 'Rebuild a verified accessible region with save_surface; mapped controls operate the real app. Native view internals are not modified.' },
+      native_styling: { available: false, status: 'Accessibility exposes app controls, not arbitrary native colors or view styling. Only appearance settings actually offered by the app can change its original window.' },
+      reconstruction: { available: isMacApp(app) && metadata.runtime === 'native', permission: !!metadata.accessibility, mode: 'attached_region', same_window: false, status: 'Optional overlay preview only. Not available for side-toggle requests, which must change the original app window. Native view internals are not modified.' },
     }, mapping: { version: this.mappings.get(app).version, verified: this.mappings.get(app).fingerprint === fingerprint && this.mappings.get(app).validation?.ok === true } };
   }
   async dom(app, name, args) {

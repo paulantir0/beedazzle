@@ -1,5 +1,7 @@
 # Shared engines and agent-generated mappings · 0.13
 
+**0.13.2:** Side-toggle requests must change the original app window. They use native controls/appearance settings where exposed and cannot call `save_panel` or `save_surface`. Arbitrary Cocoa/SwiftUI styling is not supported. The overlay engine described below remains an explicit preview capability through external MCP clients, outside a claimed side-toggle request; it is not a native-window rewrite. Accessibility is checked before dispatch.
+
 BeeDazzle now detects runtime capabilities instead of requiring a hand-written integration for every app. The agent inspects the app, generates named control bindings, validates them without clicking, and saves them for later use.
 
 ## Try an unfamiliar app

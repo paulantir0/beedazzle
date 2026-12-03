@@ -1,6 +1,6 @@
-# BeeDazzle for macOS · 0.13.1 preview
+# BeeDazzle for macOS · 0.13.2 preview
 
-**A single request box for your Mac apps.** Click the yellow tab → **What do you want to change?** → ask your agent. Other Mac apps can have persistent companion panels and controls through Accessibility; Discord/Notion retain direct renderer reconstruction. The request box supports file attachments, drag/drop and Finder paste. See [the side-toggle guide and capability limits](SIDE-TOGGLE.md). Built-in agent runs now have **no elapsed-time limit** with manual Stop.
+**A single request box for your Mac apps.** Click the yellow tab → **What do you want to change?** → ask your agent. Native Mac apps use their own exposed controls through Accessibility; arbitrary native restyling is not supported. Side-toggle requests cannot create substitute overlay windows. Discord/Notion retain direct renderer reconstruction. The request box supports file attachments, drag/drop and Finder paste. See [the side-toggle guide and capability limits](SIDE-TOGGLE.md). Built-in agent runs now have **no elapsed-time limit** with manual Stop.
 
 **Shared engines:** new Electron apps use the generic renderer engine; native controls use agent-generated, versioned mappings. Built-in runners require local subscription sign-in and never fall back to API-key billing. See [engine and mapping guide](SHARED-ENGINES.md).
 
@@ -22,7 +22,7 @@ npm run build:macos
 open dist/BeeDazzle.app
 ```
 
-Node is bundled; recipients need no npm installation. The third-party notices correspond to Node 22.13.1. Build on the intended architecture; this checkout produces Apple Silicon binaries. `BEEDAZZLE_NODE=/path/to/node` overrides the runtime. The development build is ad-hoc signed. Public distribution still needs Developer ID signing/notarization and a Chrome Web Store listing.
+Node is bundled; recipients need no npm installation. The third-party notices correspond to Node 22.13.1. Build on the intended architecture; this checkout produces Apple Silicon binaries. `BEEDAZZLE_NODE=/path/to/node` overrides the runtime. The build uses an available Apple signing certificate when exactly one exists; set `BEEDAZZLE_SIGN_IDENTITY` to choose one. Without a certificate it produces an explicitly marked ad-hoc preview, which may need Accessibility reauthorization after each rebuild. Public distribution still needs Developer ID signing/notarization and a Chrome Web Store listing.
 
 ## Installed-app lifecycle
 
@@ -49,7 +49,7 @@ Reconstruction JavaScript remains powerful within the page. Agent instructions r
 
 ## Verification
 
-- The SwiftUI application builds for macOS arm64 and passes ad-hoc signing verification.
+- The SwiftUI application builds for macOS arm64 and passes code-signature verification.
 - The offline suite covers persistent agent credentials, independent revocation, app scoping, MCP schemas and image results, namespaced feature state, lifecycle, rollback and extension persistence.
 - `test/connected-integration.test.mjs` checks independent clients using the official MCP SDK over both Streamable HTTP and stdio, with no built-in agent job.
 - `test/installed-browser.test.mjs` exercises both Notion and Discord origin fixtures in a disposable browser: arbitrary main-world interactive features, local feature state, CSS under CSP, screenshots, real click/type input, preserved editor nodes, reload/reopen persistence and Undo. All fixture requests are fulfilled in memory; no real accounts are accessed.
@@ -59,4 +59,6 @@ Primary API references: [MCP transports](https://modelcontextprotocol.io/specifi
 
 ## Native Cocoa/SwiftUI reconstruction
 
-[The native engine](NATIVE-RECONSTRUCTION.md) rebuilds a verified accessible region in a borderless surface attached over the original window, with real mapped controls, persistent designs, Escape and Undo. It does not modify native views or binaries. Unsupported controls remain visible in the original app.
+Side-toggle requests change the original app through exposed settings/actions; they cannot restyle native views. Accessibility permission is checked before starting an agent. The popup reports the permission of the running copy and can reveal its exact app in Finder.
+
+For explicitly requested previews through an external agent, [the optional native engine](NATIVE-RECONSTRUCTION.md) rebuilds a verified accessible region in a borderless surface attached over the original window, with real mapped controls, persistent designs, Escape and Undo. It does not modify native views or binaries. Unsupported controls remain visible in the original app.

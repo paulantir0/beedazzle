@@ -99,20 +99,23 @@ test('the real companion routes side-toggle requests, native panels, revocation 
     assert((await wait(m => m.type === 'panel-result' && m.id === 'no-read-action')).error.includes('cannot perform'));
     const reference = path.join(dir, 'reference.txt'); await fs.writeFile(reference, 'Make the buttons honey yellow.');
     assert((await tool('list_attachments')).isError, 'no files before claiming a request');
-    send({ type: 'queue-request', requestID: 'upload-request', connection: connection.id, target, text: 'Add a notes panel', files: [reference] });
+    send({ type: 'queue-request', requestID: 'upload-request', connection: connection.id, target, text: 'Change the app appearance', files: [reference] });
     assert(!(await wait(m => m.type === 'request-result' && m.id === 'upload-request')).error);
     await wait(m => m.type === 'reply' && m.target === target && m.text.startsWith('Queued'));
-    const request = JSON.parse((await tool('next_request')).content[0].text); assert.equal(request.app, target);
+    const request = JSON.parse((await tool('next_request')).content[0].text); assert.equal(request.app, target); assert.equal(request.ui_mode, 'original_window');
     assert.equal(request.attachments[0].name, 'reference.txt');
     const attached = JSON.parse((await tool('list_attachments')).content[0].text);
     assert.equal(attached[0].id, request.attachments[0].id);
     const fileRead = await tool('read_attachment', { id: attached[0].id });
     assert.equal(JSON.parse(fileRead.content[0].text).text, 'Make the buttons honey yellow.');
     assert((await tool('read_attachment', { id: reference })).isError, 'paths are not attachment handles');
+    assert((await tool('save_panel', { app: target, version: 0, ...SAMPLE_PANEL })).isError, 'side requests cannot create a substitute panel');
+    assert((await tool('save_surface', { app: target, version: 0, name: 'Substitute', anchor: 'search_label', html: '<p>Overlay</p>' })).isError, 'side requests cannot create a replacement overlay');
+    assert(!(await tool('complete_request', { id: request.id, text: 'This app does not expose that appearance setting.', error: true })).isError);
+    await wait(m => m.type === 'reply' && m.text === 'This app does not expose that appearance setting.');
+    // A separate explicit preview request outside the side-toggle flow remains supported.
     const saved = await tool('save_panel', { app: target, version: 0, ...SAMPLE_PANEL }); assert(!saved.isError);
     assert.equal(hostCalls.filter(m => m.name === 'mac-sync').at(-1).input.panels[target].name, 'Quick notes');
-    assert(!(await tool('complete_request', { id: request.id, text: 'Saved the custom panel.' })).isError);
-    await wait(m => m.type === 'reply' && m.text === 'Saved the custom panel.');
     assert((await tool('read_attachment', { id: attached[0].id })).isError, 'completed request loses attachment access');
     // A Chrome popup request must use the paired extension, never native panels.
     const extensionID = 'a'.repeat(32);

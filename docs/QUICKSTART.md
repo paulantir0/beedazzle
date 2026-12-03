@@ -1,4 +1,4 @@
-# Test BeeDazzle 0.13.1
+# Test BeeDazzle 0.13.2
 
 ## New: shared engines and mappings
 
@@ -10,11 +10,19 @@ Quit the previous BeeDazzle, open this build, and switch to an app. Click its be
 
 For Chrome, requests now change the current website through the paired extension. Reload the extension in `chrome://extensions` after updating BeeDazzle. If it is not connected, the popup asks you to connect; it does not create a separate companion window.
 
-Select a signed-in Codex/Claude Code agent, enable the target and click **Make the change** for automatic requests. Runs have **no elapsed-time limit**, and you can Stop at any time. Other connected agents receive queued requests while they actively poll BeeDazzle. Cocoa/SwiftUI apps support [reconstructed native regions](../desktop/NATIVE-RECONSTRUCTION.md) wired to exposed Accessibility controls. Escape reveals the original; Undo restores the previous design.
+Select a signed-in Codex/Claude Code agent, enable the target and click **Make the change** for automatic requests. Runs have **no elapsed-time limit**, and you can Stop at any time. Other connected agents receive queued requests while they actively poll BeeDazzle. Cocoa/SwiftUI apps use exposed native controls and actual appearance settings. Side-toggle requests do not create overlay windows, and arbitrary native background colours are unsupported when the app exposes no corresponding setting.
 
-## Uploaded background image: 0.13.1
+## Accessibility after upgrading to 0.13.2
 
-Quit the older BeeDazzle and open 0.13.1. In Discord’s bee popup, attach the original image and ask **“Make this image the background. Keep text readable.”** The agent now has a direct image tool, so it only passes the file ID and short styling instructions. The popup shows reading/applying/checking progress instead of only “Working”. Saved images return after reopening; Undo restores the previous appearance. No overall agent timeout was added.
+Quit the old BeeDazzle and open the new build. Open Notes and its bee popup. It should say **Accessibility: granted to this copy**. If it says **not granted**, use **Show this app** to identify the running copy. In **System Settings → Privacy & Security → Accessibility**, remove the old BeeDazzle entry, add this exact app using **+**, and enable it. Quit and reopen BeeDazzle, then use **Recheck**. Do not grant permissions to Notes, Node or an agent as a substitute. The host BeeDazzle app performs Accessibility calls.
+
+Local builds now prefer a stable Apple signing certificate. Switching from the old ad-hoc build needs a fresh grant once; ordinary future builds using the same certificate identity can retain it. The popup and host errors check the actual running process, and a missing grant stops a native request before launching its agent.
+
+For a harmless native check, ask **“Inspect Notes and tell me whether its Search control is accessible. Do not edit any note.”** A background-colour request can still be unsupported: permission does not add a styling API. Existing preview overlays from older builds can be dismissed with Escape or removed with Undo. No notes or photos are deleted by this update.
+
+## Uploaded background image
+
+Quit the older BeeDazzle and open 0.13.2. In Discord’s bee popup, attach the original image and ask **“Make this image the background. Keep text readable.”** The agent now has a direct image tool, so it only passes the file ID and short styling instructions. The popup shows reading/applying/checking progress instead of only “Working”. Saved images return after reopening; Undo restores the previous appearance. No overall agent timeout was added.
 
 ## Browser: target setup under two minutes
 

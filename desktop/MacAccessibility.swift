@@ -42,7 +42,7 @@ final class MacAccessibility: @unchecked Sendable {
         return result.values.allSatisfy { $0.isFinite } ? result : nil
     }
     private func perform(_ operation: String, bundle: String, pid: pid_t, input: [String: Any]) throws -> [String: Any] {
-        guard AXIsProcessTrusted() else { throw InstalledAppHost.failure("Allow BeeDazzle in System Settings → Privacy & Security → Accessibility, then try again.") }
+        guard AccessibilityAccess.granted else { throw InstalledAppHost.failure(AccessibilityAccess.missingMessage) }
         guard let running = NSRunningApplication(processIdentifier: pid), !running.isTerminated, running.bundleIdentifier == bundle else { throw InstalledAppHost.failure("This app closed or restarted. Inspect it again.") }
         handles = handles.filter { $0.value.expires > Date() }
         if operation == "inspect_app" || operation == "locate_surface" {

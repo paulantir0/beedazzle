@@ -31,7 +31,7 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
     @Published var expanded = false
     @Published var drafts: [String: String] = [:]
     @Published var agent = "builtin:codex"
-    @Published var accessibility = AXIsProcessTrusted()
+    @Published var accessibility = AccessibilityAccess.granted
     @Published var draftFiles: [String: [RequestFile]] = [:]
     @Published var submitting = false
     private var pickingFiles = false
@@ -81,7 +81,7 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
     func update() {
         if pickingFiles { return }
         guard let model, model.sideToggleEnabled, !suspended else { hide(); return }
-        accessibility = AXIsProcessTrusted()
+        accessibility = AccessibilityAccess.granted
         guard let app = NSWorkspace.shared.frontmostApplication, app.activationPolicy == .regular, let bundle = app.bundleIdentifier, app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { hide(); return }
         let electron = app.bundleURL.map { FileManager.default.fileExists(atPath: $0.appendingPathComponent("Contents/Frameworks/Electron Framework.framework").path) } ?? false
         let next = SideTarget(bundle: bundle, name: app.localizedName ?? bundle, pid: app.processIdentifier, electron: electron)
@@ -151,6 +151,10 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
     }
     func ask() {
         guard let target, let key = targetKey, enabled, let model, !submitting else { return }
+        accessibility = AccessibilityAccess.granted
+        if target.frontendApp == nil && !target.isBrowser && !accessibility {
+            model.error = AccessibilityAccess.missingMessage; return
+        }
         let text = (drafts[target.bundle] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let files = draftFiles[target.bundle] ?? []
         guard !text.isEmpty else { return }
@@ -176,9 +180,10 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
         model?.send(key.hasPrefix("mac:") ? ["type": "undo-panel", "app": key] : ["type": "undo", "target": key])
     }
     func permission() {
-        _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
-        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+        AccessibilityAccess.request()
     }
+    func recheckPermission() { accessibility = AccessibilityAccess.granted; model?.error = accessibility ? "" : AccessibilityAccess.missingMessage }
+    func revealCurrentApp() { NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL]) }
     func sync(_ input: [String: Any]) {
         surfaceEpoch += 1; surfaceWindow = nil; featurePanel?.orderOut(nil)
         enabledApps = Set((input["apps"] as? [[String: Any]] ?? []).compactMap { $0["app"] as? String })
@@ -373,7 +378,7 @@ struct SideComposer: View {
                 Button { controller.toggle() } label: { Image(systemName: "xmark") }.buttonStyle(.plain).accessibilityLabel("Close change box")
             }
             Text("What do you want to change?").font(.system(size: 21, weight: .semibold))
-            Text(target?.isBrowser == true ? "Changes appear inside your current Chrome tab." : "Describe the change. Attach a screenshot or file if helpful.").font(.caption).foregroundStyle(.secondary)
+            Text(target?.isBrowser == true ? "Changes appear inside your current Chrome tab." : target?.frontendApp == nil ? "Uses this app’s own controls. Arbitrary native restyling is not supported." : "Describe the change. Attach a screenshot or file if helpful.").font(.caption).foregroundStyle(.secondary)
             if !controller.enabled {
                 Button(target?.isBrowser == true ? "Connect Chrome extension" : target?.frontendApp != nil ? "Enable & reopen \(target?.name ?? "app")" : "Enable for \(target?.name ?? "this app")") { controller.enable() }.buttonStyle(.borderedProminent).tint(.yellow).foregroundStyle(.black).disabled(model.busy)
             }
@@ -403,7 +408,16 @@ struct SideComposer: View {
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }.frame(maxHeight: .infinity)
-            if !controller.accessibility && target?.frontendApp == nil && target?.isBrowser != true { Button("Allow app controls…") { controller.permission() }.font(.caption).help("Opens macOS Accessibility settings. Allows your agent to use the app’s exposed controls.") }
+            if target?.frontendApp == nil && target?.isBrowser != true {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(controller.accessibility ? "Accessibility: granted to this copy" : "Accessibility: not granted to this copy").font(.caption)
+                    HStack {
+                        Button("Recheck") { controller.recheckPermission() }
+                        Button("Settings…") { controller.permission() }
+                        if !controller.accessibility { Button("Show this app") { controller.revealCurrentApp() } }
+                    }.font(.caption)
+                }
+            }
         }.padding(18).frame(width: 370, height: 480).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
     }
 }

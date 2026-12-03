@@ -213,6 +213,7 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
                 let result: [String: Any]
                 switch name {
                 case "attachment-preview": result = try await AttachmentPreview.make(input)
+                case "accessibility-status": result = AccessibilityAccess.snapshot()
                 case "inventory": result = ["apps": InstalledAppHost.inventory(input["apps"] as? [String] ?? [])]
                 case "engine-discover": result = try InstalledAppHost.metadata(input["app"] as? String ?? "")
                 case "launch-installed": result = try await InstalledAppHost.launch(app: input["app"] as? String ?? "", expectedPID: input["expectedPID"] as? Int ?? 0, port: input["port"] as? Int ?? 0)

@@ -1,5 +1,7 @@
 # Native macOS reconstruction · 0.13 preview
 
+**0.13.2:** Side-toggle requests must change the original app window. They use native controls/appearance settings where exposed and cannot call `save_panel` or `save_surface`. Arbitrary Cocoa/SwiftUI styling is not supported. The overlay engine described below remains an explicit preview capability through external MCP clients, outside a claimed side-toggle request; it is not a native-window rewrite. Accessibility is checked before dispatch.
+
 Cocoa/SwiftUI applications do not expose a shared DOM to BeeDazzle. The native engine reconstructs a selected region above the existing app window. The real app remains open with its real documents/accounts; generated controls read values and invoke verified Accessibility mappings. The reconstruction is a borderless WebKit surface positioned over the region, not a separate titled companion window and not a modification of the native view hierarchy.
 
 ## Agent workflow

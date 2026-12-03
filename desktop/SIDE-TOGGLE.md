@@ -1,5 +1,7 @@
 # BeeDazzle side toggle · 0.13 preview
 
+**0.13.2:** Side-toggle requests must change the original app window. They use native controls/appearance settings where exposed and cannot call `save_panel` or `save_surface`. Arbitrary Cocoa/SwiftUI styling is not supported. The overlay engine described below remains an explicit preview capability through external MCP clients, outside a claimed side-toggle request; it is not a native-window rewrite. Accessibility is checked before dispatch.
+
 Open an app, click the bee near its right edge, and type **What do you want to change?** There is one request box. Choose your signed-in local Codex or Claude Code, or an existing MCP agent connection. The popup automatically chooses the app’s engine; there is no panel-mode selector, sample-panel button or Show-panel button.
 
 ## Install and test

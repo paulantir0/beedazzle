@@ -94,7 +94,7 @@ enum InstalledAppHost {
         guard let spec = InstalledAppSpec.resolve(app) else { throw failure("Unknown app identifier.") }
         let running = NSRunningApplication.runningApplications(withBundleIdentifier: spec.bundleID).first { !$0.isTerminated && $0.activationPolicy == .regular }
         guard let url = running?.bundleURL ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: spec.bundleID), let bundle = Bundle(url: url), bundle.bundleIdentifier == spec.bundleID else { throw failure("Open this installed app first.") }
-        return ["bundleID": spec.bundleID, "name": running?.localizedName ?? spec.name, "path": url.path, "version": bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown", "build": bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "unknown", "runtime": spec.isElectron(url) ? "electron" : "native", "pid": Int(running?.processIdentifier ?? 0), "accessibility": AXIsProcessTrusted()]
+        return ["bundleID": spec.bundleID, "name": running?.localizedName ?? spec.name, "path": url.path, "version": bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown", "build": bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "unknown", "runtime": spec.isElectron(url) ? "electron" : "native", "pid": Int(running?.processIdentifier ?? 0), "accessibility": AccessibilityAccess.granted, "accessibilityClient": AccessibilityAccess.snapshot()]
     }
     nonisolated static func failure(_ text: String) -> NSError { NSError(domain: "BeeDazzle", code: 1, userInfo: [NSLocalizedDescriptionKey: text]) }
 }

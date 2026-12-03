@@ -17,6 +17,7 @@ import { Attachments, ATTACHMENT_TOOLS, ATTACHMENT_INSTRUCTIONS } from './attach
 import { BrowserBridge, CHROME_APP, BROWSER_INSTRUCTIONS } from './browser.mjs';
 import { IMAGE_BACKGROUND_TOOL } from './image-background.mjs';
 import { RunProgress } from './progress.mjs';
+import { nativeRequestContext, assertOriginalWindowTool } from './native-policy.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const dataDir = process.env.BEEDAZZLE_DATA_DIR || path.join(os.homedir(), 'Library/Application Support/BeeDazzle');
@@ -61,6 +62,8 @@ const engines = new SharedEngines({ state, persist, installed, mods, macApps, ho
 const attachments = new Attachments(input => requestHost('host', { name: 'attachment-preview', input }));
 const requests = new AgentRequests(connections, (target, text, error) => emit('reply', { target, text, error }), Date.now, id => attachments.release(id));
 async function connectedCall(name, args, connection) {
+  const request = requests.items.find(r => r.connectionID === connection.id && r.claimed);
+  if (request && isMacApp(request.app)) assertOriginalWindowTool(name);
   if (ATTACHMENT_TOOLS.some(t => t.name === name)) return attachments.invoke(requests.claimed(connection.id).attachmentBatch, name, args);
   if (name === IMAGE_BACKGROUND_TOOL.name) {
     const request = requests.claimed(connection.id);
@@ -90,7 +93,7 @@ async function saveAttachedBackground(target, input, batch) {
 
 async function scopedCall(target, name, input) {
   if (target.kind === 'browser') return browser.invoke(target, name, input);
-  if (isMacApp(target.key)) return engines.invoke(name, { ...input, app: target.key });
+  if (isMacApp(target.key)) { assertOriginalWindowTool(name); return engines.invoke(name, { ...input, app: target.key }); }
   if (target.key.endsWith(':installed')) return engines.invoke(name, { ...input, app: target.key.replace(/:installed$/, '') });
   validateTool(name, input);
   if (name === 'list_mods') return { content: JSON.stringify(mods.list(target.key)) };
@@ -108,11 +111,16 @@ async function ask(target, text, agentName, files = []) {
   if (!agent) throw new Error('Sign in to Claude Code or Codex, then click Refresh agents in BeeDazzle.');
   const token = secret(), controller = new AbortController();
   const current = { token, target, controller, progress: new RunProgress({ target: target.displayKey || target.key, notify: emitStatus }) }; job = current; emitStatus();
-  try { current.attachmentBatch = await attachments.capture(files); }
+  try {
+    current.progress.stage('Checking app access');
+    current.nativeContext = await nativeRequestContext(target, app => engines.discover(app));
+    if (controller.signal.aborted) throw new Error('Request cancelled.');
+    current.attachmentBatch = await attachments.capture(files);
+  }
   catch (e) { if (job === current) job = null; emitStatus(); throw e; }
   if (controller.signal.aborted) { attachments.release(current.attachmentBatch); if (job === current) job = null; emitStatus(); throw new Error('Request cancelled.'); }
   const history = conversations.get(target.key) || [];
-  const prompt = `Target: ${JSON.stringify(target)}\nRecent requests and replies: ${JSON.stringify(history)}\n${target.kind === 'browser' ? BROWSER_INSTRUCTIONS : ''}\nUser request: ${text}\nAttached files: ${JSON.stringify(attachments.list(current.attachmentBatch))}`;
+  const prompt = `Target: ${JSON.stringify(target)}\nRecent requests and replies: ${JSON.stringify(history)}\n${target.kind === 'browser' ? BROWSER_INSTRUCTIONS : ''}\n${current.nativeContext ? JSON.stringify(current.nativeContext) : ''}\nUser request: ${text}\nAttached files: ${JSON.stringify(attachments.list(current.attachmentBatch))}`;
   runAgent(agent, { url: `http://127.0.0.1:${PORT}/mcp`, token, prompt, jobsDir: path.join(dataDir, 'jobs'), signal: controller.signal, onProgress: phase => { if (job === current) current.progress.stage(phase); } }).then(reply => {
     conversations.set(target.key, [...history, { request: text, reply }].slice(-4)); publish(target, reply);
   }, e => publish(target, e.message, true)).finally(() => { attachments.release(current.attachmentBatch); if (job === current) job = null; emitStatus(); });
@@ -133,7 +141,7 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'none'" });
       return res.end(await fs.readFile(path.join(root, 'web/browser-demo.html')));
     }
-    if (url.pathname === '/health' && req.method === 'GET') return json(res, 200, { name: 'BeeDazzle', version: '0.13.1' });
+    if (url.pathname === '/health' && req.method === 'GET') return json(res, 200, { name: 'BeeDazzle', version: '0.13.2' });
     if (url.pathname === '/agent/mcp') {
       const response = await connectedRequest({ method: req.method, host: req.headers.host, origin, authorization: req.headers.authorization, protocol: req.headers['mcp-protocol-version'], message: req.method === 'POST' ? await readJSON(req) : undefined }, connections, async (name, args, connection) => {
         const result = await connectedCall(name, args, connection);
@@ -215,6 +223,7 @@ lines.on('line', async line => {
     else if (m.type === 'queue-request') {
       const browserTarget = m.target === CHROME_APP ? await browser.resolve() : null;
       if (!browserTarget) assertTarget(m.target);
+      await nativeRequestContext(browserTarget || { kind: 'native', key: m.target }, app => engines.discover(app));
       const batch = await attachments.capture(m.files);
       try { if (!browserTarget) assertTarget(m.target); requests.enqueue(m.connection, isMacApp(m.target) ? m.target : m.target.split(':')[0], m.text, m.target, attachments.list(batch), batch, browserTarget); }
       catch (e) { attachments.release(batch); throw e; }

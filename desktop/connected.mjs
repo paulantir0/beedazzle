@@ -7,6 +7,7 @@ import { MAC_TOOLS, REQUEST_TOOLS, MAC_INSTRUCTIONS, hasAppAccess } from './mac-
 import { MAPPING_TOOLS, MAPPING_INSTRUCTIONS } from './mappings.mjs';
 import { ATTACHMENT_TOOLS, ATTACHMENT_INSTRUCTIONS } from './attachments.mjs';
 import { IMAGE_BACKGROUND_TOOL, IMAGE_BACKGROUND_INSTRUCTIONS } from './image-background.mjs';
+import { OVERLAY_TOOLS } from './native-policy.mjs';
 
 export const AGENT_URL = `http://127.0.0.1:${PORT}/agent/mcp`;
 const string = { type: 'string' }, windowID = { window_id: string }, world = { type: 'string', enum: ['isolated', 'main'] };
@@ -35,7 +36,7 @@ export const PINNED_TOOLS = CONNECTED_TOOLS.filter(t => t.name !== 'list_apps' &
   const { app: _, ...properties } = t.inputSchema.properties;
   return { ...t, inputSchema: schema(properties, t.inputSchema.required.filter(k => k !== 'app')) };
 });
-export const MAC_PINNED_TOOLS = CONNECTED_TOOLS.filter(t => t.name !== 'list_apps' && !REQUEST_TOOLS.includes(t)).map(t => {
+export const MAC_PINNED_TOOLS = CONNECTED_TOOLS.filter(t => t.name !== 'list_apps' && !REQUEST_TOOLS.includes(t) && !OVERLAY_TOOLS.has(t.name)).map(t => {
   const { app: _, ...properties } = t.inputSchema.properties;
   return { ...t, inputSchema: schema(properties, t.inputSchema.required.filter(k => k !== 'app')) };
 });
