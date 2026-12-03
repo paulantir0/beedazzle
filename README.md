@@ -32,17 +32,17 @@ browser, with every action logged and revocable.
 
 ## New: shared Mac engines + simple extension setup
 
-The 0.12 preview adds shared DOM, Accessibility and panel engines with agent-generated app mappings. See [the engine guide](desktop/SHARED-ENGINES.md).
+The 0.13.2 preview adds shared DOM and Accessibility engines with agent-generated app mappings. See [the engine guide](desktop/SHARED-ENGINES.md) and [the 3 December change log](docs/CHANGES-2026-12-03.md).
 
-The 0.12 preview uses your signed-in **Claude Code or Codex**. No BeeDazzle account, API key, copied token, or global MCP configuration is needed. Start with [the concrete test guide](docs/QUICKSTART.md).
+The preview uses your signed-in **Claude Code or Codex**. No BeeDazzle account, API key, copied token, or global MCP configuration is needed. Start with [the concrete test guide](docs/QUICKSTART.md).
 
-**New: a yellow side toggle follows your active Mac app.** Click it, type into **What do you want to change?**, and send the request to your agent. Built-in runs have **no elapsed-time limit** and retain Stop. Discord/Notion support direct frontend reconstruction; other apps support persistent custom panels and controls through Accessibility. **Try sample panel** lets you test local notes immediately. See [the side-toggle guide](desktop/SIDE-TOGGLE.md) for exact capabilities and third-party agent queue setup.
+**A yellow side toggle follows your active Mac app.** Click it, type into **What do you want to change?**, optionally attach files, and send the request to your agent. Built-in runs have **no elapsed-time limit** and retain Stop. Discord/Notion support direct frontend reconstruction. Native Cocoa/SwiftUI apps use their own exposed controls and appearance settings; arbitrary native styling is not implemented, and side-toggle requests cannot substitute overlay windows. See [the side-toggle guide](desktop/SIDE-TOGGLE.md) for capabilities and third-party agent queue setup.
 
 1. Open **BeeDazzle.app**. It detects your agent.
 2. Click **Set up browser extension**. In Chrome, enable Developer mode, click Load unpacked, and choose the extension folder shown in Finder.
 3. Open the extension panel → **Connect to my agent** → approve the matching code in the Mac app. Open a website and ask for a change.
 
-The target is about two minutes **with Chrome and a signed-in agent CLI already installed**. The extension is still unpacked, and the preview app is ad-hoc signed, not notarized. CSS works without Chrome's User Scripts switch; arbitrary JavaScript reconstruction needs that one additional switch.
+The setup target is about two minutes **with Chrome and a signed-in agent CLI already installed**; it has not yet been timed with a new user. The extension is still unpacked. The Mac build prefers an available Apple signing certificate, with an explicitly marked ad-hoc fallback when none exists; this preview is not notarized. CSS works without Chrome's User Scripts switch; JavaScript reconstruction needs that additional switch.
 
 The Mac companion exposes a **persistent MCP server for any compatible agent on your Mac**, using stdio or authenticated Streamable HTTP. Click **Connect any agent → Create & copy setup**, connect it in your own agent, and make requests there. This supports arbitrary frontend reconstruction: CSS/JavaScript, app-world logic, new controls, local features, interaction behavior, screenshots and Undo. See [agent connection instructions](desktop/CONNECTING.md).
 

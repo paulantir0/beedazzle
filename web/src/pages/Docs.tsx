@@ -305,7 +305,7 @@ export function DocsContent({ activeSection }: { activeSection?: string }) {
           {/* ---- install ---- */}
           <section className="docs-sec" id="install" hidden={activeSection !== undefined && activeSection !== 'install'} role={activeSection ? 'tabpanel' : undefined} tabIndex={activeSection ? 0 : undefined} aria-labelledby={activeSection ? 'tab-install' : 'install-title'}>
             <h2 id="install-title" className="docs-h2">Quick setup on Mac</h2>
-            <p className="docs-lede">The 0.10 companion preview uses your signed-in Claude Code or Codex. Open the app, connect once, and ask. No BeeDazzle account, API key or configuration file.</p>
+            <p className="docs-lede">The 0.13.2 companion preview uses your signed-in Claude Code or Codex. Open the app, connect once, and ask. No BeeDazzle account, API key or configuration file.</p>
             <div className="docs-tile">
               <ol className="docs-steps">
                 <li>Open <b>BeeDazzle.app</b>. It detects your existing agent. If it is not signed in, complete the agent’s own sign-in, then click <b>Refresh agents</b>.</li>
