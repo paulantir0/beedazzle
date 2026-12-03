@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { api, ApiError } from '../api'
 import { Solo } from '../components/Solo'
@@ -24,14 +24,38 @@ export function SignIn() {
   if (token) return <MagicLink token={token} next={next} />
   if (email) return <CodeEntry key={email} email={email} next={next} />
   return (
-    <EmailEntry
-      onSent={(addr) => {
-        const p: Record<string, string> = { email: addr }
-        if (nextRaw) p.next = next
-        setParams(p)
-      }}
-    />
+    <SignedInGate next={next}>
+      <EmailEntry
+        onSent={(addr) => {
+          const p: Record<string, string> = { email: addr }
+          if (nextRaw) p.next = next
+          setParams(p)
+        }}
+      />
+    </SignedInGate>
   )
+}
+
+/**
+ * Already signed in (an old sign-in link, a bookmark, the address bar's suggestion): go straight on
+ * to `next` instead of asking for an email again. The form shows once /api/me says you're signed out.
+ */
+function SignedInGate({ next, children }: { next: string; children: ReactNode }) {
+  const navigate = useNavigate()
+  const [signedOut, setSignedOut] = useState(false)
+
+  useEffect(() => {
+    let live = true
+    api.me().then(
+      () => live && navigate(next, { replace: true }),
+      () => live && setSignedOut(true),
+    )
+    return () => {
+      live = false
+    }
+  }, [next, navigate])
+
+  return signedOut ? children : null
 }
 
 function errorText(err: unknown, fallback: string): string {

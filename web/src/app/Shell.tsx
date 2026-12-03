@@ -30,7 +30,12 @@ export function Shell() {
   const [navOpen, setNavOpen] = useState(false)
   const here = location.pathname + location.search
 
-  const toSignIn = useCallback(() => navigate(`/signin${nextQuery(window.location.pathname + window.location.search)}`, { replace: true }), [navigate])
+  // A 401 both fires SIGNED_OUT_EVENT and rejects the call, so this runs more than once. After the
+  // first run the address is already /signin; leave it, or `next` wraps the sign-in page in itself.
+  const toSignIn = useCallback(() => {
+    if (window.location.pathname === '/signin') return
+    navigate(`/signin${nextQuery(window.location.pathname + window.location.search)}`, { replace: true })
+  }, [navigate])
 
   const loadMe = useCallback(async () => {
     setMeError('')

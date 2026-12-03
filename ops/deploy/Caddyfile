@@ -30,6 +30,10 @@
 	import hardening
 	encode zstd gzip
 	header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
+	# Sign-in, the dashboard and browser linking are for signed-in people, not search results.
+	# (Not disallowed in robots.txt: a crawler has to fetch them to see this.)
+	@private path /signin /signin/* /dashboard /dashboard/* /link /link/* /oauth/*
+	header @private X-Robots-Tag "noindex"
 
 	handle /api/* {
 		request_body {
