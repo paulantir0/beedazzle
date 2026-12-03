@@ -19,8 +19,9 @@ for (const app of ['notion', 'discord']) test(`${app} real renderer: custom feat
   child.on('error', e => { errors += e.message; });
   try {
     let version;
-    for (let i = 0; i < 100; i++) {
-      try { version = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json(); break; } catch { await delay(100); }
+    for (let i = 0; i < 300; i++) {
+      if (child.exitCode !== null || child.signalCode !== null) break;
+      try { version = await (await fetch(`http://127.0.0.1:${port}/json/version`, { signal: AbortSignal.timeout(500) })).json(); break; } catch { await delay(100); }
     }
     assert(version, `Disposable browser did not start: ${errors}`);
     browser = await CDP.connect(version.webSocketDebuggerUrl);
