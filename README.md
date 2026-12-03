@@ -32,7 +32,7 @@ browser, with every action logged and revocable.
 
 ## New: Mac companion + simple extension setup
 
-The 0.8 preview uses your signed-in **Claude Code or Codex**. No BeeDazzle account, API key, copied token, or global MCP configuration is needed. Start with [the concrete test guide](docs/QUICKSTART.md).
+The 0.9 preview uses your signed-in **Claude Code or Codex**. No BeeDazzle account, API key, copied token, or global MCP configuration is needed. Start with [the concrete test guide](docs/QUICKSTART.md).
 
 1. Open **BeeDazzle.app**. It detects your agent.
 2. Click **Set up browser extension**. In Chrome, enable Developer mode, click Load unpacked, and choose the extension folder shown in Finder.
@@ -40,7 +40,7 @@ The 0.8 preview uses your signed-in **Claude Code or Codex**. No BeeDazzle accou
 
 The target is about two minutes **with Chrome and a signed-in agent CLI already installed**. The extension is still unpacked, and the preview app is ad-hoc signed, not notarized. CSS works without Chrome's User Scripts switch; arbitrary JavaScript reconstruction needs that one additional switch.
 
-The same Mac app includes interactive Notion/Discord reconstructions, live official account views, agent-driven DOM reconstruction, saved changes and undo. Installed Notion or Discord apps are not required. Live views use the official web clients in WebKit; this is a new desktop harness, not a complete independent reimplementation of either service. Some OAuth and voice/video flows need further compatibility testing.
+The Mac companion also attaches to **the actual installed Discord and Notion apps**. Click Enable & reopen once, then give your agent a request from BeeDazzle’s menu bar. Changes are saved and restored when those apps reopen normally. The helper must remain running; Open at login is available. It preserves the existing app session and reconstructs its interface in an isolated renderer world. Local demos remain available for testing. See the test guide for current verification limits.
 
 Build on macOS with Swift command-line tools and Node 22.13.1+:
 

@@ -1,49 +1,46 @@
-# BeeDazzle for macOS · 0.8 preview
+# BeeDazzle for macOS · 0.9 preview
 
-A native SwiftUI window, a dependency-free Node companion, and an isolated WebKit reconstruction runtime. This builds its own app views; installed Notion and Discord applications are not required.
+The native menu-bar companion attaches to the **installed Notion and Discord apps**, reconstructs their interface using the user's signed-in Claude Code or Codex agent, and restores saved changes when those apps reopen. Existing official-app sessions and accounts remain in those apps. The former embedded live-account webviews have been removed from the product flow. Local WebKit reconstructions remain explicit demo fixtures.
 
-## What is implemented
+## Use and build
 
-- **Notion demo:** editable document titles/body, multiple pages, search, new pages, a notes template, local persistence.
-- **Discord demo:** channel switching, creating local channels, composing local-only messages, local persistence.
-- **Live accounts:** independent WebKit views of the official Notion and Discord web clients. Users sign in themselves. Sessions remain in macOS WebKit's data store. Agents do not receive cookies or credentials.
-- **Reconstruction:** CSS and JavaScript patches in a separate WebKit content world. The included reconstruction preset builds new navigation from existing app controls and preserves the editor/composer nodes. Free-form requests invoke the user's agent against the selected view.
-- **Persistence:** app/mode-specific mods, transactional save, 20 undo snapshots, disable/delete through agent tools, restore original, reapply after navigation and restart. Failed application or disk saves restore the prior patch set.
-- **Browser companion:** one-time code approval, local authenticated polling, pinned tab/origin, automatic per-request agent process, stop, no global MCP edits.
+See [the concrete test guide](../docs/QUICKSTART.md). Enable an installed app once; ask for a change from the BeeDazzle window or its menu-bar shortcut. The companion must remain running. **Open at login** uses Apple's SMAppService and is opt-in. Closing the window keeps the companion running; Quit stops it.
 
-Live views use the services' web frontends for real data, editing and messaging. The local demos reconstruct their familiar interface and behavior for offline testing. This is not a full independent implementation of Notion's or Discord's private APIs, and does not modify their signed installed bundles.
-
-## Build
-
-Requires macOS 13+, Swift command-line tools, and Node 22.13.1 or newer. The script bundles the machine's Node architecture and its third-party license notices. The supplied license file corresponds to Node 22.13.1; use that runtime for redistributable builds, or update the notices when changing Node.
+Build with macOS 13+, Swift command-line tools, and Node 22.13.1:
 
 ```sh
 npm run test:quickstart
-bash scripts/build-macos.sh
+npm run build:macos
 open dist/BeeDazzle.app
 ```
 
-The result includes the extension. On this checkout the built binary is Apple Silicon. Intel builds require running the build on Intel with an Intel Node binary. `BEEDAZZLE_NODE=/path/to/node` selects a runtime. No npm install is required to run or build the companion itself.
+Node is bundled; recipients need no npm installation. The third-party notices correspond to Node 22.13.1. Build on the intended architecture; this checkout produces Apple Silicon binaries. `BEEDAZZLE_NODE=/path/to/node` overrides the runtime. The development build is ad-hoc signed. Public distribution still needs Developer ID signing/notarization and a Chrome Web Store listing.
 
-The preview uses an ad-hoc signature. Public distribution still needs Developer ID signing/notarization and a Chrome Web Store listing. Until then, users load the extension unpacked and may need to approve the downloaded app in macOS Privacy & Security. Do not disable Gatekeeper.
+## Installed-app lifecycle
 
-## Boundaries
+`InstalledApps.swift` discovers signed app bundles using bundle IDs and Electron framework presence. Discord's current launcher layout is supported: the actual Electron bundle can live in its versioned Application Support updater directory. No account database, session token, or cookie file is read. No installed application bundle is modified.
 
-The companion listens on `127.0.0.1:8798`. It rejects unexpected Host/Origin headers. Pairing requires a code approval in the native UI; tokens persist with mode 0600. The extension sends its token only to the fixed loopback address. Re-pairing replaces the previous browser token.
+Enabling asks a running app to terminate normally, waits up to ten seconds, and launches its real bundle with `--remote-debugging-address=127.0.0.1` and a free high port. It keeps the normal profile. A refused quit becomes a visible blocker; there is no force-quit. The companion monitors running applications. A subsequent ordinary Dock/Finder launch receives the same controlled restart if needed. Closing an app never causes it to reopen. Restart storms pause automatically; updates rediscover the actual bundle. If BeeDazzle restarts while an app is connected, it reuses that process/port binding.
 
-Each agent request has a fresh bearer token, valid only while its child process runs, and one immutable target. Only six tools are exposed: read DOM, query DOM, list/save/toggle/delete mods. No tool grants arbitrary tab navigation, raw CDP, cookies, filesystem access or message sending. DOM code is still powerful: user-requested JavaScript can interact with the page, so the agent instructions require presentation-only changes, cleanup, and no network requests or data submission. Treat generated JavaScript as trusted only to the degree you trust your agent. No blanket script-safety claim is made.
+`cdp.mjs` verifies the listening socket belongs to the expected app PID and is bound exclusively to loopback before connecting. Only page targets with an approved app URL are selected. Each renderer gets an isolated world, with no Node or native bridge. Saved CSS/JS patches are applied there and registered for document loads. Additional windows are discovered. Multiple open windows require focus for DOM inspection; saved changes apply across the selected app's windows. Redirecting to an external login provider or website blocks tools and startup injection there.
 
-Claude runs without built-in tools, with only a temporary MCP configuration and no user/project settings sources. Codex's existing MCP server names/transports are discovered, then disabled for the child process; its per-request server name is unique, shell/computer/browser/app tools are disabled, web search is disabled, and its filesystem sandbox is read-only. CLI subscriptions, enterprise policy and rate limits continue to apply. No key is created, copied, or billed through BeeDazzle.
+`installed.mjs` owns enablement/reconnection; `core.mjs` owns serialized save/revision/undo/restore transactions and rolls back runtime or disk failures. Mods and 20 undo snapshots live in `~/Library/Application Support/BeeDazzle/state.json` with mode 0600. Demo and installed targets are separate. Disabling removes active changes and startup hooks while keeping saved patches. Quit/reopen the app afterward to close its debugging listener.
 
-Native commands travel over the companion's standard input/output, not an unauthenticated HTTP admin endpoint. Live-page tools reject login-provider origins outside the selected app. Website content cannot call the native command bridge. Changes and pairing state are stored under `~/Library/Application Support/BeeDazzle`; there is no login-service installation. Quit the app to stop the companion.
+Persistence means **saved and automatically reapplied while BeeDazzle runs**. It does not rewrite the signed application on disk. An app release that blocks debugging or changes its DOM can require a reconnection or revised patch. Unsupported versions report a blocker; there is no substitute app disguised as a successful attachment.
 
-## Verification and remaining checks
+## Agent and browser connections
 
-- Native app compiled for macOS arm64; ad-hoc signature verified.
-- Offline tests cover pairing expiry/origin binding, host checks, MCP validation, relay timeout cleanup, target isolation, revision/undo, rollback, concurrent saves, real child-process output, temporary config cleanup, and CSS persistence without User Scripts.
-- Codex configuration inspected using its real CLI: unrelated MCP servers were disabled for the child configuration. No paid inference was needed for this check.
-- All 19 new tests and the existing provider checks passed locally. GitHub CI then passed the full legacy suite (bridge, cloud, providers, server API) and the web production build on Node 24. The cloud Mac runner was cancelled before executing; the arm64 app was compiled and packaged locally instead.
-- This environment blocks local listening sockets and automated file-URL previews. A full Chrome → companion → real agent turn and rendered native UI still need the user's local smoke test. Live account authentication and editing have not been verified here.
-- Some providers reject embedded OAuth. Try email sign-in. This version does not promise voice/video, notifications, OAuth popup parity, or every feature of the official desktop apps. Unsupported sign-in flows remain visible blockers.
+The companion's authenticated MCP/browser service listens on `127.0.0.1:8798`, with Host/Origin checks, native six-digit pairing approval and a fixed extension origin. Each agent request receives a temporary bearer token and one immutable target. Its six tools read/query DOM and list/save/toggle/delete patches. Tools do not expose raw CDP, cookies, general navigation, filesystem operations or message sending. Native launch operations use standard input/output, never an HTTP admin endpoint.
 
-See [the smoke test](../docs/QUICKSTART.md) for exact steps and expected results.
+Claude runs without built-in tools and with only a temporary MCP configuration. Codex's inherited servers are disabled for the child process; shell/computer/browser/app tools and web search are disabled. The user's CLI sign-in and usage limits apply. BeeDazzle does not create an API key or funded model account.
+
+Reconstruction JavaScript remains powerful within the page. Agent instructions require presentation-only changes, preservation of editors/composers, cleanup, and no network requests or content submission. This is not a general sandbox for hostile JavaScript. The local renderer debugging endpoint is not an authenticated service; loopback binding prevents network exposure but other local processes remain inside the trust boundary.
+
+## Verification
+
+- The SwiftUI application builds for macOS arm64, and its ad-hoc signature is verified during packaging.
+- Thirty offline checks cover agent scoping, browser persistence, rollback, pairing, real child-process output, installed-app lifecycle, refused quits, restart limits, socket/origin restrictions, isolated-world restoration, and cleanup.
+- `test/installed-browser.test.mjs` runs on GitHub CI against a fresh Chromium profile. All fixture navigations are fulfilled in memory. It checks actual CSS/JS application with CSP, editor-node preservation, full reload, reopening from disk, Undo, world isolation and rejection after foreign navigation. It never signs into a real account.
+- The local execution environment blocks listening sockets and automated local GUI previews. This environment cannot complete an installed Discord/Notion → companion → signed-in agent acceptance test. Notion is not installed on the development Mac. Native app compatibility and login-item behavior need the smoke test on the user's Mac; they are not claimed as verified.
+
+Primary API references: [Electron debugging switch](https://www.electronjs.org/docs/latest/api/command-line-switches), [isolated worlds and startup scripts](https://chromedevtools.github.io/devtools-protocol/tot/Page/), [SMAppService](https://developer.apple.com/documentation/servicemanagement/smappservice).

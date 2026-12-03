@@ -1,5 +1,6 @@
-// Runs in a named WKContentWorld. No native message handler is exposed to app pages.
+// Runs in a named isolated world (Electron or WebKit). No native bridge is exposed.
 (() => {
+  if (globalThis.BeeDazzleHarness) return;
   const running = new Map();
   const clean = id => {
     const old = running.get(id);
@@ -9,12 +10,12 @@
   };
   const safeHTML = el => {
     const copy = el.cloneNode(true);
-    for (const input of copy.querySelectorAll('input,textarea')) { input.removeAttribute('value'); input.textContent = ''; }
-    if (copy.matches('input,textarea')) { copy.removeAttribute('value'); copy.textContent = ''; }
+    for (const input of copy.querySelectorAll('input,textarea,[contenteditable]')) { input.removeAttribute('value'); input.textContent = '[editable content omitted]'; }
+    if (copy.matches('input,textarea,[contenteditable]')) { copy.removeAttribute('value'); copy.textContent = '[editable content omitted]'; }
     for (const e of copy.querySelectorAll('script,style')) e.remove();
     return copy.outerHTML.slice(0, 6000);
   };
-  async function invoke(name, args = {}) {
+  async function invoke(name, args = {}, scripts = {}) {
     try {
       if (name === 'apply_mods') {
         const mods = args.mods.filter(m => m.enabled !== false);
@@ -34,7 +35,8 @@
             if (mod.js?.trim()) {
               if (!mod.js.includes('onCleanup(')) throw new Error('JavaScript reconstruction must register onCleanup(fn) so Undo can restore the UI.');
               const AsyncFunction = Object.getPrototypeOf(async function(){}).constructor;
-              await new AsyncFunction('onCleanup', mod.js)(fn => { if (typeof fn !== 'function') throw new Error('Cleanup must be a function.'); record.cleanups.push(fn); });
+              const execute = scripts[mod.id] || new AsyncFunction('onCleanup', mod.js);
+              await execute(fn => { if (typeof fn !== 'function') throw new Error('Cleanup must be a function.'); record.cleanups.push(fn); });
             }
           } catch (e) { clean(mod.id); throw e; }
         }

@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { PORT, secret, equalSecret, allowedOrigin, validHost, Pairing, Relay, NativeMods, rpc, targetOrigin, validateTool } from './core.mjs';
 import { detectAgents, runAgent } from './agents.mjs';
 import { reconstructionPreset } from './presets.mjs';
+import { InstalledApps } from './installed.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const dataDir = process.env.BEEDAZZLE_DATA_DIR || path.join(os.homedir(), 'Library/Application Support/BeeDazzle');
@@ -28,13 +29,19 @@ const nativePending = new Map(), relay = new Relay();
 const emitStatus = () => emit('status', { agents: agents.map(({ binary, ...a }) => a), selectedAgent: state.agent, browserConnected: Date.now() - browserSeen < 8000, busy: !!job });
 const pairing = new Pairing(request => emit('pair', request));
 function nativeCall(target, name, input) {
+  if (target.endsWith(':installed')) return installed.invoke(target, name, input);
+  return requestHost('native', { target, name, input });
+}
+function requestHost(type, message) {
   const id = secret();
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => { nativePending.delete(id); reject(new Error('The app view did not answer. Open it and try again.')); }, 25000);
-    nativePending.set(id, { resolve, timer }); emit('native', { id, target, name, input });
+    const timer = setTimeout(() => { nativePending.delete(id); reject(new Error('BeeDazzle did not answer. Reopen it and try again.')); }, 25000);
+    nativePending.set(id, { resolve, reject, timer }); emit(type, { id, ...message });
   });
 }
 const mods = new NativeMods(state, persist, nativeCall);
+const installed = new InstalledApps({ state, persist, runtime: await fs.readFile(path.join(root, 'runtime.js'), 'utf8'), patches: target => mods.list(target), emit,
+  host: (name, input) => requestHost('host', { name, input }) });
 const conversations = new Map();
 
 async function scopedCall(target, name, input) {
@@ -77,7 +84,7 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'none'" });
       return res.end(await fs.readFile(path.join(root, 'web/browser-demo.html')));
     }
-    if (url.pathname === '/health' && req.method === 'GET') return json(res, 200, { name: 'BeeDazzle', version: '0.8.0' });
+    if (url.pathname === '/health' && req.method === 'GET') return json(res, 200, { name: 'BeeDazzle', version: '0.9.0' });
     const extensionOrigin = origin || (/^[a-p]{32}$/.test(req.headers['x-beedazzle-extension'] || '') ? 'chrome-extension://' + req.headers['x-beedazzle-extension'] : null);
     if (url.pathname.startsWith('/pair/')) {
       if (!extensionOrigin || req.method !== 'POST' || req.headers['x-beedazzle'] !== '1') return json(res, 403, { error: 'Use the BeeDazzle extension to pair.' });
@@ -113,26 +120,29 @@ const server = http.createServer(async (req, res) => {
     return json(res, 404, { error: 'Not found.' });
   } catch (e) { json(res, 400, { error: e.message }); }
 });
-server.on('error', e => emit('error', { text: `Browser connection could not start: ${e.message}. Desktop demos still work.` }));
+server.on('error', e => emit('error', { text: `Agent connection could not start: ${e.message}. Close any other copy of BeeDazzle, then reopen this one.` }));
 server.listen(PORT, '127.0.0.1', () => emit('listening', { port: PORT }));
 
 const lines = readline.createInterface({ input: process.stdin });
 lines.on('line', async line => {
   try {
     const m = JSON.parse(line);
-    if (m.type === 'native-result') { const p = nativePending.get(m.id); if (p) { clearTimeout(p.timer); nativePending.delete(m.id); p.resolve(m.result); } return; }
+    if (['native-result', 'host-result'].includes(m.type)) { const p = nativePending.get(m.id); if (p) { clearTimeout(p.timer); nativePending.delete(m.id); if (m.error) p.reject(new Error(m.error)); else p.resolve(m.result); } return; }
     if (m.type === 'approve-pair') { state.browser = pairing.approve(m.id); await persist(); emit('paired'); }
     else if (m.type === 'agents') { agents = await detectAgents(); if (!agents.some(a => a.name === state.agent && a.ready)) state.agent = agents.find(a => a.ready)?.name || 'codex'; emitStatus(); }
     else if (m.type === 'select-agent') { if (!['codex', 'claude'].includes(m.name)) throw new Error('Unknown agent.'); state.agent = m.name; await persist(); emitStatus(); }
     else if (m.type === 'ask') { assertTarget(m.target); await ask({ kind: 'native', key: m.target }, m.text); }
+    else if (m.type === 'enable-app') { if (job) throw new Error('Finish or cancel your agent request first.'); await installed.enable(m.app); }
+    else if (m.type === 'disable-app') { if (job) throw new Error('Finish or cancel your agent request first.'); await installed.disable(m.app); }
+    else if (m.type === 'refresh-apps') { await installed.refresh(); }
     else if (m.type === 'loaded') { assertTarget(m.target); const r = await nativeCall(m.target, 'apply_mods', { mods: mods.list(m.target) }); if (r.isError) emit('error', { text: r.content }); }
     else if (m.type === 'undo') { assertTarget(m.target); await mods.undo(m.target); emit('reply', { target: m.target, text: 'Undid the last change.' }); }
     else if (m.type === 'preset') { assertTarget(m.target); await mods.change(m.target, 'save_mod', preset(m.target, m.name)); emit('reply', { target: m.target, text: 'Applied. Use Undo to restore the previous interface.' }); }
-    else if (m.type === 'reset') { assertTarget(m.target); await mods.commit(m.target, structuredClone(mods.list(m.target)), []); emit('reply', { target: m.target, text: 'Restored the original interface. Undo can bring your changes back.' }); }
+    else if (m.type === 'reset') { assertTarget(m.target); await mods.reset(m.target); emit('reply', { target: m.target, text: 'Restored the original interface. Undo can bring your changes back.' }); }
     else if (m.type === 'cancel') job?.controller.abort();
   } catch (e) { emit('error', { text: e.message }); }
 });
-function assertTarget(target) { if (!/^(notion|discord):(demo|live)$/.test(target)) throw new Error('Unknown app target.'); }
+function assertTarget(target) { if (!/^(notion|discord):(demo|installed)$/.test(target)) throw new Error('Unknown app target.'); }
 function preset(target, name) {
   if (name === 'reconstruct') return reconstructionPreset(target);
   const notion = target.startsWith('notion:');
@@ -142,6 +152,13 @@ function preset(target, name) {
     : ':root { --bd-accent: #cb9714; --bd-surface: #fffdf4; } [data-bd-document], .notion-page-content { font-family: Georgia,serif !important; line-height:1.85 !important; } [data-bd-app="discord"] { --bd-bg:#222620; --bd-panel:#191d18; --bd-accent:#d4bb77; }';
   return { name: name === 'focus' ? 'Focus mode' : 'Warm reading', css, js: '' };
 }
-lines.on('close', () => { job?.controller.abort(); relay.close(); server.close(); setTimeout(() => process.exit(0), 1000).unref(); });
+let stopping = false;
+lines.on('close', () => { stopping = true; job?.controller.abort(); relay.close(); void installed.close(); server.close(); setTimeout(() => process.exit(0), 1000).unref(); });
+async function monitorApps() {
+  if (stopping) return;
+  try { await installed.refresh(); } catch (e) { emit('error', { text: e.message }); }
+  if (!stopping) setTimeout(monitorApps, 2000).unref();
+}
+void monitorApps();
 agents = await detectAgents(); if (!agents.some(a => a.name === state.agent && a.ready)) state.agent = agents.find(a => a.ready)?.name || 'codex'; emitStatus();
 setInterval(emitStatus, 5000).unref();

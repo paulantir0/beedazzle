@@ -1,11 +1,11 @@
-# Test BeeDazzle 0.8
+# Test BeeDazzle 0.9
 
 ## Browser: target setup under two minutes
 
 Prerequisites: Chrome 135+ and a signed-in Claude Code or Codex CLI. Installing/signing in to an agent for the first time is additional setup. Your subscription's normal usage limits apply.
 
-1. Open **BeeDazzle.app**. The left panel should show **Your agent is ready**. If not, sign in through your agent and click **Refresh agents**.
-2. Click **Set up browser extension**. Finder shows the bundled extension folder and Chrome opens its extensions page. Enable **Developer mode**, choose **Load unpacked**, and select that folder. Keep the app in a stable location; move it to Applications before installing the extension if you intend to keep it.
+1. Open **BeeDazzle.app**. The window should show **Your agent is ready**. If not, sign in through your agent and click **Refresh agents**.
+2. Expand **Browser extension & testing** and click **Set up browser extension**. Finder shows the bundled extension folder and Chrome opens its extensions page. Enable **Developer mode**, choose **Load unpacked**, and select that folder. Keep the app in a stable location; move it to Applications before installing the extension if you intend to keep it.
 3. Click BeeDazzle in Chrome's extension menu, then **Connect to my agent**. Approve the matching six-digit code in the Mac app.
 4. In the extension, expand **Try it in 10 seconds**, click **Open test page**, then **Calm colors**. The page should turn cream/green. Click **Hide clutter**: the ad and trending sidebar should disappear. Refresh: both changes should persist. **Undo last change** should restore the sidebar; another Undo should restore the colors.
 5. Ask: **“Make the article text larger, use a cream background, and remove the ad and trending sidebar.”** Your agent should start automatically and the panel should show the actual result. Refresh, then Undo to check persistence and rollback.
@@ -14,15 +14,18 @@ No BeeDazzle sign-up, API key, token copy, terminal command or global MCP edit i
 
 CSS needs no extra toggle. If a request needs JavaScript, the extension tells you to enable **Extensions → BeeDazzle → Details → Allow User Scripts**. Enable it and resend that request. Chrome blocks changes to its own settings pages and the Web Store.
 
-## Mac: reconstruct Notion and Discord
+## Mac: change your installed apps
 
-1. Open **BeeDazzle.app**, choose **Notion → Local demo**. Edit a document and add a page.
-2. Expand **Instant presets**, click **Reconstruct navigation**. The sidebar should become a top navigation rail. Switch pages using that rail; the editor should still work. Click **Undo** to restore the sidebar.
-3. Choose **Discord → Local demo**. Change channels, add a message using **Add locally**, then try **Reconstruct navigation** and **Undo**. Demo messages never leave this Mac.
-4. Ask your agent: **“Rebuild the navigation as a compact top bar, keep the editor or composer working, and give the interface a warm, quiet theme.”** Verify the changed view, reload, and undo.
-5. Choose **Live account** for either app and sign in yourself. Live uses the real service. Start with a presentation-only request such as **“Make the sidebar compact and increase the message/document text to 16px.”** No messages or document edits are needed to test a UI change.
+1. Put **BeeDazzle.app** in a stable location, open it, and select **Discord** or **Notion**. The selected official app must be installed. Your existing session stays in that app; there is no separate BeeDazzle sign-in.
+2. Finish any unsaved work, then click **Enable & reopen Discord/Notion**. BeeDazzle asks the app to quit normally and reopens it with a local renderer connection. It never force-quits. Wait for **Connected to installed Discord/Notion**.
+3. With **Codex · ready** or **Claude Code · ready**, ask **“Hide the member list and make Discord messages 16px”**, or **“Make Notion’s sidebar compact and use a serif font for page text.”** Watch the change in the actual app window. This requires no message or document submission.
+4. Quit the selected app with **⌘Q**. It should stay closed. Open its usual Dock icon. BeeDazzle may reopen it once to attach, then should restore the saved change without another agent request.
+5. Close the BeeDazzle window. Use its **wand icon in the menu bar → Change Discord/Notion** for the next request. **Undo** restores the preceding patch set; **Restore original** removes all changes for that app.
+6. Turn on **Open BeeDazzle at login** if you want this after restarting your Mac. The helper must be running to restore changes. Moving/replacing the development app may require enabling login again.
 
-Demo and live changes are stored separately, as are Notion and Discord changes. **Restore original** clears that view's patch set; **Undo** can restore it.
+Changes apply to the selected app’s windows. Notion, Discord and local demos have separate saved patches. If several app windows are open, focus the intended window when the agent asks to inspect it.
+
+For an offline test, expand **Browser extension & testing → Open local reconstruction demo**, then click **Reconstruct navigation** and **Undo**. This is an explicitly separate test fixture.
 
 ## If something fails
 
@@ -33,8 +36,8 @@ Demo and live changes are stored separately, as are Notion and Discord changes. 
 | Pairing cannot connect | Keep BeeDazzle.app open. Port 8798 must be free. Check the error shown in its left panel. |
 | Pair code expires | Click Connect again and approve the new matching code within two minutes. |
 | Tab changed site during a request | The request is blocked intentionally. Send it again on the intended site. |
-| Live login fails | Try the service's email sign-in. Some OAuth providers block embedded WebKit. Live-account compatibility is not yet verified. |
-| A preset does nothing on the live service | Its layout may differ. Use an agent request so it inspects the actual DOM first. |
+| Installed app never connects | Finish signing in in the official app, then Reconnect. The app must expose a local renderer endpoint. Versions that block it show a blocker; BeeDazzle does not patch their binaries. |
+| App declined to quit | Finish any save or confirmation, quit it yourself, then Reconnect. BeeDazzle does not force-quit it. |
 | Agent errors or runs out of usage | The error is shown directly. Check the agent itself; BeeDazzle does not provide a funded model account. |
 
-The two-minute target has not yet been timed with a new user. The source tests and native compilation pass; full live browser/agent/account acceptance testing remains to be performed on the user's Mac.
+The two-minute target has not yet been timed with a new user. Offline tests and native compilation pass. The automated renderer test exercises an isolated fixture, not a signed-in Discord/Notion account. The final real-app/agent acceptance test still needs to be performed on the user’s Mac.
