@@ -2,7 +2,7 @@
 // and after side by side, then as the card the landing shows. `?only=wiki-cats` shows one;
 // `?still` stops the cards' wipe so a screenshot shows before on the left and after on the right.
 
-import { ExampleCard, EXAMPLES } from '../components/Examples'
+import { ExampleCard, EXAMPLES } from '../components/examples/Rows'
 
 export function ExamplesLab() {
   const params = new URLSearchParams(window.location.search)

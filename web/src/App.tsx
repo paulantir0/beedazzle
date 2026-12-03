@@ -1,47 +1,57 @@
+import { lazy, Suspense, type ComponentType } from 'react'
 import { BrowserRouter, Route, Routes } from 'react-router'
-import { ActivityView } from './app/ActivityView'
-import { ConnectView } from './app/ConnectView'
-import { IpsView } from './app/IpsView'
-import { SecurityView } from './app/SecurityView'
-import { SettingsView } from './app/SettingsView'
-import { SetupView } from './app/SetupView'
-import { DashboardHome } from './app/DashboardHome'
-import { Shell } from './app/Shell'
-import { SitesView } from './app/SitesView'
-import { DashboardNotFound } from './app/DashboardNotFound'
-import { Consent } from './pages/Consent'
 import { Docs } from './pages/Docs'
-import { ExamplesLab } from './pages/ExamplesLab'
 import { Landing } from './pages/Landing'
-import { LinkBrowser } from './pages/LinkBrowser'
-import { NotFound } from './pages/NotFound'
 import { Privacy } from './pages/Privacy'
-import { SignIn } from './pages/SignIn'
+
+// The landing, /docs and /privacy share their content, so they are in the main chunk. Everything
+// else loads when it is first opened: the dashboard as one chunk, and each small page on its own.
+function page<M, K extends keyof M>(load: () => Promise<M>, name: K) {
+  return lazy(() => load().then((m) => ({ default: m[name] as ComponentType })))
+}
+const dashboard = () => import('./app/dashboard')
+const Shell = page(dashboard, 'Shell')
+const DashboardHome = page(dashboard, 'DashboardHome')
+const SetupView = page(dashboard, 'SetupView')
+const SitesView = page(dashboard, 'SitesView')
+const ActivityView = page(dashboard, 'ActivityView')
+const IpsView = page(dashboard, 'IpsView')
+const SecurityView = page(dashboard, 'SecurityView')
+const ConnectView = page(dashboard, 'ConnectView')
+const SettingsView = page(dashboard, 'SettingsView')
+const DashboardNotFound = page(dashboard, 'DashboardNotFound')
+const SignIn = page(() => import('./pages/SignIn'), 'SignIn')
+const LinkBrowser = page(() => import('./pages/LinkBrowser'), 'LinkBrowser')
+const Consent = page(() => import('./pages/Consent'), 'Consent')
+const ExamplesLab = page(() => import('./pages/ExamplesLab'), 'ExamplesLab')
+const NotFound = page(() => import('./pages/NotFound'), 'NotFound')
 
 export function App() {
   return (
     <BrowserRouter>
-      <Routes>
-        <Route path="/" element={<Landing />} />
-        {__TA_MOCK__ ? <Route path="/lab/examples" element={<ExamplesLab />} /> : null}
-        <Route path="/signin" element={<SignIn />} />
-        <Route path="/privacy" element={<Privacy />} />
-        <Route path="/docs" element={<Docs />} />
-        <Route path="/link" element={<LinkBrowser />} />
-        <Route path="/oauth/consent" element={<Consent />} />
-        <Route path="/dashboard" element={<Shell />}>
-          <Route index element={<DashboardHome />} />
-          <Route path="setup" element={<SetupView />} />
-          <Route path="sites" element={<SitesView />} />
-          <Route path="activity" element={<ActivityView />} />
-          <Route path="ips" element={<IpsView />} />
-          <Route path="security" element={<SecurityView />} />
-          <Route path="connect" element={<ConnectView />} />
-          <Route path="settings" element={<SettingsView />} />
-          <Route path="*" element={<DashboardNotFound />} />
-        </Route>
-        <Route path="*" element={<NotFound />} />
-      </Routes>
+      <Suspense fallback={null}>
+        <Routes>
+          <Route path="/" element={<Landing />} />
+          {__TA_MOCK__ ? <Route path="/lab/examples" element={<ExamplesLab />} /> : null}
+          <Route path="/signin" element={<SignIn />} />
+          <Route path="/privacy" element={<Privacy />} />
+          <Route path="/docs" element={<Docs />} />
+          <Route path="/link" element={<LinkBrowser />} />
+          <Route path="/oauth/consent" element={<Consent />} />
+          <Route path="/dashboard" element={<Shell />}>
+            <Route index element={<DashboardHome />} />
+            <Route path="setup" element={<SetupView />} />
+            <Route path="sites" element={<SitesView />} />
+            <Route path="activity" element={<ActivityView />} />
+            <Route path="ips" element={<IpsView />} />
+            <Route path="security" element={<SecurityView />} />
+            <Route path="connect" element={<ConnectView />} />
+            <Route path="settings" element={<SettingsView />} />
+            <Route path="*" element={<DashboardNotFound />} />
+          </Route>
+          <Route path="*" element={<NotFound />} />
+        </Routes>
+      </Suspense>
     </BrowserRouter>
   )
 }

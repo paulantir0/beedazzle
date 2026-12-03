@@ -29,20 +29,34 @@
 }
 
 /* Fraunces (Undercase Type, SIL OFL): headings everywhere, and the whole landing. A variable font
-   with optical size, softness and wonk axes. */
+   with optical size, softness and wonk axes, as WOFF2 subsets made by scripts/make-fonts.py from
+   src/assets/beedazzle/Fraunces*.ttf: Latin only, weights 400-700. In public/fonts with a version in
+   the name, because Caddy caches /fonts/* for a year: a new cut gets a new name. */
 @font-face {
   font-family: Fraunces;
-  src: url('../assets/beedazzle/Fraunces.ttf') format('truetype');
-  font-weight: 100 900;
+  src: url('/fonts/fraunces-1.woff2') format('woff2');
+  font-weight: 400 700;
   font-style: normal;
   font-display: swap;
 }
 
+/* The italic only sets small text (step numbers, idea lists), so it is one static style:
+   opsz 16, SOFT 30, WONK 0, weight 400. */
 @font-face {
   font-family: Fraunces;
-  src: url('../assets/beedazzle/Fraunces-Italic.ttf') format('truetype');
-  font-weight: 100 900;
+  src: url('/fonts/fraunces-italic-1.woff2') format('woff2');
+  font-weight: 400;
   font-style: italic;
+  font-display: swap;
+}
+
+/* Inter (The Inter Project Authors, SIL OFL) for the dashboard's UI text where the system font isn't
+   SF. Self-hosted: a browser only fetches it when text on the page uses it, so the landing never does. */
+@font-face {
+  font-family: Inter;
+  src: url('/fonts/inter-1.woff2') format('woff2');
+  font-weight: 400 700;
+  font-style: normal;
   font-display: swap;
 }
 

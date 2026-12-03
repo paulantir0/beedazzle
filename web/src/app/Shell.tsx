@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router'
 import { api, ApiError, SIGNED_OUT_EVENT, type Me } from '../api'
 import { Wordmark } from '../components/Brand'
@@ -115,7 +115,11 @@ export function Shell() {
         <div className="nav-scrim" onClick={() => setNavOpen(false)} aria-hidden="true" />
         <main className="app-main" id="main">
           <RouteView key={location.pathname}>
-            <Outlet />
+            {/* The views are lazy in App.tsx but share this chunk: a view's first render waits a
+                tick for its module, and only the view area waits, not the whole page. */}
+            <Suspense fallback={null}>
+              <Outlet />
+            </Suspense>
           </RouteView>
         </main>
       </div>

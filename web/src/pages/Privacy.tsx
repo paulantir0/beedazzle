@@ -4,7 +4,7 @@ import { Wordmark } from '../components/Brand'
 import { setTitle } from '../lib/title'
 import '../styles/doc.css'
 
-const UPDATED = '29 November 2026'
+const UPDATED = '3 December 2026'
 const CONTACT = 'support@beedazzle.app'
 
 /** The privacy policy. Linked from the Chrome Web Store listing, the site footer and Settings. */
@@ -112,7 +112,6 @@ export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
         <ul>
           <li>Amazon Web Services (Lightsail, United States) hosts the server and database.</li>
           <li>Resend sends our email (sign-in codes and security alerts) and sees your email address and the message.</li>
-          <li>Google Fonts serves the website's typeface, so Google sees your IP address and browser when you load beedazzle.app.</li>
         </ul>
         <p>
           We share data with no one else, except when required by law or to protect the security of the service and its users. If BeeDazzle is ever sold or merged,
