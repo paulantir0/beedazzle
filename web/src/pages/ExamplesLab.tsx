@@ -1,5 +1,5 @@
 // Demo build only (`npm run dev:mock`), at /lab/examples: every example mock at full size, before
-// and after side by side, then as the card the landing shows. `?only=hn-dark` shows one;
+// and after side by side, then as the card the landing shows. `?only=wiki-cats` shows one;
 // `?still` stops the cards' wipe so a screenshot shows before on the left and after on the right.
 
 import { ExampleCard, EXAMPLES } from '../components/Examples'

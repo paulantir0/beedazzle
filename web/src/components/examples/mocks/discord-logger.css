@@ -1,685 +1,762 @@
-/* Example mock: Discord's web app on a direct message (mocks/discord-logger.tsx), drawn at 70% of
-   its real size in the default dark theme: rail #1e1f22, DM list #2b2d31, user panel #232428, chat
-   #313338, message box #383a40. Sizes are Discord's own times 0.7 (48px header -> 34, 40px avatar
-   -> 28, 72px gutter -> 50) with the text nudged up to stay readable. With `.on` the logger adds a
-   red row for the deleted message and the struck-out old text of the edited one; the chat is
-   anchored to its bottom edge, so both push upward, under the header, and nothing else moves.
-   Icons are CSS SVG pictures. */
+/* Example mock: Discord on a direct message (mocks/discord-logger.tsx), at its real size in a 720px
+   window, in the default dark look since the 2025 refresh: title bar and rail #121214, the DM list
+   the same with the content area's rounded corner and hairline border, chat #1a1a1e, the floating
+   user panel. With `.on` the logger's restored message shows as a red row and the reply quotes it. */
 
 .xm-discord-logger {
-  background: #1e1f22;
-  color: #dbdee1;
-  font-family: 'Noto Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif;
-  font-size: 11.5px;
-  line-height: 16px;
+  --frame: #121214;
+  --chat: #1a1a1e;
+  --line: rgba(255, 255, 255, 0.07);
+  --ink: #f2f3f5;
+  --text: #dbdee1;
+  --muted: #949ba4;
+  --chan: #8d8e96;
+  --icon: #b5bac1;
+  --srv: #222226;
+  --red: #f23f43;
+
+  background: var(--frame);
+  color: var(--text);
+  font-family: 'gg sans', 'Noto Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  font-size: 16px;
+  line-height: 22px;
 }
 
-.xm-discord-logger p,
-.xm-discord-logger small {
-  margin: 0;
-}
-
-/* ---- people: a drawn head and shoulders from a few variables, or a picture ---- */
-
-.xm-discord-logger-u-mara,
-.xm-discord-logger-u-moth,
-.xm-discord-logger-u-theo,
-.xm-discord-logger-u-ines {
-  --eye: #2a1a14;
-  --fw: 19%;
-  --fy: 27%;
-  --av:
-    radial-gradient(circle at 41% 47%, var(--eye) 0 3%, transparent 4.2%),
-    radial-gradient(circle at 59% 47%, var(--eye) 0 3%, transparent 4.2%),
-    radial-gradient(ellipse var(--fw) 11% at 50% var(--fy), var(--hair) 0 90%, transparent 100%),
-    radial-gradient(ellipse 18% 21% at 50% 46%, var(--skin) 0 92%, transparent 100%),
-    linear-gradient(var(--skin), var(--skin)) 50% 72% / 13% 12% no-repeat,
-    radial-gradient(ellipse var(--hw) var(--hh) at 50% var(--hy), var(--hair) 0 92%, transparent 100%),
-    radial-gradient(ellipse 40% 28% at 50% 104%, var(--shirt) 0 94%, transparent 100%),
-    var(--bg);
-}
-
-.xm-discord-logger-u-mara {
-  --bg: linear-gradient(160deg, #f7c59f, #e07a6c);
-  --skin: #c98b66;
-  --hair: #3a2119;
-  --hw: 27%;
-  --hh: 34%;
-  --hy: 50%;
-  --shirt: #2e6466;
-}
-
-.xm-discord-logger-u-moth {
-  --bg: linear-gradient(160deg, #a7b3ff, #5b5fd0);
-  --skin: #f0c9a6;
-  --hair: #5b3d2e;
-  --hw: 23%;
-  --hh: 19%;
-  --hy: 35%;
-  --fw: 21%;
-  --fy: 26%;
-  --shirt: #22254a;
-}
-
-.xm-discord-logger-u-theo {
-  --bg: linear-gradient(160deg, #63d3c2, #1d8584);
-  --skin: #7b4b33;
-  --eye: #160c08;
-  --hair: #19110d;
-  --hw: 27%;
-  --hh: 23%;
-  --hy: 33%;
-  --fw: 23%;
-  --fy: 25%;
-  --shirt: #f2a33a;
-}
-
-.xm-discord-logger-u-ines {
-  --bg: linear-gradient(160deg, #ecd3f7, #b480d8);
-  --skin: #f4d4bd;
-  --hair: #e3bd62;
-  --hw: 26%;
-  --hh: 31%;
-  --hy: 48%;
-  --shirt: #fbfbfb;
-}
-
-/* A group DM wears Discord's stock group picture. */
-.xm-discord-logger-u-crew {
-  --av: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-6 -6 36 36'%3E%3Cpath fill='%23fff' d='M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2 19c0-3 3.1-5.5 7-5.5s7 2.5 7 5.5v1H2zM16.2 11a3 3 0 1 0-.9-5.9 5 5 0 0 1 0 5.8l.9.1zM17.6 13.7c2.6.5 4.4 2.4 4.4 4.8V20h-4v-1c0-2-.1-3.6-.4-5.3z'/%3E%3C/svg%3E") center / 100% no-repeat, #e8833a;
-}
-
-.xm-discord-logger-face {
-  position: relative;
-  display: block;
+/* Icons. */
+.xm-discord-logger-i {
   flex: none;
-  border-radius: 50%;
-  background: var(--av);
+  width: 24px;
+  height: 24px;
+  fill: currentColor;
+  fill-rule: evenodd;
 }
 
-/* ---- the server rail ---- */
+.xm-discord-logger-s {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 
+/* Title bar. */
+.xm-discord-logger-bar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  right: 0;
+  height: 36px;
+  color: var(--ink);
+}
+
+.xm-discord-logger-bar-name {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 36px;
+}
+
+.xm-discord-logger-bar-name .xm-discord-logger-av {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  margin-right: 8px;
+  vertical-align: -3px;
+}
+
+.xm-discord-logger-bar .xm-discord-logger-i {
+  position: absolute;
+  top: 8px;
+  width: 20px;
+  height: 20px;
+  color: var(--icon);
+}
+
+.xm-discord-logger-bar-inbox {
+  right: 48px;
+}
+
+.xm-discord-logger-bar-help {
+  right: 16px;
+}
+
+/* Rail. */
 .xm-discord-logger-rail {
   position: absolute;
-  top: 0;
-  bottom: 0;
   left: 0;
+  top: 36px;
+  width: 72px;
+  bottom: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  width: 50px;
-  padding-top: 8px;
+  gap: 8px;
+  padding-top: 4px;
 }
 
-.xm-discord-logger-home,
 .xm-discord-logger-srv {
   position: relative;
   flex: none;
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  background: #313338;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--srv);
+  color: #dbdee1;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 40px;
 }
 
-/* Home is open: the blurple square with the tall white pill beside it. */
 .xm-discord-logger-home {
-  border-radius: 11px;
-  background:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23fff' d='M6 4.5h12A3.5 3.5 0 0 1 21.5 8v6.5A3.5 3.5 0 0 1 18 18h-5.2L8 21.5V18H6a3.5 3.5 0 0 1-3.5-3.5V8A3.5 3.5 0 0 1 6 4.5z'/%3E%3C/svg%3E")
-      center / 19px no-repeat,
-    #5865f2;
+  background: #5865f2;
+  color: #fff;
 }
 
 .xm-discord-logger-home::before,
-.xm-discord-logger-srv-no::before {
+.xm-discord-logger-new::before {
   content: '';
   position: absolute;
-  top: 3px;
-  left: -8px;
+  left: -16px;
+  top: 0;
   width: 4px;
-  height: 28px;
+  height: 40px;
   border-radius: 0 4px 4px 0;
   background: #f2f3f5;
 }
 
-.xm-discord-logger-srv-no::before {
-  top: 14px;
-  height: 6px;
+.xm-discord-logger-new::before {
+  top: 16px;
+  height: 8px;
+}
+
+.xm-discord-logger-dm {
+  background: none;
+}
+
+.xm-discord-logger-dm .xm-discord-logger-av {
+  width: 40px;
+  height: 40px;
 }
 
 .xm-discord-logger-sep {
   flex: none;
-  width: 22px;
+  width: 32px;
   height: 2px;
   border-radius: 1px;
-  background: #35363c;
+  background: var(--line);
 }
 
-.xm-discord-logger-rail .xm-discord-logger-dm {
-  background: var(--av);
+.xm-discord-logger-srv-garden {
+  background: linear-gradient(160deg, #74c779, #2d7a4c);
+  color: #f2ffe6;
 }
 
-/* Unread counts: a red pill cut out of the rail. */
-.xm-discord-logger-rail .xm-discord-logger-dm::after,
-.xm-discord-logger-srv-lo::after {
-  content: '2';
-  position: absolute;
-  top: auto;
-  right: -2px;
-  bottom: -2px;
-  left: auto;
-  width: auto;
-  min-width: 11px;
-  height: 11px;
-  border-radius: 6px;
-  background: #f23f43;
-  box-shadow: 0 0 0 2.5px #1e1f22;
-  color: #ffffff;
-  font-size: 8px;
-  font-weight: 700;
-  line-height: 11px;
-  text-align: center;
+.xm-discord-logger-srv-garden .xm-discord-logger-i {
+  width: 30px;
+  height: 30px;
 }
 
-.xm-discord-logger-srv-lo::after {
-  content: '5';
-}
-
-.xm-discord-logger-srv-pg {
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cdefs%3E%3ClinearGradient id='a' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%2388d39a'/%3E%3Cstop offset='1' stop-color='%23379b62'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='48' height='48' fill='url(%23a)'/%3E%3Ccircle cx='35' cy='13' r='6' fill='%23fff1b8'/%3E%3Cpath d='M0 35c10-6 18-6 26-2s15 3 22-1v16H0z' fill='%23226b43'/%3E%3Cpath d='M24 34V22' stroke='%23e3fbcb' stroke-width='2.4' stroke-linecap='round'/%3E%3Cpath d='M24 26c-6 0-9-4-9-8 5 0 9 3 9 8zM24 23.5c0-5 4-8 9-8 0 5-4 8-9 8z' fill='%23e3fbcb'/%3E%3C/svg%3E") center / cover;
-}
-
-.xm-discord-logger-srv-no {
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' fill='%23262c63'/%3E%3Ccircle cx='22' cy='24' r='11' fill='%23ffd98a'/%3E%3Ccircle cx='27.5' cy='19.5' r='10' fill='%23262c63'/%3E%3Ccircle cx='35' cy='33' r='1.5' fill='%23fff'/%3E%3Ccircle cx='13' cy='12' r='1.1' fill='%23fff'/%3E%3Ccircle cx='38' cy='14' r='1.1' fill='%23fff'/%3E%3C/svg%3E") center / cover;
-}
-
-.xm-discord-logger-srv-tc {
-  color: #dbdee1;
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 34px;
-  text-align: center;
-}
-
-.xm-discord-logger-srv-lo {
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cdefs%3E%3ClinearGradient id='a' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23ff9bb8'/%3E%3Cstop offset='1' stop-color='%236a4bd8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='48' height='48' fill='url(%23a)'/%3E%3Ccircle cx='24' cy='24' r='13' fill='%231c1530'/%3E%3Ccircle cx='24' cy='24' r='9' fill='none' stroke='%23fff' stroke-opacity='.2'/%3E%3Ccircle cx='24' cy='24' r='4' fill='%23ffcf6e'/%3E%3C/svg%3E") center / cover;
-}
-
-.xm-discord-logger-add {
+.xm-discord-logger-srv-moon {
   background:
-    linear-gradient(#23a559, #23a559) center / 13px 2px no-repeat,
-    linear-gradient(#23a559, #23a559) center / 2px 13px no-repeat,
-    #313338;
+    radial-gradient(circle at 60% 38%, #26306a 0 9px, transparent 9.5px),
+    radial-gradient(circle at 48% 48%, #ffd56b 0 11px, transparent 11.5px),
+    #26306a;
 }
 
-/* ---- the DM list ---- */
+.xm-discord-logger-srv-vinyl {
+  background:
+    radial-gradient(circle at 50% 50%, #f5e9dc 0 2px, #e2455f 2.5px 6px, #161616 6.5px 9px, #2a2a2a 9.5px 10px, #161616 10.5px 14px, transparent 14.5px),
+    linear-gradient(135deg, #ffb35c, #ff5e7a);
+}
+
+.xm-discord-logger-srv-text {
+  letter-spacing: 0.02em;
+}
+
+.xm-discord-logger-srv-arcade {
+  background: linear-gradient(160deg, #4a3a9a, #22195a);
+}
+
+.xm-discord-logger-srv-arcade::after {
+  content: '';
+  position: absolute;
+  left: 8px;
+  top: 10px;
+  width: 3px;
+  height: 3px;
+  color: #7cf5c8;
+  box-shadow:
+    6px 0, 18px 0,
+    9px 3px, 15px 3px,
+    6px 6px, 9px 6px, 12px 6px, 15px 6px, 18px 6px,
+    3px 9px, 6px 9px, 12px 9px, 18px 9px, 21px 9px,
+    0 12px, 3px 12px, 6px 12px, 9px 12px, 12px 12px, 15px 12px, 18px 12px, 21px 12px, 24px 12px,
+    0 15px, 6px 15px, 9px 15px, 12px 15px, 15px 15px, 18px 15px, 24px 15px,
+    0 18px, 6px 18px, 18px 18px, 24px 18px,
+    9px 21px, 15px 21px;
+}
+
+.xm-discord-logger-badge {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: 8px;
+  background: var(--red);
+  box-shadow: 0 0 0 3px var(--frame);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+}
+
+/* Content area. */
+.xm-discord-logger-main {
+  position: absolute;
+  left: 72px;
+  top: 36px;
+  right: 0;
+  bottom: 0;
+  overflow: hidden;
+  border-top: 1px solid var(--line);
+  border-left: 1px solid var(--line);
+  border-top-left-radius: 8px;
+}
 
 .xm-discord-logger-side {
   position: absolute;
+  left: 0;
   top: 0;
-  left: 50px;
-  width: 168px;
-  height: 300px;
-  overflow: hidden;
-  border-top-left-radius: 6px;
-  background: #2b2d31;
+  bottom: 0;
+  width: 239px;
+  background: var(--frame);
+  border-right: 1px solid var(--line);
 }
 
 .xm-discord-logger-find {
-  position: relative;
-  z-index: 1;
   display: flex;
   align-items: center;
-  height: 34px;
-  margin-bottom: 6px;
-  padding: 0 7px;
-  box-shadow:
-    0 1px 0 rgba(2, 2, 2, 0.2),
-    0 1.5px 0 rgba(6, 6, 7, 0.05),
-    0 2px 0 rgba(2, 2, 2, 0.05);
+  height: 48px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--line);
 }
 
 .xm-discord-logger-find span {
   flex: 1;
-  overflow: hidden;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 8px;
+  background: #222226;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 28px;
+  white-space: nowrap;
+}
+
+.xm-discord-logger-nav {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 42px;
+  margin: 0 8px 2px;
+  padding: 0 8px;
+  border-radius: 8px;
+  color: var(--chan);
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.xm-discord-logger-nav:first-of-type {
+  margin-top: 8px;
+}
+
+.xm-discord-logger-dms {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   height: 20px;
-  padding: 0 4px;
-  border-radius: 3px;
-  background: #1e1f22;
-  color: #949ba4;
-  font-size: 9.5px;
+  padding: 16px 16px 8px 18px;
+  color: var(--chan);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.xm-discord-logger-dms .xm-discord-logger-i {
+  width: 16px;
+  height: 16px;
+}
+
+.xm-discord-logger-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 42px;
+  margin: 0 8px 2px;
+  padding: 0 8px;
+  border-radius: 8px;
+  color: var(--chan);
+}
+
+.xm-discord-logger-row > .xm-discord-logger-av {
+  width: 32px;
+  height: 32px;
+}
+
+/* Status dots on the people in the list: online, a group has none, idle. */
+.xm-discord-logger-row > .xm-discord-logger-av::after,
+.xm-discord-logger-me > .xm-discord-logger-av::after {
+  content: '';
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #23a55a;
+  box-shadow: 0 0 0 3px var(--ring, var(--frame));
+}
+
+.xm-discord-logger-row > .xm-discord-logger-av-crew::after {
+  display: none;
+}
+
+.xm-discord-logger-row > .xm-discord-logger-av-theo::after {
+  background: radial-gradient(circle at 25% 25%, var(--frame) 0 3px, transparent 3.5px), #f0b232;
+}
+
+.xm-discord-logger-row-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 16px;
   font-weight: 500;
   line-height: 20px;
   white-space: nowrap;
 }
 
-.xm-discord-logger-nav,
-.xm-discord-logger-dm-row {
-  position: relative;
-  display: flex;
-  align-items: center;
-  height: 29px;
-  margin: 0 6px 1px;
-  padding: 0 6px;
-  border-radius: 3px;
-  color: #949ba4;
-  font-weight: 500;
-  white-space: nowrap;
-}
-
-.xm-discord-logger-nav::before {
-  content: '';
-  flex: none;
-  width: 17px;
-  height: 17px;
-  margin: 0 11px 0 2px;
-  background: center / contain no-repeat;
-}
-
-.xm-discord-logger-nav-friends::before {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23949ba4' d='M13 10.5a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM5 21c0-4.1 3.6-7.5 8-7.5s8 3.4 8 7.5v1H5zM2.6 5.4l1.4-1.4 2.1 2.1-1.4 1.4zM1.5 9.5h3v2h-3z'/%3E%3C/svg%3E");
-}
-
-.xm-discord-logger-nav-nitro::before {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23949ba4' fill-rule='evenodd' d='M14 4a8 8 0 1 1-6.93 12H2v-2h4.25a8 8 0 0 1-.2-2H3.5v-2h2.8A8 8 0 0 1 14 4zm0 3.6a4.4 4.4 0 1 0 0 8.8 4.4 4.4 0 0 0 0-8.8z'/%3E%3C/svg%3E");
-}
-
-.xm-discord-logger-nav-shop::before {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23949ba4' d='M4.2 3h15.6l2 5.6a3 3 0 0 1-5.3 2.2 3 3 0 0 1-4.5.3 3 3 0 0 1-4.5-.3 3 3 0 0 1-5.3-2.2zM4 12.8V21h6v-5h4v5h6v-8.2a4.7 4.7 0 0 1-3.6-.5 4.8 4.8 0 0 1-4.4.7 4.8 4.8 0 0 1-4.4-.7 4.7 4.7 0 0 1-3.6.5z'/%3E%3C/svg%3E");
-}
-
-.xm-discord-logger-dms {
-  position: relative;
-  display: block;
-  margin-top: 13px;
-  padding: 0 0 3px 13px;
-  color: #949ba4;
-  font-size: 8.5px;
-  font-weight: 600;
-  line-height: 11px;
-  letter-spacing: 0.2px;
-  text-transform: uppercase;
-}
-
-.xm-discord-logger-dms::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  right: 11px;
-  width: 11px;
-  height: 11px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23949ba4' d='M10.8 3h2.4v7.8H21v2.4h-7.8V21h-2.4v-7.8H3v-2.4h7.8z'/%3E%3C/svg%3E") center / contain no-repeat;
-}
-
-/* A conversation: picture with its status, name, and an activity line under some. */
-.xm-discord-logger-dm-row {
-  --ring: #2b2d31;
-  flex-direction: column;
-  justify-content: center;
-  align-items: stretch;
-  padding-left: 36px;
-  line-height: 14px;
-}
-
-.xm-discord-logger-dm-row::before {
-  content: '';
-  position: absolute;
-  top: 3.5px;
-  left: 6px;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: var(--av);
-}
-
-.xm-discord-logger-dm-row small {
+.xm-discord-logger-row-name small {
   overflow: hidden;
-  color: #949ba4;
-  font-size: 8.5px;
-  font-weight: 500;
-  line-height: 11px;
   text-overflow: ellipsis;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
 }
 
-.xm-discord-logger-dm-row.xm-discord-logger-sel {
-  --ring: #404249;
-  background: #404249;
-  color: #ffffff;
+.xm-discord-logger-sel {
+  --ring: #29292e;
+  background: #29292e;
+  color: var(--ink);
 }
 
-.xm-discord-logger-dm-row.xm-discord-logger-unread {
-  color: #f2f3f5;
+.xm-discord-logger-unread {
+  color: var(--ink);
 }
 
-/* Status dots, cut out of whatever is behind them: online, idle, do not disturb. */
-.xm-discord-logger-u-mara::after,
-.xm-discord-logger-u-theo::after,
-.xm-discord-logger-u-ines::after,
-.xm-discord-logger-me .xm-discord-logger-face::after {
-  content: '';
-  position: absolute;
-  top: 18.5px;
-  left: 21px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #23a559;
-  box-shadow: 0 0 0 2px var(--ring);
+.xm-discord-logger-unread small {
+  color: var(--chan);
 }
 
-.xm-discord-logger-u-theo::after {
-  background: radial-gradient(circle at 18% 18%, var(--ring) 0 34%, transparent 36%), #f0b232;
-}
-
-.xm-discord-logger-u-ines::after {
-  background: linear-gradient(var(--ring), var(--ring)) center / 60% 26% no-repeat, #f23f43;
-}
-
-.xm-discord-logger-msg.xm-discord-logger-u-mara::after,
-.xm-discord-logger-qface::after {
-  content: none;
-}
-
-/* The reader's own panel at the bottom: picture, name, then mic, headphones and settings. */
-.xm-discord-logger-me {
-  --ring: #232428;
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  height: 37px;
-  padding: 0 4px 0 6px;
-  background: #232428;
-}
-
-.xm-discord-logger-me .xm-discord-logger-face {
-  width: 22px;
-  height: 22px;
-}
-
-.xm-discord-logger-me .xm-discord-logger-face::after {
-  top: 15px;
-  left: 15px;
-}
-
-.xm-discord-logger-me b {
-  margin-left: 6px;
-  color: #f2f3f5;
-  font-size: 10.5px;
-  font-weight: 600;
-  line-height: 13px;
-}
-
-.xm-discord-logger-me small {
-  display: block;
-  color: #b5bac1;
-  font-size: 8.5px;
-  font-weight: 400;
-  line-height: 11px;
-}
-
-.xm-discord-logger-tools {
-  width: 67px;
-  height: 22px;
-  margin-left: auto;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 32' fill='%23b5bac1'%3E%3Cpath transform='translate(4 4)' d='M12 2.5a3.5 3.5 0 0 0-3.5 3.5v5.5a3.5 3.5 0 0 0 7 0V6A3.5 3.5 0 0 0 12 2.5zM5.5 11h2a4.5 4.5 0 0 0 9 0h2a6.5 6.5 0 0 1-5.5 6.42V20h3v2h-8v-2h3v-2.58A6.5 6.5 0 0 1 5.5 11z'/%3E%3Cpath transform='translate(36 4)' d='M12 3a9 9 0 0 0-9 9v6.5A2.5 2.5 0 0 0 5.5 21H8v-8H5v-1a7 7 0 0 1 14 0v1h-3v8h2.5a2.5 2.5 0 0 0 2.5-2.5V12a9 9 0 0 0-9-9z'/%3E%3Cg transform='translate(68 4)' fill='none' stroke='%23b5bac1'%3E%3Ccircle cx='12' cy='12' r='8.2' stroke-width='3.6' stroke-dasharray='3.2 3.24'/%3E%3Ccircle cx='12' cy='12' r='5.4' stroke-width='3.6'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat;
-}
-
-/* ---- the chat ---- */
-
+/* Chat. */
 .xm-discord-logger-chat {
   position: absolute;
-  top: 0;
+  left: 240px;
   right: 0;
-  left: 218px;
-  height: 300px;
-  overflow: hidden;
-  background: #313338;
+  top: 0;
+  bottom: 0;
+  background: var(--chat);
 }
 
 .xm-discord-logger-head {
-  --ring: #313338;
-  position: absolute;
-  top: 0;
-  right: 0;
-  left: 0;
-  z-index: 1;
   display: flex;
   align-items: center;
-  height: 34px;
-  padding: 0 7px 0 11px;
-  background: #313338;
-  box-shadow:
-    0 1px 0 rgba(2, 2, 2, 0.2),
-    0 1.5px 0 rgba(6, 6, 7, 0.05),
-    0 2px 0 rgba(2, 2, 2, 0.05);
-  white-space: nowrap;
+  gap: 16px;
+  height: 48px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--line);
+  color: var(--icon);
 }
 
-.xm-discord-logger-head .xm-discord-logger-face {
-  width: 17px;
-  height: 17px;
-}
-
-.xm-discord-logger-head .xm-discord-logger-face::after {
-  top: 12px;
-  left: 12px;
-  width: 6px;
-  height: 6px;
+.xm-discord-logger-head .xm-discord-logger-av {
+  width: 24px;
+  height: 24px;
+  margin-right: -8px;
 }
 
 .xm-discord-logger-head b {
-  margin-left: 6px;
-  color: #f2f3f5;
+  margin-right: auto;
+  color: var(--ink);
+  font-size: 16px;
   font-weight: 600;
-}
-
-/* Voice call, video call, pinned messages and the profile, then the search box. */
-.xm-discord-logger-icons {
-  flex: none;
-  width: 101px;
-  height: 17px;
-  margin-left: auto;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 144 24' fill='%23b5bac1'%3E%3Cpath d='M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z'/%3E%3Cpath transform='translate(40)' d='M4 6h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM17.5 10.2 22 7.5v9l-4.5-2.7z'/%3E%3Cpath transform='translate(80)' d='M14.6 2.4l7 7-1.5 1.1-1.5-.3-3.7 3.7.6 4-1.6 1.6-3.9-3.9-5.6 5.6H3v-1.4l5.6-5.6-3.9-3.9 1.6-1.6 4 .6 3.7-3.7-.3-1.5z'/%3E%3Cpath transform='translate(120)' fill-rule='evenodd' d='M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm7 3.5a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM6.8 18h10.4c-.5-2.4-2.6-4-5.2-4s-4.7 1.6-5.2 4z'/%3E%3C/svg%3E") center / contain no-repeat;
+  line-height: 20px;
 }
 
 .xm-discord-logger-search {
-  flex: none;
-  position: relative;
-  width: 66px;
-  height: 17px;
-  margin-left: 11px;
-  padding-left: 4px;
-  border-radius: 3px;
-  background: #1e1f22;
-  color: #949ba4;
-  font-size: 9.5px;
-  font-weight: 500;
-  line-height: 17px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 120px;
+  height: 28px;
+  padding: 0 6px 0 8px;
+  box-sizing: border-box;
+  border-radius: 8px;
+  background: var(--frame);
+  color: #6d6f78;
+  font-size: 14px;
+  line-height: 18px;
 }
 
-.xm-discord-logger-search::after {
-  content: '';
-  position: absolute;
-  top: 3.5px;
-  right: 4px;
-  width: 10px;
-  height: 10px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23949ba4' d='M10 3a7 7 0 1 0 4.2 12.6l5.1 5.1 1.4-1.4-5.1-5.1A7 7 0 0 0 10 3zm0 2a5 5 0 1 1 0 10 5 5 0 0 1 0-10z'/%3E%3C/svg%3E") center / contain no-repeat;
+.xm-discord-logger-search .xm-discord-logger-i {
+  width: 16px;
+  height: 16px;
+  color: var(--chan);
 }
 
-/* The messages sit on the box's top edge and grow upward, as Discord's do. */
+/* Messages, anchored to the bottom like Discord's. */
 .xm-discord-logger-log {
   position: absolute;
-  right: 0;
-  bottom: 54px;
   left: 0;
+  right: 0;
+  top: 49px;
+  bottom: 94px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  overflow: hidden;
 }
 
 .xm-discord-logger-msg {
   position: relative;
-  padding: 1.5px 14px 1.5px 50px;
+  flex: none;
+  padding: 2px 48px 2px 72px;
 }
 
 .xm-discord-logger-start {
-  margin-top: 12px;
+  margin-top: 17px;
 }
 
-.xm-discord-logger-start > .xm-discord-logger-face {
+.xm-discord-logger-msg > .xm-discord-logger-av {
   position: absolute;
-  top: 3px;
-  left: 11px;
-  width: 28px;
-  height: 28px;
+  left: 16px;
+  top: 4px;
 }
 
-.xm-discord-logger-start > b {
-  display: block;
-  color: #f2f3f5;
-  font-weight: 600;
+.xm-discord-logger-reply > .xm-discord-logger-av {
+  top: 26px;
 }
 
-.xm-discord-logger-start > b::after {
-  content: attr(data-time);
-  margin-left: 4px;
-  color: #949ba4;
-  font-size: 8.5px;
+.xm-discord-logger-who {
+  line-height: 22px;
+  white-space: nowrap;
+}
+
+.xm-discord-logger-who b {
+  font-size: 16px;
   font-weight: 500;
-  line-height: 1;
 }
 
-.xm-discord-logger-tag {
-  margin-left: 3px;
-  color: #949ba4;
-  font-size: 8.5px;
-  line-height: 1;
+.xm-discord-logger-who time {
+  margin-left: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
 }
 
-/* A reply: the quoted line above the name, joined to the picture by a bent line. */
-.xm-discord-logger-reply > .xm-discord-logger-face {
-  top: 19px;
+.xm-discord-logger-msg p {
+  margin: 0;
+  color: var(--text);
+  font-size: 16px;
+  line-height: 22px;
 }
 
-.xm-discord-logger-reply::before {
+.xm-discord-logger-n-mara {
+  color: #f2f3f5;
+}
+
+.xm-discord-logger-n-moth {
+  color: #f2f3f5;
+}
+
+/* The reply line above a message, with its curved spine down to the avatar. */
+.xm-discord-logger-quote {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 18px;
+  margin-bottom: 4px;
+  color: #b5bac1;
+  font-size: 14px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.xm-discord-logger-quote::before {
   content: '';
   position: absolute;
+  left: -38px;
   top: 9px;
-  left: 25px;
-  width: 21px;
-  height: 8px;
-  border: solid #4e5058;
-  border-width: 2px 0 0 2px;
-  border-top-left-radius: 5px;
+  width: 30px;
+  height: 13px;
+  border-top: 2px solid #4e5058;
+  border-left: 2px solid #4e5058;
+  border-top-left-radius: 6px;
+  box-sizing: border-box;
 }
 
-.xm-discord-logger-quote {
-  display: block;
-  overflow: hidden;
-  height: 14px;
-  margin-bottom: 2px;
-  color: #b5bac1;
-  font-size: 10.5px;
-  line-height: 14px;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+.xm-discord-logger-quote .xm-discord-logger-av {
+  width: 16px;
+  height: 16px;
 }
 
 .xm-discord-logger-quote b {
-  margin-right: 4px;
-  color: #dbdee1;
-  font-weight: 600;
-}
-
-.xm-discord-logger-qface {
-  display: inline-block;
-  width: 11px;
-  height: 11px;
-  margin-right: 3px;
-  border-radius: 50%;
-  vertical-align: -2px;
-  background: var(--av);
+  margin-right: 2px;
+  color: #f2f3f5;
+  font-weight: 500;
+  opacity: 0.64;
 }
 
 .xm-discord-logger-gone {
+  color: var(--muted);
   font-style: italic;
 }
 
-.xm-discord-logger-gone::before {
-  content: '';
-  display: inline-block;
-  width: 11px;
-  height: 11px;
-  margin-right: 4px;
+.xm-discord-logger-gone .xm-discord-logger-i {
+  width: 16px;
+  height: 16px;
+  padding: 2px;
+  box-sizing: border-box;
   border-radius: 50%;
-  vertical-align: -2px;
-  background:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23b5bac1' d='M10 6.5 4.5 12l5.5 5.5v-3.6c3.8 0 6.6 1.1 8.5 3.9-.6-4.2-3.1-7.7-8.5-8.3z'/%3E%3C/svg%3E")
-      center / 8px no-repeat,
-    #1e1f22;
+  background: #2e2e34;
+  color: #b5bac1;
+  stroke-width: 2.6;
 }
 
-/* ---- what the logger adds ---- */
-
+/* What the logger adds: the deleted message back in a red row, and the reply quoting it. */
 .xm-discord-logger-del {
-  background: rgba(242, 63, 67, 0.13);
-  color: #f26b6e;
+  background: rgba(242, 63, 67, 0.14);
 }
 
 .xm-discord-logger-del::before {
   content: '';
   position: absolute;
-  top: 4px;
-  left: 20px;
-  width: 11px;
-  height: 11px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23f23f43' fill-rule='evenodd' d='M9 2h6l1 2h4v2.2H4V4h4zM5.2 7.6h13.6l-1.1 12.6A2 2 0 0 1 15.7 22H8.3a2 2 0 0 1-2-1.8zm3.9 2.6v8.6h1.8v-8.6zm4 0v8.6h1.8v-8.6z'/%3E%3C/svg%3E") center / contain no-repeat;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: #f23f43;
 }
 
-.xm-discord-logger-del .xm-discord-logger-tag {
-  color: #f26b6e;
+.xm-discord-logger-msg.xm-discord-logger-del p {
+  color: #ff8f91;
 }
 
-.xm-discord-logger-old {
-  color: #949ba4;
-  text-decoration: line-through;
+.xm-discord-logger-tag {
+  margin-left: 4px;
+  color: #f0646a;
+  font-size: 10px;
+  line-height: 22px;
 }
 
-/* ---- the message box ---- */
+.xm-discord-logger-quote-del {
+  color: #ff9a9c;
+}
 
+/* Message box and the typing line under it. */
 .xm-discord-logger-box {
   position: absolute;
-  right: 11px;
-  bottom: 17px;
-  left: 11px;
+  left: 16px;
+  right: 16px;
+  bottom: 24px;
+  height: 52px;
   display: flex;
   align-items: center;
-  height: 31px;
-  padding: 0 7px 0 11px;
-  border-radius: 6px;
-  background: #383a40;
+  gap: 16px;
+  padding: 0 16px;
+  box-sizing: border-box;
+  border: 1px solid #2c2c31;
+  border-radius: 8px;
+  background: #222227;
   color: #6d6f78;
-  white-space: nowrap;
+  font-size: 16px;
+  line-height: 22px;
 }
 
-.xm-discord-logger-box::before {
-  content: '';
-  flex: none;
-  width: 17px;
-  height: 17px;
-  margin-right: 10px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23b5bac1' fill-rule='evenodd' d='M12 1.5a10.5 10.5 0 1 0 0 21 10.5 10.5 0 0 0 0-21zM10.9 6.5h2.2v4.4h4.4v2.2h-4.4v4.4h-2.2v-4.4H6.5v-2.2h4.4z'/%3E%3C/svg%3E") center / contain no-repeat;
+.xm-discord-logger-box .xm-discord-logger-i {
+  color: var(--icon);
 }
 
-/* Gift, GIF, stickers and emoji. */
-.xm-discord-logger-box::after {
-  content: '';
-  flex: none;
-  width: 90px;
-  height: 17px;
+.xm-discord-logger-box > .xm-discord-logger-i:nth-of-type(2) {
   margin-left: auto;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 129 24' fill='%23b5bac1'%3E%3Cdefs%3E%3Cmask id='g'%3E%3Crect width='129' height='24' fill='%23fff'/%3E%3Cpath d='M43.8 9.6h-1.6a1.6 1.6 0 0 0-1.6 1.6v1.6a1.6 1.6 0 0 0 1.6 1.6h1.6v-2.2h-1M46.6 9.6v4.8M49.4 14.4V9.6h3.2M49.4 12h2.6' fill='none' stroke='%23000' stroke-width='1.5'/%3E%3C/mask%3E%3C/defs%3E%3Cpath d='M3 7h8v4H3zM13 7h8v4h-8zM4 12.4h7V21H5a1 1 0 0 1-1-1zM13 12.4h7V20a1 1 0 0 1-1 1h-6zM12 7c-1.6-3.6-5.6-4.2-6.2-2.1C5.3 6.8 8.4 7 12 7zm0 0c1.6-3.6 5.6-4.2 6.2-2.1.5 1.9-2.6 2.1-6.2 2.1z'/%3E%3Crect x='37' y='4.5' width='20' height='15' rx='3' mask='url(%23g)'/%3E%3Cpath transform='translate(70)' fill-rule='evenodd' d='M5 3h10l6 6v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm9 1.6V8a2.2 2.2 0 0 0 2.2 2.2h3.3zM7.6 14.2c1.1 1.6 2.6 2.4 4.4 2.4s3.3-.8 4.4-2.4l-1.3-.9c-.8 1.2-1.9 1.7-3.1 1.7s-2.3-.5-3.1-1.7z'/%3E%3Cpath transform='translate(105)' fill-rule='evenodd' d='M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM8.5 8a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2zM15.5 8a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2zM7 13.5h10a5 5 0 0 1-10 0z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.xm-discord-logger-gif {
+  flex: none;
+  width: 24px;
+  height: 16px;
+  border-radius: 4px;
+  background: var(--icon);
+  color: #222227;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 16px;
+  text-align: center;
+  letter-spacing: 0.02em;
+}
+
+.xm-discord-logger-typing {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 0;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 24px;
+}
+
+.xm-discord-logger-typing b {
+  margin-right: 4px;
+  font-weight: 700;
+}
+
+.xm-discord-logger-dots {
+  width: 24px;
+  height: 6px;
+  margin: 0 6px 0 2px;
+  background:
+    radial-gradient(circle at 3px 3px, currentColor 0 2.6px, transparent 3px),
+    radial-gradient(circle at 12px 3px, currentColor 0 2.6px, transparent 3px),
+    radial-gradient(circle at 21px 3px, currentColor 0 2.6px, transparent 3px);
+  opacity: 0.85;
+}
+
+/* User panel, floating over the bottom of the rail and the list. */
+.xm-discord-logger-me {
+  --ring: #1d1d21;
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  width: 296px;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+  box-sizing: border-box;
+  border: 1px solid #2b2b30;
+  border-radius: 8px;
+  background: #1d1d21;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.24);
+  color: var(--icon);
+}
+
+.xm-discord-logger-me > .xm-discord-logger-av {
+  width: 32px;
+  height: 32px;
+}
+
+.xm-discord-logger-me-name {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  margin-left: 8px;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.xm-discord-logger-me-name small {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 16px;
+}
+
+.xm-discord-logger-split {
+  display: flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 2px 0 6px;
+}
+
+.xm-discord-logger-split .xm-discord-logger-i {
+  width: 20px;
+  height: 20px;
+}
+
+.xm-discord-logger-split .xm-discord-logger-s {
+  width: 14px;
+  height: 14px;
+  stroke-width: 2.4;
+}
+
+.xm-discord-logger-me .xm-discord-logger-me-gear {
+  margin: 0 6px 0 8px;
+  width: 20px;
+  height: 20px;
+}
+
+/* Avatars: little pictures made of gradients. */
+.xm-discord-logger-av {
+  position: relative;
+  flex: none;
+  display: block;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  --skin: #e8b896;
+  --hair: #3a2a22;
+  --shirt: #4f6d8f;
+  --bgc: #b9c8d8;
+  background:
+    radial-gradient(circle at 50% 40%, var(--skin) 0 20%, transparent 21%),
+    radial-gradient(circle at 50% 33%, var(--hair) 0 27%, transparent 28%),
+    radial-gradient(ellipse 64% 42% at 50% 102%, var(--shirt) 0 96%, transparent 100%),
+    var(--bgc);
+}
+
+.xm-discord-logger-av-mara {
+  --skin: #c98d6b;
+  --hair: #1f1612;
+  --shirt: #e0795a;
+  --bgc: #f6d7a8;
+}
+
+.xm-discord-logger-av-moth {
+  --skin: #f2c9ab;
+  --hair: #7b5bb5;
+  --shirt: #2d2b3d;
+  --bgc: #c9b7f0;
+}
+
+.xm-discord-logger-av-theo {
+  --skin: #edc3a0;
+  --hair: #b5793f;
+  --shirt: #2f5b8a;
+  --bgc: #9fd1e8;
+}
+
+.xm-discord-logger-av-crew {
+  background:
+    radial-gradient(circle at 36% 40%, #fff 0 13%, transparent 14%),
+    radial-gradient(ellipse 26% 20% at 36% 72%, #fff 0 92%, transparent 100%),
+    radial-gradient(circle at 66% 36%, rgba(255, 255, 255, 0.75) 0 11%, transparent 12%),
+    radial-gradient(ellipse 22% 18% at 68% 64%, rgba(255, 255, 255, 0.75) 0 92%, transparent 100%),
+    #e8794a;
 }

@@ -173,7 +173,7 @@ function Row({ items, reverse, offset, drawn, live }: { items: typeof EXAMPLES; 
       v = 0
       if (e.key === 'Home') x = 0
       else if (e.key === 'End') x = -half + row.clientWidth
-      else x += (e.key === 'ArrowLeft' ? 1 : -1) * 424
+      else x += (e.key === 'ArrowLeft' ? 1 : -1) * 544
       place()
     }
     row.addEventListener('focus', focus)

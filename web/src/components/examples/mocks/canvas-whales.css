@@ -1,11 +1,30 @@
-/* Example mock (canvas-whales.tsx): a Canvas dashboard at about 75% of its real size. With the mod
-   on, an underwater photo of humpback whales fills the page behind it: the water and the light are
-   gradients, the whales an SVG in a data URI. Icons are data URIs too. No filters, no images. */
+/* Example mock (canvas-whales.tsx): Canvas's student dashboard at its real size in a 720px window.
+   The global nav is 84px wide, the course cards 262px with a 146px picture, 36px apart. With the mod
+   on, the page behind them is a photo (one element, an SVG data URI set from the tsx). */
 
 .xm-canvas-whales {
   background: #ffffff;
   color: #2d3b45;
-  font: 11px/14px Lato, 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  font-family: 'Lato Extended', Lato, 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.xm-canvas-whales-photo {
+  position: absolute;
+  inset: 0;
+  background: #1678ae center / cover no-repeat;
+}
+
+.xm-canvas-whales-ic {
+  display: block;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 /* ---- the global nav ---- */
@@ -15,16 +34,33 @@
   left: 0;
   top: 0;
   bottom: 0;
-  width: 64px;
+  width: 84px;
   background: #394b58;
+  color: #ffffff;
 }
 
+/* The school's mark: a gold shield with a K. */
 .xm-canvas-whales-logo {
-  display: block;
-  width: 34px;
-  height: 34px;
-  margin: 8px auto 6px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Cpath d='M18 3l12 4v9c0 8-5.4 13-12 16.4C11.4 29 6 24 6 16V7z' fill='%23ffffff'/%3E%3Cpath d='M11 14.4c2.6-1 5-1 7 .6 2-1.6 4.4-1.6 7-.6v8.4c-2.6-1-5-1-7 .6-2-1.6-4.4-1.6-7-.6z' fill='none' stroke='%23394b58' stroke-width='1.5' stroke-linejoin='round'/%3E%3Cpath d='M18 15v8.4' stroke='%23394b58' stroke-width='1.5'/%3E%3C/svg%3E");
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 85px;
+}
+
+.xm-canvas-whales-logo span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 52px;
+  box-sizing: border-box;
+  padding-bottom: 6px;
+  clip-path: polygon(0 0, 100% 0, 100% 58%, 50% 100%, 0 58%);
+  background:
+    linear-gradient(#394b58, #394b58) 50% 8px / 34px 2px no-repeat,
+    linear-gradient(180deg, #f2c64d, #d9a321);
+  color: #22313c;
+  font: 900 26px/1 Georgia, 'Times New Roman', serif;
 }
 
 .xm-canvas-whales-item {
@@ -32,292 +68,231 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  height: 48px;
+  height: 60px;
   box-sizing: border-box;
-  padding-top: 6px;
-  color: #ffffff;
-  font-size: 10.5px;
-  line-height: 13px;
+  padding-top: 8px;
+  font-size: 12px;
+  line-height: 16px;
+  letter-spacing: 0.1px;
 }
 
-.xm-canvas-whales-item::before {
-  content: '';
-  width: 23px;
-  height: 23px;
+.xm-canvas-whales-item .xm-canvas-whales-ic {
   margin-bottom: 3px;
-  background: center / contain no-repeat;
 }
 
-.xm-canvas-whales-account::before {
-  width: 21px;
-  height: 21px;
-  margin: 1px 0 4px;
-  border: 1.5px solid #ffffff;
-  border-radius: 50%;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cdefs%3E%3ClinearGradient id='b' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23c9b49a'/%3E%3Cstop offset='1' stop-color='%238d7660'/%3E%3C/linearGradient%3E%3CradialGradient id='f' cx='.45' cy='.4' r='.65'%3E%3Cstop offset='0' stop-color='%23f3cfb0'/%3E%3Cstop offset='1' stop-color='%23c99372'/%3E%3C/radialGradient%3E%3C/defs%3E%3Crect width='24' height='24' fill='url(%23b)'/%3E%3Cpath d='M5.4 24c-.6-7 1.4-15 6.6-15s7.2 8 6.6 15z' fill='%235b3a26'/%3E%3Cpath d='M3 24.4c1.4-4.6 4.8-6.6 9-6.6s7.6 2 9 6.6z' fill='%233f6f8f'/%3E%3Cpath d='M10.2 15.6h3.6v3h-3.6z' fill='%23c99372'/%3E%3Cellipse cx='12' cy='11.6' rx='4.2' ry='4.9' fill='url(%23f)'/%3E%3Cpath d='M7.6 12.4C7 7.6 9 5 12 5s5.2 2.4 4.4 7.4c-.6-2.4-1.6-4.2-3.6-4.8-1.6 1.6-3.6 2.4-5.2 2.4 0 .8 0 1.6 0 2.4z' fill='%235b3a26'/%3E%3C/svg%3E");
-}
-
-.xm-canvas-whales-dashboard {
+.xm-canvas-whales-active {
   background: #ffffff;
   color: #0374b5;
 }
 
-.xm-canvas-whales-dashboard::before {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230374b5' stroke-width='1.6' stroke-linecap='round'%3E%3Cpath d='M4.4 17.6a8.6 8.6 0 1 1 15.2 0z'/%3E%3Cpath d='M12 14l4-5M12 6.4v1.4M6.4 12h1.4M16.2 12h1.4'/%3E%3Ccircle cx='12' cy='14' r='1.4' fill='%230374b5'/%3E%3C/svg%3E");
+.xm-canvas-whales-avatar {
+  display: block;
+  width: 26px;
+  height: 26px;
+  margin-bottom: 3px;
+  box-sizing: border-box;
+  border: 2px solid #ffffff;
+  border-radius: 50%;
+  background:
+    radial-gradient(ellipse 5px 6px at 50% 42%, #f0c3a0 0 92%, transparent 100%),
+    radial-gradient(ellipse 7px 8px at 50% 38%, #3b2a20 0 92%, transparent 100%),
+    radial-gradient(ellipse 11px 7px at 50% 100%, #c05746 0 92%, transparent 100%),
+    linear-gradient(180deg, #a9c7d8, #7ea5bc);
 }
 
-.xm-canvas-whales-courses::before {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='1.6' stroke-linejoin='round'%3E%3Cpath d='M12 6.6C10 5 7 4.6 4 5v13c3-.4 6 0 8 1.5 2-1.5 5-1.9 8-1.5V5c-3-.4-6 0-8 1.6zM12 6.6v12.9'/%3E%3C/svg%3E");
-}
-
-.xm-canvas-whales-calendar::before {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='1.6' stroke-linecap='round'%3E%3Cpath d='M4 6h16v14H4zM4 10.4h16M8 3.6v4M16 3.6v4'/%3E%3Cpath d='M7.6 13.4h2v2h-2zM11 13.4h2v2h-2zM14.4 13.4h2v2h-2zM7.6 16.6h2v1.6h-2z' fill='%23ffffff' stroke='none'/%3E%3C/svg%3E");
-}
-
-.xm-canvas-whales-inbox::before {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='1.6' stroke-linejoin='round'%3E%3Cpath d='M4 5.6h16v13.4H4zM4 13h5l1.4 2.6h3.2L15 13h5'/%3E%3C/svg%3E");
-}
-
-.xm-canvas-whales-history::before {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.2 13A7 7 0 1 0 7 7.2M4.6 4.4V8h3.6M12 8.4v4.2l3 2'/%3E%3C/svg%3E");
-}
-
-/* Unread messages. */
-.xm-canvas-whales-inbox::after {
-  content: '3';
+.xm-canvas-whales-badge {
   position: absolute;
-  left: 38px;
-  top: 3px;
-  min-width: 14px;
-  height: 14px;
-  border-radius: 7px;
+  left: 47px;
+  top: 4px;
+  min-width: 18px;
+  height: 18px;
+  box-sizing: border-box;
+  padding: 0 4px;
+  border: 2px solid #394b58;
+  border-radius: 9px;
   background: #0374b5;
-  box-shadow: 0 0 0 1.5px #394b58;
-  font: 700 9px/14px Lato, 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 14px;
   text-align: center;
 }
 
-/* ---- the dashboard ---- */
+/* ---- the heading ---- */
 
 .xm-canvas-whales-head {
   position: absolute;
-  left: 82px;
-  top: 9px;
-  width: 248px;
-  height: 36px;
+  left: 108px;
+  top: 0;
+  width: 588px;
+  height: 63px;
+  box-sizing: border-box;
   border-bottom: 1px solid #c7cdd1;
-  font: 300 21px/30px Lato, 'Helvetica Neue', Helvetica, Arial, sans-serif;
 }
 
-/* The dashboard options button. */
-.xm-canvas-whales-head i {
+.xm-canvas-whales-head span {
+  position: absolute;
+  left: 0;
+  top: 13px;
+  font-size: 28px;
+  font-weight: 300;
+  line-height: 36px;
+}
+
+/* The dashboard's options button, a kebab in Canvas's light grey button. */
+.xm-canvas-whales-opts {
   position: absolute;
   right: 0;
-  top: 4px;
-  width: 22px;
-  height: 22px;
+  top: 13px;
+  width: 38px;
+  height: 38px;
   box-sizing: border-box;
   border: 1px solid #c7cdd1;
   border-radius: 4px;
   background:
-    radial-gradient(circle, #2d3b45 1.3px, transparent 1.7px) 50% 50% / 4px 4.6px repeat-y,
+    radial-gradient(circle, #2d3b45 1.6px, transparent 2.1px) 50% 50% / 6px 6px repeat-y,
     #f5f5f5;
   background-clip: content-box, padding-box;
-  padding: 5px 0;
+  padding: 10px 0;
 }
 
-.xm-canvas-whales-cards {
-  position: absolute;
-  left: 82px;
-  top: 58px;
-  width: 250px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 14px 16px;
+.xm-canvas-whales.on .xm-canvas-whales-head {
+  border-bottom-color: rgba(255, 255, 255, 0.45);
 }
+
+.xm-canvas-whales.on .xm-canvas-whales-head span {
+  color: #ffffff;
+  font-weight: 400;
+  text-shadow:
+    0 1px 2px rgba(0, 24, 48, 0.55),
+    0 0 14px rgba(0, 24, 48, 0.35);
+}
+
+/* ---- the course cards ---- */
 
 .xm-canvas-whales-card {
+  position: absolute;
+  left: 108px;
+  top: 87px;
   display: flex;
   flex-direction: column;
-  width: 117px;
-  height: 148px;
+  width: 262px;
+  height: 263px;
   overflow: hidden;
   border-radius: 4px;
   background: #ffffff;
   box-shadow:
-    0 0 0 1px rgba(45, 59, 69, 0.08),
-    0 1px 3px rgba(45, 59, 69, 0.3);
+    0 1px 3px rgba(0, 0, 0, 0.12),
+    0 2px 5px rgba(0, 0, 0, 0.2);
   white-space: nowrap;
 }
 
-/* The colored header, a photo under the color on some, and its menu dots. */
-.xm-canvas-whales-card i {
+.xm-canvas-whales-calc {
+  left: 406px;
+}
+
+.xm-canvas-whales-books {
+  top: 386px;
+}
+
+.xm-canvas-whales-hero {
   position: relative;
   flex: none;
-  height: 65px;
-  margin-bottom: 8px;
-  background: currentColor;
+  height: 146px;
+  margin-bottom: 12px;
 }
 
-.xm-canvas-whales-card i::after {
-  content: '';
+.xm-canvas-whales-kebab {
   position: absolute;
-  right: 7px;
-  top: 7px;
+  right: 10px;
+  top: 10px;
   width: 4px;
-  height: 14px;
-  background: radial-gradient(circle, #ffffff 1.3px, transparent 1.7px) 50% 0 / 4px 4.6px repeat-y;
+  height: 18px;
+  background: radial-gradient(circle, #ffffff 1.7px, transparent 2.2px) 50% 0 / 4px 6px repeat-y;
 }
 
-.xm-canvas-whales-card .xm-canvas-whales-reef {
-  background:
-    linear-gradient(rgba(23, 112, 171, 0.62), rgba(23, 112, 171, 0.62)),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 66' preserveAspectRatio='xMidYMid slice'%3E%3Cdefs%3E%3ClinearGradient id='w' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%238fe0f0'/%3E%3Cstop offset='1' stop-color='%231b6a95'/%3E%3C/linearGradient%3E%3CradialGradient id='a' cy='.3'%3E%3Cstop offset='0' stop-color='%23ffc29e'/%3E%3Cstop offset='1' stop-color='%23d65a36'/%3E%3C/radialGradient%3E%3CradialGradient id='y' cy='.3'%3E%3Cstop offset='0' stop-color='%23fbe58a'/%3E%3Cstop offset='1' stop-color='%23c2932a'/%3E%3C/radialGradient%3E%3CradialGradient id='v' cy='.3'%3E%3Cstop offset='0' stop-color='%23d6a2ee'/%3E%3Cstop offset='1' stop-color='%237a3c9e'/%3E%3C/radialGradient%3E%3C/defs%3E%3Crect width='120' height='66' fill='url(%23w)'/%3E%3Cpath d='M40 0h10L30 66H12zM70 0h8L74 66H56zM96 0h10l14 50v16H104z' fill='%23ffffff' opacity='.16'/%3E%3Cpath d='M0 66V50c10-6 20-4 28-8 10-4 18 2 28-2s20-6 30-2 22 2 34-2v30z' fill='%233e6a5c'/%3E%3Cellipse cx='18' cy='52' rx='15' ry='10' fill='url(%23a)'/%3E%3Cpath d='M44 64c-1-9 2-16 0-24M48 64c2-8 6-14 10-19M45 50c-4-4-8-6-10-10M50 56c4-3 8-4 11-8' fill='none' stroke='%23ff8f6b' stroke-width='3' stroke-linecap='round'/%3E%3Cellipse cx='78' cy='56' rx='16' ry='9' fill='url(%23y)'/%3E%3Cellipse cx='105' cy='52' rx='11' ry='13' fill='url(%23v)'/%3E%3Cpath d='M58 22c3-2 7-2 9 0-2 2-6 2-9 0zM58 22l-3-2v4zM74 30c3-2 7-2 9 0-2 2-6 2-9 0zM74 30l-3-2v4zM86 18c2-1.4 5-1.4 7 0-2 1.4-5 1.4-7 0zM86 18l-2.4-1.6v3.2z' fill='%23ffb23c'/%3E%3C/svg%3E") center / cover;
-}
-
-.xm-canvas-whales-card .xm-canvas-whales-books {
-  background:
-    linear-gradient(rgba(143, 62, 151, 0.62), rgba(143, 62, 151, 0.62)),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 66' preserveAspectRatio='xMidYMid slice'%3E%3Cdefs%3E%3ClinearGradient id='g' x2='1'%3E%3Cstop offset='0' stop-color='%23000000' stop-opacity='.25'/%3E%3Cstop offset='.5' stop-color='%23000000' stop-opacity='0'/%3E%3Cstop offset='1' stop-color='%23000000' stop-opacity='.3'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='120' height='66' fill='%234a2f1d'/%3E%3Crect x='2' y='10' width='5' height='20' fill='%2355476b'/%3E%3Crect x='2' y='13' width='5' height='1.2' fill='%23ffffff' opacity='.35'/%3E%3Cpath d='M8 30l8.0-23h4l-8.0 23z' fill='%231b4332'/%3E%3Crect x='21' y='9' width='6' height='21' fill='%237b2d26'/%3E%3Crect x='21' y='12' width='6' height='1.2' fill='%23ffffff' opacity='.35'/%3E%3Cpath d='M27 30l9.1-26h4l-9.1 26z' fill='%2355476b'/%3E%3Crect x='41' y='11' width='6' height='19' fill='%2333658a'/%3E%3Crect x='41' y='14' width='6' height='1.2' fill='%23ffffff' opacity='.35'/%3E%3Crect x='47' y='6' width='6' height='24' fill='%237b2d26'/%3E%3Crect x='47' y='9' width='6' height='1.2' fill='%23ffffff' opacity='.35'/%3E%3Crect x='53' y='6' width='5' height='24' fill='%23c8a75a'/%3E%3Crect x='53' y='9' width='5' height='1.2' fill='%23ffffff' opacity='.35'/%3E%3Crect x='59' y='10' width='8' height='20' fill='%232f4858'/%3E%3Cpath d='M67 30l9.1-26h4l-9.1 26z' fill='%23bc6c25'/%3E%3Crect x='81' y='9' width='4' height='21' fill='%23a23b72'/%3E%3Crect x='81' y='12' width='4' height='1.2' fill='%23ffffff' opacity='.35'/%3E%3Crect x='85' y='5' width='6' height='25' fill='%23f26419'/%3E%3Crect x='92' y='9' width='8' height='21' fill='%232f4858'/%3E%3Crect x='92' y='12' width='8' height='1.2' fill='%23ffffff' opacity='.35'/%3E%3Crect x='100' y='5' width='7' height='25' fill='%2386bbd8'/%3E%3Crect x='100' y='8' width='7' height='1.2' fill='%23ffffff' opacity='.35'/%3E%3Crect x='108' y='10' width='6' height='20' fill='%23264653'/%3E%3Crect x='114' y='11' width='4' height='19' fill='%23264653'/%3E%3Crect y='30' width='120' height='5' fill='%232e1b10'/%3E%3Crect x='2' y='39' width='5' height='23' fill='%231b4332'/%3E%3Crect x='7' y='43' width='8' height='19' fill='%2386bbd8'/%3E%3Crect x='15' y='40' width='7' height='22' fill='%239a8c98'/%3E%3Crect x='22' y='38' width='5' height='24' fill='%23f4a261'/%3E%3Crect x='22' y='41' width='5' height='1.2' fill='%23ffffff' opacity='.35'/%3E%3Crect x='27' y='42' width='5' height='20' fill='%231b4332'/%3E%3Crect x='27' y='45' width='5' height='1.2' fill='%23ffffff' opacity='.35'/%3E%3Crect x='32' y='41' width='5' height='21' fill='%2355476b'/%3E%3Crect x='37' y='37' width='5' height='25' fill='%2355476b'/%3E%3Crect x='42' y='36' width='8' height='26' fill='%2386bbd8'/%3E%3Crect x='51' y='41' width='6' height='21' fill='%23c8a75a'/%3E%3Crect x='51' y='44' width='6' height='1.2' fill='%23ffffff' opacity='.35'/%3E%3Crect x='58' y='44' width='5' height='18' fill='%23a23b72'/%3E%3Crect x='58' y='47' width='5' height='1.2' fill='%23ffffff' opacity='.35'/%3E%3Crect x='63' y='42' width='4' height='20' fill='%2355476b'/%3E%3Crect x='67' y='36' width='5' height='26' fill='%231b4332'/%3E%3Crect x='72' y='36' width='8' height='26' fill='%2355476b'/%3E%3Crect x='72' y='39' width='8' height='1.2' fill='%23ffffff' opacity='.35'/%3E%3Crect x='80' y='38' width='7' height='24' fill='%237b2d26'/%3E%3Crect x='87' y='43' width='5' height='19' fill='%23f26419'/%3E%3Crect x='87' y='46' width='5' height='1.2' fill='%23ffffff' opacity='.35'/%3E%3Crect x='93' y='36' width='5' height='26' fill='%232f4858'/%3E%3Crect x='98' y='41' width='8' height='21' fill='%231b4332'/%3E%3Crect x='106' y='39' width='6' height='23' fill='%23a23b72'/%3E%3Crect x='112' y='37' width='6' height='25' fill='%2386bbd8'/%3E%3Crect x='112' y='40' width='6' height='1.2' fill='%23ffffff' opacity='.35'/%3E%3Crect y='62' width='120' height='4' fill='%232e1b10'/%3E%3Crect width='120' height='66' fill='url(%23g)'/%3E%3C/svg%3E") center / cover;
-}
-
-.xm-canvas-whales-card b {
-  margin: 0 8px;
+.xm-canvas-whales-title,
+.xm-canvas-whales-code,
+.xm-canvas-whales-term {
+  margin: 0 16px;
   overflow: hidden;
-  font: 700 12px/15px Lato, 'Helvetica Neue', Helvetica, Arial, sans-serif;
   text-overflow: ellipsis;
 }
 
-.xm-canvas-whales-card span {
-  margin: 2px 8px 0;
+.xm-canvas-whales-title {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 21px;
+}
+
+.xm-canvas-whales-code {
+  font-size: 14px;
+  line-height: 19px;
+}
+
+.xm-canvas-whales-term {
+  color: #6b7780;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.xm-canvas-whales-acts {
+  display: flex;
+  justify-content: space-between;
+  margin-top: auto;
+  padding: 0 26px 12px;
   color: #2d3b45;
-  font-size: 10.5px;
-  line-height: 13px;
 }
 
-.xm-canvas-whales-card small {
-  margin: 1px 8px 0;
-  color: #6b7780;
-  font-size: 10px;
-  line-height: 13px;
-}
-
-/* Announcements, assignments, discussions, files. */
-.xm-canvas-whales-card em {
-  height: 16px;
-  margin: auto 8px 9px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 101 16' fill='none' stroke='%236b7780' stroke-width='1.3' stroke-linejoin='round'%3E%3Cpath d='M2 6.4h3l6.4-3.6v10.4L5 9.6H2zM5 9.6l1.2 4h2.2l-1-4'/%3E%3Cpath d='M31.4 1.6h7.6l3 3v10H31.4zM39 1.6v3h3M33.8 7.4h5.8M33.8 9.8h5.8M33.8 12.2h3.8'/%3E%3Cpath d='M58.4 2.6h12.2v8h-7l-3.6 3v-3h-1.6z'/%3E%3Cpath d='M86.6 3.4h4.6l1.6 2h6.6v8.8H86.6z'/%3E%3C/svg%3E") 0 0 / 101px 16px no-repeat;
-}
-
-/* ---- the To Do list ---- */
-
-.xm-canvas-whales-side {
-  position: absolute;
-  left: 342px;
-  top: 8px;
-  width: 132px;
-  box-sizing: border-box;
-  padding: 4px 6px 6px;
-  border-radius: 4px;
-  white-space: nowrap;
-}
-
-.xm-canvas-whales-side > b {
-  display: block;
-  margin-bottom: 9px;
-  padding-bottom: 6px;
-  border-bottom: 1px solid #c7cdd1;
-  font: 700 13px/20px Lato, 'Helvetica Neue', Helvetica, Arial, sans-serif;
-}
-
-.xm-canvas-whales-task {
+.xm-canvas-whales-acts span {
   position: relative;
-  margin-bottom: 10px;
-  padding: 0 12px 0 17px;
+  padding: 8px;
 }
 
-/* An assignment, in its course's color, and the dismiss cross. */
-.xm-canvas-whales-task::before,
-.xm-canvas-whales-task::after {
-  content: '';
+.xm-canvas-whales-acts .xm-canvas-whales-ic {
+  stroke-width: 1.5;
+}
+
+.xm-canvas-whales-unread {
   position: absolute;
-  left: 0;
-  top: 1px;
-  width: 12px;
-  height: 12px;
-}
-
-.xm-canvas-whales-task::before {
-  background: currentColor;
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23000000' stroke-width='1.1' stroke-linejoin='round'%3E%3Cpath d='M2.2 .8h5.2l2.4 2.4v8H2.2zM7.4 .8v2.4h2.4M3.8 5.6h4.4M3.8 7.6h4.4M3.8 9.6h2.6'/%3E%3C/svg%3E") 0 0 / 12px 12px no-repeat;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23000000' stroke-width='1.1' stroke-linejoin='round'%3E%3Cpath d='M2.2 .8h5.2l2.4 2.4v8H2.2zM7.4 .8v2.4h2.4M3.8 5.6h4.4M3.8 7.6h4.4M3.8 9.6h2.6'/%3E%3C/svg%3E") 0 0 / 12px 12px no-repeat;
-}
-
-.xm-canvas-whales-task::after {
-  left: auto;
-  right: 0;
-  width: 10px;
-  height: 10px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' stroke='%236b7780' stroke-width='1.2' stroke-linecap='round'%3E%3Cpath d='M2.5 2.5l5 5M7.5 2.5l-5 5'/%3E%3C/svg%3E");
-}
-
-.xm-canvas-whales-task b {
-  display: block;
-  overflow: hidden;
-  color: #0374b5;
-  font-weight: 400;
-  text-overflow: ellipsis;
-}
-
-.xm-canvas-whales-task span {
-  display: block;
-  margin-top: 1px;
-  color: #6b7780;
-  font-size: 10px;
-  line-height: 13px;
-  white-space: pre;
-}
-
-.xm-canvas-whales-side small {
-  color: #0374b5;
-  font-size: 10.5px;
-}
-
-/* ---- with the mod on: the photo, and the dashboard over it ---- */
-
-/* Under the whales, from the top: darker with depth, shafts of light from the surface, the glow
-   of the surface, the water. */
-.xm-canvas-whales-photo {
-  position: absolute;
-  inset: 0;
-  background:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 480 300' preserveAspectRatio='xMidYMid slice'%3E%3Cdefs%3E%3ClinearGradient id='b' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%230d2537'/%3E%3Cstop offset='.5' stop-color='%23173f5b'/%3E%3Cstop offset='1' stop-color='%232f6a8b'/%3E%3C/linearGradient%3E%3ClinearGradient id='u' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%2394c0d4'/%3E%3Cstop offset='1' stop-color='%234d86a5'/%3E%3C/linearGradient%3E%3ClinearGradient id='f' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23d6ebf3'/%3E%3Cstop offset='.6' stop-color='%23a5cadb'/%3E%3Cstop offset='1' stop-color='%236e9fb8'/%3E%3C/linearGradient%3E%3ClinearGradient id='far' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%231d6890'/%3E%3Cstop offset='1' stop-color='%233389b2'/%3E%3C/linearGradient%3E%3ClinearGradient id='sh' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%235fa9cb' stop-opacity='.55'/%3E%3Cstop offset='1' stop-color='%235fa9cb' stop-opacity='0'/%3E%3C/linearGradient%3E%3CclipPath id='c'%3E%3Cpath d='M0 60C10 46 34 36 60 31C90 24 130 22 160 27l6-5c3 1 5 5 8 8C196 35 220 44 240 50c10-4 22-14 34-28c2 12-2 22-10 30c8 6 12 16 12 28c-14-6-26-14-36-22C214 66 190 80 150 88C110 97 60 98 30 86C16 80 4 70 0 60z'/%3E%3C/clipPath%3E%3C/defs%3E%3Cg transform='translate(302 4) scale(-.36 .36) rotate(-8)' opacity='.62'%3E%3Cpath d='M0 60C10 46 34 36 60 31C90 24 130 22 160 27l6-5c3 1 5 5 8 8C196 35 220 44 240 50c10-4 22-14 34-28c2 12-2 22-10 30c8 6 12 16 12 28c-14-6-26-14-36-22C214 66 190 80 150 88C110 97 60 98 30 86C16 80 4 70 0 60zM74 80C84 104 110 130 150 142c8 2 8-4 2-8C128 120 106 100 98 78z' fill='url(%23far)'/%3E%3C/g%3E%3Cg transform='translate(208 200) rotate(-3) scale(.94)'%3E%3Cpath d='M0 60C10 46 34 36 60 31C90 24 130 22 160 27l6-5c3 1 5 5 8 8C196 35 220 44 240 50c10-4 22-14 34-28c2 12-2 22-10 30c8 6 12 16 12 28c-14-6-26-14-36-22C214 66 190 80 150 88C110 97 60 98 30 86C16 80 4 70 0 60z' fill='url(%23b)' stroke='%232b7ba6' stroke-opacity='.5' stroke-width='2.6'/%3E%3Cg clip-path='url(%23c)'%3E%3Cpath d='M-4 64C30 76 80 82 130 80c40-2 80-10 116-22v40H-4z' fill='url(%23u)'/%3E%3Cpath d='M10 69C40 84 80 88 132 83M18 75C44 89 84 93 126 88M30 82C56 93 90 96 116 93' fill='none' stroke='%230d2537' stroke-opacity='.35'/%3E%3Cpath d='M20 30C70 22 130 16 170 22c30 5 56 14 76 24v-14H20z' fill='url(%23sh)'/%3E%3C/g%3E%3Cpath d='M14.5 53a1.3 1.3 0 1 0 .1 0zM22.5 48a1.3 1.3 0 1 0 .1 0zM32.5 44a1.3 1.3 0 1 0 .1 0zM44.5 40a1.3 1.3 0 1 0 .1 0zM19.5 57a1.1 1.1 0 1 0 .1 0zM28.5 52a1.1 1.1 0 1 0 .1 0z' fill='%234a7f9c'/%3E%3Cpath d='M59.6 66.4a1.8 1.8 0 1 0 .1 0z' fill='%23050f19'/%3E%3Cpath d='M74 80C84 104 110 130 150 142c8 2 8-4 2-8C128 120 106 100 98 78z' fill='url(%23f)' stroke='%232b7ba6' stroke-opacity='.45' stroke-width='2'/%3E%3Cpath d='M96 92c8 12 18 24 30 32' fill='none' stroke='%236e9fb8' stroke-opacity='.6'/%3E%3C/g%3E%3Cpath d='M130 70a1.2 1.2 0 1 0 .1 0zM252 150a1 1 0 1 0 .1 0zM412 128a1.3 1.3 0 1 0 .1 0zM334 46a1 1 0 1 0 .1 0zM96 230a1.2 1.2 0 1 0 .1 0zM300 278a1 1 0 1 0 .1 0zM456 256a1.2 1.2 0 1 0 .1 0zM190 110a.9.9 0 1 0 .1 0zM370 200a1.1 1.1 0 1 0 .1 0zM160 286a1 1 0 1 0 .1 0z' fill='%23ffffff' opacity='.55'/%3E%3C/svg%3E") center / 100% 100%,
-    radial-gradient(120% 95% at 58% 30%, rgba(3, 30, 56, 0) 45%, rgba(3, 30, 56, 0.45)),
-    linear-gradient(rgba(6, 50, 88, 0) 25%, rgba(6, 50, 88, 0.5)),
-    conic-gradient(
-      from 158deg at 58% -40%,
-      rgba(220, 248, 255, 0) 0deg,
-      rgba(220, 248, 255, 0.2) 3deg,
-      rgba(220, 248, 255, 0) 7deg 11deg,
-      rgba(220, 248, 255, 0.15) 13deg,
-      rgba(220, 248, 255, 0) 17deg 20deg,
-      rgba(220, 248, 255, 0.22) 23deg,
-      rgba(220, 248, 255, 0) 26deg 30deg,
-      rgba(220, 248, 255, 0.14) 33deg,
-      rgba(220, 248, 255, 0) 38deg 41deg,
-      rgba(220, 248, 255, 0.12) 43deg,
-      rgba(220, 248, 255, 0) 47deg
-    ),
-    radial-gradient(75% 60% at 58% -10%, rgba(226, 250, 255, 0.95), rgba(140, 220, 240, 0.5) 40%, rgba(140, 220, 240, 0) 75%),
-    linear-gradient(#3db3d8, #1d88b8 38%, #105f93 72%, #0a4370);
-}
-
-.xm-canvas-whales.on .xm-canvas-whales-head {
-  border-color: rgba(255, 255, 255, 0.5);
+  right: -1px;
+  top: 0;
+  min-width: 17px;
+  height: 17px;
+  box-sizing: border-box;
+  padding: 0 4px;
+  border: 1.5px solid #ffffff;
+  border-radius: 9px;
+  background: #0374b5;
   color: #ffffff;
-  text-shadow: 0 1px 2px rgba(3, 30, 60, 0.5);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
 }
 
-.xm-canvas-whales.on .xm-canvas-whales-side {
-  background: rgba(255, 255, 255, 0.86);
+/* Each course's colour, and its picture under a wash of that colour, as Canvas draws them. */
+
+.xm-canvas-whales-reef .xm-canvas-whales-title {
+  color: #1770ab;
+}
+
+.xm-canvas-whales-reef .xm-canvas-whales-hero {
+  background: linear-gradient(rgba(23, 112, 171, 0.62), rgba(23, 112, 171, 0.62)), var(--pic) center / cover;
+}
+
+.xm-canvas-whales-calc .xm-canvas-whales-title {
+  color: #d97900;
+}
+
+.xm-canvas-whales-calc .xm-canvas-whales-hero {
+  background: #d97900;
+}
+
+.xm-canvas-whales-books .xm-canvas-whales-title {
+  color: #8f3e97;
+}
+
+.xm-canvas-whales-books .xm-canvas-whales-hero {
+  background: linear-gradient(rgba(143, 62, 151, 0.62), rgba(143, 62, 151, 0.62)), var(--pic) center / cover;
 }
