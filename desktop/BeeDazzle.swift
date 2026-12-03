@@ -83,6 +83,7 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
         didSet { UserDefaults.standard.set(sideToggleEnabled, forKey: "sideToggleEnabled"); sideToggle?.update() }
     }
     var sideToggle: SideToggleController?
+    var panelPending: [String: CheckedContinuation<Any, Error>] = [:]
     let world = WKContentWorld.world(name: "BeeDazzle")
     var views: [String: WKWebView] = [:]
     var worker: Process?
@@ -152,6 +153,11 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
             case "error": error = m["text"] as? String ?? "Something went wrong."
             case "native": handleNative(m)
             case "host": handleHost(m)
+            case "panel-result":
+                if let id = m["id"] as? String, let pending = panelPending.removeValue(forKey: id) {
+                    if let error = m["error"] as? String { pending.resume(throwing: InstalledAppHost.failure(error)) }
+                    else { pending.resume(returning: m["value"] ?? NSNull()) }
+                }
             case "mac-apps": macApps = (m["apps"] as? [[String: Any]] ?? []).map { $0.compactMapValues { $0 as? String } }
             case "installed-status":
                 installedApps = (m["apps"] as? [[String: Any]] ?? []).map { a in
@@ -191,7 +197,8 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
             do {
                 let result: [String: Any]
                 switch name {
-                case "inventory": result = ["apps": InstalledAppHost.inventory()]
+                case "inventory": result = ["apps": InstalledAppHost.inventory(input["apps"] as? [String] ?? [])]
+                case "engine-discover": result = try InstalledAppHost.metadata(input["app"] as? String ?? "")
                 case "launch-installed": result = try await InstalledAppHost.launch(app: input["app"] as? String ?? "", expectedPID: input["expectedPID"] as? Int ?? 0, port: input["port"] as? Int ?? 0)
                 case "focus-installed": try InstalledAppHost.focus(input["app"] as? String ?? ""); result = ["ok": true]
                 case "mac-sync": sideToggle?.sync(input); result = ["ok": true]
@@ -207,6 +214,17 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
     func chooseFrontmost() {
         let id = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         if let pair = InstalledAppSpec.apps.first(where: { $0.value.bundleID == id }) { app = pair.key }
+    }
+    func panelTool(app: String, name: String, input: [String: Any]) async throws -> Any {
+        let id = UUID().uuidString
+        return try await withCheckedThrowingContinuation { continuation in
+            panelPending[id] = continuation
+            send(["type": "panel-tool", "id": id, "app": app, "name": name, "input": input])
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 25_000_000_000)
+                if let pending = self?.panelPending.removeValue(forKey: id) { pending.resume(throwing: InstalledAppHost.failure("The mapped control did not answer. Inspect the app before retrying.")) }
+            }
+        }
     }
     func focusApp() {
         do { try InstalledAppHost.focus(app) } catch { self.error = error.localizedDescription }
@@ -315,7 +333,7 @@ struct HarnessView: View {
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     Toggle("Show the side toggle in my apps", isOn: $model.sideToggleEnabled).font(.headline)
-                    Text("Switch to any app and click the yellow tab at its right edge. Describe your change in the small popup. Native apps support custom panels and accessible controls; Discord and Notion also support direct frontend reconstruction.").font(.caption).foregroundStyle(.secondary)
+                    Text("Switch to an app and click its yellow tab. BeeDazzle detects web-based apps and native controls; your agent learns and saves the app’s control mappings. Changes and mappings return when you reopen the app.").font(.caption).foregroundStyle(.secondary)
                     if !model.macApps.isEmpty {
                         DisclosureGroup("Enabled Mac apps (\(model.macApps.count))") {
                             ForEach(model.macApps, id: \.self) { item in
@@ -380,7 +398,7 @@ struct HarnessView: View {
                     ForEach(model.agents) { a in Text("\(a.name == "codex" ? "Codex" : "Claude Code") · \(a.ready ? "ready" : a.installed ? "sign in" : "not installed")").tag(a.name) }
                 }.onChange(of: model.selectedAgent) { model.send(["type": "select-agent", "name": $0]) }
                 if !model.agentReady {
-                    Text("Sign in to the Codex or Claude Code CLI with your existing subscription, then refresh.").font(.caption).foregroundStyle(.secondary)
+                    Text("Sign in to Codex with ChatGPT or Claude Code with your Claude subscription, then refresh. BeeDazzle has no agent time limit; use Stop whenever you need. API-key logins are not used.").font(.caption).foregroundStyle(.secondary)
                     Button("Refresh agents") { model.send(["type": "agents"]) }
                 }
                 TextEditor(text: $model.prompt).font(.body).frame(height: 90).padding(8).overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.primary.opacity(0.15))).accessibilityLabel("Describe an interface change")

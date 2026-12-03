@@ -64,7 +64,7 @@ test('native tools are pinned, reject unsupported DOM operations and route to on
   const { mac, hostCalls } = fixture(); await mac.enable(app, 'TextEdit');
   assert(isMacApp(app)); assert(!isMacApp('mac:../../secret')); assert(!isMacApp('discord')); assert(!isMacApp('mac:__proto__'));
   await assert.rejects(mac.enable('mac:../../secret', 'bad'));
-  await assert.rejects(mac.invoke('run_js', { app, code: '1' }), /app-specific/);
+  await assert.rejects(mac.invoke('run_js', { app, code: '1' }), /shared DOM/);
   await mac.invoke('inspect_app', { app, depth: 4 }); assert.deepEqual(hostCalls.at(-1), { name: 'mac-inspect_app', input: { app, depth: 4 } });
   const dispatch = (name, args) => mac.invoke(name, { ...args, app });
   const valid = await rpc(call('inspect_app', { depth: 2 }), dispatch, { tools: MAC_PINNED_TOOLS }); assert(!valid.result.isError);

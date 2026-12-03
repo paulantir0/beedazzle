@@ -1,4 +1,6 @@
-# BeeDazzle side toggle · 0.11 preview
+# BeeDazzle side toggle · 0.12 preview
+
+For shared runtime detection and agent-generated control mappings, see [the engine guide](SHARED-ENGINES.md). Built-in agents now require local subscription sign-in and have no elapsed-time deadline.
 
 Open an app, click the yellow tab near its right edge, and type into **What do you want to change?** The request remains tied to that app even if you switch windows. The toggle follows ordinary foreground Mac apps. It hides while BeeDazzle itself is foreground or the user session is inactive. Hide it any time from BeeDazzle’s menu bar → **Show side toggle**.
 
@@ -10,19 +12,19 @@ Open an app, click the yellow tab near its right edge, and type into **What do y
 4. Write a note and click **Save note**. Switch to a different app; the panel should disappear. Switch back; it should return with the note. Quit/reopen BeeDazzle and the target app to test persistence.
 5. Click **Undo** in the side popup’s panel mode to remove the sample. Panel code and notes have separate persistence: Undo changes the panel, not the note data. Closing a panel temporarily hides it; **Show panel** brings it back. **Disable** in BeeDazzle’s enabled-app list prevents its tools and panel from running.
 
-To ask for a change, enable the target, select a signed-in **Codex** or **Claude Code** CLI, type your request, and click **Make the change**. These agents start automatically. Each run can last **20 minutes**; **Stop** remains available. The same limit applies to requests from the browser extension and main window.
+To ask for a change, enable the target, select a signed-in **Codex** or **Claude Code** CLI, type your request, and click **Make the change**. These agents start automatically. Each run has **no elapsed-time limit**; **Stop** remains available. The same limit applies to requests from the browser extension and main window.
 
 Example: **“Add a compact Pomodoro timer panel beside Preview. Give it Start, Pause, and Reset, and save my chosen duration locally.”**
 
-For Discord/Notion, choose **App interface** for direct reconstruction or **Add a panel** for companion UI. Direct reconstruction still requires their existing **Enable & reopen** connection.
+For Discord/Notion, choose **App interface** for direct reconstruction or **Add a panel** for companion UI. Direct reconstruction for Electron apps requires **Enable & reopen** connection.
 
 ## What each app supports
 
 | Target | Available changes | Limit |
 | --- | --- | --- |
-| Installed Discord/Notion, connected renderer | Persistent CSS/JS, layout reconstruction, components, interaction logic and existing frontend tools | App version and service permissions still apply. |
+| Installed Electron app, connected renderer | Persistent CSS/JS, layout reconstruction, components, interaction logic and existing frontend tools | App version and service permissions still apply. |
 | Other ordinary Mac apps | Persistent custom HTML/CSS/JS panels, local tools, and controls/workflows using exposed Accessibility elements | This does not grant arbitrary access to native Cocoa/SwiftUI source, colors, or layout. |
-| Apps with poor/no Accessibility support | Custom panels still work | Unsupported controls return an error; app-specific adapters are needed for deeper integration. |
+| Apps with poor/no Accessibility support | Custom panels still work | Unsupported controls return an error; deeper integration requires an app-provided API or another shared engine. |
 | Protected system surfaces, login/lock screens | No customization promised | macOS controls these surfaces. |
 
 For real app controls, click **Allow app controls…** and grant BeeDazzle permission in macOS **Privacy & Security → Accessibility**. This permission is unnecessary for a timer or local notes panel. Only apps explicitly enabled through BeeDazzle are exposed. Existing Discord/Notion agent credentials do not silently gain access to other apps; create a connection with **Include Mac apps I enable with the side toggle** checked.

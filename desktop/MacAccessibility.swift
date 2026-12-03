@@ -42,7 +42,7 @@ final class MacAccessibility: @unchecked Sendable {
             handles = handles.filter { $0.value.bundle != bundle }
             let root = AXUIElementCreateApplication(pid)
             AXUIElementSetMessagingTimeout(root, 0.15)
-            let depthLimit = min(8, max(1, input["depth"] as? Int ?? 5)), limit = min(400, max(20, input["max_elements"] as? Int ?? 200))
+            let depthLimit = min(12, max(1, input["depth"] as? Int ?? 5)), limit = min(400, max(20, input["max_elements"] as? Int ?? 200))
             let deadline = Date().addingTimeInterval(3), snapshot = UUID().uuidString
             var output: [[String: Any]] = [], truncated = false
             func visit(_ element: AXUIElement, depth: Int, parent: String?) {
@@ -67,16 +67,23 @@ final class MacAccessibility: @unchecked Sendable {
                 }
                 handles[id] = Handle(element: element, bundle: bundle, pid: pid, expires: Date().addingTimeInterval(60), actions: actions, editable: editable)
                 output.append(row)
-                if depth < depthLimit && !protected {
+                if !protected {
                     for child in elements(element, kAXChildrenAttribute, limit: limit) {
+                        guard depth < depthLimit else { truncated = true; break }
                         guard output.count < limit, Date() < deadline else { truncated = true; break }
                         visit(child, depth: depth + 1, parent: id)
                     }
                 }
             }
-            visit(root, depth: 0, parent: nil)
+            let scope = input["scope"] as? String ?? "app"
+            if scope == "app" { visit(root, depth: 0, parent: nil) }
+            else {
+                let attributeName = scope == "menu" ? kAXMenuBarAttribute : kAXFocusedWindowAttribute
+                guard let scoped = attribute(root, attributeName), CFGetTypeID(scoped) == AXUIElementGetTypeID() else { throw InstalledAppHost.failure("Open the app’s target window or menu first.") }
+                visit(unsafeBitCast(scoped, to: AXUIElement.self), depth: 0, parent: nil)
+            }
             // Some apps expose the menu bar separately from AXChildren.
-            if let menu = attribute(root, kAXMenuBarAttribute), CFGetTypeID(menu) == AXUIElementGetTypeID() {
+            if scope == "app", let menu = attribute(root, kAXMenuBarAttribute), CFGetTypeID(menu) == AXUIElementGetTypeID() {
                 let element = unsafeBitCast(menu, to: AXUIElement.self)
                 if !handles.values.contains(where: { $0.bundle == bundle && CFEqual($0.element, element) }) { visit(element, depth: 1, parent: output.first?["id"] as? String) }
             }

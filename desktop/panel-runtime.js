@@ -8,6 +8,8 @@ globalThis.BeeDazzle = Object.freeze({
   inspect: (options = {}) => bridge('inspect_app', options),
   act: (element_id, action) => bridge('perform_action', { element_id, action }),
   setValue: (element_id, value) => bridge('set_value', { element_id, value }),
+  read: key => bridge('read_mapping', { key }),
+  run: (key, value) => bridge('run_mapping', { key, ...(value === undefined ? {} : { value }) }),
   storage: Object.freeze({
     get: async (key, fallback = null) => { const result = await bridge('storage_get', { key }); return result.found ? result.value : fallback; },
     set: (key, value) => bridge('storage_set', { key, value }),

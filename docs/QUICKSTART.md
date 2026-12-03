@@ -1,10 +1,14 @@
-# Test BeeDazzle 0.11
+# Test BeeDazzle 0.12
 
-## New: the side toggle
+## New: shared engines and mappings
+
+Start with [the engine guide](../desktop/SHARED-ENGINES.md) to test an unfamiliar app. Built-in agents use local subscription sign-ins, reject API-key fallbacks and run until finished or stopped.
+
+## The side toggle
 
 Quit the previous BeeDazzle, open this build, and switch to an app such as TextEdit. Click the yellow tab on the app’s right edge. The **What do you want to change?** popup follows the current app. Click **Try sample panel** for a persistent notes panel without any agent setup. Save a note, switch apps and back, then quit/reopen to check it returns. **Undo** removes the sample. [Full steps and supported changes](../desktop/SIDE-TOGGLE.md).
 
-Select a signed-in Codex/Claude Code agent, enable the target and click **Make the change** for automatic requests. Runs now allow **20 minutes**, and you can Stop at any time. Other connected agents receive queued requests while they actively poll BeeDazzle. Native apps support companion panels and accessible controls; arbitrary native frontend rewriting requires an app-specific adapter.
+Select a signed-in Codex/Claude Code agent, enable the target and click **Make the change** for automatic requests. Runs have **no elapsed-time limit**, and you can Stop at any time. Other connected agents receive queued requests while they actively poll BeeDazzle. Native apps support companion panels and accessible controls; native internals remain limited to what the app exposes.
 
 ## Browser: target setup under two minutes
 

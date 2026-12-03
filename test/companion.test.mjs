@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
 import { Pairing, Relay, NativeMods, rpc, validateTool, allowedOrigin, validHost, equalSecret } from '../desktop/core.mjs';
-import { launchSpec, runAgent } from '../desktop/agents.mjs';
+import { launchSpec, runAgent, subscriptionEnvironment, subscriptionLogin } from '../desktop/agents.mjs';
 import { reconstructionPreset } from '../desktop/presets.mjs';
 
 test('pairing needs approval, binds an extension, expires, and consumes the secret once', () => {
@@ -93,12 +93,35 @@ test('agent launch uses temporary config, no built-in Claude tools, and no shell
   const config={url:'http://127.0.0.1:8798/mcp',token:'test',dir:'/tmp/a directory',prompt:'$(do not execute)',otherServers:[{name:'existing-server',type:'stdio'},{name:'http-server',type:'streamable_http'}]};
   const claude=launchSpec({name:'claude',binary:'/a path/claude'},config); assert.equal(claude.args[claude.args.indexOf('--tools')+1],''); assert(claude.args.includes('--strict-mcp-config')); assert.equal(claude.input,config.prompt);
   const codex=launchSpec({name:'codex',binary:'/a path/codex'},config); assert(codex.args.includes('read-only')); assert(codex.args.includes('features.shell_tool=false')); assert(codex.args.includes('mcp_servers.existing-server={enabled=false,command="/usr/bin/false"}')); assert(codex.args.includes('mcp_servers.http-server.enabled=false'));  assert(!codex.args.some(a=>a.includes('do not execute')));
+  assert(codex.args.includes('--ignore-user-config')); assert(codex.args.includes('forced_login_method="chatgpt"'));
+  assert.equal(JSON.parse(claude.args[claude.args.indexOf('--settings')+1]).forceLoginMethod, 'claudeai');
+});
+test('automatic agents accept subscription sign-ins and strip inherited API billing routes', () => {
+  assert(subscriptionLogin('codex','Logged in using ChatGPT'));
+  assert(!subscriptionLogin('codex','Logged in using an API key'));
+  assert(subscriptionLogin('claude',JSON.stringify({loggedIn:true,authMethod:'claude.ai',apiProvider:'firstParty'})));
+  for(const authMethod of ['api_key','api_key_helper','oauth_token','third_party','none']) assert(!subscriptionLogin('claude',JSON.stringify({loggedIn:true,authMethod})));
+  const env=subscriptionEnvironment({PATH:'/bin',CODEX_HOME:'/profile',OPENAI_API_KEY:'fake',OPENAI_BASE_URL:'https://invalid',ANTHROPIC_AUTH_TOKEN:'fake',CLAUDE_CODE_USE_BEDROCK:'1',CLAUDE_CODE_OAUTH_TOKEN:'fake'});
+  assert.deepEqual(env,{PATH:'/bin',CODEX_HOME:'/profile'});
+});
+test('Stop terminates a running subscription agent and cleans up its temporary files', async () => {
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'beedazzle-stop-')),controller=new AbortController();
+  try {
+    const binary=path.join(dir,'fake-codex');
+    await fs.writeFile(binary,`#!${process.execPath}\nconst fs=require('fs');if(process.argv.includes('login')){console.log('Logged in using ChatGPT');process.exit(0);}fs.writeFileSync('started','yes');setInterval(()=>{},1000);`,{mode:0o700});
+    const running=runAgent({name:'codex',binary},{url:'http://127.0.0.1:8798/mcp',token:'SECRET',prompt:'A long task',jobsDir:dir,signal:controller.signal});
+    const rejected=assert.rejects(running,/cancelled/);
+    let started=false;
+    for(let n=0;n<100;n++){for(const name of await fs.readdir(dir))if(name.startsWith('job-'))started=await fs.access(path.join(dir,name,'started')).then(()=>true,()=>false);if(started)break;await new Promise(r=>setTimeout(r,20));}
+    assert(started);controller.abort();await rejected;
+    assert.deepEqual(await fs.readdir(dir),['fake-codex']);
+  } finally { controller.abort(); await fs.rm(dir,{recursive:true,force:true}); }
 });
 test('agent runner reads real child output and removes temporary token/config files', async () => {
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'beedazzle-test-'));
   try {
     const binary=path.join(dir,'fake-codex');
-    await fs.writeFile(binary,`#!${process.execPath}\nconst fs=require('fs');if(process.argv.includes('list')){console.log('[]');process.exit(0);}const i=process.argv.indexOf('--output-last-message');let data='';process.stdin.on('data',c=>data+=c);process.stdin.on('end',()=>{if(!data.includes('User request'))process.exit(2);fs.writeFileSync(process.argv[i+1],'Applied the test change.');});\n`,{mode:0o700});
+    await fs.writeFile(binary,`#!${process.execPath}\nconst fs=require('fs');if(process.argv.includes('login')){console.log('Logged in using ChatGPT');process.exit(0);}if(process.argv.includes('list')){console.log('[]');process.exit(0);}const i=process.argv.indexOf('--output-last-message');let data='';process.stdin.on('data',c=>data+=c);process.stdin.on('end',()=>{if(!data.includes('User request'))process.exit(2);fs.writeFileSync(process.argv[i+1],'Applied the test change.');});\n`,{mode:0o700});
     const reply=await runAgent({name:'codex',binary},{url:'http://127.0.0.1:8798/mcp',token:'SECRET',prompt:'User request: use paper colors',jobsDir:dir,signal:new AbortController().signal});
     assert.equal(reply,'Applied the test change.'); assert.deepEqual(await fs.readdir(dir),['fake-codex']);
   } finally { await fs.rm(dir,{recursive:true,force:true}); }

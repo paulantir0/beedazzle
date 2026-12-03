@@ -67,7 +67,7 @@ test('the real companion routes side-toggle requests, native panels, revocation 
       const m = JSON.parse(line); messages.push(m);
       if (m.type === 'host') {
         hostCalls.push(m);
-        send({ type: 'host-result', id: m.id, result: m.name === 'inventory' ? { apps: [] } : m.name === 'mac-inspect_app' ? { app: m.input.app, elements: [{ id: 'fixture', role: 'AXButton' }] } : { ok: true } });
+        send({ type: 'host-result', id: m.id, result: m.name === 'inventory' ? { apps: [] } : m.name === 'engine-discover' ? { bundleID: 'com.apple.TextEdit', runtime: 'native', version: '1', build: '1', path: '/Applications/TextEdit.app', pid: 123, accessibility: true } : m.name === 'mac-inspect_app' ? { app: m.input.app, elements: [{ id: 'fixture', role: 'AXButton', identifier: 'search', title: 'Search', actions: ['AXPress'] }], truncated: false } : { ok: true } });
       }
       for (let i = waiters.length - 1; i >= 0; i--) if (waiters[i].predicate(m)) { const w = waiters.splice(i, 1)[0]; w.resolve(m); }
     });
@@ -90,6 +90,13 @@ test('the real companion routes side-toggle requests, native panels, revocation 
     send({ type: 'enable-mac-app', app: target, name: 'TextEdit' }); await wait(m => m.type === 'mac-apps' && m.apps.some(a => a.app === target));
     const inspected = await tool('inspect_app', { app: target }); assert(!inspected.isError);
     assert.equal(JSON.parse(inspected.content[0].text).app, target);
+    const discovered = JSON.parse((await tool('discover_app', { app: target })).content[0].text); assert.equal(discovered.runtime, 'native');
+    const mapping = { schema: 1, bindings: [{ key: 'search', engine: 'accessibility', operation: 'press', action: 'AXPress', locator: { identifier: 'search' } }, { key: 'search_label', engine: 'accessibility', operation: 'read', locator: { identifier: 'search' } }] };
+    assert(!(await tool('save_mapping', { app: target, version: 0, mapping: JSON.stringify(mapping) })).isError);
+    send({ type: 'panel-tool', id: 'panel-read', app: target, name: 'read_mapping', input: { key: 'search_label' } });
+    const panelRead = await wait(m => m.type === 'panel-result' && m.id === 'panel-read'); assert.equal(panelRead.value.title, 'Search');
+    send({ type: 'panel-tool', id: 'no-read-action', app: target, name: 'read_mapping', input: { key: 'search' } });
+    assert((await wait(m => m.type === 'panel-result' && m.id === 'no-read-action')).error.includes('cannot perform'));
     send({ type: 'queue-request', connection: connection.id, target, text: 'Add a notes panel' });
     await wait(m => m.type === 'reply' && m.target === target && m.text.startsWith('Queued'));
     const request = JSON.parse((await tool('next_request')).content[0].text); assert.equal(request.app, target);
@@ -98,6 +105,8 @@ test('the real companion routes side-toggle requests, native panels, revocation 
     assert(!(await tool('complete_request', { id: request.id, text: 'Saved the custom panel.' })).isError);
     await wait(m => m.type === 'reply' && m.text === 'Saved the custom panel.');
     await stop(); await start(); await connect(connection.token);
+    assert(!(await tool('run_mapping', { app: target, key: 'search' })).isError);
+    assert(hostCalls.some(m => m.name === 'mac-perform_action' && m.input.element_id === 'fixture'));
     const restored = JSON.parse((await tool('get_panel', { app: target })).content[0].text); assert.equal(restored.panel.name, 'Quick notes');
     assert(!(await tool('undo_panel', { app: target })).isError);
     assert.equal(JSON.parse((await tool('get_panel', { app: target })).content[0].text).panel, null);

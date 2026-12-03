@@ -5,8 +5,10 @@ import ApplicationServices
 
 struct SideTarget: Equatable {
     let bundle: String, name: String, pid: pid_t
+    var electron = false
     var macID: String { "mac:" + bundle }
     var adapter: String? { InstalledAppSpec.apps.first { $0.value.bundleID == bundle }?.key }
+    var frontendApp: String? { adapter ?? (electron ? macID : nil) }
 }
 
 final class FloatingPanel: NSPanel {
@@ -55,7 +57,7 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
     }
     var enabled: Bool {
         guard let target else { return false }
-        if !nativePanelMode, let app = target.adapter { return model?.installedApps.first { $0.app == app }?.status == "ready" }
+        if !nativePanelMode, let app = target.frontendApp { return model?.installedApps.first { $0.app == app }?.status == "ready" }
         return enabledApps.contains(target.macID)
     }
     func hide() { togglePanel?.orderOut(nil); promptPanel?.orderOut(nil); featurePanel?.orderOut(nil); expanded = false }
@@ -63,7 +65,8 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
         guard let model, model.sideToggleEnabled, !suspended else { hide(); return }
         accessibility = AXIsProcessTrusted()
         guard let app = NSWorkspace.shared.frontmostApplication, app.activationPolicy == .regular, let bundle = app.bundleIdentifier, app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { hide(); return }
-        let next = SideTarget(bundle: bundle, name: app.localizedName ?? bundle, pid: app.processIdentifier)
+        let electron = app.bundleURL.map { FileManager.default.fileExists(atPath: $0.appendingPathComponent("Contents/Frameworks/Electron Framework.framework").path) } ?? false
+        let next = SideTarget(bundle: bundle, name: app.localizedName ?? bundle, pid: app.processIdentifier, electron: electron)
         if target != next {
             promptPanel?.orderOut(nil); expanded = false; nativePanelMode = false
             target = next
@@ -113,12 +116,14 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
         guard let target, let model else { return }
         model.error = ""
         if !nativePanelMode, let app = target.adapter { model.send(["type": "enable-app", "app": app]) }
+        else if !nativePanelMode && target.electron { model.send(["type": "enable-engine", "app": target.macID, "name": target.name]) }
         else { model.send(["type": "enable-mac-app", "app": target.macID, "name": target.name]) }
     }
     func ask() {
         guard let target, let key = targetKey, enabled, let model else { return }
-        let text = (drafts[target.bundle] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        var text = (drafts[target.bundle] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
+        if nativePanelMode { text = "Create or modify a companion panel for this request. Use saved mappings for app controls.\n" + text }
         model.error = ""
         if agent.hasPrefix("external:") {
             model.send(["type": "queue-request", "connection": String(agent.dropFirst(9)), "target": key, "text": text])
@@ -130,6 +135,9 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
     }
     func undo() {
         guard let key = targetKey else { return }
+        if !nativePanelMode, target?.electron == true, target?.adapter == nil {
+            model?.send(["type": "undo-engine", "app": key]); return
+        }
         model?.send(key.hasPrefix("mac:") ? ["type": "undo-panel", "app": key] : ["type": "undo", "target": key])
     }
     func permission() {
@@ -196,12 +204,17 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
             do {
                 if operation.hasPrefix("storage_") { replyHandler(try panelStorage(app: app, operation: operation, body: body), nil); return }
                 guard target?.macID == app, !hiddenPanels.contains(app), view === featurePanel?.contentView else { throw InstalledAppHost.failure("Open this app’s panel before using its controls.") }
-                guard ["inspect_app", "perform_action", "set_value"].contains(operation) else { throw InstalledAppHost.failure("Unsupported panel operation.") }
+                guard ["inspect_app", "perform_action", "set_value", "read_mapping", "run_mapping"].contains(operation) else { throw InstalledAppHost.failure("Unsupported panel operation.") }
                 // WebKit's transient user activation is checked in the host, so
                 // a generated panel cannot replay real app actions at startup.
-                if operation != "inspect_app" {
+                if !["inspect_app", "read_mapping"].contains(operation) {
                     let active = try await view.callAsyncJavaScript("return navigator.userActivation.isActive;", arguments: [:], in: nil, contentWorld: WKContentWorld.world(name: "BeeDazzlePanelGate")) as? Bool ?? false
                     guard active else { throw InstalledAppHost.failure("Click a panel control to perform this action.") }
+                }
+                if ["read_mapping", "run_mapping"].contains(operation) {
+                    guard let model else { throw InstalledAppHost.failure("Companion is unavailable.") }
+                    var input = body; input.removeValue(forKey: "operation")
+                    replyHandler(try await model.panelTool(app: app, name: operation, input: input), nil); return
                 }
                 replyHandler(try await call(operation, input: body.merging(["app": app]) { _, new in new }), nil)
             } catch { replyHandler(nil, error.localizedDescription) }
@@ -263,18 +276,19 @@ struct SideComposer: View {
                 Button { controller.toggle() } label: { Image(systemName: "xmark") }.buttonStyle(.plain).accessibilityLabel("Close change box")
             }
             Text("What do you want to change?").font(.system(size: 21, weight: .semibold))
-            if target?.adapter != nil {
+            if target?.frontendApp != nil {
                 Picker("Change", selection: $controller.nativePanelMode) { Text("App interface").tag(false); Text("Add a panel").tag(true) }.pickerStyle(.segmented)
             }
-            Text(controller.nativePanelMode || target?.adapter == nil ? "Add persistent panels and controls. App actions use Accessibility." : "Rebuild this app’s layout, controls and behavior.").font(.caption).foregroundStyle(.secondary)
+            Text(controller.nativePanelMode || target?.frontendApp == nil ? "Your agent maps this app’s controls to persistent panels and workflows." : "Shared web engine · rebuild layouts and behavior. Your agent discovers the controls.").font(.caption).foregroundStyle(.secondary)
             if !controller.enabled {
-                Button(target?.adapter != nil && !controller.nativePanelMode ? "Enable & reopen \(target?.name ?? "app")" : "Enable for \(target?.name ?? "this app")") { controller.enable() }.buttonStyle(.borderedProminent).tint(.yellow).foregroundStyle(.black).disabled(model.busy)
+                Button(target?.frontendApp != nil && !controller.nativePanelMode ? "Enable & reopen \(target?.name ?? "app")" : "Enable for \(target?.name ?? "this app")") { controller.enable() }.buttonStyle(.borderedProminent).tint(.yellow).foregroundStyle(.black).disabled(model.busy)
             }
             TextEditor(text: draft).font(.body).frame(minHeight: 70, maxHeight: 90).padding(6).background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8)).overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.primary.opacity(0.12))).focused($focused).accessibilityLabel("What do you want to change?")
             Picker("Agent", selection: $controller.agent) {
                 ForEach(model.agents) { a in Text("\(a.name == "codex" ? "Codex" : "Claude Code")\(a.ready ? "" : " · sign in")").tag("builtin:" + a.name) }
                 ForEach(model.connections) { a in Text(a.name + " · connected").tag("external:" + a.id) }
             }.font(.caption)
+            Text(controller.agent.hasPrefix("external:") ? "Connected agent · your agent controls its session" : "Local subscription · runs until finished or stopped").font(.system(size: 10)).foregroundStyle(.secondary)
             HStack {
                 Button(model.busy ? "Working…" : controller.agent.hasPrefix("external:") ? "Send to agent" : "Make the change") { controller.ask() }.buttonStyle(.borderedProminent).tint(.yellow).foregroundStyle(.black).disabled(model.busy || !controller.enabled || !canAsk || draft.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 Button("Undo") { controller.undo() }.disabled(model.busy || !controller.enabled)
@@ -296,7 +310,7 @@ struct SideComposer: View {
                 Button("Show panel") { controller.showPanel() }.font(.caption)
                 Spacer()
             }
-            if !controller.accessibility && (controller.nativePanelMode || target?.adapter == nil) { Button("Allow app controls…") { controller.permission() }.font(.caption).help("Opens macOS Accessibility settings. Custom panels work without this permission.") }
+            if !controller.accessibility && (controller.nativePanelMode || target?.frontendApp == nil) { Button("Allow app controls…") { controller.permission() }.font(.caption).help("Opens macOS Accessibility settings. Custom panels work without this permission.") }
         }.padding(18).frame(width: 370, height: 480).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18)).onAppear { focused = true }
     }
 }

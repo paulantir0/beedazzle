@@ -11,11 +11,40 @@ export const APPS = ['notion', 'discord'];
 export function allowedAppURL(app, value) {
   try {
     const u = new URL(value);
+    const pathname = decodeURIComponent(u.pathname);
+    if (u.username || u.password || /^\/(login|signin|signup|register|oauth2?|api|auth|sso|reset-password)(\/|$)/i.test(pathname)) return false;
+    if (app && typeof app === 'object') {
+      if (u.protocol === 'file:') return !u.hostname && !!app.resources && pathname.startsWith(app.resources) && !pathname.split('/').some(p => p === '..');
+      if (['javascript:', 'data:', 'about:', 'devtools:', 'chrome:', 'chrome-extension:'].includes(u.protocol)) return false;
+      const origin = u.origin !== 'null' ? u.origin : u.protocol + '//' + u.host;
+      return Array.isArray(app.origins) && app.origins.includes(origin);
+    }
     const domains = app === 'notion' ? ['notion.so', 'notion.site', 'notion.com'] : app === 'discord' ? ['discord.com', 'discordapp.com'] : [];
     if (!(u.protocol === 'https:' || app === 'notion' && u.protocol === 'notion:')) return false;
     if (!domains.some(d => u.hostname === d || u.hostname.endsWith('.' + d))) return false;
     return !/^\/(login|signup|register|oauth2?|api|auth|reset-password)(\/|$)/i.test(u.pathname);
   } catch { return false; }
+}
+
+// Only the owning app's verified renderer endpoint can provide these URLs.
+// Agents cannot submit or widen the scope. Reconnection reuses it by default.
+export function captureRendererScope(bundlePath, targets) {
+  if (typeof bundlePath !== 'string' || !bundlePath.startsWith('/') || !bundlePath.endsWith('.app') || bundlePath.split('/').includes('..')) throw new Error('Invalid installed bundle path.');
+  const scope = { resources: bundlePath + '/Contents/Resources/', origins: [] };
+  for (const target of targets) {
+    if (target.type !== 'page') continue;
+    try {
+      const u = new URL(target.url);
+      if (u.protocol === 'file:') continue;
+      if (u.username || u.password || /^\/(login|signin|signup|register|oauth2?|api|auth|sso|reset-password)(\/|$)/i.test(decodeURIComponent(u.pathname))) continue;
+      if (['https:'].includes(u.protocol) || u.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(u.hostname) || /^[a-z][a-z0-9+.-]*:$/.test(u.protocol) && !['http:', 'https:', 'javascript:', 'data:', 'about:', 'devtools:', 'chrome:', 'chrome-extension:', 'blob:', 'ftp:'].includes(u.protocol) && u.host) {
+        const origin = u.origin !== 'null' ? u.origin : u.protocol + '//' + u.host;
+        if (!scope.origins.includes(origin)) scope.origins.push(origin);
+      }
+    } catch {}
+  }
+  if (scope.origins.length > 8 || !targets.some(t => t.type === 'page' && allowedAppURL(scope, t.url))) throw new Error('Open the app’s main workspace, finish signing in, then reconnect its frontend engine.');
+  return scope;
 }
 
 export function pageSocket(value, port) {
@@ -197,8 +226,9 @@ export function keyEvent(combo) {
 }
 
 export class AppEndpoint {
-  constructor(app, binding, runtime, { fetcher = fetch, connect = CDP.connect, verify = ownsListener } = {}) {
-    this.app = app; this.binding = binding; this.runtime = runtime; this.fetcher = fetcher; this.connect = connect; this.verify = verify; this.windows = new Map(); this.closed = false; this.tail = Promise.resolve();
+  constructor(app, binding, runtime, { fetcher = fetch, connect = CDP.connect, verify = ownsListener, onScope = async () => {} } = {}) {
+    this.app = app.startsWith('mac:') ? binding.scope || null : app; this.generic = app.startsWith('mac:'); this.onScope = onScope;
+    this.binding = binding; this.runtime = runtime; this.fetcher = fetcher; this.connect = connect; this.verify = verify; this.windows = new Map(); this.closed = false; this.tail = Promise.resolve();
   }
   serial(fn) { const p = this.tail.then(fn); this.tail = p.catch(() => {}); return p; }
   async discover() {
@@ -207,6 +237,10 @@ export class AppEndpoint {
     const response = await this.fetcher(`http://127.0.0.1:${this.binding.port}/json/list`, { redirect: 'error', signal: AbortSignal.timeout(2500) });
     if (!response.ok) throw new Error('The app has not exposed its windows yet.');
     const targets = await response.json(); if (!Array.isArray(targets) || targets.length > 100) throw new Error('Unexpected app window list.');
+    if (this.generic && !this.app) {
+      const scope = captureRendererScope(this.binding.path, targets);
+      await this.onScope(scope); this.binding.scope = scope; this.app = scope;
+    }
     const selected = targets.filter(t => t.type === 'page' && allowedAppURL(this.app, t.url));
     const live = new Set(selected.map(t => t.id));
     for (const [id, window] of this.windows) if (!live.has(id) || window.cdp.closed) { this.windows.delete(id); await window.main?.detach(false, false).catch(() => {}); await window.detach().catch(() => {}); }

@@ -30,11 +30,13 @@ browser, with every action logged and revocable.
 | **The side panel** | |
 | <img src="docs/screenshots/panel.png" alt="The side panel" width="320"> | |
 
-## New: Mac companion + simple extension setup
+## New: shared Mac engines + simple extension setup
 
-The 0.11 preview uses your signed-in **Claude Code or Codex**. No BeeDazzle account, API key, copied token, or global MCP configuration is needed. Start with [the concrete test guide](docs/QUICKSTART.md).
+The 0.12 preview adds shared DOM, Accessibility and panel engines with agent-generated app mappings. See [the engine guide](desktop/SHARED-ENGINES.md).
 
-**New: a yellow side toggle follows your active Mac app.** Click it, type into **What do you want to change?**, and send the request to your agent. Built-in runs now allow **20 minutes** and retain Stop. Discord/Notion support direct frontend reconstruction; other apps support persistent custom panels and controls through Accessibility. **Try sample panel** lets you test local notes immediately. See [the side-toggle guide](desktop/SIDE-TOGGLE.md) for exact capabilities and third-party agent queue setup.
+The 0.12 preview uses your signed-in **Claude Code or Codex**. No BeeDazzle account, API key, copied token, or global MCP configuration is needed. Start with [the concrete test guide](docs/QUICKSTART.md).
+
+**New: a yellow side toggle follows your active Mac app.** Click it, type into **What do you want to change?**, and send the request to your agent. Built-in runs have **no elapsed-time limit** and retain Stop. Discord/Notion support direct frontend reconstruction; other apps support persistent custom panels and controls through Accessibility. **Try sample panel** lets you test local notes immediately. See [the side-toggle guide](desktop/SIDE-TOGGLE.md) for exact capabilities and third-party agent queue setup.
 
 1. Open **BeeDazzle.app**. It detects your agent.
 2. Click **Set up browser extension**. In Chrome, enable Developer mode, click Load unpacked, and choose the extension folder shown in Finder.

@@ -1,4 +1,5 @@
 import { APPS, AppEndpoint, freePort } from './cdp.mjs';
+import { isMacApp } from './mac-apps.mjs';
 
 // Launch lifecycle is deliberately separate from renderer editing. A normal app
 // launch gets one graceful restart with the connection enabled. Quitting an app
@@ -11,19 +12,20 @@ export class InstalledApps {
     this.info = Object.fromEntries(APPS.map(app => [app, { app, enabled: !!state.installed[app]?.enabled, status: 'checking', message: 'Looking for the installed app…' }]));
   }
   serial(fn) { const p = this.tail.then(fn); this.tail = p.catch(() => {}); return p; }
+  apps() { return [...APPS, ...Object.keys(this.state.macApps || {}).filter(app => isMacApp(app) && this.state.macApps[app].enabled && this.state.installed[app])]; }
   status(app, status, message, extra = {}) {
-    this.info[app] = { ...this.info[app], ...extra, enabled: !!this.state.installed[app]?.enabled, status, message, changes: this.patches(app + ':installed').length };
+    this.info[app] = { app, ...this.info[app], ...extra, enabled: !!this.state.installed[app]?.enabled, status, message, changes: this.patches(app + ':installed').length };
     const value = JSON.stringify(this.info);
     if (value !== this.lastStatus) { this.lastStatus = value; this.emit('installed-status', { apps: Object.values(this.info) }); }
   }
   async refreshInventory() {
-    const result = await this.host('inventory', {});
+    const result = await this.host('inventory', { apps: this.apps() });
     if (!Array.isArray(result.apps)) throw new Error('Could not find installed apps.');
     this.inventory = result.apps;
   }
   refresh() { return this.serial(async () => {
     await this.refreshInventory();
-    for (const app of APPS) {
+    for (const app of this.apps()) {
       try { await this.reconcile(app); }
       catch (e) { this.status(app, 'blocked', e.message); }
     }
@@ -36,7 +38,7 @@ export class InstalledApps {
     const item = this.inventory.find(x => x.app === app) || {};
     const settings = this.state.installed[app];
     this.info[app] = { ...this.info[app], installed: !!item.installed, path: item.path || '', pid: item.pid || 0 };
-    if (!item.installed) { await this.drop(app); this.status(app, 'missing', `Install ${app === 'notion' ? 'Notion' : 'Discord'}, then click Refresh apps.`); return; }
+    if (!item.installed) { await this.drop(app); this.status(app, 'missing', 'The Electron app bundle is unavailable. Open the app and reconnect, or use its native controls and panels.'); return; }
     if (!settings?.enabled) { this.status(app, 'disabled', 'Enable once to keep changes when this app reopens.'); return; }
     if (!item.pid) { await this.drop(app); this.status(app, 'closed', 'Ready. Open the app normally; saved changes will return.'); return; }
     if (this.failures.get(app)?.pid === item.pid) { this.status(app, 'blocked', this.failures.get(app).message); return; }
@@ -63,7 +65,10 @@ export class InstalledApps {
     }
   }
   attach(app, binding) {
-    this.sessions.set(app, { binding, endpoint: this.endpoint(app, binding, this.runtime), started: this.now(), connected: false });
+    this.sessions.set(app, { binding, endpoint: this.endpoint(app, binding, this.runtime, { onScope: async scope => {
+      const before = binding.scope; binding.scope = scope;
+      try { await this.persist(); } catch (e) { binding.scope = before; throw e; }
+    } }), started: this.now(), connected: false });
   }
   async restart(app, item, manual = false) {
     const attempts = (this.restarts.get(app) || []).filter(t => this.now() - t < 60000);
@@ -74,14 +79,15 @@ export class InstalledApps {
     const port = await this.allocate();
     const result = await this.host('launch-installed', { app, expectedPID: item.pid || 0, port });
     if (!Number.isInteger(result.pid) || result.pid <= 0 || !result.path) throw new Error('The app did not start. Open it normally and click Reconnect.');
-    const binding = { pid: result.pid, port, path: result.path };
+    const priorScope = manual ? undefined : this.state.installed[app]?.binding?.scope;
+    const binding = { pid: result.pid, port, path: result.path, ...(priorScope ? { scope: { ...priorScope, resources: result.path + '/Contents/Resources/' } } : {}) };
     this.state.installed[app] = { ...this.state.installed[app], enabled: true, binding };
     await this.persist(); this.attach(app, binding);
   }
   enable(app) { return this.serial(async () => {
-    this.assert(app); await this.refreshInventory();
+    this.assert(app); this.state.installed[app] ||= { enabled: false }; await this.refreshInventory();
     const item = this.inventory.find(x => x.app === app);
-    if (!item?.installed) throw new Error(`Install ${app === 'notion' ? 'Notion' : 'Discord'} first.`);
+    if (!item?.installed) throw new Error(APPS.includes(app) ? 'Install this app first, then reconnect.' : 'This app does not expose an installed Electron bundle. Use its native controls and panels.');
     this.state.installed[app] = { ...this.state.installed[app], enabled: true }; await this.persist();
     this.failures.delete(app);
     try { await this.restart(app, item, true); }
@@ -93,11 +99,11 @@ export class InstalledApps {
     finally { this.status(app, 'disabled', 'Disabled. Saved changes are kept. Quit and reopen the app to close its local connection.'); }
   }); }
   async invoke(target, name, input) {
-    const app = target.split(':')[0]; this.assert(app);
+    const app = target.replace(/:installed$/, ''); this.assert(app);
     const session = this.sessions.get(app);
     if (!this.state.installed[app]?.enabled || !session) throw new Error('Enable the installed app in BeeDazzle and wait for Connected.');
     return session.endpoint.invoke(name, input);
   }
-  assert(app) { if (!APPS.includes(app)) throw new Error('Unknown installed app.'); }
-  close() { return this.serial(async () => { for (const app of APPS) await this.drop(app).catch(() => {}); }); }
+  assert(app) { if (!APPS.includes(app) && !(isMacApp(app) && this.state.macApps?.[app]?.enabled)) throw new Error('Enable this app from the side toggle first.'); }
+  close() { return this.serial(async () => { for (const app of [...this.sessions.keys()]) await this.drop(app).catch(() => {}); }); }
 }

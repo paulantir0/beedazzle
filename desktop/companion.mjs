@@ -8,8 +8,11 @@ import { PORT, secret, equalSecret, allowedOrigin, validHost, Pairing, Relay, Na
 import { detectAgents, runAgent } from './agents.mjs';
 import { reconstructionPreset } from './presets.mjs';
 import { InstalledApps } from './installed.mjs';
-import { AgentConnections, connectedRequest, appCall, PINNED_TOOLS, MAC_PINNED_TOOLS, CONNECTED_INSTRUCTIONS } from './connected.mjs';
+import { AgentConnections, connectedRequest, PINNED_TOOLS, MAC_PINNED_TOOLS, CONNECTED_INSTRUCTIONS } from './connected.mjs';
 import { MacApps, AgentRequests, isMacApp, SAMPLE_PANEL } from './mac-apps.mjs';
+import { SharedEngines } from './engines.mjs';
+import { MAPPING_TOOLS } from './mappings.mjs';
+import { validateArguments } from './core.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const dataDir = process.env.BEEDAZZLE_DATA_DIR || path.join(os.homedir(), 'Library/Application Support/BeeDazzle');
@@ -48,17 +51,17 @@ const installed = new InstalledApps({ state, persist, runtime: await fs.readFile
   host: (name, input) => requestHost('host', { name, input }) });
 const conversations = new Map();
 const macApps = new MacApps({ state, persist, emit, host: (name, input) => requestHost('host', { name, input }) });
+const engines = new SharedEngines({ state, persist, installed, mods, macApps, host: (name, input) => requestHost('host', { name, input }) });
 const requests = new AgentRequests(connections, (target, text, error) => emit('reply', { target, text, error }));
 async function connectedCall(name, args, connection) {
   if (['next_request', 'complete_request'].includes(name)) return requests.invoke(name, args, connection);
-  if (name === 'list_apps') return { content: JSON.stringify([...Object.values(installed.info), ...macApps.list()]) };
-  if (isMacApp(args.app)) return macApps.invoke(name, args);
-  return appCall(installed, mods, name, args);
+  if (name === 'list_apps') return { content: JSON.stringify([...Object.values(installed.info).filter(a => !isMacApp(a.app)), ...macApps.list().map(a => ({ ...a, renderer: installed.info[a.app] || null }))]) };
+  return engines.invoke(name, args);
 }
 
 async function scopedCall(target, name, input) {
-  if (isMacApp(target.key)) return macApps.invoke(name, { ...input, app: target.key });
-  if (target.key.endsWith(':installed')) return appCall(installed, mods, name, { ...input, app: target.key.split(':')[0] });
+  if (isMacApp(target.key)) return engines.invoke(name, { ...input, app: target.key });
+  if (target.key.endsWith(':installed')) return engines.invoke(name, { ...input, app: target.key.replace(/:installed$/, '') });
   validateTool(name, input);
   if (target.kind === 'browser') return relay.call(name, input, target);
   if (name === 'list_mods') return { content: JSON.stringify(mods.list(target.key)) };
@@ -98,7 +101,7 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'none'" });
       return res.end(await fs.readFile(path.join(root, 'web/browser-demo.html')));
     }
-    if (url.pathname === '/health' && req.method === 'GET') return json(res, 200, { name: 'BeeDazzle', version: '0.11.0' });
+    if (url.pathname === '/health' && req.method === 'GET') return json(res, 200, { name: 'BeeDazzle', version: '0.12.0' });
     if (url.pathname === '/agent/mcp') {
       const response = await connectedRequest({ method: req.method, host: req.headers.host, origin, authorization: req.headers.authorization, protocol: req.headers['mcp-protocol-version'], message: req.method === 'POST' ? await readJSON(req) : undefined }, connections, async (name, args, connection) => {
         const result = await connectedCall(name, args, connection);
@@ -150,6 +153,18 @@ lines.on('line', async line => {
   try {
     const m = JSON.parse(line);
     if (['native-result', 'host-result'].includes(m.type)) { const p = nativePending.get(m.id); if (p) { clearTimeout(p.timer); nativePending.delete(m.id); if (m.error) p.reject(new Error(m.error)); else p.resolve(m.result); } return; }
+    if (m.type === 'panel-tool') {
+      try {
+        if (!['read_mapping', 'run_mapping'].includes(m.name)) throw new Error('Unknown panel tool.');
+        const args = { ...m.input, app: m.app }; macApps.assert(m.app);
+        validateArguments(MAPPING_TOOLS.find(t => t.name === m.name).inputSchema, args);
+        const result = await engines.invoke(m.name, args);
+        if (result.isError) throw new Error(result.content);
+        let value; try { value = JSON.parse(result.content); } catch { value = { message: result.content }; }
+        emit('panel-result', { id: m.id, value });
+      } catch (e) { emit('panel-result', { id: m.id, error: e.message }); }
+      return;
+    }
     if (m.type === 'approve-pair') { state.browser = pairing.approve(m.id); await persist(); emit('paired'); }
     else if (m.type === 'create-connection') emit('agent-export', await connections.create(m.name, m.macos ? ['discord', 'notion', 'macos'] : ['discord', 'notion']));
     else if (m.type === 'export-connection') emit('agent-export', await connections.export(m.id));
@@ -161,9 +176,11 @@ lines.on('line', async line => {
     else if (m.type === 'queue-request') { assertTarget(m.target); requests.enqueue(m.connection, isMacApp(m.target) ? m.target : m.target.split(':')[0], m.text, m.target); }
     else if (m.type === 'cancel-request') requests.cancelTarget(m.target);
     else if (m.type === 'enable-mac-app') await macApps.enable(m.app, m.name);
-    else if (m.type === 'disable-mac-app') { await macApps.disable(m.app); requests.cancelTarget(m.app); if (job?.target.key === m.app) job.controller.abort(); }
+    else if (m.type === 'disable-mac-app') { try { if (state.installed[m.app]?.enabled) await installed.disable(m.app); } finally { await macApps.disable(m.app); requests.cancelTarget(m.app); if (job?.target.key === m.app) job.controller.abort(); } }
+    else if (m.type === 'enable-engine') { if (job) throw new Error('Finish or stop the current request first.'); await macApps.enable(m.app, m.name); await installed.enable(m.app); }
     else if (m.type === 'mac-apps') { macApps.status(); await macApps.sync(); }
     else if (m.type === 'undo-panel') { await macApps.invoke('undo_panel', { app: m.app }); emit('reply', { target: m.app, text: 'Restored the previous panel.' }); }
+    else if (m.type === 'undo-engine') { await engines.invoke('undo', { app: m.app }); emit('reply', { target: m.app, text: 'Restored the previous frontend.' }); }
     else if (m.type === 'remove-panel') { await macApps.invoke('remove_panel', { app: m.app }); emit('reply', { target: m.app, text: 'Removed the panel. Undo can restore it.' }); }
     else if (m.type === 'sample-panel') {
       await macApps.enable(m.app, m.name);

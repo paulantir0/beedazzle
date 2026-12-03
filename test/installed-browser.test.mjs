@@ -10,8 +10,10 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { CDP, AppEndpoint, freePort } from '../desktop/cdp.mjs';
 import { NativeMods } from '../desktop/core.mjs';
 import { SAMPLE_PANEL } from '../desktop/mac-apps.mjs';
+import { MacApps } from '../desktop/mac-apps.mjs';
+import { SharedEngines } from '../desktop/engines.mjs';
 
-for (const app of ['notion', 'discord']) test(`${app} real renderer: custom features, app-world logic, interaction, reload, reopen and undo`, { skip: process.env.BEEDAZZLE_BROWSER_TEST !== '1', timeout: 60000 }, async () => {
+for (const app of ['notion', 'discord', 'unfamiliar']) test(`${app} real renderer: custom features, app-world logic, interaction, reload, reopen and undo`, { skip: process.env.BEEDAZZLE_BROWSER_TEST !== '1', timeout: 90000 }, async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'beedazzle-renderer-')), port = await freePort();
   const runtime = await fs.readFile(new URL('../desktop/runtime.js', import.meta.url), 'utf8');
   const child = spawn(process.env.BEEDAZZLE_TEST_CHROME || '/usr/bin/google-chrome', ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--disable-component-update', '--disable-sync', '--remote-debugging-address=127.0.0.1', `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
@@ -26,7 +28,7 @@ for (const app of ['notion', 'discord']) test(`${app} real renderer: custom feat
     }
     assert(version, `Disposable browser did not start: ${errors}`);
     browser = await CDP.connect(version.webSocketDebuggerUrl);
-    const url = app === 'notion' ? 'https://www.notion.so/beedazzle-fixture' : 'https://discord.com/channels/@me';
+    const url = app === 'notion' ? 'https://www.notion.so/beedazzle-fixture' : app === 'discord' ? 'https://discord.com/channels/@me' : 'https://never-seen-before.example/workspace';
     const html = '<!doctype html><meta charset="utf-8"><title>Fixture</title><aside id="sidebar"><button id="page">A page</button></aside><main><h1>My page</h1><div id="editor" contenteditable="true">Keep this document.</div></main>';
     async function window() {
       const { targetId } = await browser.send('Target.createTarget', { url: 'about:blank' });
@@ -45,7 +47,9 @@ for (const app of ['notion', 'discord']) test(`${app} real renderer: custom feat
     async function waitFor(controller, expression) { for (let i = 0; i < 100; i++) { if (await evalIn(controller, expression)) return; await delay(50); } assert.fail(`Renderer condition did not become true: ${expression}`); }
     let page = await window();
     await evalIn(page.controller, 'globalThis.originalEditor=document.querySelector("#editor")');
-    const connect = () => new AppEndpoint(app, { pid: child.pid, port }, runtime, { verify: async pid => pid === child.pid && child.exitCode === null });
+    const engineApp = app === 'unfamiliar' ? 'mac:dev.unfamiliar.Editor' : app;
+    const binding = { pid: child.pid, port, path: '/Applications/Unfamiliar.app' };
+    const connect = () => new AppEndpoint(engineApp, binding, runtime, { verify: async pid => pid === child.pid && child.exitCode === null });
     endpoint = connect();
     const state = { mods: {}, history: {} }; const store = path.join(dir, 'mods.json');
     let mods = new NativeMods(state, async () => fs.writeFile(store, JSON.stringify(state)), (_, name, input) => endpoint.invoke(name, input));
@@ -68,6 +72,23 @@ for (const app of ['notion', 'discord']) test(`${app} real renderer: custom feat
     await endpoint.invoke('act', { operation: 'press', key: 'Escape', window_id });
     const shot = await endpoint.invoke('screenshot_app', { window_id });
     assert.equal(shot.content[0].mimeType, 'image/png'); assert.equal(Buffer.from(shot.content[0].data, 'base64').subarray(1, 4).toString(), 'PNG');
+    if (app === 'unfamiliar') {
+      let version = '1'; const mappingState = { macApps: { [engineApp]: { enabled: true } }, installed: { [engineApp]: { enabled: true, binding } } };
+      const host = async () => ({ bundleID: engineApp.slice(4), runtime: 'electron', version, build: version, path: binding.path, pid: child.pid, accessibility: false });
+      const engine = new SharedEngines({ state: mappingState, persist: async () => {}, host, installed: { info: { [engineApp]: { status: 'ready' } }, invoke: (_, name, args) => endpoint.invoke(name, args) }, mods, macApps: new MacApps({ state: mappingState, persist: async () => {}, host }) });
+      const mapping = { schema: 1, bindings: [{ key: 'open_page', engine: 'dom', operation: 'click', locator: { selector: '#page' } }, { key: 'page_title', engine: 'dom', operation: 'read', locator: { selector: 'h1' } }] };
+      await evalIn(page.controller, 'globalThis.mappedClicks=0;document.querySelector("#page").addEventListener("click",()=>mappedClicks++);');
+      assert(!(await engine.invoke('save_mapping', { app: engineApp, version: 0, mapping: JSON.stringify(mapping) })).isError);
+      assert.equal(await evalIn(page.controller, 'mappedClicks'), 0, 'validation must not click');
+      assert.equal(JSON.parse((await engine.invoke('read_mapping', { app: engineApp, key: 'page_title' })).content).text, 'My page');
+      await engine.invoke('run_mapping', { app: engineApp, key: 'open_page' }); assert.equal(await evalIn(page.controller, 'mappedClicks'), 1);
+      await evalIn(page.controller, 'document.body.append(document.querySelector("#page").cloneNode(true));');
+      await assert.rejects(engine.invoke('run_mapping', { app: engineApp, key: 'open_page' }), /exactly one/);
+      await evalIn(page.controller, 'document.querySelectorAll("#page")[1].remove();');
+      version = '2'; await assert.rejects(engine.invoke('run_mapping', { app: engineApp, key: 'open_page' }), /updated/);
+      assert(!(await engine.invoke('verify_mapping', { app: engineApp })).isError);
+      await engine.invoke('run_mapping', { app: engineApp, key: 'open_page' }); assert.equal(await evalIn(page.controller, 'mappedClicks'), 2);
+    }
     await page.controller.send('Page.reload');
     await waitFor(page.controller, '!!document.querySelector("#new-nav #page") && !!document.querySelector("#feature")');
     assert.equal(await evalIn(page.controller, 'document.querySelector("#feature").textContent'), 'Clicks: 1');

@@ -1,9 +1,17 @@
 import AppKit
+import ApplicationServices
 
 struct InstalledAppSpec {
     let name: String
     let bundleID: String
     static let apps = ["discord": InstalledAppSpec(name: "Discord", bundleID: "com.hnc.Discord"), "notion": InstalledAppSpec(name: "Notion", bundleID: "notion.id")]
+    static func resolve(_ app: String) -> InstalledAppSpec? {
+        if let known = apps[app] { return known }
+        guard app.hasPrefix("mac:"), app.range(of: "^mac:[A-Za-z0-9][A-Za-z0-9.-]{1,240}$", options: .regularExpression) != nil else { return nil }
+        let bundle = String(app.dropFirst(4))
+        let running = NSRunningApplication.runningApplications(withBundleIdentifier: bundle).first { !$0.isTerminated && $0.activationPolicy == .regular }
+        return InstalledAppSpec(name: running?.localizedName ?? bundle, bundleID: bundle)
+    }
 
     func isElectron(_ url: URL) -> Bool {
         guard Bundle(url: url)?.bundleIdentifier == bundleID else { return false }
@@ -37,14 +45,15 @@ struct InstalledAppSpec {
 
 @MainActor
 enum InstalledAppHost {
-    static func inventory() -> [[String: Any]] {
-        InstalledAppSpec.apps.sorted { $0.key < $1.key }.map { app, spec in
+    static func inventory(_ requested: [String] = []) -> [[String: Any]] {
+        Array(Set(Array(InstalledAppSpec.apps.keys) + requested)).sorted().compactMap { app in
+            guard let spec = InstalledAppSpec.resolve(app) else { return nil }
             let url = spec.installedURL(), running = spec.running()
             return ["app": app, "installed": url != nil, "path": url?.path ?? "", "pid": Int(running?.processIdentifier ?? 0)]
         }
     }
     static func launch(app: String, expectedPID: Int, port: Int) async throws -> [String: Any] {
-        guard let spec = InstalledAppSpec.apps[app], (1024...65535).contains(port), let url = spec.installedURL() else {
+        guard let spec = InstalledAppSpec.resolve(app), (1024...65535).contains(port), let url = spec.installedURL() else {
             throw failure("Install the app first, then refresh BeeDazzle.")
         }
         let running = spec.running()
@@ -77,9 +86,15 @@ enum InstalledAppHost {
         return ["pid": Int(launched.processIdentifier), "path": path]
     }
     static func focus(_ app: String) throws {
-        guard let spec = InstalledAppSpec.apps[app], let url = spec.installedURL() else { throw failure("Install the app first.") }
+        guard let spec = InstalledAppSpec.resolve(app), let url = spec.installedURL() else { throw failure("Install the app first.") }
         if let running = spec.running() { running.activate(options: [.activateAllWindows, .activateIgnoringOtherApps]) }
         else { NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration()) }
+    }
+    static func metadata(_ app: String) throws -> [String: Any] {
+        guard let spec = InstalledAppSpec.resolve(app) else { throw failure("Unknown app identifier.") }
+        let running = NSRunningApplication.runningApplications(withBundleIdentifier: spec.bundleID).first { !$0.isTerminated && $0.activationPolicy == .regular }
+        guard let url = running?.bundleURL ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: spec.bundleID), let bundle = Bundle(url: url), bundle.bundleIdentifier == spec.bundleID else { throw failure("Open this installed app first.") }
+        return ["bundleID": spec.bundleID, "name": running?.localizedName ?? spec.name, "path": url.path, "version": bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown", "build": bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "unknown", "runtime": spec.isElectron(url) ? "electron" : "native", "pid": Int(running?.processIdentifier ?? 0), "accessibility": AXIsProcessTrusted()]
     }
     nonisolated static func failure(_ text: String) -> NSError { NSError(domain: "BeeDazzle", code: 1, userInfo: [NSLocalizedDescriptionKey: text]) }
 }
