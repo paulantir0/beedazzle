@@ -1,6 +1,13 @@
 // Runs in a named isolated world (Electron or WebKit). No native bridge is exposed.
-(() => {
-  if (globalThis.BeeDazzleHarness) return;
+(async () => {
+  const version = '0.10.0';
+  const previous = globalThis.BeeDazzleHarness;
+  if (previous?.version === version) return;
+  if (previous) {
+    const result = await previous.invoke('apply_mods', { mods: [] });
+    if (result?.isError) throw new Error('Reconnect the app to update its reconstruction runtime.');
+    previous.dispose?.();
+  }
   const running = new Map();
   const clean = id => {
     const old = running.get(id);
@@ -86,6 +93,7 @@
       throw new Error('Unsupported harness operation.');
     } catch (e) { return { content: e.message || String(e), isError: true }; }
   }
-  globalThis.BeeDazzleHarness = { invoke };
-  if (typeof MutationObserver !== 'undefined') new MutationObserver(keepStyles).observe(document, { childList: true, subtree: true });
+  let observer;
+  globalThis.BeeDazzleHarness = { version, invoke, dispose() { observer?.disconnect(); for (const id of running.keys()) clean(id); delete globalThis.BeeDazzleHarness; } };
+  if (typeof MutationObserver !== 'undefined') { observer = new MutationObserver(keepStyles); observer.observe(document, { childList: true, subtree: true }); }
 })();

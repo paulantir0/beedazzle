@@ -88,3 +88,11 @@ test('reconstruction storage is per-mod and survives cleanup', async () => {
   assert.equal(data.get('beedazzle:mod:a:count'), '2'); assert.equal(data.get('beedazzle:mod:b:count'), '1');
   assert.equal(keyEvent('Meta+Shift+a').modifiers, 12); assert.equal(keyEvent('Enter').text, '\r'); assert.throws(() => keyEvent('Unknown+q'));
 });
+test('upgrading an already-open app replaces its old runtime after cleaning up old changes', async () => {
+  let cleaned = false, disposed = false;
+  const context = vm.createContext({ document: {}, BeeDazzleHarness: { async invoke(name, input) { assert.equal(name, 'apply_mods'); assert.equal(input.mods.length, 0); cleaned = true; return {content:'ok'}; }, dispose() { disposed = true; } } });
+  const runtime = await fs.readFile(new URL('../desktop/runtime.js', import.meta.url), 'utf8');
+  await vm.runInContext(runtime, context);
+  assert(cleaned && disposed); assert.equal(context.BeeDazzleHarness.version, '0.10.0');
+  const same = context.BeeDazzleHarness; await vm.runInContext(runtime, context); assert.equal(context.BeeDazzleHarness, same);
+});
