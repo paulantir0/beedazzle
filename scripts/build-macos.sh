@@ -2,7 +2,10 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="${1:-$ROOT/dist}"
-APP="$OUT/BeeDazzle.app"
+mkdir -p "$OUT"
+STAGE="$(mktemp -d "${TMPDIR:-/tmp}/beedazzle-build.XXXXXX")"
+trap 'rm -rf "$STAGE"' EXIT
+APP="$STAGE/BeeDazzle.app"
 NODE_BIN="${BEEDAZZLE_NODE:-$(command -v node)}"
 ARCH="$(uname -m)"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$OUT/swift-cache"
@@ -26,6 +29,8 @@ codesign --force --sign - "$APP/Contents/Resources/node"
 xattr -d com.apple.FinderInfo "$APP" 2>/dev/null || true
 codesign --force --sign - "$APP"
 node "$ROOT/scripts/pack-extension.mjs" "$OUT/beedazzle-extension.zip"
+xattr -d com.apple.FinderInfo "$APP" 2>/dev/null || true
 codesign --verify --deep --strict "$APP"
 ditto --norsrc --noextattr -c -k --keepParent "$APP" "$OUT/BeeDazzle-macOS-$ARCH.zip"
-echo "Built $APP"
+ditto --norsrc --noextattr "$APP" "$OUT/BeeDazzle.app"
+echo "Built $OUT/BeeDazzle.app"

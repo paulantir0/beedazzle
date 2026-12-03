@@ -37,6 +37,12 @@ test('API-side dispatcher can delete mods and deletion can be undone',async()=>{
   assert(!result.isError);assert.equal(Object.keys(storage.mods).length,0);
   await actions.undoLatest(tab);assert(storage.mods[id]);
 });
+test('a failed CSS enable restores the disabled state', async()=>{
+  reset(); await actions.saveMod({name:'X',matches:['https://example.com/*'],css:'a{}'},tab);
+  const id=Object.keys(storage.mods)[0]; await actions.setEnabled(id,false,tab); failInjection=true;
+  await assert.rejects(actions.setEnabled(id,true,tab),/Tab closed/);
+  assert.equal(storage.mods[id].enabled,false);
+});
 test('companion cannot follow focus to another tab, broaden matches, or edit another site mod',async()=>{
   reset();const target={kind:'browser',tabId:1,origin:'https://example.com'};
   await assert.rejects(scopedBrowserCall({name:'get_page',target,input:{tab_id:2}}),/fixed/);

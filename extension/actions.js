@@ -168,9 +168,10 @@ export async function setEnabled(id, enabled, tab) {
     if (enabled && before.js?.trim() && !userScriptsOn()) throw new Error('Enable Allow User Scripts before enabling this JavaScript change.');
     const mod = { ...before, enabled, updatedAt: Date.now() };
     mods[id] = mod; await putMods(mods);
-    const errors = await registerAll();
+    const registrationErrors = await registerAll();
+    const errors = mod.js?.trim() ? registrationErrors : [];
     if (enabled && tab && await appliesTo(mod, tab)) errors.push(...await applyNow(mod, tab));
-    if (enabled && errors.length && mod.js?.trim()) {
+    if (enabled && errors.length) {
       mods[id] = before; await putMods(mods); await registerAll(); await takeOff(mod);
       throw new Error(errors.join('; '));
     }

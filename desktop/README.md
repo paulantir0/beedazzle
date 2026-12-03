@@ -42,7 +42,7 @@ Native commands travel over the companion's standard input/output, not an unauth
 - Native app compiled for macOS arm64; ad-hoc signature verified.
 - Offline tests cover pairing expiry/origin binding, host checks, MCP validation, relay timeout cleanup, target isolation, revision/undo, rollback, concurrent saves, real child-process output, temporary config cleanup, and CSS persistence without User Scripts.
 - Codex configuration inspected using its real CLI: unrelated MCP servers were disabled for the child configuration. No paid inference was needed for this check.
-- Existing provider checks passed. The legacy full suite requires the MCP SDK and Node 24; it cannot run in the restricted development environment without those dependencies.
+- All 19 new tests and the existing provider checks passed locally. GitHub CI then passed the full legacy suite (bridge, cloud, providers, server API) and the web production build on Node 24. The cloud Mac runner was cancelled before executing; the arm64 app was compiled and packaged locally instead.
 - This environment blocks local listening sockets and automated file-URL previews. A full Chrome → companion → real agent turn and rendered native UI still need the user's local smoke test. Live account authentication and editing have not been verified here.
 - Some providers reject embedded OAuth. Try email sign-in. This version does not promise voice/video, notifications, OAuth popup parity, or every feature of the official desktop apps. Unsupported sign-in flows remain visible blockers.
 
