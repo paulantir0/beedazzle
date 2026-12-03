@@ -39,8 +39,8 @@ Reconstruction JavaScript remains powerful within the page. Agent instructions r
 ## Verification
 
 - The SwiftUI application builds for macOS arm64, and its ad-hoc signature is verified during packaging.
-- Thirty offline checks cover agent scoping, browser persistence, rollback, pairing, real child-process output, installed-app lifecycle, refused quits, restart limits, socket/origin restrictions, isolated-world restoration, and cleanup.
-- `test/installed-browser.test.mjs` runs on GitHub CI against a fresh Chromium profile. All fixture navigations are fulfilled in memory. It checks actual CSS/JS application with CSP, editor-node preservation, full reload, reopening from disk, Undo, world isolation and rejection after foreign navigation. It never signs into a real account.
+- Thirty-one offline checks cover agent scoping, browser persistence, rollback, pairing, real child-process output, installed-app lifecycle, refused quits, restart limits, socket/origin restrictions, isolated-world restoration, and cleanup.
+- The full existing test suite and web production build passed on GitHub CI. `test/installed-browser.test.mjs` also passed there; it runs against a fresh Chromium profile. All fixture navigations are fulfilled in memory. It checks actual CSS/JS application with CSP, editor-node preservation, full reload, reopening from disk, Undo, world isolation and rejection after foreign navigation. It never signs into a real account.
 - The local execution environment blocks listening sockets and automated local GUI previews. This environment cannot complete an installed Discord/Notion → companion → signed-in agent acceptance test. Notion is not installed on the development Mac. Native app compatibility and login-item behavior need the smoke test on the user's Mac; they are not claimed as verified.
 
 Primary API references: [Electron debugging switch](https://www.electronjs.org/docs/latest/api/command-line-switches), [isolated worlds and startup scripts](https://chromedevtools.github.io/devtools-protocol/tot/Page/), [SMAppService](https://developer.apple.com/documentation/servicemanagement/smappservice).

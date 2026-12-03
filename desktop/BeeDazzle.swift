@@ -233,7 +233,17 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24)); field.stringValue = defaultText ?? ""; alert.accessoryView = field
         completionHandler(alert.runModal() == .alertFirstButtonReturn ? field.stringValue : nil)
     }
-    func ask() { let text = prompt.trimmingCharacters(in: .whitespacesAndNewlines); guard !text.isEmpty else { return }; error = ""; replies[key] = "Working on: \(text)"; send(["type":"ask", "target":key,"text":text]); prompt = "" }
+    func ask() {
+        let text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        error = ""
+        if !demo {
+            do { try InstalledAppHost.focus(app) }
+            catch { self.error = error.localizedDescription; return }
+        }
+        replies[key] = "Working on: \(text)"
+        send(["type": "ask", "target": key, "text": text]); prompt = ""
+    }
     func action(_ type: String, name: String? = nil) { error = ""; var m: [String:Any] = ["type":type,"target":key]; if let name { m["name"] = name }; send(m) }
     func revealExtension() { NSWorkspace.shared.activateFileViewerSelecting([resources.appendingPathComponent("extension")]) }
     func installHelp() {
