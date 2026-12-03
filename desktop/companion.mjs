@@ -1,0 +1,147 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import os from 'node:os';
+import http from 'node:http';
+import readline from 'node:readline';
+import { fileURLToPath } from 'node:url';
+import { PORT, secret, equalSecret, allowedOrigin, validHost, Pairing, Relay, NativeMods, rpc, targetOrigin, validateTool } from './core.mjs';
+import { detectAgents, runAgent } from './agents.mjs';
+import { reconstructionPreset } from './presets.mjs';
+
+const root = path.dirname(fileURLToPath(import.meta.url));
+const dataDir = process.env.BEEDAZZLE_DATA_DIR || path.join(os.homedir(), 'Library/Application Support/BeeDazzle');
+await fs.mkdir(path.join(dataDir, 'jobs'), { recursive: true, mode: 0o700 });
+let state = { mods: {}, history: {}, agent: 'codex' };
+try { state = { ...state, ...JSON.parse(await fs.readFile(path.join(dataDir, 'state.json'), 'utf8')) }; } catch (e) { if (e.code !== 'ENOENT') throw e; }
+let persistTail = Promise.resolve();
+const persist = () => {
+  const snapshot = JSON.stringify(state);
+  const write = persistTail.then(async () => {
+    const file = path.join(dataDir, 'state.json');
+    await fs.writeFile(file + '.tmp', snapshot, { mode: 0o600 }); await fs.rename(file + '.tmp', file);
+  });
+  persistTail = write.catch(() => {}); return write;
+};
+const emit = (type, value = {}) => process.stdout.write(JSON.stringify({ type, ...value }) + '\n');
+let agents = [], browserSeen = 0, job = null;
+const nativePending = new Map(), relay = new Relay();
+const emitStatus = () => emit('status', { agents: agents.map(({ binary, ...a }) => a), selectedAgent: state.agent, browserConnected: Date.now() - browserSeen < 8000, busy: !!job });
+const pairing = new Pairing(request => emit('pair', request));
+function nativeCall(target, name, input) {
+  const id = secret();
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { nativePending.delete(id); reject(new Error('The app view did not answer. Open it and try again.')); }, 25000);
+    nativePending.set(id, { resolve, timer }); emit('native', { id, target, name, input });
+  });
+}
+const mods = new NativeMods(state, persist, nativeCall);
+const conversations = new Map();
+
+async function scopedCall(target, name, input) {
+  validateTool(name, input);
+  if (target.kind === 'browser') return relay.call(name, input, target);
+  if (name === 'list_mods') return { content: JSON.stringify(mods.list(target.key)) };
+  if (['save_mod', 'toggle_mod', 'delete_mod'].includes(name)) return mods.change(target.key, name, input);
+  return nativeCall(target.key, name, input);
+}
+function publish(target, text, error = false) {
+  if (target.kind === 'browser') relay.commands.push({ kind: 'reply', text, error });
+  emit('reply', { target: target.key, text, error });
+}
+async function ask(target, text) {
+  if (job) throw new Error('Finish or cancel the current request first.');
+  if (typeof text !== 'string' || !text.trim() || text.length > 8000) throw new Error('Write a request up to 8,000 characters.');
+  const agent = agents.find(a => a.name === state.agent && a.ready) || agents.find(a => a.ready);
+  if (!agent) throw new Error('Sign in to Claude Code or Codex, then click Refresh agents in BeeDazzle.');
+  const token = secret(), controller = new AbortController();
+  const current = { token, target, controller }; job = current; emitStatus();
+  const history = conversations.get(target.key) || [];
+  const prompt = `Target: ${JSON.stringify(target)}\nRecent requests and replies: ${JSON.stringify(history)}\nUser request: ${text}`;
+  runAgent(agent, { url: `http://127.0.0.1:${PORT}/mcp`, token, prompt, jobsDir: path.join(dataDir, 'jobs'), signal: controller.signal }).then(reply => {
+    conversations.set(target.key, [...history, { request: text, reply }].slice(-4)); publish(target, reply);
+  }, e => publish(target, e.message, true)).finally(() => { if (job === current) job = null; emitStatus(); });
+}
+
+async function readJSON(req) {
+  let data = '';
+  for await (const chunk of req) { data += chunk; if (data.length > 2_000_000) throw new Error('Request too large.'); }
+  return JSON.parse(data || '{}');
+}
+const json = (res, code, body) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(body == null ? '' : JSON.stringify(body)); };
+const server = http.createServer(async (req, res) => {
+  const origin = req.headers.origin;
+  if (!validHost(req.headers.host) || !allowedOrigin(origin)) return json(res, 403, { error: 'Local companion access only.' });
+  try {
+    const url = new URL(req.url, `http://127.0.0.1:${PORT}`);
+    if (url.pathname === '/demo' && req.method === 'GET') {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'none'" });
+      return res.end(await fs.readFile(path.join(root, 'web/browser-demo.html')));
+    }
+    if (url.pathname === '/health' && req.method === 'GET') return json(res, 200, { name: 'BeeDazzle', version: '0.8.0' });
+    const extensionOrigin = origin || (/^[a-p]{32}$/.test(req.headers['x-beedazzle-extension'] || '') ? 'chrome-extension://' + req.headers['x-beedazzle-extension'] : null);
+    if (url.pathname.startsWith('/pair/')) {
+      if (!extensionOrigin || req.method !== 'POST' || req.headers['x-beedazzle'] !== '1') return json(res, 403, { error: 'Use the BeeDazzle extension to pair.' });
+      const body = await readJSON(req);
+      if (url.pathname === '/pair/start') return json(res, 200, pairing.start(extensionOrigin));
+      if (url.pathname === '/pair/poll') return json(res, 200, pairing.poll(body.id, extensionOrigin));
+    }
+    if (url.pathname === '/mcp') {
+      if (!job || !equalSecret(req.headers.authorization, `Bearer ${job.token}`) || origin) return json(res, 401, { error: 'Active job token required.' });
+      if (req.method === 'GET' || req.method === 'DELETE') return json(res, 405, { error: 'Stateless JSON transport.' });
+      if (req.method !== 'POST') return json(res, 405, { error: 'POST required.' });
+      const active = job;
+      const result = await rpc(await readJSON(req), (name, args) => {
+        if (job !== active || active.controller.signal.aborted) throw new Error('This job has ended.');
+        return scopedCall(active.target, name, args);
+      });
+      return json(res, result ? 200 : 202, result);
+    }
+    if (!extensionOrigin || extensionOrigin !== state.browser?.origin || !equalSecret(req.headers.authorization, `Bearer ${state.browser?.token}`)) return json(res, 401, { error: 'Pair the extension with BeeDazzle.' });
+    browserSeen = Date.now();
+    if (url.pathname === '/ext/poll' && req.method === 'GET') return json(res, 200, { commands: relay.poll(), busy: !!job, agentReady: agents.some(a => a.ready), agent: state.agent });
+    if (req.method !== 'POST') return json(res, 405, { error: 'POST required.' });
+    const body = await readJSON(req);
+    if (url.pathname === '/ext/result') { relay.result(body.id, body.result); return json(res, 200, { ok: true }); }
+    if (url.pathname === '/ext/chat') {
+      if (!Number.isInteger(body.tab_id)) throw new Error('Choose a browser tab first.');
+      const origin = targetOrigin(body.url);
+      if (origin === 'null') throw new Error('The companion currently supports HTTP and HTTPS websites.');
+      await ask({ kind: 'browser', key: `browser:${body.tab_id}:${origin}`, tabId: body.tab_id, origin, title: String(body.title || '').slice(0, 200) }, body.text);
+      return json(res, 200, { ok: true });
+    }
+    if (url.pathname === '/ext/cancel') { if (job?.target.kind === 'browser') job.controller.abort(); return json(res, 200, { ok: true }); }
+    return json(res, 404, { error: 'Not found.' });
+  } catch (e) { json(res, 400, { error: e.message }); }
+});
+server.on('error', e => emit('error', { text: `Browser connection could not start: ${e.message}. Desktop demos still work.` }));
+server.listen(PORT, '127.0.0.1', () => emit('listening', { port: PORT }));
+
+const lines = readline.createInterface({ input: process.stdin });
+lines.on('line', async line => {
+  try {
+    const m = JSON.parse(line);
+    if (m.type === 'native-result') { const p = nativePending.get(m.id); if (p) { clearTimeout(p.timer); nativePending.delete(m.id); p.resolve(m.result); } return; }
+    if (m.type === 'approve-pair') { state.browser = pairing.approve(m.id); await persist(); emit('paired'); }
+    else if (m.type === 'agents') { agents = await detectAgents(); if (!agents.some(a => a.name === state.agent && a.ready)) state.agent = agents.find(a => a.ready)?.name || 'codex'; emitStatus(); }
+    else if (m.type === 'select-agent') { if (!['codex', 'claude'].includes(m.name)) throw new Error('Unknown agent.'); state.agent = m.name; await persist(); emitStatus(); }
+    else if (m.type === 'ask') { assertTarget(m.target); await ask({ kind: 'native', key: m.target }, m.text); }
+    else if (m.type === 'loaded') { assertTarget(m.target); const r = await nativeCall(m.target, 'apply_mods', { mods: mods.list(m.target) }); if (r.isError) emit('error', { text: r.content }); }
+    else if (m.type === 'undo') { assertTarget(m.target); await mods.undo(m.target); emit('reply', { target: m.target, text: 'Undid the last change.' }); }
+    else if (m.type === 'preset') { assertTarget(m.target); await mods.change(m.target, 'save_mod', preset(m.target, m.name)); emit('reply', { target: m.target, text: 'Applied. Use Undo to restore the previous interface.' }); }
+    else if (m.type === 'reset') { assertTarget(m.target); await mods.commit(m.target, structuredClone(mods.list(m.target)), []); emit('reply', { target: m.target, text: 'Restored the original interface. Undo can bring your changes back.' }); }
+    else if (m.type === 'cancel') job?.controller.abort();
+  } catch (e) { emit('error', { text: e.message }); }
+});
+function assertTarget(target) { if (!/^(notion|discord):(demo|live)$/.test(target)) throw new Error('Unknown app target.'); }
+function preset(target, name) {
+  if (name === 'reconstruct') return reconstructionPreset(target);
+  const notion = target.startsWith('notion:');
+  const css = name === 'focus' ? notion
+    ? '.notion { grid-template-columns:1fr !important } [data-bd-sidebar], .notion-sidebar-container { display: none !important; } [data-bd-document], .notion-page-content { max-width: 760px !important; margin-inline:auto !important; }'
+    : '[data-bd-members], [class*="membersWrap"] { display:none !important; } [data-bd-messages], [class*="chatContent"] { font-size:16px !important; }'
+    : ':root { --bd-accent: #cb9714; --bd-surface: #fffdf4; } [data-bd-document], .notion-page-content { font-family: Georgia,serif !important; line-height:1.85 !important; } [data-bd-app="discord"] { --bd-bg:#222620; --bd-panel:#191d18; --bd-accent:#d4bb77; }';
+  return { name: name === 'focus' ? 'Focus mode' : 'Warm reading', css, js: '' };
+}
+lines.on('close', () => { job?.controller.abort(); relay.close(); server.close(); setTimeout(() => process.exit(0), 1000).unref(); });
+agents = await detectAgents(); if (!agents.some(a => a.name === state.agent && a.ready)) state.agent = agents.find(a => a.ready)?.name || 'codex'; emitStatus();
+setInterval(emitStatus, 5000).unref();

@@ -30,6 +30,28 @@ browser, with every action logged and revocable.
 | **The side panel** | |
 | <img src="docs/screenshots/panel.png" alt="The side panel" width="320"> | |
 
+## New: Mac companion + simple extension setup
+
+The 0.8 preview uses your signed-in **Claude Code or Codex**. No BeeDazzle account, API key, copied token, or global MCP configuration is needed. Start with [the concrete test guide](docs/QUICKSTART.md).
+
+1. Open **BeeDazzle.app**. It detects your agent.
+2. Click **Set up browser extension**. In Chrome, enable Developer mode, click Load unpacked, and choose the extension folder shown in Finder.
+3. Open the extension panel → **Connect to my agent** → approve the matching code in the Mac app. Open a website and ask for a change.
+
+The target is about two minutes **with Chrome and a signed-in agent CLI already installed**. The extension is still unpacked, and the preview app is ad-hoc signed, not notarized. CSS works without Chrome's User Scripts switch; arbitrary JavaScript reconstruction needs that one additional switch.
+
+The same Mac app includes interactive Notion/Discord reconstructions, live official account views, agent-driven DOM reconstruction, saved changes and undo. Installed Notion or Discord apps are not required. Live views use the official web clients in WebKit; this is a new desktop harness, not a complete independent reimplementation of either service. Some OAuth and voice/video flows need further compatibility testing.
+
+Build on macOS with Swift command-line tools and Node 22.13.1+:
+
+```sh
+npm run test:quickstart
+npm run build:macos
+open dist/BeeDazzle.app
+```
+
+Node is bundled into the app, so recipients do not install Node or npm packages. See [desktop/README.md](desktop/README.md) for architecture and verification limits. Existing cloud/API modes remain in advanced settings; the documentation below describes that older path.
+
 ## How it works
 
 ```
@@ -119,3 +141,4 @@ of cursors; the choreography and code here are our own. Design passes used Anthr
 [frontend-design](https://github.com/anthropics/skills) skill, [unslop](https://github.com/heydamir/unslop)
 by Damir Sokolovsky (CC BY 4.0), Vercel's [Web Interface Guidelines](https://github.com/vercel-labs/web-interface-guidelines)
 and Apple's Human Interface Guidelines via [apple-hig-skills](https://github.com/raintree-technology/apple-hig-skills).
+

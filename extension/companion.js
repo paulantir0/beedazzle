@@ -1,0 +1,64 @@
+import { execTool, modsFor, modSummary, activeTab, editable } from './actions.js';
+import { getMods } from './shared.js';
+export const COMPANION = 'http://127.0.0.1:8798';
+export async function companionFetch(route, body) {
+  const { companionToken } = await chrome.storage.local.get('companionToken');
+  const response = await fetch(COMPANION + route, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: { 'content-type': 'application/json', 'x-beedazzle': '1', 'x-beedazzle-extension': chrome.runtime.id, ...(companionToken ? { authorization: `Bearer ${companionToken}` } : {}) },
+    body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(5000), cache: 'no-store',
+  });
+  const data = await response.json();
+  if (!response.ok) { if (response.status === 401) await chrome.storage.local.remove('companionToken'); throw new Error(data.error || 'Companion could not connect.'); }
+  return data;
+}
+
+// Every call is pinned to the exact tab and origin selected when the user sent the request.
+export async function scopedBrowserCall(command) {
+  const { name, input = {}, target } = command;
+  if (!target || target.kind !== 'browser') throw new Error('Invalid target.');
+  const tab = await chrome.tabs.get(target.tabId);
+  if (!editable(tab) || new URL(tab.url).origin !== target.origin) throw new Error('The selected tab navigated to another site. Send a new request there.');
+  const allowed = ['get_page', 'query_page', 'list_mods', 'save_mod', 'toggle_mod', 'delete_mod'];
+  if (!allowed.includes(name)) throw new Error('Tool is not available in the companion.');
+  if ('tab_id' in input || 'matches' in input || 'all' in input) throw new Error('The target is fixed by the user.');
+  const site = new URL(target.origin);
+  const matches = [`${site.protocol}//${site.hostname}/*`];
+  if (input.id) {
+    const mod = (await getMods())[input.id];
+    if (!mod || mod.matches.length !== 1 || mod.matches[0] !== matches[0]) throw new Error('This change belongs to a different site.');
+  }
+  if (name === 'list_mods') return { content: JSON.stringify((await modsFor(tab)).filter(m => m.matches.length === 1 && m.matches[0] === matches[0]).map(modSummary)) };
+  return execTool(name, { ...input, ...(name === 'save_mod' ? { matches } : {}) }, tab);
+}
+
+let polling = false;
+export async function companionLoop({ status, reply, tool }) {
+  if (polling) return;
+  polling = true;
+  try {
+    while (true) {
+      const { brain, companionToken } = await chrome.storage.local.get(['brain', 'companionToken']);
+      if (brain && brain !== 'companion') return;
+      if (!companionToken) { await status({ mode: 'companion', connected: false, agentListening: false, notice: 'Open BeeDazzle on your Mac, then click Connect.' }); return; }
+      try {
+        const data = await companionFetch('/ext/poll');
+        await status({ mode: 'companion', linked: true, connected: true, agentListening: data.agentReady, busy: data.busy, agent: data.agent, notice: data.agentReady ? null : 'Sign in to Claude Code or Codex, then refresh agents in BeeDazzle.' });
+        for (const c of data.commands || []) {
+          if (c.kind === 'reply') { await reply(c.text); continue; }
+          let result;
+          try { result = await scopedBrowserCall(c); } catch (e) { result = { content: e.message, isError: true }; }
+          await tool(c, result);
+          await companionFetch('/ext/result', { id: c.id, result });
+        }
+      } catch (e) { await status({ mode: 'companion', connected: false, agentListening: false, notice: e.message }); return; }
+      await new Promise(r => setTimeout(r, 1000));
+    }
+  } finally { polling = false; }
+}
+export async function companionChat(text, tab) {
+  tab ||= await activeTab('focused');
+  if (!editable(tab)) throw new Error('Open a website or the test page first.');
+  await companionFetch('/ext/chat', { text, tab_id: tab.id, url: tab.url, title: tab.title });
+  return { ok: true, agentListening: true };
+}

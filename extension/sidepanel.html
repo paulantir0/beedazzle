@@ -7,6 +7,7 @@
     <link rel="stylesheet" href="sidepanel.css" />
   </head>
   <body>
+  <a href="quickpanel.html" style="display:block;padding:10px 16px;color:inherit">← Back to simple setup</a>
     <header>
       <div class="brand"><svg width="20" height="20" viewBox="3 3 34 34" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="9" fill="#ffd739"/><path fill="#000" d="M12 10h9c7 0 9 8 3 10 8 2 6 11-2 11H12zm6 4v5h3c3 0 3-5 0-5zm0 9v5h4c3 0 3-5 0-5z"/></svg>BeeDazzle</div>
       <div class="header-actions">
@@ -26,6 +27,7 @@
     <section id="settings" class="settings" hidden>
       <label for="brain">Who answers</label>
       <select id="brain">
+        <option value="companion">My Claude/Codex agent, through the Mac companion</option>
         <option value="cloud">Your agents, through BeeDazzle Cloud</option>
         <option value="local">Your agents, through the local bridge (development)</option>
         <option value="api">A model of your choice, with your own API key</option>
@@ -88,3 +90,4 @@
     <script type="module" src="sidepanel.js"></script>
   </body>
 </html>
+

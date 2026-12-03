@@ -1,0 +1,39 @@
+name: Companion preview
+on:
+  pull_request:
+  push:
+    branches: [main, 'codex/companion-*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm --prefix server ci
+      - run: npm test
+      - run: npm --prefix web ci
+      - run: npm --prefix web run build
+  mac-preview:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.13.1'
+      - run: npm run test:quickstart
+      - run: bash scripts/build-macos.sh
+      - run: codesign --verify --deep --strict dist/BeeDazzle.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BeeDazzle-macOS-preview
+          path: |
+            dist/BeeDazzle-macOS-*.zip
+            dist/beedazzle-extension.zip
+          retention-days: 14

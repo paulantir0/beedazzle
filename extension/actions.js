@@ -1,7 +1,7 @@
 // What BeeDazzle can do in the browser: read and act on tabs, save/apply/switch off mods, and
 // debug pages. Used by the side panel (Claude API mode, the mod list) and by the background
 // worker (agents over the cloud or the local bridge), so nothing here touches the panel's DOM.
-import { getMods, putMods, newModId, registerAll, runInTab, cssCode, jsCode, undoCode } from './shared.js';
+import { getMods, putMods, newModId, registerAll, runInTab, updateCSS, jsCode, undoCode, userScriptsOn } from './shared.js';
 import { pageOutline, pageText, queryPage, findText } from './page-tools.js';
 import { act, captureTab, consoleLog, networkLog, send as cdpSend } from './cdp.js';
 
@@ -51,11 +51,9 @@ export const modSummary = (m) => ({ id: m.id, name: m.name, description: m.descr
 
 export async function applyNow(mod, tab) {
   const errors = [];
-  await runInTab(tab.id, undoCode(mod.id));
-  if (mod.css.trim()) {
-    const r = await runInTab(tab.id, cssCode(mod));
-    if (!r.ok) errors.push(`CSS: ${r.error}`);
-  }
+  if (userScriptsOn()) await runInTab(tab.id, undoCode(mod.id));
+  try { await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: updateCSS, args: [mod.id, mod.css || ''] }); }
+  catch (e) { errors.push(`CSS: ${e.message}`); }
   if (mod.js.trim()) {
     const r = await runInTab(tab.id, jsCode(mod));
     if (!r.ok) errors.push(`JS: ${r.error}`);
@@ -72,14 +70,23 @@ export async function takeOff(mod) {
   } catch {}
   for (const t of tabs) {
     if (mod.js.trim()) chrome.tabs.reload(t.id);
-    else await runInTab(t.id, undoCode(mod.id));
+    else await chrome.scripting.executeScript({ target: { tabId: t.id }, func: updateCSS, args: [mod.id, ''] }).catch(() => {});
   }
 }
 
 export async function saveMod(input, tab) {
+  return navigator.locks.request('beedazzle-mod-edit', () => saveModLocked(input, tab));
+}
+async function remember(before, after) {
+  const { modHistory = [] } = await chrome.storage.local.get('modHistory');
+  await chrome.storage.local.set({ modHistory: [...modHistory, { before, after }].slice(-30) });
+}
+async function saveModLocked(input, tab) {
   const mods = await getMods();
   const existing = input.id ? mods[input.id] : null;
   if (input.id && !existing) return { content: `No saved mod has id "${input.id}". Leave out id to create a new mod.`, isError: true };
+  if (!input.name?.trim() || !Array.isArray(input.matches) || !input.matches.length) return { content: 'A name and at least one site match are required.', isError: true };
+  if (input.js?.trim() && !userScriptsOn()) return { content: 'Enable Allow User Scripts in Chrome → Extensions → BeeDazzle → Details for JavaScript reconstruction. CSS works immediately.', isError: true };
   const now = Date.now();
   const mod = {
     id: existing?.id ?? newModId(),
@@ -102,15 +109,47 @@ export async function saveMod(input, tab) {
   mods[mod.id] = mod;
   await putMods(mods);
   const registerErrors = await registerAll();
-  if (registerErrors.length) return { content: `Saved, but Chrome rejected it: ${registerErrors.join('; ')}`, isError: true };
+  if (registerErrors.length && mod.js.trim()) {
+    if (existing) mods[mod.id] = existing; else delete mods[mod.id];
+    await putMods(mods); await registerAll();
+    return { content: `Change was not saved: ${registerErrors.join('; ')}`, isError: true };
+  }
   if (!here) {
+    await remember(existing, mod);
     return { content: J({ id: mod.id, saved: true, ranOnCurrentTab: false, note: 'The tab does not match these patterns, so nothing changed on it yet.' }) };
   }
   const errors = await applyNow(mod, tab);
-  return { content: J({ id: mod.id, saved: true, ranOnCurrentTab: true, errors }), isError: errors.length > 0 };
+  if (errors.length) {
+    if (existing) mods[mod.id] = existing; else delete mods[mod.id];
+    await putMods(mods); await registerAll();
+    if (existing?.enabled !== false && existing) await applyNow(existing, tab); else await takeOff(mod);
+    return { content: J({ saved: false, rolledBack: true, errors }), isError: true };
+  }
+  await remember(existing, mod);
+  return { content: J({ id: mod.id, saved: true, ranOnCurrentTab: true, errors: [] }) };
+}
+
+export async function undoLatest(tab) {
+  return navigator.locks.request('beedazzle-mod-edit', async () => {
+    const { modHistory = [] } = await chrome.storage.local.get('modHistory');
+    let index = -1;
+    for (let i = modHistory.length - 1; i >= 0; i--) if (await appliesTo(modHistory[i].after || modHistory[i].before, tab)) { index = i; break; }
+    if (index < 0) return { content: 'No changes to undo on this site.', isError: true };
+    const { before, after } = modHistory[index];
+    const mods = await getMods();
+    if (before) mods[before.id] = before; else delete mods[after.id];
+    await putMods(mods); await registerAll();
+    if (after) await takeOff(after);
+    if (before?.enabled !== false && before) await applyNow(before, tab);
+    modHistory.splice(index, 1); await chrome.storage.local.set({ modHistory });
+    return { content: 'Undid the last change on this site.' };
+  });
 }
 
 export async function deleteMod(id) {
+  return navigator.locks.request('beedazzle-mod-edit', () => deleteModLocked(id));
+}
+async function deleteModLocked(id) {
   const mods = await getMods();
   const mod = mods[id];
   if (!mod) return { content: `No saved mod has id "${id}".`, isError: true };
@@ -118,20 +157,27 @@ export async function deleteMod(id) {
   await putMods(mods);
   await registerAll();
   await takeOff(mod);
+  await remember(mod, null);
   return { content: J({ deleted: id, name: mod.name }) };
 }
 
 export async function setEnabled(id, enabled, tab) {
-  const mods = await getMods();
-  const mod = mods[id];
-  if (!mod) return null;
-  mod.enabled = enabled;
-  mod.updatedAt = Date.now();
-  await putMods(mods);
-  await registerAll();
-  if (!enabled) await takeOff(mod);
-  else if (tab && (await appliesTo(mod, tab))) await applyNow(mod, tab);
-  return mod;
+  return navigator.locks.request('beedazzle-mod-edit', async () => {
+    const mods = await getMods(), before = mods[id];
+    if (!before) return null;
+    if (enabled && before.js?.trim() && !userScriptsOn()) throw new Error('Enable Allow User Scripts before enabling this JavaScript change.');
+    const mod = { ...before, enabled, updatedAt: Date.now() };
+    mods[id] = mod; await putMods(mods);
+    const errors = await registerAll();
+    if (enabled && tab && await appliesTo(mod, tab)) errors.push(...await applyNow(mod, tab));
+    if (enabled && errors.length && mod.js?.trim()) {
+      mods[id] = before; await putMods(mods); await registerAll(); await takeOff(mod);
+      throw new Error(errors.join('; '));
+    }
+    if (!enabled) await takeOff(mod);
+    await remember(before, mod);
+    return mod;
+  });
 }
 
 const inPage = async (tab, func, ...args) => (await chrome.scripting.executeScript({ target: { tabId: tab.id }, func, args }))[0]?.result;
@@ -167,6 +213,11 @@ function loaded(tabId, ms = 15000) {
 // Page tools: the ones that act on one tab.
 export async function execTool(name, input, tab) {
   switch (name) {
+    case 'delete_mod': return deleteMod(input.id);
+    case 'toggle_mod': {
+      const mod = await setEnabled(input.id, input.enabled, tab);
+      return mod ? { content: J({ id: mod.id, enabled: mod.enabled }) } : { content: 'Mod not found.', isError: true };
+    }
     case 'get_page':
       try {
         return { content: await readPage(tab, input) };
@@ -329,3 +380,4 @@ export function describeResult(name, input, content, isError) {
   if (name === 'delete_mod') return `Removed “${data.name ?? 'change'}”`;
   return (LABELS[name]?.(input) ?? [name, name])[1];
 }
+

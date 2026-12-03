@@ -1,0 +1,11 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BeeDazzle</title><link rel="stylesheet" href="quickpanel.css"></head>
+<body><header><span class="brand">B</span><strong>BeeDazzle</strong><a href="sidepanel.html" title="Advanced settings">Settings</a></header>
+<main><p class="eyebrow">YOUR WEB, YOUR WAY</p><h1>What would you<br>change here?</h1>
+<section id="setup"><div class="step"><span>1</span><div><b>Open BeeDazzle on your Mac</b><p>It uses your signed-in Claude Code or Codex.</p><a href="https://github.com/paulantir0/beedazzle" target="_blank">Get the Mac companion</a></div></div><div class="step"><span>2</span><div><b>Connect once</b><p id="pair-help">No API keys or configuration files.</p><button id="connect">Connect to my agent</button></div></div></section>
+<div class="status" role="status"><i id="dot"></i><span id="status">Checking your Mac companion…</span></div>
+<form id="ask"><label class="sr-only" for="prompt">Describe a change</label><textarea id="prompt" rows="3" placeholder="Make this page calm and easier to read…" maxlength="8000"></textarea><div class="form-actions"><span id="site">Current website</span><button type="submit" id="send">Change this page ↗</button></div></form>
+<div class="row"><button class="quiet" id="undo">↶ Undo last change</button><button class="quiet" id="cancel" hidden>Stop agent</button></div>
+<details><summary>Try it in 10 seconds</summary><p>Open the test page, then click a preset. Presets work without an agent; custom requests use yours.</p><button class="quiet" id="demo">Open test page ↗</button><div class="row"><button class="chip" data-preset="calm">Calm colors</button><button class="chip" data-preset="focus">Hide clutter</button></div></details>
+<p id="error" role="alert"></p><section id="log" aria-live="polite"></section><section><h2>Changes on this site</h2><div id="mods"></div></section>
+<footer>Only the website you ask about is shared with your agent. <a href="welcome.html" target="_blank">Setup help</a></footer></main>
+<script src="quickpanel.js" type="module"></script></body></html>

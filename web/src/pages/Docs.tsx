@@ -14,7 +14,7 @@ import { setTitle } from '../lib/title'
 import '../styles/docs.css'
 
 export const DOC_TOC: { id: string; label: string; sub?: boolean }[] = [
-  { id: 'install', label: 'Install the extension' },
+  { id: 'install', label: 'Quick setup on Mac' },
   { id: 'connect', label: 'Connect an agent' },
   { id: 'claude-code', label: 'Claude Code', sub: true },
   { id: 'codex', label: 'Codex', sub: true },
@@ -87,8 +87,7 @@ const TROUBLE: { sign: string; fix: ReactNode }[] = [
     sign: 'An agent saves a change but the page stays the same, or the side panel says “One more step”.',
     fix: (
       <>
-        Allow User Scripts is off. Agents can still read and click, but the changes they save won’t load. Open <code>chrome://extensions</code>, choose Details under
-        BeeDazzle and turn it on.
+        CSS changes work immediately. JavaScript reconstruction needs Allow User Scripts: open <code>chrome://extensions</code>, choose Details under BeeDazzle and turn it on, then retry the request.
       </>
     ),
   },
@@ -305,54 +304,28 @@ export function DocsContent({ activeSection }: { activeSection?: string }) {
         <div className="docs-body">
           {/* ---- install ---- */}
           <section className="docs-sec" id="install" hidden={activeSection !== undefined && activeSection !== 'install'} role={activeSection ? 'tabpanel' : undefined} tabIndex={activeSection ? 0 : undefined} aria-labelledby={activeSection ? 'tab-install' : 'install-title'}>
-            <h2 id="install-title" className="docs-h2">
-              Install the extension
-            </h2>
-            <p className="docs-lede">
-              Agents work through your browser, so each Chrome profile you want them to use needs the extension, linked to your account. It needs Chrome 135 or
-              newer.
-            </p>
+            <h2 id="install-title" className="docs-h2">Quick setup on Mac</h2>
+            <p className="docs-lede">The 0.8 companion preview uses your signed-in Claude Code or Codex. Open the app, connect once, and ask. No BeeDazzle account, API key or configuration file.</p>
             <div className="docs-tile">
               <ol className="docs-steps">
-                <li>
-                  <Link to="/signin">Sign in</Link> with your email. You get a code by email; there is no password. The dashboard opens on Setup, a checklist that
-                  ticks each step off as soon as it’s done.
-                </li>
-                <li>
-                  On Setup, choose <b>Download extension</b>. BeeDazzle isn’t in the Chrome Web Store yet, so it installs as an unpacked extension. Unzip it
-                  somewhere it can stay, like your Documents folder.
-                </li>
-                <li>
-                  Open the extensions page in Chrome, turn on <b>Developer mode</b> in the top right, choose <b>Load unpacked</b> and pick the unzipped folder.
-                  <CopyLine text="chrome://extensions" note="Chrome won’t open this from a link, so paste it into the address bar." />
-                </li>
-                <li>
-                  A tab opens here with a code and the question “Link this browser?”. Check the code matches the one in the extension, then choose <b>Approve</b>.
-                </li>
-                <li>
-                  Back on the extensions page, choose <b>Details</b> under BeeDazzle and turn on <b>Allow User Scripts</b>. Chrome asks for this before any
-                  extension can run code on pages. Without it, agents can still read and click, but the changes they save won’t load.
-                </li>
+                <li>Open <b>BeeDazzle.app</b>. It detects your existing agent. If it is not signed in, complete the agent’s own sign-in, then click <b>Refresh agents</b>.</li>
+                <li>Click <b>Set up browser extension</b>. In Chrome, turn on <b>Developer mode</b>, choose <b>Load unpacked</b>, and select the extension folder shown in Finder.<CopyLine text="chrome://extensions" /></li>
+                <li>Open the extension, click <b>Connect to my agent</b>, and approve the matching code in the Mac app.</li>
+                <li>Open a website and ask for a change. Use <b>Undo last change</b> to restore it. The panel includes a local test page and instant presets.</li>
               </ol>
             </div>
-            <p className="docs-note">
-              Another Chrome profile or computer: install the extension there too, open its side panel, open settings and choose <b>Link this browser</b>.
-            </p>
-            <div className="docs-actions">
-              <Link className="docs-pill" to="/dashboard/setup">
-                Open Setup
-              </Link>
-            </div>
+            <p className="docs-note">Target setup: about two minutes with Chrome and a signed-in agent CLI already installed. The preview is not yet notarized or in the Chrome Web Store. CSS works immediately; JavaScript reconstruction additionally needs <b>Allow User Scripts</b> in the extension’s Details.</p>
+            <div className="docs-actions"><a className="docs-pill" href="https://github.com/paulantir0/beedazzle/blob/main/docs/QUICKSTART.md" target="_blank" rel="noreferrer">Preview build &amp; test guide</a></div>
+            <p className="docs-note">The Mac app also contains reconstructed Notion and Discord demos and live account views. Existing Cloud and API-key connections remain available under advanced settings; their setup is documented below.</p>
           </section>
 
           {/* ---- connect ---- */}
           <section className="docs-sec" id="connect" hidden={activeSection !== undefined && activeSection !== 'connect'} role={activeSection ? 'tabpanel' : undefined} tabIndex={activeSection ? 0 : undefined} aria-labelledby={activeSection ? 'tab-connect' : 'connect-title'}>
             <h2 id="connect-title" className="docs-h2">
-              Connect an agent
+              Advanced: connect through BeeDazzle Cloud
             </h2>
             <p className="docs-lede">
-              The quick way, for Claude Code, Codex, Gemini CLI, Cursor or any agent that runs on your machine: paste one prompt into it. The dashboard writes the
-              prompt with your token in it, so that is where you copy it from.
+              Using the Mac companion above? Your agent is already connected. These instructions are for the separate hosted Cloud mode, including other agents and computers. In the extension’s advanced settings, choose BeeDazzle Cloud and link the browser first. Then copy the agent setup prompt from the dashboard.
             </p>
             <div className="docs-tile">
               <ol className="docs-steps">
@@ -587,8 +560,7 @@ export function DocsContent({ activeSection }: { activeSection?: string }) {
             </h2>
             <p className="docs-lede">
               No agent? The side panel can talk to a model directly with your own API key from Anthropic, OpenAI, Google or OpenRouter (which reaches hundreds of
-              models with one key). Allow User Scripts still has to be on, as in{' '}
-              <a href="#install">Install the extension</a>.
+              models with one key). CSS changes work immediately; JavaScript reconstruction needs Allow User Scripts.
             </p>
             <div className="docs-tile">
               <ol className="docs-steps">
@@ -645,3 +617,4 @@ export function DocsContent({ activeSection }: { activeSection?: string }) {
         </div>
   )
 }
+

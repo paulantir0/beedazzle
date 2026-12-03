@@ -13,7 +13,7 @@ const $ = (id) => document.getElementById(id);
 const J = JSON.stringify;
 
 const state = {
-  brain: 'cloud',        // 'cloud' or 'local': the user's agents answer (through BeeDazzle Cloud or the local bridge); 'api': a model with the user's key
+  brain: 'companion',        // 'cloud' or 'local': the user's agents answer (through BeeDazzle Cloud or the local bridge); 'api': a model with the user's key
   bridge: null,          // { connected, agentListening } as reported by the background worker
   waiting: null,         // the "waiting for the agent" line in local mode
   rendered: new Map(),   // local-agent log entry id -> its element in the chat
@@ -224,7 +224,7 @@ function renderAgentStatus() {
   let text;
   if (!s) [tone, text] = ['', 'Connecting…'];
   else if (cloud && !s.linked) [tone, text] = ['bad', 'This browser isn\'t linked yet: open settings to link it'];
-  else if (!s.connected) [tone, text] = ['bad', cloud ? 'Reconnecting to BeeDazzle…' : 'Bridge not running: npm run bridge'];
+  else if (!s.connected) [tone, text] = ['bad', state.brain === 'companion' ? 'Open the Mac companion and connect from the simple panel' : cloud ? 'Reconnecting to BeeDazzle…' : 'Bridge not running: npm run bridge'];
   else if (s.agentListening) [tone, text] = ['ok', cloud ? `Connected${s.email ? ` as ${s.email}` : ''}. Your agent is listening` : 'Local agent connected'];
   else [tone, text] = ['warn', cloud ? `Connected${s.email ? ` as ${s.email}` : ''}. No agent listening right now` : 'Bridge running, no agent listening yet'];
   el.className = `agent-status ${tone}`;
@@ -459,7 +459,7 @@ async function loadSettings() {
   state.provider = api.provider;
   state.keys = api.keys;
   state.models = api.models;
-  state.brain = ['api', 'local'].includes(s.brain) ? s.brain : 'cloud';
+  state.brain = ['api', 'local', 'cloud', 'companion'].includes(s.brain) ? s.brain : 'companion';
   draft.keys = { ...api.keys };
   draft.models = { ...api.models };
   $('brain').value = state.brain;
@@ -474,7 +474,7 @@ async function saveSettings() {
   state.provider = draft.provider;
   state.keys = Object.fromEntries(Object.entries(draft.keys).filter(([, k]) => k));
   state.models = { ...draft.models };
-  state.brain = ['api', 'local'].includes($('brain').value) ? $('brain').value : 'cloud';
+  state.brain = ['api', 'local', 'cloud', 'companion'].includes($('brain').value) ? $('brain').value : 'companion';
   await chrome.storage.local.set({ provider: state.provider, apiKeys: state.keys, models: state.models, brain: state.brain });
   // Before 0.6 the Claude key and model were kept here; they now live in apiKeys and models.
   await chrome.storage.local.remove(['apiKey', 'model']);
@@ -513,7 +513,7 @@ async function init() {
   $('save-settings').addEventListener('click', saveSettings);
   $('link').addEventListener('click', async () => {
     $('link').disabled = true;
-    await chrome.storage.local.set({ brain: 'cloud' });
+    await chrome.storage.local.set({ brain: 'companion' });
     const r = await chrome.runtime.sendMessage({ type: 'tamperagent-link' }).catch((e) => ({ ok: false, error: String(e?.message || e) }));
     $('link').disabled = false;
     if (r?.ok === false) $('cloud-state').textContent = `Couldn't start linking: ${r.error}`;
@@ -583,3 +583,4 @@ async function init() {
 }
 
 init();
+
