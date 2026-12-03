@@ -13,8 +13,19 @@ globalThis.chrome={
 };
 const actions=await import('../extension/actions.js');
 const shared=await import('../extension/shared.js');
-const {scopedBrowserCall}=await import('../extension/companion.js');
+const {scopedBrowserCall,currentBrowserTarget}=await import('../extension/companion.js');
 function reset(){storage={};injections=[];failInjection=false;tab={id:1,url:'https://example.com/article',title:'Example'};delete chrome.userScripts;}
+test('Chrome side-toggle selection uses the existing website and saves inline without creating a window',async()=>{
+  reset();let newWindows=0;
+  chrome.windows={getAll:async()=>[{focused:true,tabs:[{...tab,active:true}]}],create:async()=>{newWindows++;}};
+  const selected=JSON.parse((await currentBrowserTarget()).content);
+  assert.equal(selected.tab_id,1);assert.equal(selected.protocol,'beedazzle-browser-1');
+  const target={kind:'browser',tabId:selected.tab_id,origin:new URL(selected.url).origin};
+  await scopedBrowserCall({name:'save_mod',target,input:{name:'Inline',css:'body{background:ivory}'}});
+  assert.equal(injections.at(-1).target.tabId,1);assert.equal(newWindows,0);
+  assert(!(await scopedBrowserCall({name:'undo',target,input:{}})).isError);
+  tab.url='chrome://settings';await assert.rejects(currentBrowserTarget(),/regular website/);
+});
 test('CSS saves and runs with no chrome.userScripts API; undo restores original',async()=>{
   reset();assert.deepEqual(await shared.registerAll(),[]);
   const result=await actions.saveMod({name:'Paper',matches:['https://example.com/*'],css:'body{background:ivory}'},tab);

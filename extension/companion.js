@@ -1,4 +1,4 @@
-import { execTool, modsFor, modSummary, activeTab, editable } from './actions.js';
+import { execTool, modsFor, modSummary, activeTab, editable, undoLatest } from './actions.js';
 import { getMods } from './shared.js';
 export const COMPANION = 'http://127.0.0.1:8798';
 export async function companionFetch(route, body) {
@@ -19,9 +19,10 @@ export async function scopedBrowserCall(command) {
   if (!target || target.kind !== 'browser') throw new Error('Invalid target.');
   const tab = await chrome.tabs.get(target.tabId);
   if (!editable(tab) || new URL(tab.url).origin !== target.origin) throw new Error('The selected tab navigated to another site. Send a new request there.');
-  const allowed = ['get_page', 'query_page', 'list_mods', 'save_mod', 'toggle_mod', 'delete_mod'];
+  const allowed = ['get_page', 'query_page', 'list_mods', 'save_mod', 'toggle_mod', 'delete_mod', 'undo'];
   if (!allowed.includes(name)) throw new Error('Tool is not available in the companion.');
   if ('tab_id' in input || 'matches' in input || 'all' in input) throw new Error('The target is fixed by the user.');
+  if (name === 'undo') return undoLatest(tab);
   const site = new URL(target.origin);
   const matches = [`${site.protocol}//${site.hostname}/*`];
   if (input.id) {
@@ -30,6 +31,12 @@ export async function scopedBrowserCall(command) {
   }
   if (name === 'list_mods') return { content: JSON.stringify((await modsFor(tab)).filter(m => m.matches.length === 1 && m.matches[0] === matches[0]).map(modSummary)) };
   return execTool(name, { ...input, ...(name === 'save_mod' ? { matches } : {}) }, tab);
+}
+
+export async function currentBrowserTarget() {
+  const tab = await activeTab('focused');
+  if (!editable(tab) || !/^https?:/.test(tab.url)) throw new Error('Open a regular website, not Chrome settings or the Web Store.');
+  return { content: JSON.stringify({ protocol: 'beedazzle-browser-1', tab_id: tab.id, url: tab.url, title: tab.title }) };
 }
 
 let polling = false;
@@ -47,8 +54,8 @@ export async function companionLoop({ status, reply, tool }) {
         for (const c of data.commands || []) {
           if (c.kind === 'reply') { await reply(c.text); continue; }
           let result;
-          try { result = await scopedBrowserCall(c); } catch (e) { result = { content: e.message, isError: true }; }
-          await tool(c, result);
+          try { result = await (c.name === '__current_tab' ? currentBrowserTarget() : scopedBrowserCall(c)); } catch (e) { result = { content: e.message, isError: true }; }
+          if (c.name !== '__current_tab') await tool(c, result);
           await companionFetch('/ext/result', { id: c.id, result });
         }
       } catch (e) { await status({ mode: 'companion', connected: false, agentListening: false, notice: e.message }); return; }

@@ -1,11 +1,11 @@
-# Shared engines and agent-generated mappings · 0.12
+# Shared engines and agent-generated mappings · 0.13
 
 BeeDazzle now detects runtime capabilities instead of requiring a hand-written integration for every app. The agent inspects the app, generates named control bindings, validates them without clicking, and saves them for later use.
 
 ## Try an unfamiliar app
 
-1. Quit the older BeeDazzle and open 0.12. Switch to an ordinary Mac app and click its yellow side tab.
-2. For an Electron app, **App interface → Enable & reopen** connects the shared frontend engine. For a native app, **Enable for this app** enables Accessibility and companion panels. Grant Accessibility through **Allow app controls…** when needed.
+1. Quit the older BeeDazzle and open 0.13. Switch to an ordinary Mac app and click its yellow side tab.
+2. For an Electron app, **Enable & reopen** connects the shared frontend engine. For a native app, **Enable for this app** enables Accessibility and companion panels. Grant Accessibility through **Allow app controls…** when needed.
 3. Select your locally signed-in Codex or Claude Code subscription. Type: **“Inspect this app. Add a small panel with shortcuts to two existing controls you can verify. Generate and save reusable mappings, check them without performing actions, and wire the buttons to those mappings. Don’t edit documents or send messages.”**
 4. The agent should call `discover_app`, inspect, read `get_mapping`, then `save_mapping`. It should report any unavailable controls instead of inventing a selector. It can save panel UI using `BeeDazzle.run(key)` for a clicked control and `BeeDazzle.read(key)` for a read-only value.
 5. Use a mapped button, close/reopen the target app, and try it again. Mappings resolve the current control rather than reusing the old process’s element IDs. If the app version changes, the agent must run `verify_mapping` before mapped actions work again.
@@ -18,9 +18,10 @@ For direct layout changes in an unfamiliar Electron app, ask: **“Inspect this 
 | --- | --- | --- | --- |
 | DOM | Electron framework in the selected bundle plus a verified local renderer endpoint | Read DOM, CSS/JS reconstruction, main-world integration, screenshots, input, persistent mods and DOM mappings | User explicitly enables/reopens the app. Uses the owning process and its captured frontend scope. No binary patching or security switches. |
 | Accessibility | macOS AX controls in the enabled bundle’s current process | Inspect native UI; map labels/identifiers, actions and editable values; run named controls | Requires macOS permission. Missing, protected, disabled, ambiguous or incompletely inspected controls fail closed. |
+| Native reconstruction | Verified Accessibility region plus a borderless WebKit surface | Rebuild a region over the app window; live reads/actions through mappings; persistence, Escape and Undo | Does not rewrite native views; missing/ambiguous regions leave the original visible. See [native reconstruction](NATIVE-RECONSTRUCTION.md). |
 | Companion panel | BeeDazzle’s separate WebKit panel associated with an enabled app | Persistent local HTML/CSS/JS UI, storage, read bindings and user-clicked mapped actions | Additional UI, not arbitrary rewriting of Cocoa/SwiftUI internals. No network access or file navigation from the panel. |
 
-Native WebKit apps can use the Accessibility/panel engines where controls are exposed. This release does not inject into arbitrary third-party WKWebViews. Unknown frameworks, games and custom-drawn canvases may expose little or no usable control structure. A shared engine removes the app-name whitelist; it cannot guarantee every possible change in every application.
+Native WebKit apps can use the Accessibility/reconstruction/panel engines where controls are exposed. This release does not inject into arbitrary third-party WKWebViews. Unknown frameworks, games and custom-drawn canvases may expose little or no usable control structure. A shared engine removes the app-name whitelist; it cannot guarantee every possible change in every application.
 
 ## Mapping lifecycle
 

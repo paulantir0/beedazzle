@@ -59,6 +59,43 @@ test('mapping edits preserve history, reject stale writers, and roll back disk e
   assert(!(await engines.invoke('verify_mapping', { app })).isError);
   state.macApps[app].enabled = false; await assert.rejects(engines.invoke('run_mapping', { app, key: 'open_search' }), /Enable/);
 });
+test('native reconstruction persists a verified semantic region and survives relaunch with Undo', async () => {
+  const { engines, source, state, actions, writes } = fixture();
+  const region = { key: 'sidebar', engine: 'accessibility', operation: 'read', locator: { identifier: 'sidebar' } };
+  source.snapshot.elements.push({ id: 'temporary-region', identifier: 'sidebar', role: 'AXGroup', frame: { x: 100, y: 150, width: 240, height: 500 } });
+  await engines.invoke('save_mapping', { app, version: 0, mapping: JSON.stringify({ schema: 1, bindings: [binding, region] }) });
+  const design = { app, version: 0, name: 'Compact sidebar', anchor: 'sidebar', html: '<button id="search">Search</button>', js: 'document.querySelector("#search").onclick=()=>BeeDazzle.run("open_search");' };
+  await engines.invoke('save_surface', design);
+  assert.equal(state.panels[app].mode, 'surface'); assert.equal(state.panels[app].anchor.identity.version, '1');
+  assert.deepEqual(state.panels[app].anchor.locator, { identifier: 'sidebar' });
+  assert(!JSON.stringify(state.panels[app]).includes('temporary-region')); assert(!('frame' in state.panels[app].anchor));
+  assert.equal(actions.length, 0);
+  const restored = new MacApps({ state: structuredClone(writes.at(-1)), persist: async () => {}, host: async () => ({}) });
+  assert.equal(restored.get(app).panel.mode, 'surface');
+  source.pid = 200; source.snapshot.elements.at(-1).id = 'new-region';
+  await engines.invoke('save_surface', { ...design, version: 1, name: 'New sidebar' });
+  await engines.invoke('undo_panel', { app }); assert.equal(state.panels[app].name, 'Compact sidebar');
+  await engines.invoke('undo_panel', { app }); assert.equal(state.panels[app], null);
+});
+test('native reconstruction rejects missing bounds, action anchors, stale saves and app changes', async () => {
+  const { engines, source, state } = fixture();
+  await engines.invoke('save_mapping', { app, version: 0, mapping: JSON.stringify(mapping) });
+  const design = { app, version: 0, name: 'Rebuilt control', anchor: 'open_search', html: '<p>New design</p>' };
+  await assert.rejects(engines.invoke('save_surface', design), /read mapping/);
+  await engines.invoke('save_mapping', { app, version: 1, mapping: JSON.stringify({ schema: 1, bindings: [{ ...binding, key: 'region', operation: 'read', action: undefined }] }) });
+  design.anchor = 'region';
+  await assert.rejects(engines.invoke('save_surface', design), /bounds/);
+  source.snapshot.elements[0].frame = { x: 0, y: 0, width: 300, height: 200 };
+  await engines.invoke('save_surface', design);
+  await assert.rejects(engines.invoke('save_surface', design), /design changed/);
+  source.version = '2'; await assert.rejects(engines.invoke('save_surface', { ...design, version: 1 }), /updated/);
+  assert.equal(state.panels[app].anchor.identity.version, '1');
+  source.version = '1'; source.snapshot.truncated = true;
+  await assert.rejects(engines.invoke('save_surface', { ...design, version: 1 }), /truncated/);
+  source.snapshot.truncated = false; source.failDisk = true;
+  await assert.rejects(engines.invoke('save_surface', { ...design, version: 1 }), /disk full/);
+  assert.equal(state.panelVersions[app], 1);
+});
 test('an app restarting during resolution never receives a mapped action', async () => {
   const { engines, source, actions } = fixture(); await engines.invoke('save_mapping', { app, version: 0, mapping: JSON.stringify(mapping) });
   const probe = engines.mappings.probe;

@@ -18,7 +18,11 @@ for size in 16 32 128 256 512; do
   sips -s format png -z "$retina" "$retina" "$ROOT/desktop/assets/BeeDazzle.png" --out "$ICONSET/icon_${size}x${size}@2x.png" >/dev/null
 done
 "$NODE_BIN" "$ROOT/scripts/pack-macos-icon.mjs" "$ICONSET" "$APP/Contents/Resources/BeeDazzle.icns"
-swiftc -swift-version 5 -parse-as-library -O -module-cache-path "$OUT/swift-cache" -target "${ARCH}-apple-macos13.0" -framework SwiftUI -framework WebKit -framework AppKit -framework ServiceManagement -framework ApplicationServices "$ROOT"/desktop/*.swift -o "$APP/Contents/MacOS/BeeDazzle"
+# Compile a stable source snapshot; workspace sync can otherwise change mtimes
+# while the Swift frontend is reading a file.
+mkdir -p "$STAGE/Sources"
+cp "$ROOT"/desktop/*.swift "$STAGE/Sources/"
+swiftc -swift-version 5 -parse-as-library -O -module-cache-path "$OUT/swift-cache" -target "${ARCH}-apple-macos13.0" -framework SwiftUI -framework WebKit -framework AppKit -framework ServiceManagement -framework ApplicationServices -framework PDFKit -framework ImageIO "$STAGE"/Sources/*.swift -o "$APP/Contents/MacOS/BeeDazzle"
 if lipo -info "$NODE_BIN" | grep -q 'Architectures in the fat file'; then
   lipo "$NODE_BIN" -thin "$ARCH" -output "$APP/Contents/Resources/node"
 else
@@ -30,7 +34,7 @@ cp -R "$ROOT/extension" "$APP/Contents/Resources/"
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict><key>CFBundleExecutable</key><string>BeeDazzle</string><key>CFBundleIdentifier</key><string>app.beedazzle.harness</string><key>CFBundleName</key><string>BeeDazzle</string><key>CFBundleIconFile</key><string>BeeDazzle.icns</string><key>CFBundleShortVersionString</key><string>0.12.1</string><key>CFBundleVersion</key><string>13</string><key>CFBundlePackageType</key><string>APPL</string><key>LSMinimumSystemVersion</key><string>13.0</string><key>NSHighResolutionCapable</key><true/><key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict></dict></plist>
+<plist version="1.0"><dict><key>CFBundleExecutable</key><string>BeeDazzle</string><key>CFBundleIdentifier</key><string>app.beedazzle.harness</string><key>CFBundleName</key><string>BeeDazzle</string><key>CFBundleIconFile</key><string>BeeDazzle.icns</string><key>CFBundleShortVersionString</key><string>0.13.0</string><key>CFBundleVersion</key><string>14</string><key>CFBundlePackageType</key><string>APPL</string><key>LSMinimumSystemVersion</key><string>13.0</string><key>NSHighResolutionCapable</key><true/><key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict></dict></plist>
 PLIST
 # Finder may tag a newly created .app; this metadata is not part of the signed bundle.
 xattr -d com.apple.FinderInfo "$APP" 2>/dev/null || true

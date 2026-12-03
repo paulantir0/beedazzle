@@ -4,6 +4,7 @@ import os from 'node:os';
 import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { MAPPING_INSTRUCTIONS } from './mappings.mjs';
+import { ATTACHMENT_INSTRUCTIONS } from './attachments.mjs';
 const exec = promisify(execFile);
 // No wall-clock deadline. Stop/companion shutdown still terminate this child.
 export function subscriptionEnvironment(base = process.env) {
@@ -59,7 +60,7 @@ export async function runAgent(agent, { url, token, prompt, jobsDir, signal }) {
   await fs.chmod(dir, 0o700);
   try {
     await fs.writeFile(path.join(dir, 'mcp.json'), JSON.stringify({ mcpServers: { beedazzle: { type: 'http', url, headers: { Authorization: `Bearer ${token}` } } } }), { mode: 0o600 });
-    const spec = launchSpec(agent, { url, token, dir, prompt: `${INSTRUCTIONS}\n\n${prompt}` });
+    const spec = launchSpec(agent, { url, token, dir, prompt: `${INSTRUCTIONS}\n${ATTACHMENT_INSTRUCTIONS}\n\n${prompt}` });
     const env = { ...subscriptionEnvironment(), BEEDAZZLE_JOB_TOKEN: token };
     if (signal?.aborted) throw new Error('Request cancelled.');
     let output = '', errors = '';

@@ -67,7 +67,7 @@ test('the real companion routes side-toggle requests, native panels, revocation 
       const m = JSON.parse(line); messages.push(m);
       if (m.type === 'host') {
         hostCalls.push(m);
-        send({ type: 'host-result', id: m.id, result: m.name === 'inventory' ? { apps: [] } : m.name === 'engine-discover' ? { bundleID: 'com.apple.TextEdit', runtime: 'native', version: '1', build: '1', path: '/Applications/TextEdit.app', pid: 123, accessibility: true } : m.name === 'mac-inspect_app' ? { app: m.input.app, elements: [{ id: 'fixture', role: 'AXButton', identifier: 'search', title: 'Search', actions: ['AXPress'] }], truncated: false } : { ok: true } });
+        send({ type: 'host-result', id: m.id, result: m.name === 'inventory' ? { apps: [] } : m.name === 'engine-discover' ? { bundleID: 'com.apple.TextEdit', runtime: 'native', version: '1', build: '1', path: '/Applications/TextEdit.app', pid: 123, accessibility: true } : m.name === 'mac-inspect_app' ? { app: m.input.app, elements: [{ id: 'fixture', role: 'AXButton', identifier: 'search', title: 'Search', actions: ['AXPress'], frame: { x: 100, y: 100, width: 300, height: 200 } }], truncated: false } : { ok: true } });
       }
       for (let i = waiters.length - 1; i >= 0; i--) if (waiters[i].predicate(m)) { const w = waiters.splice(i, 1)[0]; w.resolve(m); }
     });
@@ -97,17 +97,51 @@ test('the real companion routes side-toggle requests, native panels, revocation 
     const panelRead = await wait(m => m.type === 'panel-result' && m.id === 'panel-read'); assert.equal(panelRead.value.title, 'Search');
     send({ type: 'panel-tool', id: 'no-read-action', app: target, name: 'read_mapping', input: { key: 'search' } });
     assert((await wait(m => m.type === 'panel-result' && m.id === 'no-read-action')).error.includes('cannot perform'));
-    send({ type: 'queue-request', connection: connection.id, target, text: 'Add a notes panel' });
+    const reference = path.join(dir, 'reference.txt'); await fs.writeFile(reference, 'Make the buttons honey yellow.');
+    assert((await tool('list_attachments')).isError, 'no files before claiming a request');
+    send({ type: 'queue-request', requestID: 'upload-request', connection: connection.id, target, text: 'Add a notes panel', files: [reference] });
+    assert(!(await wait(m => m.type === 'request-result' && m.id === 'upload-request')).error);
     await wait(m => m.type === 'reply' && m.target === target && m.text.startsWith('Queued'));
     const request = JSON.parse((await tool('next_request')).content[0].text); assert.equal(request.app, target);
+    assert.equal(request.attachments[0].name, 'reference.txt');
+    const attached = JSON.parse((await tool('list_attachments')).content[0].text);
+    assert.equal(attached[0].id, request.attachments[0].id);
+    const fileRead = await tool('read_attachment', { id: attached[0].id });
+    assert.equal(JSON.parse(fileRead.content[0].text).text, 'Make the buttons honey yellow.');
+    assert((await tool('read_attachment', { id: reference })).isError, 'paths are not attachment handles');
     const saved = await tool('save_panel', { app: target, version: 0, ...SAMPLE_PANEL }); assert(!saved.isError);
     assert.equal(hostCalls.filter(m => m.name === 'mac-sync').at(-1).input.panels[target].name, 'Quick notes');
     assert(!(await tool('complete_request', { id: request.id, text: 'Saved the custom panel.' })).isError);
     await wait(m => m.type === 'reply' && m.text === 'Saved the custom panel.');
+    assert((await tool('read_attachment', { id: attached[0].id })).isError, 'completed request loses attachment access');
+    // A Chrome popup request must use the paired extension, never native panels.
+    const extensionID = 'a'.repeat(32);
+    const headers = {'content-type':'application/json','x-beedazzle':'1','x-beedazzle-extension':extensionID};
+    const ext = async (route, body, token) => (await fetch('http://127.0.0.1:'+PORT+route,{method:body===undefined?'GET':'POST',headers:{...headers,...(token?{authorization:'Bearer '+token}:{})},body:body===undefined?undefined:JSON.stringify(body)})).json();
+    const pair = await ext('/pair/start',{}); send({type:'approve-pair',id:pair.id}); await wait(m=>m.type==='paired');
+    const {token:browserToken} = await ext('/pair/poll',{id:pair.id}); await ext('/ext/poll',undefined,browserToken);
+    const command = async name => { for(let i=0;i<100;i++){ const next=(await ext('/ext/poll',undefined,browserToken)).commands.find(c=>c.name===name); if(next)return next; await new Promise(r=>setTimeout(r,10)); } throw Error('Missing extension command '+name); };
+    send({type:'queue-request',requestID:'chrome-request',connection:connection.id,target:'mac:com.google.Chrome',text:'Add inline page UI',files:[reference]});
+    const selection=await command('__current_tab');
+    await ext('/ext/result',{id:selection.id,result:{content:JSON.stringify({protocol:'beedazzle-browser-1',tab_id:7,url:'https://example.com/page',title:'Existing Chrome page'})}},browserToken);
+    assert(!(await wait(m=>m.type==='request-result'&&m.id==='chrome-request')).error);
+    const chromeRequest=JSON.parse((await tool('next_request')).content[0].text);
+    assert.equal(chromeRequest.browserTarget.tabId,7);
+    assert((await tool('save_panel',{app:'mac:com.google.Chrome',version:0,...SAMPLE_PANEL})).isError,'Chrome cannot fall back to a companion window');
+    const capabilities=JSON.parse((await tool('discover_app',{app:'mac:com.google.Chrome'})).content[0].text);assert.equal(capabilities.engines.panel.available,false);
+    const applied=tool('save_mod',{app:'mac:com.google.Chrome',name:'Inline',css:'body{background:ivory}'});
+    const patch=await command('save_mod'); assert.equal(patch.target.tabId,7);assert.equal(patch.target.origin,'https://example.com');
+    await ext('/ext/result',{id:patch.id,result:{content:'Applied inside the page'}},browserToken);
+    assert(!(await applied).isError);
+    assert(!(await tool('complete_request',{id:chromeRequest.id,text:'Updated the existing page.'})).isError);
+    assert(!(await tool('save_surface', { app: target, version: 1, name: 'Native region', anchor: 'search_label', html: '<button>Search</button>', js: 'document.querySelector("button").onclick=()=>BeeDazzle.run("search");' })).isError);
+    assert.equal(hostCalls.filter(m => m.name === 'mac-sync').at(-1).input.panels[target].mode, 'surface');
     await stop(); await start(); await connect(connection.token);
     assert(!(await tool('run_mapping', { app: target, key: 'search' })).isError);
     assert(hostCalls.some(m => m.name === 'mac-perform_action' && m.input.element_id === 'fixture'));
-    const restored = JSON.parse((await tool('get_panel', { app: target })).content[0].text); assert.equal(restored.panel.name, 'Quick notes');
+    const restored = JSON.parse((await tool('get_panel', { app: target })).content[0].text); assert.equal(restored.panel.mode, 'surface');
+    assert(!(await tool('undo_panel', { app: target })).isError);
+    assert.equal(JSON.parse((await tool('get_panel', { app: target })).content[0].text).panel.name, 'Quick notes');
     assert(!(await tool('undo_panel', { app: target })).isError);
     assert.equal(JSON.parse((await tool('get_panel', { app: target })).content[0].text).panel, null);
     send({ type: 'disable-mac-app', app: target }); await wait(m => m.type === 'mac-apps' && !m.apps.some(a => a.app === target));

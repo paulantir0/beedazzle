@@ -66,6 +66,9 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
     @Published var installedApps: [InstalledInfo] = []
     @Published var launchAtLogin = SMAppService.mainApp.status == .enabled
     @Published var prompt = ""
+    @Published var draftFiles: [String: [RequestFile]] = [:]
+    @Published var submitting = false
+    var requestPending: [String: CheckedContinuation<Void, Error>] = [:]
     @Published var status = "Starting your companion…"
     @Published var replies: [String: String] = [:]
     @Published var error = ""
@@ -155,6 +158,11 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
             case "error": error = m["text"] as? String ?? "Something went wrong."
             case "native": handleNative(m)
             case "host": handleHost(m)
+            case "request-result":
+                if let id = m["id"] as? String, let pending = requestPending.removeValue(forKey: id) {
+                    if let error = m["error"] as? String { pending.resume(throwing: InstalledAppHost.failure(error)) }
+                    else { pending.resume() }
+                }
             case "panel-result":
                 if let id = m["id"] as? String, let pending = panelPending.removeValue(forKey: id) {
                     if let error = m["error"] as? String { pending.resume(throwing: InstalledAppHost.failure(error)) }
@@ -199,6 +207,7 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
             do {
                 let result: [String: Any]
                 switch name {
+                case "attachment-preview": result = try await AttachmentPreview.make(input)
                 case "inventory": result = ["apps": InstalledAppHost.inventory(input["apps"] as? [String] ?? [])]
                 case "engine-discover": result = try InstalledAppHost.metadata(input["app"] as? String ?? "")
                 case "launch-installed": result = try await InstalledAppHost.launch(app: input["app"] as? String ?? "", expectedPID: input["expectedPID"] as? Int ?? 0, port: input["port"] as? Int ?? 0)
@@ -289,16 +298,35 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24)); field.stringValue = defaultText ?? ""; alert.accessoryView = field
         completionHandler(alert.runModal() == .alertFirstButtonReturn ? field.stringValue : nil)
     }
+    func submit(_ message: [String: Any]) async throws {
+        let id = UUID().uuidString
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            requestPending[id] = continuation
+            var payload = message; payload["requestID"] = id; send(payload)
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 30_000_000_000)
+                if let pending = self?.requestPending.removeValue(forKey: id) { pending.resume(throwing: InstalledAppHost.failure("The request was not acknowledged. Check BeeDazzle before sending again.")) }
+            }
+        }
+    }
     func ask() {
-        let text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
+        let text = prompt.trimmingCharacters(in: .whitespacesAndNewlines), target = key
+        let files = draftFiles[target] ?? []
+        guard !text.isEmpty, !submitting else { return }
         error = ""
         if !demo {
             do { try InstalledAppHost.focus(app) }
             catch { self.error = error.localizedDescription; return }
         }
-        replies[key] = "Working on: \(text)"
-        send(["type": "ask", "target": key, "text": text]); prompt = ""
+        submitting = true
+        Task { @MainActor in
+            defer { submitting = false }
+            do {
+                try await submit(["type": "ask", "target": target, "text": text, "files": files.map { $0.url.path }])
+                if key == target && prompt.trimmingCharacters(in: .whitespacesAndNewlines) == text { prompt = "" }
+                draftFiles[target]?.removeAll { file in files.contains { $0.id == file.id } }
+            } catch { self.error = error.localizedDescription }
+        }
     }
     func action(_ type: String, name: String? = nil) { error = ""; var m: [String:Any] = ["type":type,"target":key]; if let name { m["name"] = name }; send(m) }
     func revealExtension() { NSWorkspace.shared.activateFileViewerSelecting([resources.appendingPathComponent("extension")]) }
@@ -325,6 +353,10 @@ struct HarnessView: View {
     @ObservedObject var model: HarnessModel
     let honey = Color(red: 1, green: 0.84, blue: 0.22)
     @State private var showDemo = false
+    private var attachmentFiles: Binding<[RequestFile]> {
+        let target = model.key
+        return Binding(get: { model.draftFiles[target] ?? [] }, set: { model.draftFiles[target] = $0 })
+    }
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
@@ -403,10 +435,10 @@ struct HarnessView: View {
                     Text("Sign in to Codex with ChatGPT or Claude Code with your Claude subscription, then refresh. BeeDazzle has no agent time limit; use Stop whenever you need. API-key logins are not used.").font(.caption).foregroundStyle(.secondary)
                     Button("Refresh agents") { model.send(["type": "agents"]) }
                 }
-                TextEditor(text: $model.prompt).font(.body).frame(height: 90).padding(8).overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.primary.opacity(0.15))).accessibilityLabel("Describe an interface change")
+                RequestComposer(text: $model.prompt, files: attachmentFiles).disabled(model.submitting)
                 Text(model.app == "discord" ? "Try: Hide the member list and make messages easier to read." : "Try: Turn the sidebar into a compact top navigation bar.").font(.caption).foregroundStyle(.secondary)
                 HStack {
-                    Button(model.busy ? "Working…" : "Change \(model.appName) ↗") { model.demo = false; model.ask() }.buttonStyle(.borderedProminent).tint(honey).foregroundStyle(.black).disabled(model.busy || !model.targetReady || !model.agentReady || model.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    Button(model.busy ? "Working…" : "Change \(model.appName) ↗") { model.demo = false; model.ask() }.buttonStyle(.borderedProminent).tint(honey).foregroundStyle(.black).disabled(model.busy || model.submitting || !model.targetReady || !model.agentReady || model.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     if model.busy { Button("Stop") { model.send(["type": "cancel"]) } }
                     Spacer()
                     Button("Undo") { model.demo = false; model.action("undo") }.disabled(model.busy || !model.targetReady)

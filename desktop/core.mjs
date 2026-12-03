@@ -65,10 +65,10 @@ export class Pairing {
 
 export class Relay {
   constructor(timeout = 35000) { this.commands = []; this.waiting = new Map(); this.timeout = timeout; this.lastPoll = 0; }
-  call(name, input, target) {
+  call(name, input, target, timeout = this.timeout) {
     const id = randomUUID();
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => { this.waiting.delete(id); this.commands = this.commands.filter(c => c.id !== id); reject(new Error('Target did not answer. Keep its window open and try again.')); }, this.timeout);
+      const timer = setTimeout(() => { this.waiting.delete(id); this.commands = this.commands.filter(c => c.id !== id); reject(new Error('Target did not answer. Keep its window open and try again.')); }, timeout);
       this.waiting.set(id, { resolve, reject, timer });
       this.commands.push({ id, name, input, target });
     });
@@ -147,7 +147,7 @@ export async function rpc(message, call, { tools = TOOLS, instructions = 'Only c
   if (!message || message.jsonrpc !== '2.0' || typeof message.method !== 'string') return { jsonrpc: '2.0', id: message?.id ?? null, error: { code: -32600, message: 'Invalid request' } };
   if (message.id === undefined) return null;
   const base = { jsonrpc: '2.0', id: message.id };
-  if (message.method === 'initialize') return { ...base, result: { protocolVersion: ['2024-11-05', '2025-03-26', '2025-06-18', '2025-11-25'].includes(message.params?.protocolVersion) ? message.params.protocolVersion : '2025-11-25', capabilities: { tools: {} }, serverInfo: { name: 'beedazzle', version: '0.12.1' }, instructions } };
+  if (message.method === 'initialize') return { ...base, result: { protocolVersion: ['2024-11-05', '2025-03-26', '2025-06-18', '2025-11-25'].includes(message.params?.protocolVersion) ? message.params.protocolVersion : '2025-11-25', capabilities: { tools: {} }, serverInfo: { name: 'beedazzle', version: '0.13.0' }, instructions } };
   if (message.method === 'ping') return { ...base, result: {} };
   if (message.method === 'tools/list') return { ...base, result: { tools } };
   if (message.method === 'tools/call') {

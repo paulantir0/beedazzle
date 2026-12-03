@@ -34,12 +34,20 @@ final class MacAccessibility: @unchecked Sendable {
     private func secure(_ element: AXUIElement) -> Bool {
         text(element, kAXSubroleAttribute) == kAXSecureTextFieldSubrole
     }
+    private func frame(_ element: AXUIElement) -> [String: Double]? {
+        guard let position = attribute(element, kAXPositionAttribute), let size = attribute(element, kAXSizeAttribute), CFGetTypeID(position) == AXValueGetTypeID(), CFGetTypeID(size) == AXValueGetTypeID() else { return nil }
+        var point = CGPoint.zero, extent = CGSize.zero
+        guard AXValueGetValue(unsafeBitCast(position, to: AXValue.self), .cgPoint, &point), AXValueGetValue(unsafeBitCast(size, to: AXValue.self), .cgSize, &extent) else { return nil }
+        let result = ["x": Double(point.x), "y": Double(point.y), "width": Double(extent.width), "height": Double(extent.height)]
+        return result.values.allSatisfy { $0.isFinite } ? result : nil
+    }
     private func perform(_ operation: String, bundle: String, pid: pid_t, input: [String: Any]) throws -> [String: Any] {
         guard AXIsProcessTrusted() else { throw InstalledAppHost.failure("Allow BeeDazzle in System Settings → Privacy & Security → Accessibility, then try again.") }
         guard let running = NSRunningApplication(processIdentifier: pid), !running.isTerminated, running.bundleIdentifier == bundle else { throw InstalledAppHost.failure("This app closed or restarted. Inspect it again.") }
         handles = handles.filter { $0.value.expires > Date() }
-        if operation == "inspect_app" {
-            handles = handles.filter { $0.value.bundle != bundle }
+        if operation == "inspect_app" || operation == "locate_surface" {
+            let locating = operation == "locate_surface"
+            if !locating { handles = handles.filter { $0.value.bundle != bundle } }
             let root = AXUIElementCreateApplication(pid)
             AXUIElementSetMessagingTimeout(root, 0.15)
             let depthLimit = min(12, max(1, input["depth"] as? Int ?? 5)), limit = min(400, max(20, input["max_elements"] as? Int ?? 200))
@@ -59,13 +67,14 @@ final class MacAccessibility: @unchecked Sendable {
                 if let parent { row["parent"] = parent }
                 if protected { row["protected"] = true }
                 else {
+                    if let bounds = frame(element) { row["frame"] = bounds }
                     for (key, name) in [("title", kAXTitleAttribute), ("description", kAXDescriptionAttribute), ("identifier", kAXIdentifierAttribute)] {
                         let value = text(element, name); if !value.isEmpty { row[key] = String(value.prefix(240)) }
                     }
                     if let value = attribute(element, kAXValueAttribute) as? String { row["value"] = String(value.prefix(1000)) }
                     if let value = attribute(element, kAXEnabledAttribute) as? Bool { row["enabled"] = value }
                 }
-                handles[id] = Handle(element: element, bundle: bundle, pid: pid, expires: Date().addingTimeInterval(60), actions: actions, editable: editable)
+                if !locating { handles[id] = Handle(element: element, bundle: bundle, pid: pid, expires: Date().addingTimeInterval(60), actions: actions, editable: editable) }
                 output.append(row)
                 if !protected {
                     for child in elements(element, kAXChildrenAttribute, limit: limit) {
@@ -75,19 +84,31 @@ final class MacAccessibility: @unchecked Sendable {
                     }
                 }
             }
-            let scope = input["scope"] as? String ?? "app"
+            let scope = locating ? "window" : input["scope"] as? String ?? "app"
+            var inspectedWindow: AXUIElement?
             if scope == "app" { visit(root, depth: 0, parent: nil) }
             else {
                 let attributeName = scope == "menu" ? kAXMenuBarAttribute : kAXFocusedWindowAttribute
                 guard let scoped = attribute(root, attributeName), CFGetTypeID(scoped) == AXUIElementGetTypeID() else { throw InstalledAppHost.failure("Open the app’s target window or menu first.") }
-                visit(unsafeBitCast(scoped, to: AXUIElement.self), depth: 0, parent: nil)
+                let element = unsafeBitCast(scoped, to: AXUIElement.self)
+                if locating {
+                    guard text(element, kAXSubroleAttribute) == kAXStandardWindowSubrole, (attribute(element, kAXModalAttribute) as? Bool) != true else { throw NativeSurface.failure("A dialog or sheet is open. The original interface remains visible.") }
+                    inspectedWindow = element
+                }
+                visit(element, depth: 0, parent: nil)
             }
             // Some apps expose the menu bar separately from AXChildren.
             if scope == "app", let menu = attribute(root, kAXMenuBarAttribute), CFGetTypeID(menu) == AXUIElementGetTypeID() {
                 let element = unsafeBitCast(menu, to: AXUIElement.self)
                 if !handles.values.contains(where: { $0.bundle == bundle && CFEqual($0.element, element) }) { visit(element, depth: 1, parent: output.first?["id"] as? String) }
             }
-            return ["app": "mac:" + bundle, "elements": output, "truncated": truncated, "expires_in_seconds": 60, "capability": "accessibility", "note": "Native controls expose supported actions and values, not arbitrary CSS or source-code editing."]
+            if locating {
+                guard !output.contains(where: { ["AXSheet", "AXDialog"].contains($0["role"] as? String ?? "") }) else { throw NativeSurface.failure("A dialog or sheet is open. The original interface remains visible.") }
+                guard let locator = input["locator"] as? [String: Any], let inspectedWindow, let focused = attribute(root, kAXFocusedWindowAttribute), CFEqual(inspectedWindow, focused), let windowFrame = frame(inspectedWindow) else { throw NativeSurface.failure("The target window changed. Waiting for its current interface.") }
+                let region = try NativeSurface.resolve(output, truncated: truncated, locator: locator)
+                return ["frame": ["x": region.minX, "y": region.minY, "width": region.width, "height": region.height], "window": windowFrame]
+            }
+            return ["app": "mac:" + bundle, "elements": output, "truncated": truncated, "expires_in_seconds": 60, "capability": "accessibility", "note": "Native controls expose actions, values and screen bounds. Use a verified semantic region with save_surface for visual reconstruction."]
         }
         guard let id = input["element_id"] as? String, let handle = handles[id], handle.bundle == bundle, handle.pid == pid, handle.expires > Date(), !secure(handle.element) else { throw InstalledAppHost.failure("This element is stale or belongs to another app. Inspect the target app again.") }
         var elementPID: pid_t = 0

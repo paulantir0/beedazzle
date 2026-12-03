@@ -20,6 +20,17 @@ struct GeometryTests {
         precondition(clamped == tiny)
         let offscreen = CGRect(x: 2000, y: -300, width: 1600, height: 900)
         precondition(primary.contains(DesktopGeometry.toggle(window: offscreen, screen: primary)))
+        let surface = DesktopGeometry.surface(region: window, window: window, screen: secondary)!
+        precondition(surface.maxY == window.maxY - 32 && surface.minX == window.minX)
+        precondition(DesktopGeometry.surface(region: offscreen, window: window, screen: secondary) == nil)
+        let region: [String: Any] = ["id": "temporary", "identifier": "sidebar", "parent": "toolbar", "frame": ["x": -1800.0, "y": 100.0, "width": 240.0, "height": 500.0]]
+        let rows: [[String: Any]] = [["id": "toolbar", "title": "Toolbar"], region]
+        let locator: [String: Any] = ["identifier": "sidebar", "ancestor": ["title": "Toolbar"]]
+        let resolvedRegion = try NativeSurface.resolve(rows, truncated: false, locator: locator)
+        precondition(resolvedRegion == CGRect(x: -1800, y: 100, width: 240, height: 500))
+        for (tree, truncated) in [(rows, true), (rows + [region], false), ([[String: Any]](), false), ([region.merging(["protected": true]) { _, new in new }], false)] {
+            do { _ = try NativeSurface.resolve(tree, truncated: truncated, locator: locator); fatalError("Invalid native region was accepted") } catch { }
+        }
         print("Desktop geometry passed: multiple screens, coordinate conversion, offscreen windows, oversized panels.")
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), app = folder.appendingPathComponent("Unfamiliar.app")
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -32,6 +43,10 @@ struct GeometryTests {
         precondition(spec.isElectron(app))
         precondition(!InstalledAppSpec(name: "Wrong", bundleID: "dev.other.App").isElectron(app))
         precondition(InstalledAppSpec.resolve("mac:../../secret") == nil)
+        let bundle = Bundle(url: app)!
+        let identity: [String: Any] = ["bundleID": "dev.unfamiliar.Editor", "version": "unknown", "build": "1", "path": app.path]
+        precondition(NativeSurface.identityMatches(identity, bundle: bundle))
+        precondition(!NativeSurface.identityMatches(identity.merging(["build": "2"]) { _, new in new }, bundle: bundle))
         print("Runtime detection passed on a new bundle without an app-specific adapter.")
     }
 }

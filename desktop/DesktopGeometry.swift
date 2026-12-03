@@ -19,4 +19,12 @@ enum DesktopGeometry {
         let y = placement.hasPrefix("top") ? window.maxY - size.height - 48 : window.minY + 16
         return clamp(CGRect(origin: CGPoint(x: x, y: y), size: size), to: screen.insetBy(dx: 8, dy: 8))
     }
+    static func surface(region: CGRect, window: CGRect, screen: CGRect) -> CGRect? {
+        // Leave native title/window controls available; never move an overlay
+        // elsewhere on screen when its actual region is off-screen.
+        let content = CGRect(x: window.minX, y: window.minY, width: window.width, height: max(0, window.height - 32))
+        let result = region.intersection(content).intersection(screen)
+        guard !result.isNull, result.width >= 20, result.height >= 20 else { return nil }
+        return result
+    }
 }

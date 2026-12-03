@@ -22,6 +22,7 @@ export class SharedEngines {
       dom: { available: metadata.runtime === 'electron', connected: renderer?.status === 'ready', status: renderer?.message || (metadata.runtime === 'electron' ? 'Enable & reopen the frontend engine from the side toggle.' : 'No injectable web renderer is exposed by this app.'), scope },
       accessibility: { available: isMacApp(app), permission: !!metadata.accessibility },
       panel: { available: isMacApp(app) },
+      reconstruction: { available: isMacApp(app) && metadata.runtime === 'native', permission: !!metadata.accessibility, mode: 'attached_region', status: 'Rebuild a verified accessible region with save_surface; mapped controls operate the real app. Native view internals are not modified.' },
     }, mapping: { version: this.mappings.get(app).version, verified: this.mappings.get(app).fingerprint === fingerprint && this.mappings.get(app).validation?.ok === true } };
   }
   async dom(app, name, args) {
@@ -37,6 +38,20 @@ export class SharedEngines {
   async invoke(name, input) {
     const { app, ...args } = input; this.assert(app);
     if (MAPPING_TOOLS.some(t => t.name === name)) return this.mappings.invoke(name, input);
+    if (name === 'save_surface') {
+      const metadata = await this.discover(app);
+      if (!isMacApp(app) || metadata.runtime !== 'native') throw new Error('Use the browser/Electron frontend engine for this app. Attached reconstruction is for native apps.');
+      if (!metadata.accessibility) throw new Error('Allow BeeDazzle in macOS Accessibility settings before reconstructing a native region.');
+      if (!metadata.engines.reconstruction.available || !metadata.accessibility) throw new Error('Native reconstruction requires an enabled native app and macOS Accessibility permission. Use the browser/DOM engine for web apps.');
+      const mapping = this.mappings.get(app);
+      const binding = mapping.mapping?.bindings.find(b => b.key === args.anchor);
+      if (!binding || binding.engine !== 'accessibility' || binding.operation !== 'read' || (binding.scope || 'window') !== 'window') throw new Error('Save a verified accessibility read mapping in window scope for the region to reconstruct.');
+      const result = JSON.parse((await this.mappings.invoke('read_mapping', { app, key: args.anchor })).content);
+      if (!result.frame || !['x', 'y', 'width', 'height'].every(k => Number.isFinite(result.frame[k])) || result.frame.width < 20 || result.frame.height < 20) throw new Error('The mapped region has no usable accessibility bounds. Inspect and choose an exposed region.');
+      const after = await this.discover(app);
+      if (metadata.fingerprint !== after.fingerprint || metadata.pid !== after.pid || mapping !== this.mappings.get(app)) throw new Error('The app or mapping changed during reconstruction. Inspect and retry.');
+      return this.macApps.saveSurface(app, args, { key: args.anchor, locator: structuredClone(binding.locator), identity: { bundleID: metadata.bundleID, version: metadata.version, build: metadata.build, path: metadata.path } });
+    }
     if (MAC_TOOLS.some(t => t.name === name)) return this.macApps.invoke(name, input);
     if (name === 'focus_app') {
       if (isMacApp(app)) return this.macApps.invoke(name, input);

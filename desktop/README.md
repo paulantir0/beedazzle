@@ -1,12 +1,14 @@
-# BeeDazzle for macOS · 0.12.1 preview
+# BeeDazzle for macOS · 0.13.0 preview
 
-**New: a floating side toggle for ordinary Mac apps.** Click the yellow tab → **What do you want to change?** → ask your agent. Other Mac apps can have persistent companion panels and controls through Accessibility; Discord/Notion retain direct renderer reconstruction. Try **Quick notes** without an agent. See [the side-toggle guide and capability limits](SIDE-TOGGLE.md). Built-in agent runs now have **no elapsed-time limit** with manual Stop.
+**A single request box for your Mac apps.** Click the yellow tab → **What do you want to change?** → ask your agent. Other Mac apps can have persistent companion panels and controls through Accessibility; Discord/Notion retain direct renderer reconstruction. The request box supports file attachments, drag/drop and Finder paste. See [the side-toggle guide and capability limits](SIDE-TOGGLE.md). Built-in agent runs now have **no elapsed-time limit** with manual Stop.
 
 **Shared engines:** new Electron apps use the generic renderer engine; native controls use agent-generated, versioned mappings. Built-in runners require local subscription sign-in and never fall back to API-key billing. See [engine and mapping guide](SHARED-ENGINES.md).
 
 The native menu-bar companion attaches to the **installed Notion and Discord apps**, reconstructs their interface using any connected MCP-compatible agent, and restores saved changes when those apps reopen. Existing official-app sessions and accounts remain in those apps. The former embedded live-account webviews have been removed from the product flow. Local WebKit reconstructions remain explicit demo fixtures.
 
 The supplied bee artwork is used for the Finder/Dock icon, menu bar, main window and side toggle. The Mac build generates standard and Retina `.icns` representations from `desktop/assets/BeeDazzle.png`, preserving its transparency.
+
+Chrome requests use the paired browser extension to render inside the existing page. The popup no longer offers app-interface/panel mode selection, sample-panel or Show-panel controls. See [attachments and the simplified flow](ATTACHMENTS.md).
 
 ## Use and build
 
@@ -54,3 +56,7 @@ Reconstruction JavaScript remains powerful within the page. Agent instructions r
 - The local execution environment blocks listening sockets and automated local GUI previews. Transport and browser integration tests run on GitHub CI. A complete signed-in Discord/Notion plus agent acceptance test still requires the user’s Mac; Notion is not installed on the development Mac.
 
 Primary API references: [MCP transports](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports), [Electron debugging switch](https://www.electronjs.org/docs/latest/api/command-line-switches), [renderer worlds](https://chromedevtools.github.io/devtools-protocol/tot/Page/), [SMAppService](https://developer.apple.com/documentation/servicemanagement/smappservice).
+
+## Native Cocoa/SwiftUI reconstruction
+
+[The native engine](NATIVE-RECONSTRUCTION.md) rebuilds a verified accessible region in a borderless surface attached over the original window, with real mapped controls, persistent designs, Escape and Undo. It does not modify native views or binaries. Unsupported controls remain visible in the original app.

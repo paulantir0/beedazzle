@@ -1,4 +1,4 @@
-# Test BeeDazzle 0.12.1
+# Test BeeDazzle 0.13.0
 
 ## New: shared engines and mappings
 
@@ -6,9 +6,11 @@ Start with [the engine guide](../desktop/SHARED-ENGINES.md) to test an unfamilia
 
 ## The side toggle
 
-Quit the previous BeeDazzle, open this build, and switch to an app such as TextEdit. Click the yellow tab on the app’s right edge. The **What do you want to change?** popup follows the current app. Click **Try sample panel** for a persistent notes panel without any agent setup. Save a note, switch apps and back, then quit/reopen to check it returns. **Undo** removes the sample. [Full steps and supported changes](../desktop/SIDE-TOGGLE.md).
+Quit the previous BeeDazzle, open this build, and switch to an app. Click its bee tab and use **What do you want to change?**. There is one request box: type your change and optionally use **Attach files**, drag/drop or paste files copied in Finder. [Attachment limits and supported previews](../desktop/ATTACHMENTS.md).
 
-Select a signed-in Codex/Claude Code agent, enable the target and click **Make the change** for automatic requests. Runs have **no elapsed-time limit**, and you can Stop at any time. Other connected agents receive queued requests while they actively poll BeeDazzle. Native apps support companion panels and accessible controls; native internals remain limited to what the app exposes.
+For Chrome, requests now change the current website through the paired extension. Reload the extension in `chrome://extensions` after updating BeeDazzle. If it is not connected, the popup asks you to connect; it does not create a separate companion window.
+
+Select a signed-in Codex/Claude Code agent, enable the target and click **Make the change** for automatic requests. Runs have **no elapsed-time limit**, and you can Stop at any time. Other connected agents receive queued requests while they actively poll BeeDazzle. Cocoa/SwiftUI apps support [reconstructed native regions](../desktop/NATIVE-RECONSTRUCTION.md) wired to exposed Accessibility controls. Escape reveals the original; Undo restores the previous design.
 
 ## Browser: target setup under two minutes
 
