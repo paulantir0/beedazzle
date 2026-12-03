@@ -1,10 +1,12 @@
-# BeeDazzle for macOS · 0.12 preview
+# BeeDazzle for macOS · 0.12.1 preview
 
 **New: a floating side toggle for ordinary Mac apps.** Click the yellow tab → **What do you want to change?** → ask your agent. Other Mac apps can have persistent companion panels and controls through Accessibility; Discord/Notion retain direct renderer reconstruction. Try **Quick notes** without an agent. See [the side-toggle guide and capability limits](SIDE-TOGGLE.md). Built-in agent runs now have **no elapsed-time limit** with manual Stop.
 
 **Shared engines:** new Electron apps use the generic renderer engine; native controls use agent-generated, versioned mappings. Built-in runners require local subscription sign-in and never fall back to API-key billing. See [engine and mapping guide](SHARED-ENGINES.md).
 
 The native menu-bar companion attaches to the **installed Notion and Discord apps**, reconstructs their interface using any connected MCP-compatible agent, and restores saved changes when those apps reopen. Existing official-app sessions and accounts remain in those apps. The former embedded live-account webviews have been removed from the product flow. Local WebKit reconstructions remain explicit demo fixtures.
+
+The supplied bee artwork is used for the Finder/Dock icon, menu bar, main window and side toggle. The Mac build generates standard and Retina `.icns` representations from `desktop/assets/BeeDazzle.png`, preserving its transparency.
 
 ## Use and build
 

@@ -250,7 +250,13 @@ struct SideToggleButton: View {
     @ObservedObject var controller: SideToggleController
     var body: some View {
         Button { controller.toggle() } label: {
-            Image(systemName: controller.expanded ? "xmark" : "wand.and.stars").font(.system(size: 18, weight: .medium)).foregroundStyle(.black).frame(width: 42, height: 56).background(Color(red: 1, green: 0.84, blue: 0.22), in: RoundedRectangle(cornerRadius: 16))
+            Group {
+                if controller.expanded {
+                    Image(systemName: "xmark").font(.system(size: 18, weight: .medium)).foregroundStyle(.black)
+                } else {
+                    BeeDazzleLogo(size: 40)
+                }
+            }.frame(width: 42, height: 56).background(Color(red: 1, green: 0.92, blue: 0.68), in: RoundedRectangle(cornerRadius: 16))
         }.buttonStyle(.plain).help("Change \(controller.target?.name ?? "this app") with BeeDazzle").accessibilityLabel("BeeDazzle: change this app")
     }
 }

@@ -16,7 +16,9 @@ struct BeeDazzleApp: App {
             HarnessView(model: model).frame(minWidth: 480, minHeight: 660)
         }.defaultSize(width: 540, height: 820)
         .commands { CommandGroup(replacing: .newItem) {} }
-        MenuBarExtra("BeeDazzle", systemImage: "wand.and.stars") { BeeDazzleMenu(model: model) }
+        MenuBarExtra { BeeDazzleMenu(model: model) } label: {
+            Image(nsImage: BeeDazzleBrand.menuBarIcon).renderingMode(.original).accessibilityLabel("BeeDazzle")
+        }
     }
 }
 
@@ -327,7 +329,7 @@ struct HarnessView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 HStack {
-                    Image(systemName: "wand.and.stars").font(.title2).frame(width: 42, height: 42).background(honey, in: RoundedRectangle(cornerRadius: 12)).foregroundStyle(.black)
+                    BeeDazzleLogo(size: 52)
                     VStack(alignment: .leading) { Text("BeeDazzle").font(.title2.bold()); Text("Your apps. Your interface.").foregroundStyle(.secondary) }
                     Spacer()
                 }
