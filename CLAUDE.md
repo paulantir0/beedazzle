@@ -66,7 +66,9 @@ docs/API.md is the contract between the parts; docs/SECURITY.md is the security 
 - `npm run build` re-bundles the Claude SDK into extension/lib/anthropic.mjs after an SDK upgrade.
 - After changing extension files the user reloads the extension in chrome://extensions.
 - Deploy: `npm run deploy` (`--api-only` / `--web-only`); it runs the server tests first. Secrets
-  live only on the server in /etc/tamperagent/env. SSH: `ssh -i ~/.ssh/tamperagent_lightsail
+  live only on the server in /etc/tamperagent/env. Without SSH access (Diana, or away from home): the Deploy
+  button in GitHub Actions, or `gh workflow run deploy.yml -f part=everything|website|api`; it deploys main and
+  runs the same script. .github/workflows/deploy.yml says how it gets through the firewall and how to revoke it. SSH: `ssh -i ~/.ssh/tamperagent_lightsail
   -o IdentitiesOnly=yes -o IdentityAgent=none ubuntu@tamperagent.com` (port 22 is open only to the
   operator's address in the Lightsail firewall).
 - Launched on 2026-11-29: `/` is the landing, unknown paths are <NotFound />, and Caddy serves the extension zip at
