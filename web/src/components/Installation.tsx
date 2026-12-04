@@ -4,7 +4,7 @@ import { CopyButton } from './CopyButton'
 import { EXTENSION_ZIP } from '../lib/links'
 import '../styles/installation.css'
 
-type Release = { version: string; file: string; sha256: string; architecture: string }
+type Release = { version: string; file: string; sha256: string; architecture: string; notarized: boolean }
 const VERSION = '0.14.0'
 
 /** Shared by the homepage and guide so the short setup stays identical. */
@@ -19,12 +19,17 @@ export function Installation() {
     fetch('/download/macos-release.json', { signal: controller.signal, cache: 'no-store' })
       .then(response => response.ok ? response.json() : null)
       .then(value => {
-        if (value?.version === VERSION && value.architecture === 'arm64' && value.file === `BeeDazzle-macOS-${VERSION}-arm64.zip` && /^[a-f0-9]{64}$/.test(value.sha256)) setRelease(value)
+        if (value?.version === VERSION && value.architecture === 'arm64' && value.file === `BeeDazzle-macOS-${VERSION}-arm64.zip` && /^[a-f0-9]{64}$/.test(value.sha256) && typeof value.notarized === 'boolean') setRelease(value)
       })
       .catch(() => {})
       .finally(() => { if (!controller.signal.aborted) setChecked(true) })
     return () => controller.abort()
   }, [])
+  useEffect(() => {
+    if (release?.notarized !== false || location.hash !== '#mac-opening') return
+    const frame = requestAnimationFrame(() => document.getElementById('mac-opening')?.scrollIntoView({ block: 'start' }))
+    return () => cancelAnimationFrame(frame)
+  }, [release, location.hash])
   function choose(value: string) {
     const next = new URLSearchParams(params); next.set('browser', value)
     navigate({ pathname: location.pathname, search: next.toString(), hash: '#extension' }, { replace: true })
@@ -33,11 +38,22 @@ export function Installation() {
     <section className="install-mac" id="macos" aria-labelledby="install-mac-title">
       <div><p className="install-kicker">Start here</p><h2 id="install-mac-title">Get BeeDazzle</h2><p>Use your signed-in Claude Code or Codex. No BeeDazzle account or API key needed.</p></div>
       <div className="install-download">
-        {release ? <a className="button button-yellow" href={`/download/${release.file}`} download>Download for macOS</a> : <span className="download-status" role="status">{checked ? 'Mac download is being prepared.' : 'Checking the Mac download…'}</span>}
+        {release ? <a className="button button-yellow" href={`/download/${release.file}`} download>{release.notarized ? 'Download for macOS' : 'Download macOS preview'}</a> : <span className="download-status" role="status">{checked ? 'Mac download is being prepared.' : 'Checking the Mac download…'}</span>}
         <p>Apple Silicon · macOS 13 or later · preview {VERSION}</p>
-        <p className="install-small">This preview is not notarized. Intel Macs are not included in this download.</p>
+        <p className="install-small">{release?.notarized === false ? <>Apple hasn’t notarized this preview, so macOS blocks the first opening. <a href="#mac-opening">How to open it</a>. </> : null}Intel Macs are not included in this download.</p>
       </div>
       <ol className="install-steps"><li>Unzip the download and move <strong>BeeDazzle.app</strong> to <strong>Applications</strong>.</li><li>Open BeeDazzle. It detects your signed-in agent. If needed, sign in to Claude Code or Codex, then choose <strong>Refresh agents</strong>.</li><li>For supported desktop apps, click the bee beside the app, choose <strong>Enable &amp; reopen</strong>, and ask for a change.</li></ol>
+      {release?.notarized === false && <aside className="install-mac-approval" id="mac-opening" aria-labelledby="mac-opening-title">
+        <h3 id="mac-opening-title">Mac won’t open BeeDazzle?</h3>
+        <p>If you see <strong>“Apple could not verify BeeDazzle”</strong> or an unidentified-developer warning, you can approve this preview yourself. Only do this for the copy you downloaded from beedazzle.app and trust.</p>
+        <ol>
+          <li>Try opening <strong>BeeDazzle.app</strong> once. Dismiss the warning with <strong>Done</strong> or <strong>Cancel</strong>.</li>
+          <li>Open <strong>System Settings → Privacy &amp; Security</strong> and scroll down to <strong>Security</strong>.</li>
+          <li>Click <strong>Open Anyway</strong> beside the BeeDazzle message, then confirm <strong>Open</strong>. Enter your Mac password or use Touch ID if asked.</li>
+        </ol>
+        <p>This approves this copy of BeeDazzle. Your other macOS security protections stay on. If <strong>Open Anyway</strong> is missing, try opening BeeDazzle again, then return to Settings.</p>
+        <a href="https://support.apple.com/102445" target="_blank" rel="noreferrer">Apple’s instructions for opening an unnotarized app ↗</a>
+      </aside>}
     </section>
     <section className="install-browser" id="extension" aria-labelledby="install-browser-title">
       <div className="install-browser-heading"><div><p className="install-kicker">For websites</p><h2 id="install-browser-title">Add the web extension</h2></div><div className="browser-choice" aria-label="Choose your browser"><button aria-pressed={browser === 'chrome'} onClick={() => choose('chrome')}>Chrome</button><button aria-pressed={browser === 'safari'} onClick={() => choose('safari')}>Safari</button></div></div>

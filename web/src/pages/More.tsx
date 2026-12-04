@@ -53,7 +53,7 @@ export function More() {
 
   const reveal = useCallback((id: string) => {
     const topic = DOC_TOC.find((item) => item.id === id)
-    if (id === 'extension' || id === 'macos') setActiveDoc('install')
+    if (id === 'extension' || id === 'macos' || id === 'mac-opening') setActiveDoc('install')
     else if (topic) setActiveDoc(topic.sub ? 'connect' : topic.id)
     setScrollTarget({ id })
   }, [])

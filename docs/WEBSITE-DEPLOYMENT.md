@@ -37,7 +37,7 @@ The linked original Mac artifact expires on 18 December 2026. Use a new successf
 
 ## Release status to preserve
 
-- The Mac package is an Apple Silicon development preview, ad-hoc signed and not notarized. The installation page discloses this. Developer ID signing and notarization are still needed for a normal public release.
+- The Mac package is an Apple Silicon development preview, ad-hoc signed and not notarized. macOS blocks its first opening. The installation page labels the download as a preview and shows Apple's app-specific **System Settings → Privacy & Security → Open Anyway** steps. This is a user-approved exception, not notarization. Developer ID signing and notarization require an Apple Developer Program membership and are still needed for a public release that opens normally. Do not label the manifest `notarized: true` until the app has passed Apple's notary service and Gatekeeper assessment.
 - Pop-up fallback has been disabled. Minecraft's CEF renderer is detected, but actual in-launcher decoration, resize, persistence and Undo have not been verified on a real launcher.
 - Arbitrary native Cocoa/SwiftUI restyling is still under development. This website must not advertise universal native styling or Safari support.
 
