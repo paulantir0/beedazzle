@@ -30,7 +30,11 @@ browser, with every action logged and revocable.
 | **The side panel** | |
 | <img src="docs/screenshots/panel.png" alt="The side panel" width="320"> | |
 
-## New: shared Mac engines + simple extension setup
+## New: original-window requests and simple setup
+
+The 0.14.0 preview adds CEF detection (including the Minecraft launcher), disables substitute popups, routes Chrome/Safari to browser setup, and simplifies the website to the carousel and installation. See [4 December changes](docs/CHANGES-2026-12-04.md).
+
+### Earlier companion features
 
 The 0.13.2 preview adds shared DOM and Accessibility engines with agent-generated app mappings. See [the engine guide](desktop/SHARED-ENGINES.md) and [the 3 December change log](docs/CHANGES-2026-12-03.md).
 

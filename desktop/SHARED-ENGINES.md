@@ -1,3 +1,5 @@
+> **0.14.0 update:** Auxiliary windows are disabled for all user requests and connected agents. Legacy saved designs are archived, not displayed. Electron and supported CEF frontends use the original app window. The older overlay description below is retained as historical implementation context; it is not an available user feature. See [4 December changes](../docs/CHANGES-2026-12-04.md).
+
 # Shared engines and agent-generated mappings · 0.13
 
 **0.13.2:** Side-toggle requests must change the original app window. They use native controls/appearance settings where exposed and cannot call `save_panel` or `save_surface`. Arbitrary Cocoa/SwiftUI styling is not supported. The overlay engine described below remains an explicit preview capability through external MCP clients, outside a claimed side-toggle request; it is not a native-window rewrite. Accessibility is checked before dispatch.

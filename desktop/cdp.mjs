@@ -28,9 +28,10 @@ export function allowedAppURL(app, value) {
 
 // Only the owning app's verified renderer endpoint can provide these URLs.
 // Agents cannot submit or widen the scope. Reconnection reuses it by default.
-export function captureRendererScope(bundlePath, targets) {
+export function captureRendererScope(bundlePath, targets, resources = bundlePath + '/Contents/Resources/') {
   if (typeof bundlePath !== 'string' || !bundlePath.startsWith('/') || !bundlePath.endsWith('.app') || bundlePath.split('/').includes('..')) throw new Error('Invalid installed bundle path.');
-  const scope = { resources: bundlePath + '/Contents/Resources/', origins: [] };
+  if (typeof resources !== 'string' || !resources.startsWith('/') || !/\.(app|bundle)\/Contents\/Resources\/$/.test(resources) || resources.split('/').includes('..')) throw new Error('Invalid renderer resource path.');
+  const scope = { resources, origins: [] };
   for (const target of targets) {
     if (target.type !== 'page') continue;
     try {
@@ -238,7 +239,7 @@ export class AppEndpoint {
     if (!response.ok) throw new Error('The app has not exposed its windows yet.');
     const targets = await response.json(); if (!Array.isArray(targets) || targets.length > 100) throw new Error('Unexpected app window list.');
     if (this.generic && !this.app) {
-      const scope = captureRendererScope(this.binding.path, targets);
+      const scope = captureRendererScope(this.binding.path, targets, this.binding.resources);
       await this.onScope(scope); this.binding.scope = scope; this.app = scope;
     }
     const selected = targets.filter(t => t.type === 'page' && allowedAppURL(this.app, t.url));

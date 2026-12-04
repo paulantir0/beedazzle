@@ -15,8 +15,8 @@ const schema = (properties = {}, required = []) => ({ type: 'object', properties
 const app = { type: 'string' };
 const appTool = (name, description, properties = {}, required = []) => ({ name, description, inputSchema: schema({ app, ...properties }, ['app', ...required]) });
 export const CONNECTED_TOOLS = [
-  { name: 'list_apps', description: 'List app connections and capabilities. Use discover_app to select the shared DOM, Accessibility or panel engine for each enabled app.', inputSchema: schema() },
-  ...MAC_TOOLS,
+  { name: 'list_apps', description: 'List app connections and capabilities. Use discover_app to select the shared DOM or Accessibility engine for each enabled app.', inputSchema: schema() },
+  ...MAC_TOOLS.filter(t => !OVERLAY_TOOLS.has(t.name)),
   ...MAPPING_TOOLS,
   ...REQUEST_TOOLS,
   ...ATTACHMENT_TOOLS,
@@ -96,7 +96,7 @@ export class AgentConnections {
     const proxy = fileURLToPath(new URL('./mcp-stdio.mjs', import.meta.url));
     const config = { mcpServers: { beedazzle: { command: process.execPath, args: [proxy, '--connection', id, '--data-dir', this.dir] } } };
     return { id, name: record.name, config: JSON.stringify(config, null, 2), url: AGENT_URL, token: credential.token,
-      setup: `Connect this local MCP server to your agent. Keep BeeDazzle running.\n\n${JSON.stringify(config, null, 2)}\n\nScope: ${record.apps.join(', ')}. Use list_apps and read each app’s capabilities. Discord/Notion support save_mod for persistent CSS/JS reconstruction. For unfamiliar mac:<bundleID> apps call discover_app; use the shared DOM, Accessibility or panel engine it reports. Inspect, generate stable named control bindings, save_mapping, then verify_mapping. Panels use BeeDazzle.read/run to resolve saved mappings after restarts. To handle my floating side-toggle requests, watch next_request while this agent session is active, act on the returned app and text, and call complete_request with the result. Empty queue returns null; do not busy-loop. MCP cannot start an idle agent. Only perform account actions I ask for. If your client needs another config format, keep the same executable and arguments. Hosted agents need an authenticated relay to reach this Mac; localhost is not remotely accessible.` };
+      setup: `Connect this local MCP server to your agent. Keep BeeDazzle running.\n\n${JSON.stringify(config, null, 2)}\n\nScope: ${record.apps.join(', ')}. Use list_apps and read each app’s capabilities. Discord/Notion support save_mod for persistent CSS/JS reconstruction. For unfamiliar mac:<bundleID> apps call discover_app; use the shared DOM or Accessibility engine it reports. Inspect, generate stable named control bindings, save_mapping, then verify_mapping. Panels use BeeDazzle.read/run to resolve saved mappings after restarts. To handle my floating side-toggle requests, watch next_request while this agent session is active, act on the returned app and text, and call complete_request with the result. Empty queue returns null; do not busy-loop. MCP cannot start an idle agent. Only perform account actions I ask for. If your client needs another config format, keep the same executable and arguments. Hosted agents need an authenticated relay to reach this Mac; localhost is not remotely accessible.` };
   }
   revoke(id) { return this.serial(async () => {
     const record = this.active(id); record.revoked = true;

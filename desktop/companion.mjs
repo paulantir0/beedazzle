@@ -14,7 +14,7 @@ import { SharedEngines } from './engines.mjs';
 import { MAPPING_TOOLS } from './mappings.mjs';
 import { validateArguments } from './core.mjs';
 import { Attachments, ATTACHMENT_TOOLS, ATTACHMENT_INSTRUCTIONS } from './attachments.mjs';
-import { BrowserBridge, CHROME_APP, BROWSER_INSTRUCTIONS } from './browser.mjs';
+import { BrowserBridge, CHROME_APP, BROWSER_INSTRUCTIONS, requireBrowserExtension } from './browser.mjs';
 import { IMAGE_BACKGROUND_TOOL } from './image-background.mjs';
 import { RunProgress } from './progress.mjs';
 import { nativeRequestContext, assertOriginalWindowTool } from './native-policy.mjs';
@@ -63,7 +63,7 @@ const attachments = new Attachments(input => requestHost('host', { name: 'attach
 const requests = new AgentRequests(connections, (target, text, error) => emit('reply', { target, text, error }), Date.now, id => attachments.release(id));
 async function connectedCall(name, args, connection) {
   const request = requests.items.find(r => r.connectionID === connection.id && r.claimed);
-  if (request && isMacApp(request.app)) assertOriginalWindowTool(name);
+  assertOriginalWindowTool(name);
   if (ATTACHMENT_TOOLS.some(t => t.name === name)) return attachments.invoke(requests.claimed(connection.id).attachmentBatch, name, args);
   if (name === IMAGE_BACKGROUND_TOOL.name) {
     const request = requests.claimed(connection.id);
@@ -141,7 +141,7 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'none'" });
       return res.end(await fs.readFile(path.join(root, 'web/browser-demo.html')));
     }
-    if (url.pathname === '/health' && req.method === 'GET') return json(res, 200, { name: 'BeeDazzle', version: '0.13.2' });
+    if (url.pathname === '/health' && req.method === 'GET') return json(res, 200, { name: 'BeeDazzle', version: '0.14.0' });
     if (url.pathname === '/agent/mcp') {
       const response = await connectedRequest({ method: req.method, host: req.headers.host, origin, authorization: req.headers.authorization, protocol: req.headers['mcp-protocol-version'], message: req.method === 'POST' ? await readJSON(req) : undefined }, connections, async (name, args, connection) => {
         const result = await connectedCall(name, args, connection);
@@ -217,11 +217,12 @@ lines.on('line', async line => {
     else if (m.type === 'connections') connections.status();
     else if (m.type === 'agents') { agents = await detectAgents(); if (!agents.some(a => a.name === state.agent && a.ready)) state.agent = agents.find(a => a.ready)?.name || 'codex'; emitStatus(); }
     else if (m.type === 'select-agent') { if (!['codex', 'claude'].includes(m.name)) throw new Error('Unknown agent.'); state.agent = m.name; await persist(); emitStatus(); }
-    else if (m.type === 'ask-browser') { await ask(await browser.resolve(), m.text, m.agent, m.files); if (m.requestID) emit('request-result', { id: m.requestID }); }
-    else if (m.type === 'undo-browser') { const target = await browser.resolve(), result = await browser.invoke(target, 'undo', {}); if (result.isError) throw new Error(result.content); emit('reply', { target: CHROME_APP, text: result.content }); }
-    else if (m.type === 'ask') { assertTarget(m.target); await ask({ kind: 'native', key: m.target }, m.text, m.agent, m.files); if (m.requestID) emit('request-result', { id: m.requestID }); }
+    else if (m.type === 'ask-browser') { await ask(await browser.resolve(m.browser), m.text, m.agent, m.files); if (m.requestID) emit('request-result', { id: m.requestID }); }
+    else if (m.type === 'undo-browser') { const target = await browser.resolve(m.browser), result = await browser.invoke(target, 'undo', {}); if (result.isError) throw new Error(result.content); emit('reply', { target: CHROME_APP, text: result.content }); }
+    else if (m.type === 'ask') { requireBrowserExtension(m.target); assertTarget(m.target); await ask({ kind: 'native', key: m.target }, m.text, m.agent, m.files); if (m.requestID) emit('request-result', { id: m.requestID }); }
     else if (m.type === 'queue-request') {
-      const browserTarget = m.target === CHROME_APP ? await browser.resolve() : null;
+      requireBrowserExtension(m.target, { allowChrome: true });
+      const browserTarget = m.target === CHROME_APP ? await browser.resolve(m.target) : null;
       if (!browserTarget) assertTarget(m.target);
       await nativeRequestContext(browserTarget || { kind: 'native', key: m.target }, app => engines.discover(app));
       const batch = await attachments.capture(m.files);
@@ -241,7 +242,7 @@ lines.on('line', async line => {
       await macApps.enable(m.app, m.name);
       const current = macApps.get(m.app);
       if (current.panel) throw new Error('This app already has a panel. Use Undo before trying the sample.');
-      await macApps.invoke('save_panel', { app: m.app, version: current.version, ...SAMPLE_PANEL });
+      assertOriginalWindowTool('save_panel');
       emit('reply', { target: m.app, text: 'Your sample notes panel is ready. Save a note, switch apps, then come back. Undo removes the panel.' });
     }
     else if (m.type === 'enable-app') { if (job) throw new Error('Finish or cancel your agent request first.'); await installed.enable(m.app); }
@@ -252,7 +253,7 @@ lines.on('line', async line => {
     else if (m.type === 'preset') { assertTarget(m.target); await mods.change(m.target, 'save_mod', preset(m.target, m.name)); emit('reply', { target: m.target, text: 'Applied. Use Undo to restore the previous interface.' }); }
     else if (m.type === 'reset') { assertTarget(m.target); await mods.reset(m.target); emit('reply', { target: m.target, text: 'Restored the original interface. Undo can bring your changes back.' }); }
     else if (m.type === 'cancel') job?.controller.abort();
-  } catch (e) { if (m?.requestID) emit('request-result', { id: m.requestID, error: e.message }); else emit('error', { text: e.message }); }
+  } catch (e) { if (e.code === 'browser_setup_required') emit('browser-setup', { bundle: e.app.slice(4) }); if (m?.requestID) emit('request-result', { id: m.requestID, error: e.message }); else emit('error', { text: e.message }); }
 });
 function assertTarget(target) { if (isMacApp(target)) return macApps.assert(target); if (!/^(notion|discord):(demo|installed)$/.test(target)) throw new Error('Unknown app target.'); }
 function preset(target, name) {

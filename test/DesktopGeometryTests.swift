@@ -38,10 +38,18 @@ struct GeometryTests {
         let info: [String: Any] = ["CFBundleIdentifier": "dev.unfamiliar.Editor", "CFBundleName": "Unfamiliar", "CFBundlePackageType": "APPL", "CFBundleVersion": "1"]
         try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0).write(to: app.appendingPathComponent("Contents/Info.plist"))
         let spec = InstalledAppSpec(name: "Unfamiliar", bundleID: "dev.unfamiliar.Editor")
-        precondition(!spec.isElectron(app))
+        precondition(spec.renderer(app) == nil)
         try FileManager.default.createDirectory(at: app.appendingPathComponent("Contents/Frameworks/Electron Framework.framework"), withIntermediateDirectories: true)
-        precondition(spec.isElectron(app))
-        precondition(!InstalledAppSpec(name: "Wrong", bundleID: "dev.other.App").isElectron(app))
+        precondition(spec.renderer(app) == "electron")
+        precondition(InstalledAppSpec(name: "Wrong", bundleID: "dev.other.App").renderer(app) == nil)
+        try FileManager.default.removeItem(at: app.appendingPathComponent("Contents/Frameworks/Electron Framework.framework"))
+        try FileManager.default.createDirectory(at: app.appendingPathComponent("Contents/Frameworks/Chromium Embedded Framework.framework"), withIntermediateDirectories: true)
+        precondition(spec.renderer(app) == "cef")
+        precondition(BrowserSupport.kind("com.apple.Safari") == "safari")
+        precondition(BrowserSupport.kind("com.google.Chrome") == "chrome")
+        precondition(BrowserSupport.kind("com.apple.Notes") == nil)
+        precondition(!BrowserSupport.connected("com.apple.Safari", chromeConnected: true))
+        precondition(BrowserSupport.setupURL("com.apple.Safari").absoluteString == "https://beedazzle.app/?browser=safari#extension")
         precondition(InstalledAppSpec.resolve("mac:../../secret") == nil)
         let bundle = Bundle(url: app)!
         let identity: [String: Any] = ["bundleID": "dev.unfamiliar.Editor", "version": "unknown", "build": "1", "path": app.path]

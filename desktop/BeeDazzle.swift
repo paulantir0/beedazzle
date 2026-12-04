@@ -152,6 +152,7 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
                 status = busy ? (progressText.isEmpty ? "Starting your agent…" : progressText) : agentReady ? "Your agent is ready" : "Sign in to Claude Code or Codex"
             case "pair": pairing = ["id": m["id"] as? String ?? "", "code": m["code"] as? String ?? "", "origin": m["origin"] as? String ?? ""]
             case "paired": pairing = nil
+            case "browser-setup": browserSetup(m["bundle"] as? String ?? "com.google.Chrome")
             case "connections":
                 connections = (m["connections"] as? [[String: Any]] ?? []).filter { $0["revoked"] as? Bool != true }.map { AgentConnection(id: $0["id"] as? String ?? "", name: $0["name"] as? String ?? "Agent", apps: $0["apps"] as? [String] ?? []) }
                 if !connections.contains(where: { $0.id == connectionExport["id"] }) { connectionExport = [:] }
@@ -336,7 +337,11 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
     }
     func action(_ type: String, name: String? = nil) { error = ""; var m: [String:Any] = ["type":type,"target":key]; if let name { m["name"] = name }; send(m) }
     func revealExtension() { NSWorkspace.shared.activateFileViewerSelecting([resources.appendingPathComponent("extension")]) }
-    func installHelp() {
+    func browserSetup(_ bundleID: String = "com.google.Chrome") {
+        NSWorkspace.shared.open(BrowserSupport.setupURL(bundleID))
+    }
+    func installHelp() { browserSetup() }
+    func loadExtensionInChrome() {
         revealExtension()
         if let chrome = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.Chrome") {
             NSWorkspace.shared.open([URL(string:"chrome://extensions")!], withApplicationAt: chrome, configuration: NSWorkspace.OpenConfiguration())

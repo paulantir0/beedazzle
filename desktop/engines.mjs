@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto';
+import { assertOriginalWindowTool } from './native-policy.mjs';
+import { requireBrowserExtension } from './browser.mjs';
 import { isMacApp, MAC_TOOLS } from './mac-apps.mjs';
 import { AppMappings, MAPPING_TOOLS, resolveAccessibility } from './mappings.mjs';
 
@@ -12,23 +14,24 @@ export class SharedEngines {
     if (!['discord', 'notion'].includes(app) || !this.state.installed?.[app]?.enabled) throw new Error('Enable this app from BeeDazzle first.');
   }
   async discover(app) {
+    requireBrowserExtension(app);
     this.assert(app);
     const metadata = await this.host('engine-discover', { app });
-    if (typeof metadata.bundleID !== 'string' || !['electron', 'native'].includes(metadata.runtime)) throw new Error('The installed app could not be identified.');
+    if (typeof metadata.bundleID !== 'string' || !['electron', 'cef', 'native'].includes(metadata.runtime)) throw new Error('The installed app could not be identified.');
     if (isMacApp(app) && metadata.bundleID !== app.slice(4)) throw new Error('The discovered bundle does not match the selected app.');
     const renderer = this.installed.info[app], scope = this.state.installed?.[app]?.binding?.scope || null;
     const fingerprint = createHash('sha256').update(JSON.stringify([metadata.bundleID, metadata.version, metadata.build, metadata.path, metadata.runtime, scope])).digest('hex');
     return { app, ...metadata, fingerprint, engines: {
-      dom: { available: metadata.runtime === 'electron', connected: renderer?.status === 'ready', status: renderer?.message || (metadata.runtime === 'electron' ? 'Enable & reopen the frontend engine from the side toggle.' : 'No injectable web renderer is exposed by this app.'), scope },
+      dom: { available: ['electron', 'cef'].includes(metadata.runtime), connected: renderer?.status === 'ready', status: renderer?.message || (['electron', 'cef'].includes(metadata.runtime) ? 'Enable & reopen the frontend engine from the side toggle.' : 'No injectable web renderer is exposed by this app.'), scope },
       accessibility: { available: isMacApp(app), permission: !!metadata.accessibility },
-      panel: { available: isMacApp(app) },
+      panel: { available: false },
       native_styling: { available: false, status: 'Accessibility exposes app controls, not arbitrary native colors or view styling. Only appearance settings actually offered by the app can change its original window.' },
-      reconstruction: { available: isMacApp(app) && metadata.runtime === 'native', permission: !!metadata.accessibility, mode: 'attached_region', same_window: false, status: 'Optional overlay preview only. Not available for side-toggle requests, which must change the original app window. Native view internals are not modified.' },
+      reconstruction: { available: false, permission: !!metadata.accessibility, mode: 'attached_region', same_window: false, status: 'Optional overlay preview only. Not available for side-toggle requests, which must change the original app window. Native view internals are not modified.' },
     }, mapping: { version: this.mappings.get(app).version, verified: this.mappings.get(app).fingerprint === fingerprint && this.mappings.get(app).validation?.ok === true } };
   }
   async dom(app, name, args) {
     this.assert(app);
-    if (!this.state.installed?.[app]?.enabled) throw new Error('Enable & reopen this app’s shared frontend engine from the side toggle, or use its Accessibility/panel engine.');
+    if (!this.state.installed?.[app]?.enabled) throw new Error('Enable & reopen this app’s shared frontend engine from the side toggle, to change its original interface.');
     const target = app + ':installed';
     if (name === 'list_mods') return { content: JSON.stringify(this.mods.list(target)) };
     if (['save_mod', 'toggle_mod', 'delete_mod'].includes(name)) return this.mods.change(target, name, args);
@@ -37,6 +40,7 @@ export class SharedEngines {
     return this.installed.invoke(target, name, args);
   }
   async invoke(name, input) {
+    assertOriginalWindowTool(name);
     const { app, ...args } = input; this.assert(app);
     if (MAPPING_TOOLS.some(t => t.name === name)) return this.mappings.invoke(name, input);
     if (name === 'save_surface') {

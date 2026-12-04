@@ -46,7 +46,7 @@ test('independent MCP SDK clients connect over HTTP and stdio without a BeeDazzl
   }
 });
 
-test('the real companion routes side-toggle requests, native panels, revocation and restart persistence', { skip: process.env.BEEDAZZLE_MCP_TEST !== '1', timeout: 30000 }, async () => {
+test('the real companion routes side-toggle requests without popups, with revocation and restart persistence', { skip: process.env.BEEDAZZLE_MCP_TEST !== '1', timeout: 30000 }, async () => {
   const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
   const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'beedazzle-side-'));
@@ -113,9 +113,9 @@ test('the real companion routes side-toggle requests, native panels, revocation 
     assert((await tool('save_surface', { app: target, version: 0, name: 'Substitute', anchor: 'search_label', html: '<p>Overlay</p>' })).isError, 'side requests cannot create a replacement overlay');
     assert(!(await tool('complete_request', { id: request.id, text: 'This app does not expose that appearance setting.', error: true })).isError);
     await wait(m => m.type === 'reply' && m.text === 'This app does not expose that appearance setting.');
-    // A separate explicit preview request outside the side-toggle flow remains supported.
-    const saved = await tool('save_panel', { app: target, version: 0, ...SAMPLE_PANEL }); assert(!saved.isError);
-    assert.equal(hostCalls.filter(m => m.name === 'mac-sync').at(-1).input.panels[target].name, 'Quick notes');
+    // An idle external client cannot bypass the same original-window restriction.
+    assert((await tool('save_panel', { app: target, version: 0, ...SAMPLE_PANEL })).isError);
+    assert.deepEqual(hostCalls.filter(m => m.name === 'mac-sync').at(-1).input.panels, {});
     assert((await tool('read_attachment', { id: attached[0].id })).isError, 'completed request loses attachment access');
     // A Chrome popup request must use the paired extension, never native panels.
     const extensionID = 'a'.repeat(32);
@@ -137,16 +137,16 @@ test('the real companion routes side-toggle requests, native panels, revocation 
     await ext('/ext/result',{id:patch.id,result:{content:'Applied inside the page'}},browserToken);
     assert(!(await applied).isError);
     assert(!(await tool('complete_request',{id:chromeRequest.id,text:'Updated the existing page.'})).isError);
-    assert(!(await tool('save_surface', { app: target, version: 1, name: 'Native region', anchor: 'search_label', html: '<button>Search</button>', js: 'document.querySelector("button").onclick=()=>BeeDazzle.run("search");' })).isError);
-    assert.equal(hostCalls.filter(m => m.name === 'mac-sync').at(-1).input.panels[target].mode, 'surface');
+    assert((await tool('save_surface', { app: target, version: 0, name: 'Native region', anchor: 'search_label', html: '<button>Search</button>' })).isError);
+    // Safari requests must open Safari's setup guide, even while Chrome is paired.
+    send({ type: 'queue-request', requestID: 'safari-request', connection: connection.id, target: 'mac:com.apple.Safari', text: 'Add cats' });
+    assert((await wait(m => m.type === 'request-result' && m.id === 'safari-request')).error.includes('Safari needs'));
+    await wait(m => m.type === 'browser-setup' && m.bundle === 'com.apple.Safari');
     await stop(); await start(); await connect(connection.token);
     assert(!(await tool('run_mapping', { app: target, key: 'search' })).isError);
     assert(hostCalls.some(m => m.name === 'mac-perform_action' && m.input.element_id === 'fixture'));
-    const restored = JSON.parse((await tool('get_panel', { app: target })).content[0].text); assert.equal(restored.panel.mode, 'surface');
-    assert(!(await tool('undo_panel', { app: target })).isError);
-    assert.equal(JSON.parse((await tool('get_panel', { app: target })).content[0].text).panel.name, 'Quick notes');
-    assert(!(await tool('undo_panel', { app: target })).isError);
     assert.equal(JSON.parse((await tool('get_panel', { app: target })).content[0].text).panel, null);
+    assert.deepEqual(hostCalls.filter(m => m.name === 'mac-sync').at(-1).input.panels, {});
     send({ type: 'disable-mac-app', app: target }); await wait(m => m.type === 'mac-apps' && !m.apps.some(a => a.app === target));
     assert((await tool('inspect_app', { app: target })).isError);
     send({ type: 'revoke-connection', id: connection.id }); await wait(m => m.type === 'connections' && m.connections.some(c => c.id === connection.id && c.revoked));

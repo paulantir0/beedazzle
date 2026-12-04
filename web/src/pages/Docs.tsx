@@ -11,6 +11,7 @@ import { CopyButton } from '../components/CopyButton'
 import { ThemeToggle } from '../components/ThemeToggle'
 import { SCOPE_TEXT } from '../lib/labels'
 import { setTitle } from '../lib/title'
+import { Installation } from '../components/Installation'
 import '../styles/docs.css'
 
 export const DOC_TOC: { id: string; label: string; sub?: boolean }[] = [
@@ -214,8 +215,7 @@ export function Docs() {
         <p className="docs-eyebrow">Docs</p>
         <h1 className="docs-title">Get set up</h1>
         <p className="docs-sub">
-          BeeDazzle is a Chrome extension and a small hosted service that let your AI agent read, operate and restyle the pages you use, in your own signed-in
-          browser. By the end of this page the extension is in Chrome, your agent is connected to it, and you can change a page by asking.
+          Start with the Mac app and Chrome extension. The advanced sections cover other agents, cloud connections and troubleshooting.
         </p>
       </div>
 
@@ -303,20 +303,8 @@ export function DocsContent({ activeSection }: { activeSection?: string }) {
   return (
         <div className="docs-body">
           {/* ---- install ---- */}
-          <section className="docs-sec" id="install" hidden={activeSection !== undefined && activeSection !== 'install'} role={activeSection ? 'tabpanel' : undefined} tabIndex={activeSection ? 0 : undefined} aria-labelledby={activeSection ? 'tab-install' : 'install-title'}>
-            <h2 id="install-title" className="docs-h2">Quick setup on Mac</h2>
-            <p className="docs-lede">The 0.13.2 companion preview uses your signed-in Claude Code or Codex. Open the app, connect once, and ask. No BeeDazzle account, API key or configuration file.</p>
-            <div className="docs-tile">
-              <ol className="docs-steps">
-                <li>Open <b>BeeDazzle.app</b>. It detects your existing agent. If it is not signed in, complete the agent’s own sign-in, then click <b>Refresh agents</b>.</li>
-                <li>Click <b>Set up browser extension</b>. In Chrome, turn on <b>Developer mode</b>, choose <b>Load unpacked</b>, and select the extension folder shown in Finder.<CopyLine text="chrome://extensions" /></li>
-                <li>Open the extension, click <b>Connect to my agent</b>, and approve the matching code in the Mac app.</li>
-                <li>Open a website and ask for a change. Use <b>Undo last change</b> to restore it. The panel includes a local test page and instant presets.</li>
-              </ol>
-            </div>
-            <p className="docs-note">Target setup: about two minutes with Chrome and a signed-in agent CLI already installed. The preview is not yet notarized or in the Chrome Web Store. CSS works immediately; JavaScript reconstruction additionally needs <b>Allow User Scripts</b> in the extension’s Details.</p>
-            <div className="docs-actions"><a className="docs-pill" href="https://github.com/paulantir0/beedazzle/blob/main/docs/QUICKSTART.md" target="_blank" rel="noreferrer">Preview build &amp; test guide</a></div>
-            <p className="docs-note">The Mac companion attaches to installed Notion and Discord apps. Choose Connect any agent to get a persistent local MCP connection, then request arbitrary frontend reconstructions from that agent’s own chat. CSS, JavaScript, custom controls, interaction behavior, screenshots and Undo are supported. Saved changes return when the apps reopen. Local demos are also included. Existing Cloud and API-key connections remain available under advanced settings; their setup is documented below.</p>
+          <section className="docs-sec" id="install" hidden={activeSection !== undefined && activeSection !== 'install'} role={activeSection ? 'tabpanel' : undefined} tabIndex={activeSection ? 0 : undefined} aria-labelledby={activeSection ? 'tab-install' : 'install-mac-title'}>
+            <Installation />
           </section>
 
           {/* ---- connect ---- */}

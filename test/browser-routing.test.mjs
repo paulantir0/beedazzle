@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BrowserBridge, CHROME_APP } from '../desktop/browser.mjs';
+import { BrowserBridge, CHROME_APP, browserSetupURL, requireBrowserExtension } from '../desktop/browser.mjs';
 
 test('Chrome selects the paired extension page and pins every operation to it', async () => {
   const calls = [];
@@ -26,4 +26,19 @@ test('missing or old Chrome bridges report setup errors without a panel fallback
     await assert.rejects(bridge.resolve(),/regular website/);
   }
   await assert.rejects(disconnected.invoke({kind:'browser'},'save_mod',{name:'X',css:'body{}'}),/disconnected/);
+});
+
+test('Safari cannot use a paired Chrome tab or fall back to a native panel', async () => {
+  let calls = 0;
+  const bridge = new BrowserBridge({ call: async () => { calls++; } }, () => true);
+  for (const app of ['mac:com.apple.Safari', 'mac:com.apple.SafariTechnologyPreview']) {
+    await assert.rejects(bridge.resolve(app), error => error.code === 'browser_setup_required' && error.setupURL === 'https://beedazzle.app/?browser=safari#extension');
+    assert.throws(() => requireBrowserExtension(app), /Safari needs/);
+  }
+  assert.equal(calls, 0);
+  assert.equal(browserSetupURL(CHROME_APP), 'https://beedazzle.app/?browser=chrome#extension');
+});
+test('missing Chrome pairing supplies the exact setup destination', async () => {
+  const bridge = new BrowserBridge({ call: async () => { throw Error('not paired'); } }, () => false);
+  await assert.rejects(bridge.resolve(), error => error.code === 'browser_setup_required' && error.app === CHROME_APP && error.setupURL.endsWith('?browser=chrome#extension'));
 });

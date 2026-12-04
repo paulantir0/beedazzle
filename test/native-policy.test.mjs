@@ -31,7 +31,7 @@ test('side-toggle agents cannot substitute an overlay for an original-window cha
   for (const name of OVERLAY_TOOLS) {
     assert(!MAC_PINNED_TOOLS.some(t => t.name === name));
     assert.throws(() => assertOriginalWindowTool(name), /original app window/);
-    assert(CONNECTED_TOOLS.some(t => t.name === name), 'explicitly requested external previews remain a separate capability');
+    assert(!CONNECTED_TOOLS.some(t => t.name === name), 'external clients must not bypass the original-window policy');
   }
   for (const name of ['inspect_app', 'perform_action', 'set_value', 'save_mod', 'undo_panel', 'remove_panel']) {
     assert(MAC_PINNED_TOOLS.some(t => t.name === name));

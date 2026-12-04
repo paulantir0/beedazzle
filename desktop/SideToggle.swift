@@ -6,7 +6,7 @@ import ApplicationServices
 struct SideTarget: Equatable {
     let bundle: String, name: String, pid: pid_t
     var electron = false
-    var isBrowser: Bool { bundle == "com.google.Chrome" }
+    var isBrowser: Bool { BrowserSupport.kind(bundle) != nil }
     var macID: String { "mac:" + bundle }
     var adapter: String? { InstalledAppSpec.apps.first { $0.value.bundleID == bundle }?.key }
     var frontendApp: String? { adapter ?? (electron ? macID : nil) }
@@ -73,7 +73,7 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
     }
     var enabled: Bool {
         guard let target else { return false }
-        if target.isBrowser { return model?.browserConnected == true }
+        if target.isBrowser { return BrowserSupport.connected(target.bundle, chromeConnected: model?.browserConnected == true) }
         if let app = target.frontendApp { return model?.installedApps.first { $0.app == app }?.status == "ready" }
         return enabledApps.contains(target.macID)
     }
@@ -83,7 +83,7 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
         guard let model, model.sideToggleEnabled, !suspended else { hide(); return }
         accessibility = AccessibilityAccess.granted
         guard let app = NSWorkspace.shared.frontmostApplication, app.activationPolicy == .regular, let bundle = app.bundleIdentifier, app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { hide(); return }
-        let electron = app.bundleURL.map { FileManager.default.fileExists(atPath: $0.appendingPathComponent("Contents/Frameworks/Electron Framework.framework").path) } ?? false
+        let electron = app.bundleURL.flatMap { InstalledAppSpec.resolve("mac:" + bundle)?.renderer($0) } != nil
         let next = SideTarget(bundle: bundle, name: app.localizedName ?? bundle, pid: app.processIdentifier, electron: electron)
         if target != next {
             surfaceEpoch += 1; surfaceWindow = nil
@@ -99,7 +99,8 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
         let frame = DesktopGeometry.toggle(window: window, screen: screen)
         togglePanel?.setFrame(frame, display: true); togglePanel?.orderFrontRegardless()
         if expanded { promptPanel?.setFrame(DesktopGeometry.composer(toggle: frame, screen: screen), display: true) }
-        showFeature(next, window: window, screen: screen)
+        // Saved auxiliary windows from older releases must never reopen as app edits.
+        featurePanel?.orderOut(nil)
     }
     private func windowFrame(_ target: SideTarget) -> CGRect? {
         let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
@@ -122,7 +123,8 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
         return panel
     }
     func toggle() {
-        guard target != nil else { return }
+        guard let target else { return }
+        if target.isBrowser && !enabled { model?.browserSetup(target.bundle); return }
         if expanded { expanded = false; promptPanel?.orderOut(nil); return }
         if let ready = model?.agents.first(where: { $0.ready }), !((model?.agents.contains { "builtin:" + $0.name == agent && $0.ready }) ?? false), !((model?.connections.contains { "external:" + $0.id == agent }) ?? false) { agent = "builtin:" + ready.name }
         if promptPanel == nil {
@@ -130,13 +132,13 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
             promptPanel?.onCancel = { [weak self] in self?.expanded = false }
             promptPanel?.contentView = NSHostingView(rootView: SideComposer(controller: self, model: model!))
         }
-        if let target { hiddenPanels.remove(target.macID) }
+        hiddenPanels.remove(target.macID)
         expanded = true; update(); promptPanel?.makeKeyAndOrderFront(nil)
     }
     func enable() {
         guard let target, let model else { return }
         model.error = ""
-        if target.isBrowser { model.installHelp(); return }
+        if target.isBrowser { model.browserSetup(target.bundle); return }
         if let app = target.adapter { model.send(["type": "enable-app", "app": app]) }
         else if target.electron { model.send(["type": "enable-engine", "app": target.macID, "name": target.name]) }
         else { model.send(["type": "enable-mac-app", "app": target.macID, "name": target.name]) }
@@ -150,7 +152,9 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
         }
     }
     func ask() {
-        guard let target, let key = targetKey, enabled, let model, !submitting else { return }
+        guard let target, let key = targetKey, let model, !submitting else { return }
+        if target.isBrowser && !enabled { model.browserSetup(target.bundle); return }
+        guard enabled else { return }
         accessibility = AccessibilityAccess.granted
         if target.frontendApp == nil && !target.isBrowser && !accessibility {
             model.error = AccessibilityAccess.missingMessage; return
@@ -159,7 +163,7 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
         let files = draftFiles[target.bundle] ?? []
         guard !text.isEmpty else { return }
         model.error = ""; submitting = true
-        var message: [String: Any] = ["target": key, "text": text, "files": files.map { $0.url.path }]
+        var message: [String: Any] = ["target": key, "text": text, "browser": target.macID, "files": files.map { $0.url.path }]
         if agent.hasPrefix("external:") { message["type"] = "queue-request"; message["connection"] = String(agent.dropFirst(9)) }
         else { message["type"] = target.isBrowser ? "ask-browser" : "ask"; message["agent"] = String(agent.dropFirst(8)) }
         Task { @MainActor in
@@ -173,7 +177,10 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
     }
     func undo() {
         guard let key = targetKey else { return }
-        if target?.isBrowser == true { model?.send(["type": "undo-browser"]); return }
+        if let target, target.isBrowser {
+            guard enabled else { model?.browserSetup(target.bundle); return }
+            model?.send(["type": "undo-browser", "browser": target.macID]); return
+        }
         if target?.electron == true, target?.adapter == nil {
             model?.send(["type": "undo-engine", "app": key]); return
         }
@@ -187,7 +194,7 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
     func sync(_ input: [String: Any]) {
         surfaceEpoch += 1; surfaceWindow = nil; featurePanel?.orderOut(nil)
         enabledApps = Set((input["apps"] as? [[String: Any]] ?? []).compactMap { $0["app"] as? String })
-        documents = (input["panels"] as? [String: Any] ?? [:]).compactMapValues { $0 as? [String: Any] }
+        documents = [:] // Legacy designs remain archived on disk; they are not app-window changes.
         for (app, view) in webViews where !enabledApps.contains(app) || documents[app]?["revision"] as? String != revisions[app] {
             surfaceScriptErrors.removeValue(forKey: app)
             surfaceLoaded.remove(app)
@@ -380,7 +387,7 @@ struct SideComposer: View {
             Text("What do you want to change?").font(.system(size: 21, weight: .semibold))
             Text(target?.isBrowser == true ? "Changes appear inside your current Chrome tab." : target?.frontendApp == nil ? "Uses this app’s own controls. Arbitrary native restyling is not supported." : "Describe the change. Attach a screenshot or file if helpful.").font(.caption).foregroundStyle(.secondary)
             if !controller.enabled {
-                Button(target?.isBrowser == true ? "Connect Chrome extension" : target?.frontendApp != nil ? "Enable & reopen \(target?.name ?? "app")" : "Enable for \(target?.name ?? "this app")") { controller.enable() }.buttonStyle(.borderedProminent).tint(.yellow).foregroundStyle(.black).disabled(model.busy)
+                Button(target?.isBrowser == true ? "Set up browser extension" : target?.frontendApp != nil ? "Enable & reopen \(target?.name ?? "app")" : "Enable for \(target?.name ?? "this app")") { controller.enable() }.buttonStyle(.borderedProminent).tint(.yellow).foregroundStyle(.black).disabled(model.busy)
             }
             RequestComposer(text: draft, files: files, onPickerChanged: controller.filePickerChanged).disabled(controller.submitting)
             Picker("Agent", selection: $controller.agent) {

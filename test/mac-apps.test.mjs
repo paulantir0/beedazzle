@@ -18,7 +18,7 @@ async function withConnections(fn) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'beedazzle-mac-'));
   try { await fn(await new AgentConnections(dir).load()); } finally { await fs.rm(dir, { recursive: true, force: true }); }
 }
-test('panels persist per enabled bundle, restore on restart, and undo replacement/removal', async () => {
+test('legacy designs stay recoverable but are never redisplayed after restart or Undo', async () => {
   const { mac, state, writes, hostCalls } = fixture();
   await mac.enable(app, 'TextEdit'); await mac.enable(other, 'Preview');
   await mac.invoke('save_panel', { app, version: 0, ...SAMPLE_PANEL });
@@ -29,7 +29,7 @@ test('panels persist per enabled bundle, restore on restart, and undo replacemen
   await mac.invoke('undo_panel', { app }); assert.equal(mac.get(app).panel.name, 'Quick notes');
   assert.equal(mac.get(other).panel.name, 'Preview notes');
   const persisted = structuredClone(writes.at(-1)), restored = fixture({ state: persisted });
-  await restored.mac.sync(); assert.equal(restored.hostCalls.at(-1).input.panels[app].name, 'Quick notes');
+  await restored.mac.sync(); assert.deepEqual(restored.hostCalls.at(-1).input.panels, {}); assert.equal(restored.mac.get(app).panel.name, 'Quick notes');
   await mac.disable(app); assert(!mac.list().some(a => a.app === app)); assert(!hostCalls.at(-1).input.panels[app]);
   await assert.rejects(mac.invoke('inspect_app', { app }), /Enable/);
   await mac.enable(app, 'TextEdit'); assert.equal(mac.get(app).panel.name, 'Quick notes');

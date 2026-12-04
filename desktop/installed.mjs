@@ -38,7 +38,7 @@ export class InstalledApps {
     const item = this.inventory.find(x => x.app === app) || {};
     const settings = this.state.installed[app];
     this.info[app] = { ...this.info[app], installed: !!item.installed, path: item.path || '', pid: item.pid || 0 };
-    if (!item.installed) { await this.drop(app); this.status(app, 'missing', 'The Electron app bundle is unavailable. Open the app and reconnect, or use its native controls and panels.'); return; }
+    if (!item.installed) { await this.drop(app); this.status(app, 'missing', 'The app’s web frontend is unavailable. Open the app and reconnect. BeeDazzle will not substitute a popup.'); return; }
     if (!settings?.enabled) { this.status(app, 'disabled', 'Enable once to keep changes when this app reopens.'); return; }
     if (!item.pid) { await this.drop(app); this.status(app, 'closed', 'Ready. Open the app normally; saved changes will return.'); return; }
     if (this.failures.get(app)?.pid === item.pid) { this.status(app, 'blocked', this.failures.get(app).message); return; }
@@ -80,14 +80,14 @@ export class InstalledApps {
     const result = await this.host('launch-installed', { app, expectedPID: item.pid || 0, port });
     if (!Number.isInteger(result.pid) || result.pid <= 0 || !result.path) throw new Error('The app did not start. Open it normally and click Reconnect.');
     const priorScope = manual ? undefined : this.state.installed[app]?.binding?.scope;
-    const binding = { pid: result.pid, port, path: result.path, ...(priorScope ? { scope: { ...priorScope, resources: result.path + '/Contents/Resources/' } } : {}) };
+    const binding = { pid: result.pid, port, path: result.path, ...(result.resources ? { resources: result.resources } : {}), ...(priorScope ? { scope: { ...priorScope, resources: result.resources || result.path + '/Contents/Resources/' } } : {}) };
     this.state.installed[app] = { ...this.state.installed[app], enabled: true, binding };
     await this.persist(); this.attach(app, binding);
   }
   enable(app) { return this.serial(async () => {
     this.assert(app); this.state.installed[app] ||= { enabled: false }; await this.refreshInventory();
     const item = this.inventory.find(x => x.app === app);
-    if (!item?.installed) throw new Error(APPS.includes(app) ? 'Install this app first, then reconnect.' : 'This app does not expose an installed Electron bundle. Use its native controls and panels.');
+    if (!item?.installed) throw new Error(APPS.includes(app) ? 'Install this app first, then reconnect.' : 'This app does not expose a supported Electron or CEF frontend. Only its own native controls can be changed.');
     this.state.installed[app] = { ...this.state.installed[app], enabled: true }; await this.persist();
     this.failures.delete(app);
     try { await this.restart(app, item, true); }
