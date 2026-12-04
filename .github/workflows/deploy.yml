@@ -29,7 +29,35 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  mac-download:
+    if: inputs.part != 'api'
+    runs-on: macos-15
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.13.1'
+      - run: npm run test:quickstart
+      - run: bash scripts/build-macos.sh
+      - run: bash scripts/test-desktop-geometry.sh
+      - run: bash scripts/test-desktop-attachments.sh
+      - run: codesign --verify --deep --strict dist/BeeDazzle.app
+      - run: node scripts/stage-macos-download.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BeeDazzle-macOS-download
+          path: |
+            web/public/download/BeeDazzle-macOS-0.14.0-arm64.zip
+            web/public/download/macos-release.json
+          if-no-files-found: error
+          retention-days: 14
+
   deploy:
+    needs: mac-download
+    if: always() && !cancelled() && (needs.mac-download.result == 'success' || inputs.part == 'api')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment:
@@ -47,8 +75,29 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: |
+            package-lock.json
             web/package-lock.json
             server/package-lock.json
+
+      - name: Test the extension and server before deployment
+        run: |
+          npm ci
+          npm --prefix server ci
+          npm test
+
+      - name: Stage the matching Mac download
+        if: inputs.part != 'api'
+        uses: actions/download-artifact@v4
+        with:
+          name: BeeDazzle-macOS-download
+          path: web/public/download
+
+      - name: Check website and Mac download
+        if: inputs.part != 'api'
+        run: |
+          node scripts/verify-macos-download.mjs
+          npm --prefix web ci
+          npm --prefix web test
 
       - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
@@ -74,7 +123,7 @@ jobs:
           echo "RUNNER_CIDR=$ip/32" >> "$GITHUB_ENV"
           aws lightsail open-instance-public-ports --instance-name "$INSTANCE" \
             --port-info "fromPort=22,toPort=22,protocol=TCP,cidrs=$ip/32" --query operation.status --output text
-          for i in $(seq 1 12); do
+          for _ in $(seq 1 12); do
             ssh -i "$TA_KEY" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=5 "$TA_HOST" true && exit 0
             sleep 5
           done
@@ -100,3 +149,15 @@ jobs:
           curl -fsS -o /dev/null --retry 5 --retry-all-errors https://api.beedazzle.app/healthz
           curl -fsS -o /dev/null --retry 5 --retry-all-errors https://beedazzle.app/
           echo "Deployed \`${GITHUB_SHA::7}\` ($PART), run by $GITHUB_ACTOR" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify the published downloads
+        if: inputs.part != 'api'
+        run: |
+          curl -fsS -o /dev/null --retry 3 https://beedazzle.app/more
+          curl -fsS --retry 3 https://beedazzle.app/download/macos-release.json -o "$RUNNER_TEMP/live-macos-release.json"
+          cmp web/public/download/macos-release.json "$RUNNER_TEMP/live-macos-release.json"
+          curl -fsS --retry 3 https://beedazzle.app/download/BeeDazzle-macOS-0.14.0-arm64.zip -o "$RUNNER_TEMP/live-macos.zip"
+          cmp web/public/download/BeeDazzle-macOS-0.14.0-arm64.zip "$RUNNER_TEMP/live-macos.zip"
+          curl -fsS --retry 3 https://beedazzle.app/download/beedazzle-extension.zip -o "$RUNNER_TEMP/live-extension.zip"
+          cmp web/dist/download/beedazzle-extension.zip "$RUNNER_TEMP/live-extension.zip"
+          echo 'Live Mac manifest, Mac ZIP and extension ZIP match this build.' >> "$GITHUB_STEP_SUMMARY"
