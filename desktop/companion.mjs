@@ -1,0 +1,277 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import os from 'node:os';
+import http from 'node:http';
+import readline from 'node:readline';
+import { fileURLToPath } from 'node:url';
+import { TOOLS, PORT, secret, equalSecret, allowedOrigin, validHost, Pairing, Relay, NativeMods, rpc, targetOrigin, validateTool } from './core.mjs';
+import { detectAgents, runAgent } from './agents.mjs';
+import { reconstructionPreset } from './presets.mjs';
+import { InstalledApps } from './installed.mjs';
+import { AgentConnections, connectedRequest, PINNED_TOOLS, MAC_PINNED_TOOLS, CONNECTED_INSTRUCTIONS } from './connected.mjs';
+import { MacApps, AgentRequests, isMacApp, SAMPLE_PANEL } from './mac-apps.mjs';
+import { SharedEngines } from './engines.mjs';
+import { MAPPING_TOOLS } from './mappings.mjs';
+import { validateArguments } from './core.mjs';
+import { Attachments, ATTACHMENT_TOOLS, ATTACHMENT_INSTRUCTIONS } from './attachments.mjs';
+import { BrowserBridge, CHROME_APP, BROWSER_INSTRUCTIONS, requireBrowserExtension } from './browser.mjs';
+import { IMAGE_BACKGROUND_TOOL } from './image-background.mjs';
+import { RunProgress } from './progress.mjs';
+import { nativeRequestContext, assertOriginalWindowTool } from './native-policy.mjs';
+
+const root = path.dirname(fileURLToPath(import.meta.url));
+const dataDir = process.env.BEEDAZZLE_DATA_DIR || path.join(os.homedir(), 'Library/Application Support/BeeDazzle');
+await fs.mkdir(path.join(dataDir, 'jobs'), { recursive: true, mode: 0o700 });
+let state = { mods: {}, history: {}, agent: 'codex' };
+try { state = { ...state, ...JSON.parse(await fs.readFile(path.join(dataDir, 'state.json'), 'utf8')) }; } catch (e) { if (e.code !== 'ENOENT') throw e; }
+let persistTail = Promise.resolve();
+const persist = () => {
+  const snapshot = JSON.stringify(state);
+  const write = persistTail.then(async () => {
+    const file = path.join(dataDir, 'state.json');
+    await fs.writeFile(file + '.tmp', snapshot, { mode: 0o600 }); await fs.rename(file + '.tmp', file);
+  });
+  persistTail = write.catch(() => {}); return write;
+};
+const emit = (type, value = {}) => process.stdout.write(JSON.stringify({ type, ...value }) + '\n');
+const connections = await new AgentConnections(dataDir, { notify: emit }).load();
+let agents = [], browserSeen = 0, job = null;
+const nativePending = new Map(), relay = new Relay();
+const browserConnected = () => !!state.browser && Date.now() - browserSeen < 8000;
+const browser = new BrowserBridge(relay, browserConnected);
+const emitStatus = () => emit('status', { agents: agents.map(({ binary, ...a }) => a), selectedAgent: state.agent, browserConnected: Date.now() - browserSeen < 8000, busy: !!job, progress: job?.progress?.snapshot() || null });
+const pairing = new Pairing(request => emit('pair', request));
+function nativeCall(target, name, input) {
+  if (target.endsWith(':installed')) return installed.invoke(target, name, input);
+  return requestHost('native', { target, name, input });
+}
+function requestHost(type, message) {
+  const id = secret();
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { nativePending.delete(id); reject(new Error('BeeDazzle did not answer. Reopen it and try again.')); }, 25000);
+    nativePending.set(id, { resolve, reject, timer }); emit(type, { id, ...message });
+  });
+}
+const mods = new NativeMods(state, persist, nativeCall);
+const installed = new InstalledApps({ state, persist, runtime: await fs.readFile(path.join(root, 'runtime.js'), 'utf8'), patches: target => mods.list(target), emit,
+  reapply: (target, endpoint) => mods.reapply(target, (_target, _name, args) => endpoint.sync(args.mods)),
+  host: (name, input) => requestHost('host', { name, input }) });
+const conversations = new Map();
+const macApps = new MacApps({ state, persist, emit, host: (name, input) => requestHost('host', { name, input }) });
+const engines = new SharedEngines({ state, persist, installed, mods, macApps, host: (name, input) => requestHost('host', { name, input }) });
+const attachments = new Attachments(input => requestHost('host', { name: 'attachment-preview', input }));
+const requests = new AgentRequests(connections, (target, text, error) => emit('reply', { target, text, error }), Date.now, id => attachments.release(id));
+async function connectedCall(name, args, connection) {
+  const request = requests.items.find(r => r.connectionID === connection.id && r.claimed);
+  assertOriginalWindowTool(name);
+  if (ATTACHMENT_TOOLS.some(t => t.name === name)) return attachments.invoke(requests.claimed(connection.id).attachmentBatch, name, args);
+  if (name === IMAGE_BACKGROUND_TOOL.name) {
+    const request = requests.claimed(connection.id);
+    if (request.app !== args.app) throw new Error('Use the app from this attachment’s claimed request.');
+    const { app, ...input } = args;
+    return saveAttachedBackground(app === CHROME_APP ? request.browserTarget : { kind: 'native', key: isMacApp(app) ? app : app + ':installed' }, input, request.attachmentBatch);
+  }
+  if (args.app === CHROME_APP) { const request = requests.claimed(connection.id); if (request.app !== CHROME_APP || !request.browserTarget) throw new Error('Send a Chrome request from its bee toggle first.'); const { app, ...input } = args; return browser.invoke(request.browserTarget, name, input); }
+  if (['next_request', 'complete_request'].includes(name)) return requests.invoke(name, args, connection);
+  if (name === 'list_apps') return { content: JSON.stringify([...Object.values(installed.info).filter(a => !isMacApp(a.app)), ...macApps.list().filter(a => a.app !== CHROME_APP).map(a => ({ ...a, renderer: installed.info[a.app] || null })), ...(browserConnected() ? [{ app: CHROME_APP, name: 'Chrome', status: 'ready', capabilities: ['browser_extension'], message: 'Send a request from the Chrome bee toggle, then claim it with next_request.' }] : [])]) };
+  return engines.invoke(name, args);
+}
+
+async function saveAttachedBackground(target, input, batch) {
+  if (!target || target.kind === 'browser') throw new Error('Direct image backgrounds currently require an installed app frontend or local demo.');
+  assertTarget(target.key);
+  let key = target.key;
+  if (isMacApp(key)) {
+    const info = await engines.discover(key);
+    if (!info.engines.dom.connected) throw new Error('Connect this app’s Electron frontend before applying an image background. Native Cocoa surfaces do not support this image tool yet.');
+    key += ':installed';
+  }
+  const { attachment_id, ...style } = input;
+  const image = await attachments.prepareImage(batch, attachment_id);
+  return mods.saveImage(key, style, image);
+}
+
+async function scopedCall(target, name, input) {
+  if (target.kind === 'browser') return browser.invoke(target, name, input);
+  if (isMacApp(target.key)) { assertOriginalWindowTool(name); return engines.invoke(name, { ...input, app: target.key }); }
+  if (target.key.endsWith(':installed')) return engines.invoke(name, { ...input, app: target.key.replace(/:installed$/, '') });
+  validateTool(name, input);
+  if (name === 'list_mods') return { content: JSON.stringify(mods.list(target.key)) };
+  if (['save_mod', 'toggle_mod', 'delete_mod'].includes(name)) return mods.change(target.key, name, input);
+  return nativeCall(target.key, name, input);
+}
+function publish(target, text, error = false) {
+  if (target.kind === 'browser') relay.commands.push({ kind: 'reply', text, error });
+  emit('reply', { target: target.displayKey || target.key, text, error });
+}
+async function ask(target, text, agentName, files = []) {
+  if (job) throw new Error('Finish or cancel the current request first.');
+  if (typeof text !== 'string' || !text.trim() || text.length > 8000) throw new Error('Write a request up to 8,000 characters.');
+  const agent = agentName ? agents.find(a => a.name === agentName && a.ready) : agents.find(a => a.name === state.agent && a.ready) || agents.find(a => a.ready);
+  if (!agent) throw new Error('Sign in to Claude Code or Codex, then click Refresh agents in BeeDazzle.');
+  const token = secret(), controller = new AbortController();
+  const current = { token, target, controller, progress: new RunProgress({ target: target.displayKey || target.key, notify: emitStatus }) }; job = current; emitStatus();
+  try {
+    current.progress.stage('Checking app access');
+    current.nativeContext = await nativeRequestContext(target, app => engines.discover(app));
+    if (controller.signal.aborted) throw new Error('Request cancelled.');
+    current.attachmentBatch = await attachments.capture(files);
+  }
+  catch (e) { if (job === current) job = null; emitStatus(); throw e; }
+  if (controller.signal.aborted) { attachments.release(current.attachmentBatch); if (job === current) job = null; emitStatus(); throw new Error('Request cancelled.'); }
+  const history = conversations.get(target.key) || [];
+  const prompt = `Target: ${JSON.stringify(target)}\nRecent requests and replies: ${JSON.stringify(history)}\n${target.kind === 'browser' ? BROWSER_INSTRUCTIONS : ''}\n${current.nativeContext ? JSON.stringify(current.nativeContext) : ''}\nUser request: ${text}\nAttached files: ${JSON.stringify(attachments.list(current.attachmentBatch))}`;
+  runAgent(agent, { url: `http://127.0.0.1:${PORT}/mcp`, token, prompt, jobsDir: path.join(dataDir, 'jobs'), signal: controller.signal, onProgress: phase => { if (job === current) current.progress.stage(phase); } }).then(reply => {
+    conversations.set(target.key, [...history, { request: text, reply }].slice(-4)); publish(target, reply);
+  }, e => publish(target, e.message, true)).finally(() => { attachments.release(current.attachmentBatch); if (job === current) job = null; emitStatus(); });
+}
+
+async function readJSON(req) {
+  let data = '';
+  for await (const chunk of req) { data += chunk; if (data.length > 2_000_000) throw new Error('Request too large.'); }
+  return JSON.parse(data || '{}');
+}
+const json = (res, code, body) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(body == null ? '' : JSON.stringify(body)); };
+const server = http.createServer(async (req, res) => {
+  const origin = req.headers.origin;
+  if (!validHost(req.headers.host) || !allowedOrigin(origin)) return json(res, 403, { error: 'Local companion access only.' });
+  try {
+    const url = new URL(req.url, `http://127.0.0.1:${PORT}`);
+    if (url.pathname === '/demo' && req.method === 'GET') {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'none'" });
+      return res.end(await fs.readFile(path.join(root, 'web/browser-demo.html')));
+    }
+    if (url.pathname === '/health' && req.method === 'GET') return json(res, 200, { name: 'BeeDazzle', version: '0.14.0' });
+    if (url.pathname === '/agent/mcp') {
+      const response = await connectedRequest({ method: req.method, host: req.headers.host, origin, authorization: req.headers.authorization, protocol: req.headers['mcp-protocol-version'], message: req.method === 'POST' ? await readJSON(req) : undefined }, connections, async (name, args, connection) => {
+        const result = await connectedCall(name, args, connection);
+        emit('external-activity', { name: connection.name, tool: name, app: args.app || 'apps' });
+        return result;
+      });
+      return json(res, response.code, response.body);
+    }
+    const extensionOrigin = origin || (/^[a-p]{32}$/.test(req.headers['x-beedazzle-extension'] || '') ? 'chrome-extension://' + req.headers['x-beedazzle-extension'] : null);
+    if (url.pathname.startsWith('/pair/')) {
+      if (!extensionOrigin || req.method !== 'POST' || req.headers['x-beedazzle'] !== '1') return json(res, 403, { error: 'Use the BeeDazzle extension to pair.' });
+      const body = await readJSON(req);
+      if (url.pathname === '/pair/start') return json(res, 200, pairing.start(extensionOrigin));
+      if (url.pathname === '/pair/poll') return json(res, 200, pairing.poll(body.id, extensionOrigin));
+    }
+    if (url.pathname === '/mcp') {
+      if (!job || !equalSecret(req.headers.authorization, `Bearer ${job.token}`) || origin) return json(res, 401, { error: 'Active job token required.' });
+      if (req.method === 'GET' || req.method === 'DELETE') return json(res, 405, { error: 'Stateless JSON transport.' });
+      if (req.method !== 'POST') return json(res, 405, { error: 'POST required.' });
+      const active = job;
+      const message = await readJSON(req);
+      if (message?.method === 'initialize') active.progress.stage('Agent connected; preparing the change');
+      const result = await rpc(message, (name, args) => active.progress.tool(name, () => {
+        if (job !== active || active.controller.signal.aborted) throw new Error('This job has ended.');
+        if (ATTACHMENT_TOOLS.some(t => t.name === name)) return attachments.invoke(active.attachmentBatch, name, args);
+        if (name === IMAGE_BACKGROUND_TOOL.name) return saveAttachedBackground(active.target, args, active.attachmentBatch);
+        return scopedCall(active.target, name, args);
+      }), isMacApp(active.target.key) ? { tools: MAC_PINNED_TOOLS, instructions: CONNECTED_INSTRUCTIONS } : active.target.key.endsWith(':installed') ? { tools: PINNED_TOOLS, instructions: CONNECTED_INSTRUCTIONS } : { tools: [...TOOLS, ...ATTACHMENT_TOOLS, ...(active.target.kind === 'browser' ? [] : [IMAGE_BACKGROUND_TOOL])], instructions: ATTACHMENT_INSTRUCTIONS });
+      return json(res, result ? 200 : 202, result);
+    }
+    if (!extensionOrigin || extensionOrigin !== state.browser?.origin || !equalSecret(req.headers.authorization, `Bearer ${state.browser?.token}`)) return json(res, 401, { error: 'Pair the extension with BeeDazzle.' });
+    browserSeen = Date.now();
+    if (url.pathname === '/ext/poll' && req.method === 'GET') return json(res, 200, { commands: relay.poll(), busy: !!job, agentReady: agents.some(a => a.ready), agent: state.agent });
+    if (req.method !== 'POST') return json(res, 405, { error: 'POST required.' });
+    const body = await readJSON(req);
+    if (url.pathname === '/ext/result') { relay.result(body.id, body.result); return json(res, 200, { ok: true }); }
+    if (url.pathname === '/ext/chat') {
+      if (!Number.isInteger(body.tab_id)) throw new Error('Choose a browser tab first.');
+      const origin = targetOrigin(body.url);
+      if (origin === 'null') throw new Error('The companion currently supports HTTP and HTTPS websites.');
+      await ask({ kind: 'browser', key: `browser:${body.tab_id}:${origin}`, tabId: body.tab_id, origin, title: String(body.title || '').slice(0, 200) }, body.text);
+      return json(res, 200, { ok: true });
+    }
+    if (url.pathname === '/ext/cancel') { if (job?.target.kind === 'browser') job.controller.abort(); return json(res, 200, { ok: true }); }
+    return json(res, 404, { error: 'Not found.' });
+  } catch (e) { json(res, 400, { error: e.message }); }
+});
+server.on('error', e => emit('error', { text: `Agent connection could not start: ${e.message}. Close any other copy of BeeDazzle, then reopen this one.` }));
+server.listen(PORT, '127.0.0.1', () => emit('listening', { port: PORT }));
+
+const lines = readline.createInterface({ input: process.stdin });
+lines.on('line', async line => {
+  let m;
+  try {
+    m = JSON.parse(line);
+    if (['native-result', 'host-result'].includes(m.type)) { const p = nativePending.get(m.id); if (p) { clearTimeout(p.timer); nativePending.delete(m.id); if (m.error) p.reject(new Error(m.error)); else p.resolve(m.result); } return; }
+    if (m.type === 'panel-tool') {
+      try {
+        if (!['read_mapping', 'run_mapping'].includes(m.name)) throw new Error('Unknown panel tool.');
+        const args = { ...m.input, app: m.app }; macApps.assert(m.app);
+        validateArguments(MAPPING_TOOLS.find(t => t.name === m.name).inputSchema, args);
+        const result = await engines.invoke(m.name, args);
+        if (result.isError) throw new Error(result.content);
+        let value; try { value = JSON.parse(result.content); } catch { value = { message: result.content }; }
+        emit('panel-result', { id: m.id, value });
+      } catch (e) { emit('panel-result', { id: m.id, error: e.message }); }
+      return;
+    }
+    if (m.type === 'approve-pair') { state.browser = pairing.approve(m.id); await persist(); emit('paired'); }
+    else if (m.type === 'create-connection') emit('agent-export', await connections.create(m.name, m.macos ? ['discord', 'notion', 'macos'] : ['discord', 'notion']));
+    else if (m.type === 'export-connection') emit('agent-export', await connections.export(m.id));
+    else if (m.type === 'revoke-connection') { await connections.revoke(m.id); requests.revoke(m.id); }
+    else if (m.type === 'connections') connections.status();
+    else if (m.type === 'agents') { agents = await detectAgents(); if (!agents.some(a => a.name === state.agent && a.ready)) state.agent = agents.find(a => a.ready)?.name || 'codex'; emitStatus(); }
+    else if (m.type === 'select-agent') { if (!['codex', 'claude'].includes(m.name)) throw new Error('Unknown agent.'); state.agent = m.name; await persist(); emitStatus(); }
+    else if (m.type === 'ask-browser') { await ask(await browser.resolve(m.browser), m.text, m.agent, m.files); if (m.requestID) emit('request-result', { id: m.requestID }); }
+    else if (m.type === 'undo-browser') { const target = await browser.resolve(m.browser), result = await browser.invoke(target, 'undo', {}); if (result.isError) throw new Error(result.content); emit('reply', { target: CHROME_APP, text: result.content }); }
+    else if (m.type === 'ask') { requireBrowserExtension(m.target); assertTarget(m.target); await ask({ kind: 'native', key: m.target }, m.text, m.agent, m.files); if (m.requestID) emit('request-result', { id: m.requestID }); }
+    else if (m.type === 'queue-request') {
+      requireBrowserExtension(m.target, { allowChrome: true });
+      const browserTarget = m.target === CHROME_APP ? await browser.resolve(m.target) : null;
+      if (!browserTarget) assertTarget(m.target);
+      await nativeRequestContext(browserTarget || { kind: 'native', key: m.target }, app => engines.discover(app));
+      const batch = await attachments.capture(m.files);
+      try { if (!browserTarget) assertTarget(m.target); requests.enqueue(m.connection, isMacApp(m.target) ? m.target : m.target.split(':')[0], m.text, m.target, attachments.list(batch), batch, browserTarget); }
+      catch (e) { attachments.release(batch); throw e; }
+      if (m.requestID) emit('request-result', { id: m.requestID });
+    }
+    else if (m.type === 'cancel-request') requests.cancelTarget(m.target);
+    else if (m.type === 'enable-mac-app') await macApps.enable(m.app, m.name);
+    else if (m.type === 'disable-mac-app') { try { if (state.installed[m.app]?.enabled) await installed.disable(m.app); } finally { await macApps.disable(m.app); requests.cancelTarget(m.app); if (job?.target.key === m.app) job.controller.abort(); } }
+    else if (m.type === 'enable-engine') { if (job) throw new Error('Finish or stop the current request first.'); await macApps.enable(m.app, m.name); await installed.enable(m.app); }
+    else if (m.type === 'mac-apps') { macApps.status(); await macApps.sync(); }
+    else if (m.type === 'undo-panel') { await macApps.invoke('undo_panel', { app: m.app }); emit('reply', { target: m.app, text: 'Restored the previous panel.' }); }
+    else if (m.type === 'undo-engine') { await engines.invoke('undo', { app: m.app }); emit('reply', { target: m.app, text: 'Restored the previous frontend.' }); }
+    else if (m.type === 'remove-panel') { await macApps.invoke('remove_panel', { app: m.app }); emit('reply', { target: m.app, text: 'Removed the panel. Undo can restore it.' }); }
+    else if (m.type === 'sample-panel') {
+      await macApps.enable(m.app, m.name);
+      const current = macApps.get(m.app);
+      if (current.panel) throw new Error('This app already has a panel. Use Undo before trying the sample.');
+      assertOriginalWindowTool('save_panel');
+      emit('reply', { target: m.app, text: 'Your sample notes panel is ready. Save a note, switch apps, then come back. Undo removes the panel.' });
+    }
+    else if (m.type === 'enable-app') { if (job) throw new Error('Finish or cancel your agent request first.'); await installed.enable(m.app); }
+    else if (m.type === 'disable-app') { if (job) throw new Error('Finish or cancel your agent request first.'); await installed.disable(m.app); }
+    else if (m.type === 'refresh-apps') { await installed.refresh(); }
+    else if (m.type === 'loaded') { assertTarget(m.target); const r = await mods.reapply(m.target); if (r.isError) emit('error', { text: r.content }); }
+    else if (m.type === 'undo') { assertTarget(m.target); await mods.undo(m.target); emit('reply', { target: m.target, text: 'Undid the last change.' }); }
+    else if (m.type === 'preset') { assertTarget(m.target); await mods.change(m.target, 'save_mod', preset(m.target, m.name)); emit('reply', { target: m.target, text: 'Applied. Use Undo to restore the previous interface.' }); }
+    else if (m.type === 'reset') { assertTarget(m.target); await mods.reset(m.target); emit('reply', { target: m.target, text: 'Restored the original interface. Undo can bring your changes back.' }); }
+    else if (m.type === 'cancel') job?.controller.abort();
+  } catch (e) { if (e.code === 'browser_setup_required') emit('browser-setup', { bundle: e.app.slice(4) }); if (m?.requestID) emit('request-result', { id: m.requestID, error: e.message }); else emit('error', { text: e.message }); }
+});
+function assertTarget(target) { if (isMacApp(target)) return macApps.assert(target); if (!/^(notion|discord):(demo|installed)$/.test(target)) throw new Error('Unknown app target.'); }
+function preset(target, name) {
+  if (name === 'reconstruct') return reconstructionPreset(target);
+  const notion = target.startsWith('notion:');
+  const css = name === 'focus' ? notion
+    ? '.notion { grid-template-columns:1fr !important } [data-bd-sidebar], .notion-sidebar-container { display: none !important; } [data-bd-document], .notion-page-content { max-width: 760px !important; margin-inline:auto !important; }'
+    : '[data-bd-members], [class*="membersWrap"] { display:none !important; } [data-bd-messages], [class*="chatContent"] { font-size:16px !important; }'
+    : ':root { --bd-accent: #cb9714; --bd-surface: #fffdf4; } [data-bd-document], .notion-page-content { font-family: Georgia,serif !important; line-height:1.85 !important; } [data-bd-app="discord"] { --bd-bg:#222620; --bd-panel:#191d18; --bd-accent:#d4bb77; }';
+  return { name: name === 'focus' ? 'Focus mode' : 'Warm reading', css, js: '' };
+}
+let stopping = false;
+lines.on('close', () => { stopping = true; job?.controller.abort(); relay.close(); void installed.close(); server.close(); setTimeout(() => process.exit(0), 1000).unref(); });
+async function monitorApps() {
+  if (stopping) return;
+  try { await installed.refresh(); } catch (e) { emit('error', { text: e.message }); }
+  if (!stopping) setTimeout(monitorApps, 2000).unref();
+}
+void monitorApps();
+agents = await detectAgents(); if (!agents.some(a => a.name === state.agent && a.ready)) state.agent = agents.find(a => a.ready)?.name || 'codex'; emitStatus();
+setInterval(emitStatus, 5000).unref();

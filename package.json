@@ -10,8 +10,10 @@
     "mcp": "node bridge/mcp-call.mjs",
     "launcher": "node launcher/beedazzle-launcher.mjs",
     "test:agent": "node test/agent-smoke.mjs",
-    "test": "node test/background.test.mjs && node test/cloud.test.mjs && node test/providers.test.mjs && npm --prefix server test",
-    "deploy": "bash ops/deploy/deploy.sh"
+    "test": "npm run test:quickstart && node test/background.test.mjs && node test/cloud.test.mjs && node test/providers.test.mjs && npm --prefix server test",
+    "deploy": "bash ops/deploy/deploy.sh",
+    "test:quickstart": "node --test test/companion.test.mjs test/quickstart.test.mjs test/installed.test.mjs test/connected.test.mjs test/mac-apps.test.mjs test/engines.test.mjs test/attachments.test.mjs test/browser-routing.test.mjs test/image-background.test.mjs test/native-policy.test.mjs",
+    "build:macos": "bash scripts/build-macos.sh"
   },
   "devDependencies": {
     "@anthropic-ai/sdk": "1.10.0",

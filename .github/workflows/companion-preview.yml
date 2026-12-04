@@ -1,0 +1,71 @@
+name: Companion preview
+on:
+  pull_request:
+  push:
+    branches: [main, 'codex/companion-*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    needs: mac-preview
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm --prefix server ci
+      - run: npm test
+      - run: node --test test/connected-integration.test.mjs
+        env:
+          BEEDAZZLE_MCP_TEST: '1'
+      - run: node --test test/image-background-integration.test.mjs
+        env:
+          BEEDAZZLE_MCP_TEST: '1'
+      - run: node --test test/native-permission-integration.test.mjs
+        env:
+          BEEDAZZLE_MCP_TEST: '1'
+      - run: node --test test/installed-browser.test.mjs
+        env:
+          BEEDAZZLE_BROWSER_TEST: '1'
+      - run: npm --prefix web ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: BeeDazzle-macOS-download
+          path: web/public/download
+      - run: npm --prefix web run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BeeDazzle-website
+          path: web/dist/
+          retention-days: 14
+  mac-preview:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.13.1'
+      - run: npm run test:quickstart
+      - run: bash scripts/build-macos.sh
+      - run: bash scripts/test-desktop-geometry.sh
+      - run: bash scripts/test-desktop-attachments.sh
+      - run: codesign --verify --deep --strict dist/BeeDazzle.app
+      - run: node scripts/stage-macos-download.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BeeDazzle-macOS-download
+          path: |
+            web/public/download/BeeDazzle-macOS-0.14.0-arm64.zip
+            web/public/download/macos-release.json
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BeeDazzle-macOS-preview
+          path: |
+            dist/BeeDazzle-macOS-*.zip
+            dist/beedazzle-extension.zip
+          retention-days: 14
