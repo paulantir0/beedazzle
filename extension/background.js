@@ -6,6 +6,7 @@ import { registerAll, editLog, getMods, userScriptsOn } from './shared.js';
 import { activeTab, editable, execTool, browserTool, describeTool, describeResult, modSummary, modsFor, readPage } from './actions.js';
 import { PROVIDERS, API_SETTING_KEYS, apiSettings, runChat, providerErrorText } from './providers.js';
 import Anthropic from './lib/anthropic.mjs';
+import { companionLoop, companionChat } from './companion.js';
 
 const VERSION = chrome.runtime.getManifest().version;
 const LOCAL_BRIDGE = 'http://127.0.0.1:8799';
@@ -21,7 +22,7 @@ chrome.runtime.onStartup.addListener(syncScripts);
 // 'cloud' | 'local' | 'api'
 async function settings() {
   const s = await chrome.storage.local.get(['brain', 'cloudToken', 'cloudApi']);
-  return { mode: ['local', 'api'].includes(s.brain) ? s.brain : 'cloud', token: s.cloudToken ?? null, api: (s.cloudApi || DEFAULT_CLOUD).replace(/\/$/, '') };
+  return { mode: ['cloud', 'local', 'api', 'companion'].includes(s.brain) ? s.brain : 'companion', token: s.cloudToken ?? null, api: (s.cloudApi || DEFAULT_CLOUD).replace(/\/$/, '') };
 }
 
 function browserName() {
@@ -267,6 +268,7 @@ async function sendChat(text, tab) {
   await editLog((log) => log.push({ id: `user-${Date.now()}`, type: 'user', text }));
   lastAskTab = tab.id;
   const s = await settings();
+  if (s.mode === 'companion') return companionChat(text, tab);
   if (s.mode === 'cloud') {
     if (!ws || ws.readyState !== 1) throw new Error(status.linked ? 'Not connected to BeeDazzle right now. It reconnects on its own; try again in a moment.' : 'Link this browser to your BeeDazzle account first (panel → settings).');
     ws.send(JSON.stringify({ type: 'chat', text, url: tab.url, title: tab.title, mods, errors }));
@@ -332,6 +334,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     case 'tamperagent-kick':
       cloudConnect();
       localLoop();
+      startCompanion();
       return false;
     case 'tamperagent-link':
       return answer(linkStart());
@@ -369,13 +372,18 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && (changes.brain || changes.cloudToken || changes.cloudApi)) start();
 });
 
+function startCompanion() {
+  return companionLoop({ status: setStatus, reply: showReply, tool: (c, r) => editLog(log => log.push({ id: c.id, type: 'tool', text: describeTool(c.name, c.input), state: r.isError ? 'error' : 'done' })) });
+}
+
 async function start() {
   const s = await settings();
   await setStatus({ mode: s.mode, linked: !!s.token });
   if (s.mode === 'cloud') cloudConnect();
   else {
     ws?.close(1000, 'mode changed');
-    if (s.mode === 'local') localLoop();
+    if (s.mode === 'companion') startCompanion();
+    else if (s.mode === 'local') localLoop();
     else await setStatus({ connected: false, agentListening: false });
   }
 }
@@ -387,7 +395,7 @@ chrome.runtime.onInstalled.addListener(start);
 // First install: open the page that links this browser to an account, so setup is one approval.
 chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   if (reason !== 'install') return;
-  const s = await settings();
-  if (s.mode === 'cloud' && !s.token) linkStart().catch((e) => console.warn('BeeDazzle: could not start linking', e));
+  chrome.tabs.create({ url: chrome.runtime.getURL('welcome.html') });
 });
 start();
+

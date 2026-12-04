@@ -30,6 +30,38 @@ browser, with every action logged and revocable.
 | **The side panel** | |
 | <img src="docs/screenshots/panel.png" alt="The side panel" width="320"> | |
 
+## New: original-window requests and simple setup
+
+The 0.14.0 preview adds CEF detection (including the Minecraft launcher), disables substitute popups, routes Chrome/Safari to browser setup, and simplifies the website to the carousel and installation. See [4 December changes](docs/CHANGES-2026-12-04.md).
+
+### Earlier companion features
+
+The 0.13.2 preview adds shared DOM and Accessibility engines with agent-generated app mappings. See [the engine guide](desktop/SHARED-ENGINES.md) and [the 3 December change log](docs/CHANGES-2026-12-03.md).
+
+The preview uses your signed-in **Claude Code or Codex**. No BeeDazzle account, API key, copied token, or global MCP configuration is needed. Start with [the concrete test guide](docs/QUICKSTART.md).
+
+**A yellow side toggle follows your active Mac app.** Click it, type into **What do you want to change?**, optionally attach files, and send the request to your agent. Built-in runs have **no elapsed-time limit** and retain Stop. Discord/Notion support direct frontend reconstruction. Native Cocoa/SwiftUI apps use their own exposed controls and appearance settings; arbitrary native styling is not implemented, and side-toggle requests cannot substitute overlay windows. See [the side-toggle guide](desktop/SIDE-TOGGLE.md) for capabilities and third-party agent queue setup.
+
+1. Open **BeeDazzle.app**. It detects your agent.
+2. Click **Set up browser extension**. In Chrome, enable Developer mode, click Load unpacked, and choose the extension folder shown in Finder.
+3. Open the extension panel → **Connect to my agent** → approve the matching code in the Mac app. Open a website and ask for a change.
+
+The setup target is about two minutes **with Chrome and a signed-in agent CLI already installed**; it has not yet been timed with a new user. The extension is still unpacked. The Mac build prefers an available Apple signing certificate, with an explicitly marked ad-hoc fallback when none exists; this preview is not notarized. CSS works without Chrome's User Scripts switch; JavaScript reconstruction needs that additional switch.
+
+The Mac companion exposes a **persistent MCP server for any compatible agent on your Mac**, using stdio or authenticated Streamable HTTP. Click **Connect any agent → Create & copy setup**, connect it in your own agent, and make requests there. This supports arbitrary frontend reconstruction: CSS/JavaScript, app-world logic, new controls, local features, interaction behavior, screenshots and Undo. See [agent connection instructions](desktop/CONNECTING.md).
+
+The Mac companion also attaches to **the actual installed Discord and Notion apps**. Click Enable & reopen once, then give your agent a request from BeeDazzle’s menu bar. Changes are saved and restored when those apps reopen normally. The helper must remain running; Open at login is available. It preserves the existing app session and reconstructs its interface in an isolated renderer world. Local demos remain available for testing. See the test guide for current verification limits.
+
+Build on macOS with Swift command-line tools and Node 22.13.1+:
+
+```sh
+npm run test:quickstart
+npm run build:macos
+open dist/BeeDazzle.app
+```
+
+Node is bundled into the app, so recipients do not install Node or npm packages. See [desktop/README.md](desktop/README.md) for architecture and verification limits. Existing cloud/API modes remain in advanced settings; the documentation below describes that older path.
+
 ## How it works
 
 ```
@@ -119,3 +151,4 @@ of cursors; the choreography and code here are our own. Design passes used Anthr
 [frontend-design](https://github.com/anthropics/skills) skill, [unslop](https://github.com/heydamir/unslop)
 by Damir Sokolovsky (CC BY 4.0), Vercel's [Web Interface Guidelines](https://github.com/vercel-labs/web-interface-guidelines)
 and Apple's Human Interface Guidelines via [apple-hig-skills](https://github.com/raintree-technology/apple-hig-skills).
+

@@ -24,6 +24,7 @@ const SignIn = page(() => import('./pages/SignIn'), 'SignIn')
 const LinkBrowser = page(() => import('./pages/LinkBrowser'), 'LinkBrowser')
 const Consent = page(() => import('./pages/Consent'), 'Consent')
 const ExamplesLab = page(() => import('./pages/ExamplesLab'), 'ExamplesLab')
+const More = page(() => import('./pages/More'), 'More')
 const NotFound = page(() => import('./pages/NotFound'), 'NotFound')
 
 export function App() {
@@ -32,6 +33,7 @@ export function App() {
       <Suspense fallback={null}>
         <Routes>
           <Route path="/" element={<Landing />} />
+          <Route path="/more" element={<More />} />
           {__TA_MOCK__ ? <Route path="/lab/examples" element={<ExamplesLab />} /> : null}
           <Route path="/signin" element={<SignIn />} />
           <Route path="/privacy" element={<Privacy />} />

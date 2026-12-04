@@ -35,10 +35,11 @@ docs/API.md is the contract between the parts; docs/SECURITY.md is the security 
   the CSP forbids inline scripts) applies the saved choice from localStorage `bd-theme`, and src/lib/theme.ts +
   components/ThemeToggle.tsx (System / Light / Dark) sit in the landing nav, the /docs bar and every dashboard
   header. `VITE_MOCK=1` runs it on demo data with no server (`?fresh` / `?fresh=install` on /dashboard/setup shows a
-  half-set-up account). The landing (web/src/pages/Landing.tsx + styles/beedazzle.css) is her design: the big
-  "BeeDazzle" hero, draggable 3D bees (components/BeeSky.tsx + bees/scene.js, a tiny WebGL glTF renderer, drawing
-  web/src/assets/beedazzle/bee.glb, which scripts/bees/make_bee.py generates), the examples, the agents row,
-  setup steps, and the docs and privacy content in tabs and dialogs. The examples (web/src/components/examples/Rows.tsx, a chunk of its own that components/Examples.tsx loads once the page is up):
+  half-set-up account). The landing (web/src/pages/Landing.tsx + styles/beedazzle.css) contains the examples
+  carousel followed by shared Mac/Chrome installation instructions (components/Installation.tsx). The top-right
+  More link opens pages/More.tsx with the big "BeeDazzle" hero, draggable 3D bees (components/BeeSky.tsx +
+  bees/scene.js, a tiny WebGL glTF renderer, drawing web/src/assets/beedazzle/bee.glb, which scripts/bees/make_bee.py
+  generates), the agents row, docs and privacy content. The examples (web/src/components/examples/Rows.tsx, a chunk of its own that components/Examples.tsx loads once the page is up):
   each file in web/src/components/examples/mocks is one before/after card of a site (the contract is in
   examples/README.md; /lab/examples in the demo build shows every mock at full size); the rows draw their mocks only
   near the screen, pause off screen, move only by transforms, and can be dragged. /docs (web/src/pages/Docs.tsx) is

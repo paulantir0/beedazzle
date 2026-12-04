@@ -68,9 +68,6 @@ export function undoCode(modId) {
 
 export function toUserScripts(mod) {
   const out = [];
-  if (mod.css?.trim()) {
-    out.push({ id: `${mod.id}--css`, matches: mod.matches, js: [{ code: cssCode(mod) }], runAt: 'document_start', world: 'USER_SCRIPT' });
-  }
   if (mod.js?.trim()) {
     out.push({ id: `${mod.id}--js`, matches: mod.matches, js: [{ code: jsCode(mod) }], runAt: 'document_idle', world: 'USER_SCRIPT' });
   }
@@ -80,7 +77,8 @@ export function toUserScripts(mod) {
 // Makes Chrome's registered user scripts match the enabled mods in storage.
 // Returns a list of registration errors (for example an invalid match pattern).
 export async function registerAll() {
-  if (!userScriptsOn()) return ['User scripts are not allowed for BeeDazzle yet.'];
+  if (!userScriptsOn()) return Object.values(await getMods()).some(m => m.enabled !== false && m.js?.trim())
+    ? ['JavaScript reconstruction needs Allow User Scripts in Chrome → Extensions → BeeDazzle → Details. CSS changes work without it.'] : [];
   return navigator.locks.request('tamperagent-register', async () => {
     try {
       await chrome.userScripts.configureWorld({ messaging: true });
@@ -108,6 +106,16 @@ export async function registerAll() {
   });
 }
 
+// A bundled function, never eval: safe to run with chrome.scripting before User Scripts is enabled.
+export function updateCSS(id, css) {
+  for (const el of document.querySelectorAll('style[data-tamperagent]')) if (el.dataset.tamperagent === id) el.remove();
+  if (css) {
+    const el = document.createElement('style'); el.dataset.tamperagent = id; el.textContent = css;
+    (document.head || document.documentElement).append(el);
+  }
+  return { ok: true };
+}
+
 // The local-agent chat, kept in session storage so the panel can show what happened while it
 // was closed. Entries: { id, type: 'user' | 'tool' | 'reply' | 'notice', text, state? }.
 export async function editLog(fn) {
@@ -128,3 +136,4 @@ export async function runInTab(tabId, code, world = 'USER_SCRIPT') {
     return { ok: false, error: String(e?.message || e) };
   }
 }
+
