@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "BeeDazzle",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Change any website by asking. Your AI agent reads and edits the pages you see, and the changes stay.",
   "homepage_url": "https://beedazzle.app",
   "minimum_chrome_version": "135",
@@ -28,7 +28,7 @@
     "type": "module"
   },
   "side_panel": {
-    "default_path": "sidepanel.html"
+    "default_path": "quickpanel.html"
   },
   "action": {
     "default_title": "Open BeeDazzle",
@@ -55,6 +55,19 @@
         "<all_urls>"
       ],
       "use_dynamic_url": true
+    }
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*",
+        "file:///*"
+      ],
+      "js": [
+        "css-runtime.js"
+      ],
+      "run_at": "document_start"
     }
   ]
 }

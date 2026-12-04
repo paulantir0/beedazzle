@@ -81,9 +81,10 @@ globalThis.chrome = {
     captureVisibleTab: async () => 'data:image/jpeg;base64,/9j/AAAA',
   },
   scripting: {
-    executeScript: async ({ func }) => [
-      { result: func.name === 'pageOutline' ? { url: tab.url, title: tab.title, outline: '<body>\n <h1>\n  Example Domain\n', truncated: false } : { count: 1, elements: ['<h1>Example Domain</h1>'] } },
-    ],
+    executeScript: async ({ func, args = [] }) => {
+      if (func.name === 'updateCSS') { executed.push(args[1] || ''); return [{ result: { ok: true } }]; }
+      return [{ result: func.name === 'pageOutline' ? { url: tab.url, title: tab.title, outline: '<body> Example Domain', truncated: false } : { count: 1, elements: ['<h1>Example Domain</h1>'] } }];
+    },
   },
   userScripts: {
     getScripts: async () => [...registered.values()],
@@ -145,9 +146,9 @@ try {
   r = await call('save_mod', { name: 'Red heading', matches: ['https://example.com/*'], css: 'h1 { color: red !important; }' });
   const saved = JSON.parse(r.text);
   assert.ok(saved.saved && saved.ranOnCurrentTab && !r.isError, r.text);
-  assert.ok(registered.has(`${saved.id}--css`), 'registered as a user script');
+  assert.ok(!registered.has(`${saved.id}--css`), 'CSS uses the bundled content runtime, not User Scripts');
   assert.ok(executed.some((code) => code.includes('color: red')), 'applied to the current tab');
-  step('save_mod saves, registers and applies');
+  step('save_mod persists CSS and applies it through the bundled runtime');
 
   r = await call('list_mods');
   assert.equal(JSON.parse(r.text).length, 1);
@@ -216,3 +217,4 @@ try {
   fs.rmSync(dir, { recursive: true, force: true });
 }
 process.exit(failed ? 1 : 0); // the background loop would otherwise keep running
+

@@ -1,0 +1,51 @@
+import { useEffect, useState } from 'react'
+import { useLocation, useNavigate, useSearchParams } from 'react-router'
+import { CopyButton } from './CopyButton'
+import { EXTENSION_ZIP } from '../lib/links'
+import '../styles/installation.css'
+
+type Release = { version: string; file: string; sha256: string; architecture: string }
+const VERSION = '0.14.0'
+
+/** Shared by the homepage and guide so the short setup stays identical. */
+export function Installation() {
+  const [params] = useSearchParams()
+  const location = useLocation(), navigate = useNavigate()
+  const browser = params.get('browser') === 'safari' ? 'safari' : 'chrome'
+  const [release, setRelease] = useState<Release | null>(null)
+  const [checked, setChecked] = useState(false)
+  useEffect(() => {
+    const controller = new AbortController()
+    fetch('/download/macos-release.json', { signal: controller.signal, cache: 'no-store' })
+      .then(response => response.ok ? response.json() : null)
+      .then(value => {
+        if (value?.version === VERSION && value.architecture === 'arm64' && value.file === `BeeDazzle-macOS-${VERSION}-arm64.zip` && /^[a-f0-9]{64}$/.test(value.sha256)) setRelease(value)
+      })
+      .catch(() => {})
+      .finally(() => { if (!controller.signal.aborted) setChecked(true) })
+    return () => controller.abort()
+  }, [])
+  function choose(value: string) {
+    const next = new URLSearchParams(params); next.set('browser', value)
+    navigate({ pathname: location.pathname, search: next.toString(), hash: '#extension' }, { replace: true })
+  }
+  return <div className="installation">
+    <section className="install-mac" id="macos" aria-labelledby="install-mac-title">
+      <div><p className="install-kicker">Start here</p><h2 id="install-mac-title">Get BeeDazzle</h2><p>Use your signed-in Claude Code or Codex. No BeeDazzle account or API key needed.</p></div>
+      <div className="install-download">
+        {release ? <a className="button button-yellow" href={`/download/${release.file}`} download>Download for macOS</a> : <span className="download-status" role="status">{checked ? 'Mac download is being prepared.' : 'Checking the Mac download…'}</span>}
+        <p>Apple Silicon · macOS 13 or later · preview {VERSION}</p>
+        <p className="install-small">This preview is not notarized. Intel Macs are not included in this download.</p>
+      </div>
+      <ol className="install-steps"><li>Unzip the download and move <strong>BeeDazzle.app</strong> to <strong>Applications</strong>.</li><li>Open BeeDazzle. It detects your signed-in agent. If needed, sign in to Claude Code or Codex, then choose <strong>Refresh agents</strong>.</li><li>For supported desktop apps, click the bee beside the app, choose <strong>Enable &amp; reopen</strong>, and ask for a change.</li></ol>
+    </section>
+    <section className="install-browser" id="extension" aria-labelledby="install-browser-title">
+      <div className="install-browser-heading"><div><p className="install-kicker">For websites</p><h2 id="install-browser-title">Add the web extension</h2></div><div className="browser-choice" aria-label="Choose your browser"><button aria-pressed={browser === 'chrome'} onClick={() => choose('chrome')}>Chrome</button><button aria-pressed={browser === 'safari'} onClick={() => choose('safari')}>Safari</button></div></div>
+      {browser === 'safari' ? <div className="safari-setup" role="status"><h3>Safari needs its own extension.</h3><p>This release includes the Chrome extension. A Safari version is not available yet, and the Chrome download cannot be activated in Safari.</p><p>To use BeeDazzle on websites today, open the page in Chrome and follow these steps.</p><button className="button button-yellow" onClick={() => choose('chrome')}>Show Chrome setup</button></div> : <>
+        <ol className="install-steps browser-steps"><li><a href={EXTENSION_ZIP} download><strong>Download the extension</strong></a> and unzip it. Keep the <strong>beedazzle</strong> folder somewhere permanent.</li><li>Open <span className="copy-address"><code>chrome://extensions</code><CopyButton text="chrome://extensions" name="Copy Chrome extensions address" size="sm" /></span>Turn on <strong>Developer mode</strong>, click <strong>Load unpacked</strong>, and select the <strong>beedazzle</strong> folder.</li><li>Open BeeDazzle from Chrome’s extensions menu, click <strong>Connect to my agent</strong>, then approve the matching code in the Mac app.</li></ol>
+        <p className="install-last">For animated cats and other JavaScript changes, open BeeDazzle’s <strong>Details</strong> in Chrome’s extensions page and enable <strong>Allow User Scripts</strong>.</p>
+        <p className="install-done">Open a website, click the bee, and ask for a change. Keep the Mac app running. Use <strong>Undo</strong> to go back.</p>
+      </>}
+    </section>
+  </div>
+}

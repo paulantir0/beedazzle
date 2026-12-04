@@ -1,0 +1,29 @@
+name: Website preview
+on:
+  pull_request:
+    paths: ['web/**', 'extension/**', 'scripts/verify-macos-download.mjs', 'ops/deploy/**', '.github/workflows/website-preview.yml']
+  push:
+    branches: ['codex/website-simple-install']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  website:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm --prefix server ci
+      - run: npm test
+      - run: npm --prefix web ci
+      - run: npm --prefix web test
+      - run: npm --prefix web run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BeeDazzle-website-preview
+          path: web/dist/
+          retention-days: 14

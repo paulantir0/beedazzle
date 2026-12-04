@@ -85,7 +85,7 @@ const PAGE = {
   pageStep: () => ({ ok: true, found: true }),
 };
 globalThis.chrome = {
-  runtime: { id: 'test', getManifest: () => ({ version: '0.4.0' }), onInstalled: event(), onStartup: event(), onMessage: runtimeMessage, onUserScriptMessage: event(), getPlatformInfo: async () => ({}), reload() {} },
+  runtime: { id: 'test', getURL: (p) => 'chrome-extension://test/' + p, getManifest: () => ({ version: '0.4.0' }), onInstalled: event(), onStartup: event(), onMessage: runtimeMessage, onUserScriptMessage: event(), getPlatformInfo: async () => ({}), reload() {} },
   sidePanel: { setPanelBehavior: async () => {}, open: async () => {} },
   storage: { local: area('local'), session: area('session'), onChanged },
   alarms: { create() {}, onAlarm: event() },
@@ -273,9 +273,9 @@ try {
   step('unlinking from the dashboard disconnects the browser and it forgets its token');
 
   for (const f of chrome.runtime.onInstalled.fns) f({ reason: 'install' });
-  for (let i = 0; i < 40 && !opened.some((u) => u.includes('/link?code=')); i++) await wait(50);
-  assert.ok(opened.some((u) => /\/link\?code=[A-Z]{4}-[A-Z]{4}$/.test(u)), `a fresh install opens the link page (opened: ${opened.join(', ')})`);
-  step('a fresh install opens the page that links it to an account');
+  for (let i = 0; i < 40 && !opened.some((u) => u.endsWith('/welcome.html')); i++) await wait(50);
+  assert.ok(opened.some((u) => u.endsWith('/welcome.html')), `a fresh install opens local setup help (opened: ${opened.join(', ')})`);
+  step('a fresh install opens simple setup without requiring a cloud account');
   console.log('all passed');
 } catch (e) {
   failed = true;
@@ -285,3 +285,4 @@ try {
   app.server.close();
 }
 process.exit(failed ? 1 : 0);
+

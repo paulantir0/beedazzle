@@ -21,6 +21,7 @@ case "${1-}" in
 esac
 
 if [ "$DO_WEB" = 1 ]; then
+  node scripts/verify-macos-download.mjs
   # npm run passes the user's npm config down as npm_config_*; a user-level allow-scripts makes a nested
   # project install fail (EALLOWSCRIPTS), so drop it here.
   (cd web && env -u npm_config_allow_scripts npm ci --no-audit --no-fund --loglevel=error && npm run build | tail -3) || { echo "web build failed; not deploying" >&2; exit 1; }

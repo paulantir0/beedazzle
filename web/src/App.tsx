@@ -13,6 +13,7 @@ import { Consent } from './pages/Consent'
 import { Docs } from './pages/Docs'
 import { ExamplesLab } from './pages/ExamplesLab'
 import { Landing } from './pages/Landing'
+import { More } from './pages/More'
 import { LinkBrowser } from './pages/LinkBrowser'
 import { NotFound } from './pages/NotFound'
 import { Privacy } from './pages/Privacy'
@@ -23,6 +24,7 @@ export function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<Landing />} />
+        <Route path="/more" element={<More />} />
         {__TA_MOCK__ ? <Route path="/lab/examples" element={<ExamplesLab />} /> : null}
         <Route path="/signin" element={<SignIn />} />
         <Route path="/privacy" element={<Privacy />} />
