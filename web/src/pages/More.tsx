@@ -128,7 +128,6 @@ export function More() {
       <BeeSky paused={paused} onReady={onBeesReady} />
       <main>
         <section className="hero" aria-labelledby="hero-title"><h1 id="hero-title">BeeDazzle</h1><p className="hero-subtitle">Bee the change you want to see</p></section>
-        <section className="market section-wrap" id="marketplace"><span className="market-badge">Coming soon</span><h3>A marketplace for mods</h3><p>Post the ones you make. Pick up the ones other people made.</p></section>
         <section className="agents section-wrap" id="agents" aria-labelledby="agents-title">
           <h2 id="agents-title">Works with the agent you already use</h2><Agents />
           <p className="works-foot"><a href="#connect">How to connect each one</a><span>Names and marks belong to their owners.</span></p>
