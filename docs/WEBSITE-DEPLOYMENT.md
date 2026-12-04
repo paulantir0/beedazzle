@@ -1,6 +1,6 @@
-# Publish the simplified BeeDazzle website
+# Publish the BeeDazzle website
 
-This branch changes the homepage to the carousel followed by Mac and Chrome installation instructions. All other content, including the interactive bees, is under the top-right More link. It includes the companion-compatible Chrome extension so the download matches the new instructions. Safari setup states that its extension is not available yet.
+The homepage is the full BeeDazzle page with the interactive bees, hero, agents, and documentation that previously appeared under More. `/more` still opens the same page. The shared setup section includes the Mac preview and companion-compatible Chrome extension. Safari setup states that its extension is not available yet.
 
 The companion source from PR #1 is included so every deployment can build its own matching 0.14.0 Mac preview. The original preview passed every check at commit `36a9ae78b6069c82d620d6d4b3ad7f8c25db06c3`:
 
@@ -43,4 +43,4 @@ The linked original Mac artifact expires on 18 December 2026. Use a new successf
 
 ## Check after deployment
 
-Open `/`, `/more`, `/?browser=chrome#extension` and `/?browser=safari#extension`. The homepage should contain only the carousel and installation content below the header. Download both ZIPs and check the Mac ZIP against `/download/macos-release.json`. Confirm `/more` retains the bees and documentation, then test the Chrome install steps with the matching Mac preview.
+Open `/`, `/more`, `/?browser=chrome#extension` and `/?browser=safari#extension`. The homepage should open with the BeeDazzle hero and interactive bees. Setup links should stay on the current page and reveal the installation tab. Download both ZIPs and check the Mac ZIP against `/download/macos-release.json`, then test the Chrome install steps with the matching Mac preview.

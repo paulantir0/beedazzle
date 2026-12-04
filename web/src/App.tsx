@@ -1,7 +1,7 @@
 import { lazy, Suspense, type ComponentType } from 'react'
 import { BrowserRouter, Route, Routes } from 'react-router'
 import { Docs } from './pages/Docs'
-import { Landing } from './pages/Landing'
+import { More } from './pages/More'
 import { Privacy } from './pages/Privacy'
 
 // The landing, /docs and /privacy share their content, so they are in the main chunk. Everything
@@ -24,7 +24,6 @@ const SignIn = page(() => import('./pages/SignIn'), 'SignIn')
 const LinkBrowser = page(() => import('./pages/LinkBrowser'), 'LinkBrowser')
 const Consent = page(() => import('./pages/Consent'), 'Consent')
 const ExamplesLab = page(() => import('./pages/ExamplesLab'), 'ExamplesLab')
-const More = page(() => import('./pages/More'), 'More')
 const NotFound = page(() => import('./pages/NotFound'), 'NotFound')
 
 export function App() {
@@ -32,7 +31,7 @@ export function App() {
     <BrowserRouter>
       <Suspense fallback={null}>
         <Routes>
-          <Route path="/" element={<Landing />} />
+          <Route path="/" element={<More />} />
           <Route path="/more" element={<More />} />
           {__TA_MOCK__ ? <Route path="/lab/examples" element={<ExamplesLab />} /> : null}
           <Route path="/signin" element={<SignIn />} />

@@ -53,7 +53,8 @@ export function More() {
 
   const reveal = useCallback((id: string) => {
     const topic = DOC_TOC.find((item) => item.id === id)
-    if (topic) setActiveDoc(topic.sub ? 'connect' : topic.id)
+    if (id === 'extension' || id === 'macos') setActiveDoc('install')
+    else if (topic) setActiveDoc(topic.sub ? 'connect' : topic.id)
     setScrollTarget({ id })
   }, [])
 
@@ -89,7 +90,7 @@ export function More() {
     event.preventDefault()
     setMenuOpen(false)
     if (hash === location.hash) reveal(decodeURIComponent(hash.slice(1)))
-    else navigate({ pathname: '/more', search: location.search, hash })
+    else navigate({ pathname: location.pathname, search: location.search, hash })
   }
 
   function tabKey(event: KeyboardEvent<HTMLButtonElement>, index: number) {
@@ -146,7 +147,7 @@ export function More() {
         <div className="footer-links"><a href="#docs">Docs</a><Link to={next}>Dashboard</Link><a href={REPO} target="_blank" rel="noreferrer">GitHub</a><button onClick={() => privacyDialog.current?.showModal()}>Privacy</button><button aria-pressed={paused} onClick={() => setPaused(!paused)}>{paused ? 'Let the bees buzz' : 'Pause the bees'}</button><button onClick={() => controller.current?.reset()}>Reset the bees</button><button onClick={() => creditsDialog.current?.showModal()}>Credits</button></div>
       </footer>
       <dialog ref={installDialog} aria-labelledby="install-dialog-title" onClick={closeBackdrop}>
-        <button className="dialog-close" onClick={() => installDialog.current?.close()} aria-label="Close installation dialog">×</button><p className="eyebrow">Free and open source, for Chrome</p><h2 id="install-dialog-title">Change any website by asking</h2><p>Tell your AI agent what bugs you about a page. It fixes it in your own Chrome, and the fix sticks on every visit.</p><Link className="button button-yellow" to="/#install">Get BeeDazzle</Link><button className="dialog-guide" onClick={() => { installDialog.current?.close(); reveal('install') }}>Read the setup guide</button><p className="dialog-note">Use your signed-in Claude Code or Codex. No BeeDazzle account needed.</p>
+        <button className="dialog-close" onClick={() => installDialog.current?.close()} aria-label="Close installation dialog">×</button><p className="eyebrow">Free and open source, for Chrome</p><h2 id="install-dialog-title">Change any website by asking</h2><p>Tell your AI agent what bugs you about a page. It fixes it in your own Chrome, and the fix sticks on every visit.</p><Link className="button button-yellow" to="/#install" onClick={() => installDialog.current?.close()}>Get BeeDazzle</Link><button className="dialog-guide" onClick={() => { installDialog.current?.close(); reveal('install') }}>Read the setup guide</button><p className="dialog-note">Use your signed-in Claude Code or Codex. No BeeDazzle account needed.</p>
       </dialog>
       <dialog ref={privacyDialog} className="privacy-dialog" aria-labelledby="privacy-title" onClick={closeBackdrop}><button className="dialog-close" onClick={() => privacyDialog.current?.close()} aria-label="Close privacy policy">×</button><PrivacyContent embedded /></dialog>
       <dialog ref={creditsDialog} aria-labelledby="credits-title" onClick={closeBackdrop}>
