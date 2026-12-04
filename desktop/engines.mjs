@@ -26,7 +26,7 @@ export class SharedEngines {
       accessibility: { available: isMacApp(app), permission: !!metadata.accessibility },
       panel: { available: false },
       native_styling: { available: false, status: 'Accessibility exposes app controls, not arbitrary native colors or view styling. Only appearance settings actually offered by the app can change its original window.' },
-      reconstruction: { available: false, permission: !!metadata.accessibility, mode: 'attached_region', same_window: false, status: 'Optional overlay preview only. Not available for side-toggle requests, which must change the original app window. Native view internals are not modified.' },
+      reconstruction: { available: false, permission: !!metadata.accessibility, mode: 'attached_region', same_window: false, status: 'Overlay reconstruction is disabled. Changes must use the original app window. Native view internals are not modified.' },
     }, mapping: { version: this.mappings.get(app).version, verified: this.mappings.get(app).fingerprint === fingerprint && this.mappings.get(app).validation?.ok === true } };
   }
   async dom(app, name, args) {
