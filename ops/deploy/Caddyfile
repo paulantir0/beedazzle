@@ -28,8 +28,33 @@
 # The website: the built site, with /api proxied to the API so the session cookie stays first-party.
 (site) {
 	import hardening
-	encode zstd gzip
-	header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
+	# Caddy's usual compressible types, plus the 3D bee model (model/gltf-binary), which zstd shrinks
+	# to about a third. WOFF2 fonts are compressed already, so font/woff2 stays out. One type per line:
+	# Caddy reads several values on one header line as a single value, which matches nothing.
+	encode {
+		zstd
+		gzip
+		match {
+			header Content-Type text/*
+			header Content-Type application/javascript*
+			header Content-Type application/json*
+			header Content-Type application/manifest+json*
+			header Content-Type application/wasm*
+			header Content-Type application/xml*
+			header Content-Type application/xhtml+xml*
+			header Content-Type image/svg+xml*
+			header Content-Type image/x-icon*
+			header Content-Type image/vnd.microsoft.icon*
+			header Content-Type font/ttf*
+			header Content-Type font/otf*
+			header Content-Type model/gltf-binary*
+		}
+	}
+	header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
+	# Sign-in, the dashboard and browser linking are for signed-in people, not search results.
+	# (Not disallowed in robots.txt: a crawler has to fetch them to see this.)
+	@private path /signin /signin/* /dashboard /dashboard/* /link /link/* /oauth/*
+	header @private X-Robots-Tag "noindex"
 
 	handle /api/* {
 		request_body {

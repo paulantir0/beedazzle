@@ -1,250 +1,411 @@
-/* Example mock: Voxel Arena, an invented blocky shooter (mocks/shooter-hud.tsx). The sky is the
-   background, the world is two SVGs (the haze between them is the second one's background) and the
-   game's HUD sits over it. With `.on`, the faint dot gives way to a green crosshair and an FPS and
-   ping readout appears top left. */
+/* Example mock (shooter-hud.tsx): Voxel Arena at 720 x 450. The sky is this box's background, the
+   world and the held carbine are two SVGs projected in the tsx, and the HUD sits over them. With the
+   mod on, the dot crosshair becomes a green cross and an FPS counter appears top left. */
 
 .xm-shooter-hud {
   background:
-    radial-gradient(circle at 430px -20px, rgba(255, 252, 232, 0.95), rgba(255, 252, 232, 0) 150px),
-    linear-gradient(#3d8fe0, #79b6ec 30%, #c3e1f5 47%, #dcedf7 50%);
+    radial-gradient(circle at 69% 5%, rgba(255, 252, 228, 0.95) 0 14px, rgba(255, 246, 200, 0.45) 26px, rgba(255, 240, 190, 0) 110px),
+    linear-gradient(180deg, #4f97e3 0%, #79b3ec 28%, #b3d5f2 44%, #d6e8f4 50%, #d6e8f4 100%);
   color: #ffffff;
-  font-family: var(--font-sans);
-  font-weight: 700;
-  white-space: nowrap;
+  font-family: 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  user-select: none;
 }
 
-.xm-shooter-hud-far,
-.xm-shooter-hud-near {
+.xm-shooter-hud-world,
+.xm-shooter-hud-gun {
   position: absolute;
-  inset: 0;
-  width: 480px;
-  height: 300px;
-}
-
-.xm-shooter-hud-near {
-  stroke-width: 0.6;
+  left: 0;
+  top: 0;
+  width: 720px;
+  height: 450px;
   stroke-linejoin: round;
 }
 
-.xm-shooter-hud-far {
-  stroke-width: 0.6;
-}
-
-/* The haze lies over the grass and the hills and thickens towards the horizon. */
-.xm-shooter-hud-near {
-  background: linear-gradient(
-    rgba(214, 232, 244, 0) 30%,
-    rgba(214, 232, 244, 0.3) 43%,
-    rgba(214, 232, 244, 0.72) 50%,
-    rgba(214, 232, 244, 0.55) 52.5%,
-    rgba(214, 232, 244, 0.3) 55.5%,
-    rgba(214, 232, 244, 0.14) 60%,
-    rgba(214, 232, 244, 0.04) 68%,
-    rgba(214, 232, 244, 0) 75%
-  );
-}
-
-/* ---- the game's own HUD ---- */
+/* ---- the enemy's name tag ---- */
 
 .xm-shooter-hud-tag {
   position: absolute;
   transform: translate(-50%, -100%);
-  color: #ff6b5e;
-  font-size: 10px;
-  line-height: 12px;
-  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.7);
+  color: #ff5a4a;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 13px;
+  text-align: center;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+  white-space: nowrap;
 }
 
-/* the enemy's health under the name */
-.xm-shooter-hud-tag::after {
-  content: '';
+.xm-shooter-hud-tag i {
   display: block;
-  width: 34px;
-  height: 3px;
+  width: 36px;
+  height: 4px;
   margin: 2px auto 0;
-  border: 1px solid rgba(0, 0, 0, 0.55);
-  background: linear-gradient(90deg, #ff5a4a 70%, rgba(0, 0, 0, 0.4) 70%);
+  border: 1px solid rgba(0, 0, 0, 0.6);
+  background: linear-gradient(90deg, #ff4b3a 64%, rgba(40, 10, 10, 0.6) 64%);
 }
+
+/* ---- top centre: the score and the clock ---- */
 
 .xm-shooter-hud-score {
   position: absolute;
-  top: 8px;
   left: 50%;
+  top: 10px;
   display: flex;
   transform: translateX(-50%);
-  border-radius: 3px;
-  overflow: hidden;
-  font-size: 13px;
-  line-height: 22px;
-  text-align: center;
-  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
+  font-weight: 800;
 }
 
-.xm-shooter-hud-score span {
-  width: 30px;
+.xm-shooter-hud-score > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  font-size: 18px;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.35);
 }
 
+.xm-shooter-hud-score .xm-shooter-hud-blue,
 .xm-shooter-hud-score .xm-shooter-hud-red {
-  background: #d9443a;
+  width: 44px;
   color: #ffffff;
 }
 
 .xm-shooter-hud-score .xm-shooter-hud-blue {
-  background: #2e6fd8;
-  color: #ffffff;
+  border-radius: 4px 0 0 4px;
+  background: linear-gradient(180deg, #4a9bff, #1f6fd8);
+}
+
+.xm-shooter-hud-score .xm-shooter-hud-red {
+  border-radius: 0 4px 4px 0;
+  background: linear-gradient(180deg, #ff6a55, #d8382a);
 }
 
 .xm-shooter-hud-clock {
-  background: rgba(14, 18, 26, 0.72);
+  flex-direction: column;
+  width: 72px;
+  background: rgba(12, 16, 24, 0.72);
   font-variant-numeric: tabular-nums;
+  line-height: 17px;
 }
 
-.xm-shooter-hud-score .xm-shooter-hud-clock {
-  width: 44px;
+.xm-shooter-hud-clock small {
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  line-height: 9px;
+}
+
+/* ---- top right: the minimap and the kill feed ---- */
+
+.xm-shooter-hud-map {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  width: 112px;
+  height: 112px;
+  overflow: hidden;
+  border-radius: 8px;
+  box-shadow:
+    0 0 0 2px rgba(255, 255, 255, 0.55),
+    0 2px 6px rgba(0, 0, 0, 0.35);
+  opacity: 0.92;
+}
+
+/* The map: the path, the houses and the terraces from above, the player's arrow and view, two
+   team-mates and the enemies in sight. */
+.xm-shooter-hud-map {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 112 112'%3E%3Cpath d='M0 0h112v112H0z' fill='%235d8f3e'/%3E%3Cpath d='M49 0h14v112H49zM0 6h112v8H0z' fill='%23b8b2a2'/%3E%3Cpath d='M28 40h16v66H28z' fill='%23c9a66b'/%3E%3Cpath d='M70 22h42v38H70z' fill='%2371a84a'/%3E%3Cpath d='M66 60h46v52H66z' fill='%2366a043'/%3E%3Cpath d='M76 30h10v10H76zM40 52h6v6h-6zM42 66h6v6h-6z' fill='%233e6d2c'/%3E%3Cpath d='M56 84L36 40h40z' fill='%23fff' fill-opacity='.18'/%3E%3Cpath d='M56 76l5 12-5-3-5 3z' fill='%23fff'/%3E%3Ccircle cx='60' cy='36' r='3.2' fill='%23ff4b3a'/%3E%3Ccircle cx='38' cy='22' r='3' fill='%23ff4b3a'/%3E%3Ccircle cx='46' cy='94' r='3' fill='%234aa3ff'/%3E%3Ccircle cx='84' cy='98' r='3' fill='%234aa3ff'/%3E%3C/svg%3E")
+    center / cover no-repeat;
+}
+
+.xm-shooter-hud-map b {
+  position: absolute;
+  left: 50%;
+  top: 2px;
+  transform: translateX(-50%);
+  font-size: 10px;
+  font-weight: 800;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
 }
 
 .xm-shooter-hud-feed {
   position: absolute;
-  top: 8px;
-  right: 8px;
+  right: 12px;
+  top: 134px;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   gap: 3px;
-  font-size: 11px;
-  line-height: 18px;
-  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.5);
 }
 
 .xm-shooter-hud-kill {
-  padding: 0 6px;
-  border-radius: 2px;
-  background: rgba(14, 18, 26, 0.6);
-}
-
-.xm-shooter-hud-kill.xm-shooter-hud-you {
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.85);
-}
-
-/* The rifle between killer and victim. */
-.xm-shooter-hud-kill span::after {
-  content: '';
-  display: inline-block;
-  width: 20px;
-  height: 8px;
-  margin: 0 5px;
-  vertical-align: -0.5px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 8'%3E%3Cpath fill='%23fff' d='M0 1h3v1h7V1h2v1h8v2h-6v1h-2v3H9V5H7v1H5V5H3L1 8H0z'/%3E%3C/svg%3E") no-repeat;
-}
-
-.xm-shooter-hud-red {
-  color: #ff8173;
-}
-
-.xm-shooter-hud-blue {
-  color: #85bcff;
-}
-
-.xm-shooter-hud-vitals {
-  position: absolute;
-  left: 0;
-  bottom: 0;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  width: 160px;
-  padding: 10px 44px 11px 12px;
-  background: linear-gradient(75deg, rgba(10, 14, 22, 0.55) 50%, rgba(10, 14, 22, 0) 100%);
-  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.6);
+  gap: 6px;
+  height: 22px;
+  box-sizing: border-box;
+  padding: 0 8px;
+  border-radius: 3px;
+  background: rgba(12, 16, 24, 0.62);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
 }
 
-/* the cross */
-.xm-shooter-hud-vitals::before {
-  content: '';
-  width: 14px;
+.xm-shooter-hud-kill i {
+  width: 24px;
   height: 14px;
-  margin-right: 7px;
-  background:
-    linear-gradient(#ffffff, #ffffff) center / 4px 14px no-repeat,
-    linear-gradient(#ffffff, #ffffff) center / 14px 4px no-repeat;
+  background-position: center;
+  background-size: contain;
+  background-repeat: no-repeat;
 }
 
-.xm-shooter-hud-vitals b {
-  font-size: 24px;
-  line-height: 24px;
-  font-variant-numeric: tabular-nums;
+.xm-shooter-hud-rifle {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 14'%3E%3Cpath d='M1 7h4l1-2h12v2h5v2h-5l-1 1h-4l-1 3h-3l1-3H6l-1 2H1z' fill='%23fff'/%3E%3C/svg%3E");
 }
 
-.xm-shooter-hud-vitals i {
-  flex: 0 0 104px;
-  height: 6px;
-  margin-top: 5px;
-  border: 1px solid rgba(0, 0, 0, 0.5);
-  background: linear-gradient(#a6ffb2, #47d65e);
+.xm-shooter-hud-shotgun {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 14'%3E%3Cpath d='M1 7h6V6h16v2H12l-1 1H8l-1 3H4l1-3H1z' fill='%23fff'/%3E%3C/svg%3E");
 }
 
-.xm-shooter-hud-ammo {
-  position: absolute;
-  right: 12px;
-  bottom: 9px;
-  display: grid;
-  grid-template-columns: auto auto;
-  align-items: baseline;
-  column-gap: 5px;
-  text-align: right;
-  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.7), 0 0 1px rgba(0, 0, 0, 0.6);
+.xm-shooter-hud-grenade {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 14'%3E%3Ccircle cx='12' cy='8.6' r='4.6' fill='%23fff'/%3E%3Cpath d='M10 2h4v3h-4zM14 3h3v1h-3z' fill='%23fff'/%3E%3C/svg%3E");
 }
 
-.xm-shooter-hud-ammo small {
-  grid-column: 1 / 3;
-  font-size: 11px;
-  line-height: 14px;
-  opacity: 0.9;
+.xm-shooter-hud-you {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.85);
+  background: rgba(40, 52, 70, 0.7);
 }
 
-.xm-shooter-hud-ammo b {
-  font-size: 28px;
-  line-height: 28px;
-  font-variant-numeric: tabular-nums;
+.xm-shooter-hud-kill .xm-shooter-hud-blue {
+  color: #6ab8ff;
 }
 
-.xm-shooter-hud-ammo span {
-  font-size: 14px;
-  opacity: 0.85;
+.xm-shooter-hud-kill .xm-shooter-hud-red {
+  color: #ff6a58;
 }
 
-/* ---- the crosshair: the game's faint dot, then the mod's green one ---- */
+/* The headshot mark: a head in a ring. */
+.xm-shooter-hud-kill .xm-shooter-hud-head {
+  width: 12px;
+  height: 12px;
+  margin-left: -3px;
+  box-sizing: border-box;
+  border: 1.5px solid #ffd23f;
+  border-radius: 50%;
+  background: radial-gradient(circle, #ffd23f 2.2px, transparent 2.8px);
+}
+
+/* ---- the crosshairs, both centred on 360, 225 ---- */
 
 .xm-shooter-hud-dot {
   position: absolute;
-  top: 148px;
-  left: 238px;
+  left: 358px;
+  top: 223px;
   width: 4px;
   height: 4px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.55);
+  background: #ffffff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45);
 }
 
 .xm-shooter-hud-cross {
   position: absolute;
-  top: 128px;
-  left: 218px;
-  width: 44px;
-  height: 44px;
-  fill: #3dff6a;
-  stroke: rgba(0, 0, 0, 0.85);
-  stroke-width: 1.6;
-  paint-order: stroke;
+  left: 340px;
+  top: 205px;
+  width: 40px;
+  height: 40px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M18.5 3h3v11h-3zM18.5 26h3v11h-3zM3 18.5h11v3H3zM26 18.5h11v3H26zM18.5 18.5h3v3h-3z' fill='%2339ff6a' stroke='%23000' stroke-width='1' paint-order='stroke'/%3E%3C/svg%3E")
+    center / contain no-repeat;
 }
+
+/* ---- the mod's FPS counter ---- */
 
 .xm-shooter-hud-fps {
   position: absolute;
-  top: 8px;
-  left: 8px;
-  padding: 0 7px;
-  border-radius: 3px;
-  background: rgba(0, 0, 0, 0.62);
-  color: #3dff6a;
-  font: 700 12px/20px ui-monospace, 'SFMono-Regular', Menlo, Consolas, 'DejaVu Sans Mono', monospace;
-  white-space: pre;
+  left: 12px;
+  top: 12px;
+  width: 126px;
+  box-sizing: border-box;
+  padding: 5px 8px 6px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.66);
+  color: #9ba8b6;
+  font: 700 11px/14px Consolas, 'SFMono-Regular', Menlo, 'DejaVu Sans Mono', monospace;
+}
+
+.xm-shooter-hud-fps b {
+  color: #39ff6a;
+  font-size: 22px;
+  line-height: 24px;
+}
+
+.xm-shooter-hud-fps span {
+  display: block;
+  color: #d5dde6;
+  font-size: 9.5px;
+  font-weight: 400;
+  line-height: 13px;
+  white-space: nowrap;
+}
+
+.xm-shooter-hud-fps svg {
+  display: block;
+  width: 110px;
+  height: 24px;
+  margin-top: 3px;
+  background:
+    linear-gradient(rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.14)) 0 50% / 100% 1px no-repeat,
+    rgba(255, 255, 255, 0.05);
+  fill: none;
+  stroke: #39ff6a;
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
+
+/* ---- bottom left: health and shield ---- */
+
+.xm-shooter-hud-vitals {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  display: flex;
+  align-items: center;
+  width: 210px;
+  height: 46px;
+  box-sizing: border-box;
+  padding: 0 10px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, rgba(12, 16, 24, 0.7), rgba(12, 16, 24, 0.2));
+}
+
+.xm-shooter-hud-plus {
+  width: 16px;
+  height: 16px;
+  background:
+    linear-gradient(#ffffff, #ffffff) center / 16px 5px no-repeat,
+    linear-gradient(#ffffff, #ffffff) center / 5px 16px no-repeat;
+}
+
+.xm-shooter-hud-vitals b {
+  width: 50px;
+  margin-left: 6px;
+  font-size: 26px;
+  font-weight: 800;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+
+.xm-shooter-hud-hp {
+  width: 70px;
+  height: 6px;
+  border-radius: 1px;
+  background: #ffffff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.3);
+}
+
+.xm-shooter-hud-shield {
+  width: 13px;
+  height: 15px;
+  margin-left: 12px;
+  background: #6ab8ff;
+  clip-path: polygon(50% 0, 100% 18%, 92% 66%, 50% 100%, 8% 66%, 0 18%);
+}
+
+.xm-shooter-hud-vitals em {
+  margin-left: 5px;
+  color: #a9d4ff;
+  font-size: 15px;
+  font-style: normal;
+  font-weight: 800;
+}
+
+/* ---- bottom centre: the slots, each with its item drawn as a picture ---- */
+
+.xm-shooter-hud-slots {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  display: flex;
+  gap: 4px;
+  transform: translateX(-50%);
+}
+
+.xm-shooter-hud-slots span {
+  position: relative;
+  width: 44px;
+  height: 40px;
+  box-sizing: border-box;
+  padding: 2px 4px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 4px;
+  background: rgba(12, 16, 24, 0.5) center 60% / 30px auto no-repeat;
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 11px;
+}
+
+.xm-shooter-hud-slots .xm-shooter-hud-sel {
+  border: 2px solid #ffffff;
+  background-color: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+}
+
+.xm-shooter-hud-slots small {
+  position: absolute;
+  right: 4px;
+  bottom: 2px;
+  font-size: 9px;
+}
+
+.xm-shooter-hud-slots span:nth-child(1) {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 14'%3E%3Cpath d='M1 7h4l1-2h12v2h5v2h-5l-1 1h-4l-1 3h-3l1-3H6l-1 2H1z' fill='%23fff'/%3E%3C/svg%3E");
+}
+
+.xm-shooter-hud-slots span:nth-child(2) {
+  background-size: 18px auto;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 12'%3E%3Cpath d='M1 2h14v3H7l-1 6H2l1-6H1z' fill='%23fff'/%3E%3C/svg%3E");
+}
+
+/* A grass block, for building cover. */
+.xm-shooter-hud-slots span:nth-child(3) {
+  background-size: 18px auto;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M10 1l9 4.5-9 4.5-9-4.5z' fill='%2378c04c'/%3E%3Cpath d='M1 5.5l9 4.5v9l-9-4.5z' fill='%238a6240'/%3E%3Cpath d='M19 5.5l-9 4.5v9l9-4.5z' fill='%236b4a30'/%3E%3Cpath d='M1 5.5l9 4.5 9-4.5v2l-9 4.5-9-4.5z' fill='%235d9a37'/%3E%3C/svg%3E");
+}
+
+.xm-shooter-hud-slots span:nth-child(4) {
+  background-size: 14px auto;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 14'%3E%3Ccircle cx='6' cy='8.5' r='5' fill='%23fff'/%3E%3Cpath d='M4 1h4v3H4zM8 2h3v1H8z' fill='%23fff'/%3E%3C/svg%3E");
+}
+
+/* ---- bottom right: the ammo ---- */
+
+.xm-shooter-hud-ammo {
+  position: absolute;
+  right: 16px;
+  bottom: 12px;
+  text-align: right;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+
+.xm-shooter-hud-ammo small {
+  display: block;
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+}
+
+.xm-shooter-hud-ammo b {
+  font-size: 36px;
+  font-weight: 800;
+  line-height: 36px;
+}
+
+.xm-shooter-hud-ammo span {
+  margin-left: 4px;
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 16px;
+  font-weight: 700;
 }

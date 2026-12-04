@@ -30,7 +30,7 @@ docs/API.md is the contract between the parts; docs/SECURITY.md is the security 
   and tool list), dashboard.js (website API), security.js (audit log, IP tracking, alert emails).
 - `web/`: Vite + React 19 site and dashboard in BeeDazzle's look, designed by Paul's girlfriend (GitHub di4rm4d4):
   white page, black type, honey yellow #FFD739 as a fill (buttons, active rows, badges; never as text), Fraunces
-  headings (web/src/assets/beedazzle/, OFL) with Inter for UI, and her yellow "B" tile as the mark. Light AND dark
+  headings with Inter for UI, self-hosted as subset WOFF2 in web/public/fonts (scripts/make-fonts.py makes them from web/src/assets/beedazzle/; bump the file number when they change, since Caddy caches /fonts/ for good), and her yellow "B" tile as the mark. Light AND dark
   everywhere: tokens in web/src/styles/tokens.css are light-dark() pairs; public/theme.js (blocking, before the CSS;
   the CSP forbids inline scripts) applies the saved choice from localStorage `bd-theme`, and src/lib/theme.ts +
   components/ThemeToggle.tsx (System / Light / Dark) sit in the landing nav, the /docs bar and every dashboard
@@ -38,7 +38,7 @@ docs/API.md is the contract between the parts; docs/SECURITY.md is the security 
   half-set-up account). The landing (web/src/pages/Landing.tsx + styles/beedazzle.css) is her design: the big
   "BeeDazzle" hero, draggable 3D bees (components/BeeSky.tsx + bees/scene.js, a tiny WebGL glTF renderer, drawing
   web/src/assets/beedazzle/bee.glb, which scripts/bees/make_bee.py generates), the examples, the agents row,
-  setup steps, and the docs and privacy content in tabs and dialogs. The examples (web/src/components/Examples.tsx):
+  setup steps, and the docs and privacy content in tabs and dialogs. The examples (web/src/components/examples/Rows.tsx, a chunk of its own that components/Examples.tsx loads once the page is up):
   each file in web/src/components/examples/mocks is one before/after card of a site (the contract is in
   examples/README.md; /lab/examples in the demo build shows every mock at full size); the rows draw their mocks only
   near the screen, pause off screen, move only by transforms, and can be dragged. /docs (web/src/pages/Docs.tsx) is
@@ -66,7 +66,9 @@ docs/API.md is the contract between the parts; docs/SECURITY.md is the security 
 - `npm run build` re-bundles the Claude SDK into extension/lib/anthropic.mjs after an SDK upgrade.
 - After changing extension files the user reloads the extension in chrome://extensions.
 - Deploy: `npm run deploy` (`--api-only` / `--web-only`); it runs the server tests first. Secrets
-  live only on the server in /etc/tamperagent/env. SSH: `ssh -i ~/.ssh/tamperagent_lightsail
+  live only on the server in /etc/tamperagent/env. Without SSH access (Diana, or away from home): the Deploy
+  button in GitHub Actions, or `gh workflow run deploy.yml -f part=everything|website|api`; it deploys main and
+  runs the same script. .github/workflows/deploy.yml says how it gets through the firewall and how to revoke it. SSH: `ssh -i ~/.ssh/tamperagent_lightsail
   -o IdentitiesOnly=yes -o IdentityAgent=none ubuntu@tamperagent.com` (port 22 is open only to the
   operator's address in the Lightsail firewall).
 - Launched on 2026-11-29: `/` is the landing, unknown paths are <NotFound />, and Caddy serves the extension zip at

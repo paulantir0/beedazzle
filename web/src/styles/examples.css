@@ -1,5 +1,5 @@
 /* The examples (components/Examples.tsx): rows of small browser windows drifting past. Each window
-   holds a 480 x 300 mock of a site twice, before and after, and a wipe crosses between them. The
+   holds a 720 x 450 mock of a site twice, before and after, and a wipe crosses between them. The
    mocks keep their own sites' colors in both themes; the window, the caption and the tags follow
    the site theme.
 
@@ -71,8 +71,8 @@
 /* ---- one example ---- */
 
 .ex {
-  --w: 400px;
-  --k: 0.83333;
+  --w: 520px;
+  --k: 0.72222;
   --d: 0s;
   flex: none;
   width: var(--w);
@@ -119,7 +119,7 @@
 /* A window off screen isn't drawn at all (its size is fixed, so nothing moves when it comes back). */
 .ex-view {
   position: relative;
-  height: calc(300px * var(--k));
+  height: calc(450px * var(--k));
   overflow: hidden;
   background: #ffffff;
   content-visibility: auto;
@@ -127,8 +127,8 @@
 
 .ex-stage {
   position: relative;
-  width: 480px;
-  height: 300px;
+  width: 720px;
+  height: 450px;
   transform: scale(var(--k));
   transform-origin: 0 0;
 }
@@ -143,8 +143,8 @@
 /* Every mock is this box. It may not draw outside it. */
 .xm {
   position: relative;
-  width: 480px;
-  height: 300px;
+  width: 720px;
+  height: 450px;
   overflow: hidden;
   text-align: left;
 }
@@ -157,10 +157,10 @@
   position: absolute;
   left: 0;
   top: 0;
-  width: 484px;
-  height: 300px;
+  width: 724px;
+  height: 450px;
   overflow: hidden;
-  transform: translateX(-484px);
+  transform: translateX(-724px);
   animation: ex-wipe 8s var(--d) cubic-bezier(0.65, 0, 0.35, 1) infinite;
 }
 
@@ -168,9 +168,9 @@
   position: absolute;
   left: 0;
   top: 0;
-  width: 480px;
-  height: 300px;
-  transform: translateX(484px);
+  width: 720px;
+  height: 450px;
+  transform: translateX(724px);
   animation: ex-wipe-in 8s var(--d) cubic-bezier(0.65, 0, 0.35, 1) infinite;
 }
 
@@ -180,7 +180,7 @@
   top: 0;
   bottom: 0;
   right: 0;
-  width: 2.4px;
+  width: 2.8px;
   background: #ffffff;
   box-shadow: -1px 0 0 rgba(0, 0, 0, 0.18);
 }
@@ -188,28 +188,28 @@
 @keyframes ex-wipe {
   0%,
   30% {
-    transform: translateX(-484px);
+    transform: translateX(-724px);
   }
   42%,
   88% {
     transform: translateX(0);
   }
   100% {
-    transform: translateX(-484px);
+    transform: translateX(-724px);
   }
 }
 
 @keyframes ex-wipe-in {
   0%,
   30% {
-    transform: translateX(484px);
+    transform: translateX(724px);
   }
   42%,
   88% {
     transform: translateX(0);
   }
   100% {
-    transform: translateX(484px);
+    transform: translateX(724px);
   }
 }
 
@@ -267,8 +267,8 @@
 
 @media (max-width: 560px) {
   .ex {
-    --w: 300px;
-    --k: 0.625;
+    --w: 340px;
+    --k: 0.47222;
   }
 
   .ex-set {
@@ -301,7 +301,7 @@
 /* Before on the left, after on the right: under reduced motion, and in the lab with ?still. */
 @media (prefers-reduced-motion: reduce) {
   .ex-after {
-    width: 480px;
+    width: 720px;
     transform: none;
     clip-path: inset(0 0 0 50%);
     animation: none;
@@ -313,7 +313,7 @@
   }
 
   .ex-after::after {
-    left: 240px;
+    left: 360px;
     right: auto;
   }
 
@@ -324,7 +324,7 @@
 }
 
 .xlab.still .ex-after {
-  width: 480px;
+  width: 720px;
   transform: none;
   clip-path: inset(0 0 0 50%);
   animation: none;
@@ -336,7 +336,7 @@
 }
 
 .xlab.still .ex-after::after {
-  left: 240px;
+  left: 360px;
   right: auto;
 }
 

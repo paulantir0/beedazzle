@@ -1,7 +1,8 @@
-// Example mock: a newspaper's article page at about 80% of its real size, with three ads (a
-// leaderboard over the masthead, a skyscraper in the right rail and a banner between paragraphs),
-// and the same page with a cat picture in each ad slot. Every picture, the ads' and the cats', is SVG
-// in a CSS data URI, so a slot is one element once the cat is in it.
+// Example mock: the home page of a local newspaper at its real size in a 720px window: a banner ad
+// over the masthead, the sections, the lead story, and a medium rectangle ad beside it. With the mod
+// on, both ad slots keep their size and place and show a cat picture instead; the paper's own photo
+// stays. Every picture is SVG in a CSS data URI, so a slot is one element once the cat is in it. The
+// paper, the advertisers and the story are invented.
 
 import type { ExampleMeta } from '../types'
 import './cats-everywhere.css'
@@ -15,7 +16,7 @@ export const meta: ExampleMeta = {
   kind: ['JS'],
 }
 
-const NAV = ['U.S.', 'World', 'Politics', 'Business', 'Tech', 'Science', 'Arts', 'Sports', 'Opinion']
+const NAV = ['Local', 'U.S.', 'World', 'Politics', 'Business', 'Sports', 'Opinion', 'Arts', 'Food', 'Obituaries']
 
 export default function CatsEverywhere({ after }: { after: boolean }) {
   const ad = 'xm-cats-everywhere-ad'
@@ -27,7 +28,7 @@ export default function CatsEverywhere({ after }: { after: boolean }) {
             <>
               <em>Aerolume</em>
               <b>Lisbon from $389</b>
-              <span>Round trip. Book by Dec 5.</span>
+              <span>Round trip. Book by Dec. 5.</span>
               <i>Book now</i>
             </>
           )}
@@ -37,9 +38,9 @@ export default function CatsEverywhere({ after }: { after: boolean }) {
       <div className="xm-cats-everywhere-mast">
         <i className="xm-cats-everywhere-menu" />
         <i className="xm-cats-everywhere-find" />
-        <b>The Pinewick Courier</b>
+        <b className="xm-cats-everywhere-name">The Pinewick Courier</b>
         <span className="xm-cats-everywhere-sub">Subscribe</span>
-        <i className="xm-cats-everywhere-me" />
+        <span className="xm-cats-everywhere-login">Log in</span>
       </div>
       <div className="xm-cats-everywhere-nav">
         {NAV.map((n) => (
@@ -48,32 +49,27 @@ export default function CatsEverywhere({ after }: { after: boolean }) {
       </div>
 
       <div className="xm-cats-everywhere-story">
-        <div className="xm-cats-everywhere-title">Council votes to save the old harbor clock tower</div>
+        <div className="xm-cats-everywhere-kicker">Pinewick Harbor</div>
+        <div className="xm-cats-everywhere-title">Council votes to save the harbor clock tower</div>
+        <p>The 1894 tower gets a new roof and its bells back. Work starts in the spring.</p>
         <div className="xm-cats-everywhere-by">
           By <b>Mara Ellison</b>
-          <span>Nov. 29, 2026</span>
+          <span>4 min read</span>
         </div>
-        <p>After three hours of debate, the council voted 6 to 1 to restore the tower.</p>
+        <i className="xm-cats-everywhere-photo" />
       </div>
 
-      <div className={`${ad} xm-cats-everywhere-mid`}>
-        {!after && (
-          <>
-            <b>Get 16 free meals</b>
-            <span>Supperly meal kits</span>
-            <i>Claim offer</i>
-          </>
-        )}
-      </div>
-
-      <div className={`${ad} xm-cats-everywhere-rail`}>
+      <div className={`${ad} xm-cats-everywhere-mrec`}>
         {!after && (
           <>
             <em>Brookmere Bank</em>
-            <span>Earn</span>
-            <b>4.60%</b>
-            <span>APY on savings, with no monthly fees</span>
+            <span className="xm-cats-everywhere-mrec-k">High-yield savings</span>
+            <b>
+              4.60<small>% APY*</small>
+            </b>
+            <span className="xm-cats-everywhere-mrec-t">No monthly fees. No minimum balance.</span>
             <i>Open an account</i>
+            <small className="xm-cats-everywhere-mrec-f">*Annual Percentage Yield as of 12/01/26. Rates may change.</small>
           </>
         )}
       </div>
