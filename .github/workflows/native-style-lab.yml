@@ -1,0 +1,22 @@
+name: Native style lab
+on:
+  pull_request:
+    paths: ['native-style/**', '.github/workflows/native-style-lab.yml']
+  push:
+    branches: ['codex/native-style-runtime']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  same-window:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash native-style/build.sh
+      - run: dist/native-style/BeeDazzleNativeStyleLab.app/Contents/MacOS/BeeDazzleNativeStyleLab --test
+      - run: ditto --norsrc --noextattr -c -k --keepParent dist/native-style/BeeDazzleNativeStyleLab.app dist/BeeDazzleNativeStyleLab.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BeeDazzle-native-style-lab
+          path: dist/BeeDazzleNativeStyleLab.zip
+          retention-days: 14
