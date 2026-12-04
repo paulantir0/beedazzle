@@ -17,7 +17,7 @@ dist/native-style/BeeDazzleNativeStyleLab.app/Contents/MacOS/BeeDazzleNativeStyl
 
 Open `dist/native-style/BeeDazzleNativeStyleLab.app`, click **Apply style**, type in the existing editor, resize the window, then choose **Undo appearance**. It is a clearly named test app, not a replica of Notes. The app and module use ad-hoc development signatures.
 
-The automated test dynamically loads the module and checks original window/editor identity, no new or child windows, focus preservation, native styling, click-through decoration, resizing, invalid-plan atomicity, secure/ambiguous targets, reapply without duplicates, and Undo without discarding document content. Visual rendering and real third-party integration are separate acceptance checks.
+The automated test dynamically loads the module and checks original window/editor identity, no new or child windows, focus preservation, native styling, click-through decoration, resizing, invalid-plan atomicity, secure/ambiguous targets, reapply without duplicates, and Undo without discarding document content. The first successful CI run is https://github.com/paulantir0/beedazzle/actions/runs/47399677133. The lab was also opened on the development Mac: Apply changed native colors and font size and displayed cats inside the same window; typing continued in the original editor; Undo retained the new text; reapplying and zooming the window kept the cats anchored at the bottom. This verifies the lab, not compatibility with a third-party app.
 
 ## The deployment constraint
 
