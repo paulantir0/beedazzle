@@ -82,6 +82,9 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
         guard let app = NSWorkspace.shared.frontmostApplication else { hide(); return }
         if app.processIdentifier == ProcessInfo.processInfo.processIdentifier && expanded { return }
         guard let next = RunningApps.target(app) else { hide(); return }
+        present(next)
+    }
+    private func present(_ next: SideTarget) {
         let bundle = next.bundle
         if target != next {
             surfaceEpoch += 1; surfaceWindow = nil
@@ -123,13 +126,13 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
     func openTarget(_ selected: SideTarget) {
         guard let running = RunningApps.resolve(selected.bundle) else { model?.error = "This app closed. Refresh the app list."; return }
         model?.sideToggleEnabled = true
-        running.activate(options: [.activateIgnoringOtherApps])
-        Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 200_000_000)
-            update()
-            guard target?.pid == selected.pid else { model?.error = "Switch to the app, then click its bee."; return }
-            if !expanded { toggle() }
-        }
+        model?.error = ""
+        // Space changes and app activation are asynchronous. Bind the composer to
+        // the user's explicit selection now; window tracking adjusts its geometry
+        // when the selected app becomes frontmost.
+        present(selected)
+        running.activate(options: [.activateAllWindows, .activateIgnoringOtherApps])
+        if !expanded { toggle() }
     }
     func toggle() {
         guard let target else { return }
@@ -142,7 +145,7 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
             promptPanel?.contentView = NSHostingView(rootView: SideComposer(controller: self, model: model!))
         }
         hiddenPanels.remove(target.macID)
-        expanded = true; update(); promptPanel?.makeKeyAndOrderFront(nil)
+        expanded = true; present(target); promptPanel?.makeKeyAndOrderFront(nil)
     }
     func enable() {
         guard let target, let model else { return }
