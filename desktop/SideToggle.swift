@@ -29,6 +29,7 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
     @Published var draftFiles: [String: [RequestFile]] = [:]
     @Published var submitting = false
     private var pickingFiles = false
+    private var explicitComposerTarget: SideTarget?
     private var observers: [NSObjectProtocol] = []
     private var timer: Timer?
     private var togglePanel: FloatingPanel?, promptPanel: FloatingPanel?, featurePanel: FloatingPanel?
@@ -71,13 +72,20 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
         if let app = target.frontendApp { return model?.installedApps.first { $0.app == app }?.status == "ready" }
         return enabledApps.contains(target.macID)
     }
-    func hide() { surfaceEpoch += 1; togglePanel?.orderOut(nil); promptPanel?.orderOut(nil); featurePanel?.orderOut(nil); expanded = false }
+    func hide() { surfaceEpoch += 1; togglePanel?.orderOut(nil); promptPanel?.orderOut(nil); featurePanel?.orderOut(nil); expanded = false; explicitComposerTarget = nil }
     func update() {
         if pickingFiles { return }
         guard let model, model.sideToggleEnabled, !suspended else { hide(); return }
         accessibility = AccessibilityAccess.granted
         if Date().timeIntervalSince(inventoryUpdated) > 1 {
             let available = RunningApps.targets(); if availableTargets != available { availableTargets = available }; inventoryUpdated = Date()
+        }
+        // Accessory apps (including Java games) may refuse activation. A target
+        // explicitly chosen in the picker must not silently become another app
+        // while activation/Spaces/focus changes settle. Closing releases the pin.
+        if expanded, let selected = explicitComposerTarget {
+            guard RunningApps.resolve(selected.bundle)?.processIdentifier == selected.pid else { hide(); return }
+            present(selected); return
         }
         guard let app = NSWorkspace.shared.frontmostApplication else { hide(); return }
         if app.processIdentifier == ProcessInfo.processInfo.processIdentifier && expanded { return }
@@ -130,18 +138,18 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
         // Space changes and app activation are asynchronous. Bind the composer to
         // the user's explicit selection now; window tracking adjusts its geometry
         // when the selected app becomes frontmost.
-        present(selected)
+        explicitComposerTarget = selected; present(selected)
         running.activate(options: [.activateAllWindows, .activateIgnoringOtherApps])
         if !expanded { toggle() }
     }
     func toggle() {
         guard let target else { return }
         if target.isBrowser && !enabled { model?.browserSetup(target.bundle); return }
-        if expanded { expanded = false; promptPanel?.orderOut(nil); return }
+        if expanded { expanded = false; explicitComposerTarget = nil; promptPanel?.orderOut(nil); return }
         if let ready = model?.agents.first(where: { $0.ready }), !((model?.agents.contains { "builtin:" + $0.name == agent && $0.ready }) ?? false), !((model?.connections.contains { "external:" + $0.id == agent }) ?? false) { agent = "builtin:" + ready.name }
         if promptPanel == nil {
             promptPanel = makePanel(size: CGSize(width: 370, height: 480))
-            promptPanel?.onCancel = { [weak self] in self?.expanded = false }
+            promptPanel?.onCancel = { [weak self] in self?.expanded = false; self?.explicitComposerTarget = nil }
             promptPanel?.contentView = NSHostingView(rootView: SideComposer(controller: self, model: model!))
         }
         hiddenPanels.remove(target.macID)
