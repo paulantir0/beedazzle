@@ -39,7 +39,7 @@ export function Installation() {
       <div><p className="install-kicker">Start here</p><h2 id="install-mac-title">Get BeeDazzle</h2><p>Use your signed-in Claude Code or Codex. No BeeDazzle account or API key needed.</p></div>
       <div className="install-download">
         {release ? <a className="button button-yellow" href={`/download/${release.file}`} download>{release.notarized ? 'Download for macOS' : 'Download macOS preview'}</a> : <span className="download-status" role="status">{checked ? 'Mac download is being prepared.' : 'Checking the Mac download…'}</span>}
-        <p>Apple Silicon · macOS 13 or later · preview {VERSION}</p>
+        <p>Apple Silicon · macOS 13 or later · {release?.notarized ? 'version' : 'preview'} {VERSION}</p>
         <p className="install-small">{release?.notarized === false ? <>Apple hasn’t notarized this preview, so macOS blocks the first opening. <a href="#mac-opening">How to open it</a>. </> : null}Intel Macs are not included in this download.</p>
       </div>
       <ol className="install-steps"><li>Unzip the download and move <strong>BeeDazzle.app</strong> to <strong>Applications</strong>.</li><li>Open BeeDazzle. It detects your signed-in agent. If needed, sign in to Claude Code or Codex, then choose <strong>Refresh agents</strong>.</li><li>Open an app or game, choose it from <strong>Choose an open app</strong> in BeeDazzle, and click <strong>Open bee panel</strong>. Enable it and ask for a change.</li></ol>

@@ -22,7 +22,7 @@ npm run build:macos
 open dist/BeeDazzle.app
 ```
 
-Node is bundled; recipients need no npm installation. The third-party notices correspond to Node 22.13.1. Build on the intended architecture; this checkout produces Apple Silicon binaries. `BEEDAZZLE_NODE=/path/to/node` overrides the runtime. The build uses an available Apple signing certificate when exactly one exists; set `BEEDAZZLE_SIGN_IDENTITY` to choose one. Without a certificate it produces an explicitly marked ad-hoc preview, which may need Accessibility reauthorization after each rebuild. Public distribution still needs Developer ID signing/notarization and a Chrome Web Store listing.
+Node is bundled; recipients need no npm installation. The third-party notices correspond to Node 22.13.1. Build on the intended architecture; this checkout produces Apple Silicon binaries. `BEEDAZZLE_NODE=/path/to/node` overrides the runtime. The build uses an available Apple signing certificate when exactly one exists; set `BEEDAZZLE_SIGN_IDENTITY` to choose one. Without a certificate it produces an explicitly marked ad-hoc preview, which may need Accessibility reauthorization after each rebuild. For Developer ID signing and Apple notarization, use the notarized release mode described in [MACOS-DISTRIBUTION.md](../docs/MACOS-DISTRIBUTION.md). Chrome Web Store distribution is separate.
 
 ## Installed-app lifecycle
 

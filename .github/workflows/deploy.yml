@@ -19,6 +19,11 @@ on:
         type: choice
         options: [everything, website, api]
         default: everything
+      mac_release:
+        description: Mac download type (notarized requires Apple signing secrets)
+        type: choice
+        options: [notarized, preview]
+        default: notarized
 
 permissions:
   contents: read
@@ -32,7 +37,10 @@ jobs:
   mac-download:
     if: inputs.part != 'api'
     runs-on: macos-15
-    timeout-minutes: 20
+    timeout-minutes: 45
+    environment: production
+    env:
+      BEEDAZZLE_RELEASE_MODE: ${{ inputs.mac_release }}
     permissions:
       contents: read
     steps:
@@ -45,7 +53,21 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
+      - name: Prepare Developer ID signing
+        if: inputs.mac_release == 'notarized'
+        env:
+          MACOS_CERTIFICATE_P12_BASE64: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: bash scripts/import-macos-signing.sh
       - run: bash scripts/build-macos.sh
+      - name: Remove temporary signing credentials
+        if: always() && env.BEEDAZZLE_SIGN_KEYCHAIN != ''
+        run: |
+          security delete-keychain "$BEEDAZZLE_SIGN_KEYCHAIN"
+          rm -rf "$BEEDAZZLE_SIGN_DIR"
       - run: bash scripts/test-desktop-geometry.sh
       - run: bash scripts/test-desktop-attachments.sh
       - run: codesign --verify --deep --strict dist/BeeDazzle.app
@@ -71,6 +93,7 @@ jobs:
       INSTANCE: tamperagent-prod
       TA_HOST: ubuntu@tamperagent.com
       PART: ${{ inputs.part }}
+      BEEDAZZLE_RELEASE_MODE: ${{ inputs.mac_release }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
