@@ -8,7 +8,7 @@ import { promisify } from 'node:util';
 import { createInterface } from 'node:readline';
 import { RuntimeInjection } from '../desktop/injection.mjs';
 const exec = promisify(execFile);
-test('real JVM attachment, class inspection, retransformation, persistence and Undo', { skip: !process.env.BEEDAZZLE_JAVA_HOME, timeout: 90000 }, async () => {
+test('real JVM attachment, class inspection, retransformation, persistence and Undo', { skip: !process.env.BEEDAZZLE_JAVA_HOME, timeout: 180000 }, async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bee-runtime-test-'));
   const java = path.join(process.env.BEEDAZZLE_JAVA_HOME, 'bin/java'), javac = path.join(process.env.BEEDAZZLE_JAVA_HOME, 'bin/javac');
   let child, runtime;
@@ -22,7 +22,22 @@ test('real JVM attachment, class inspection, retransformation, persistence and U
       const lines = createInterface({ input: child.stdout }); lines.once('line', value => { clearTimeout(timer); lines.close(); resolve(value); });
     });
     const [pid, startedAt] = line.split(' ').map(Number);
-    const meta = { bundleID: 'process.fixture', path: java, executable: java, pid, startedAt, runtime: 'jvm', version: 'test', build: '1' };
+    let processIdentity = { pid, startedAt, executable: java };
+    if (process.platform === 'darwin') {
+      // This JVM was launched directly, as Minecraft's launcher does. It has no
+      // LaunchServices launchDate. Exercise the actual production identity reader.
+      const probe = path.join(dir, 'identity-probe');
+      await exec('swiftc', ['-swift-version', '5', '-parse-as-library', '-module-cache-path', path.join(dir, 'swift-cache'), 'desktop/ProcessIdentity.swift', 'test/ProcessIdentityProbe.swift', '-o', probe]);
+      const observed = JSON.parse((await exec(probe, [String(pid)])).stdout);
+      assert.equal(observed.launchServicesDateAvailable, false);
+      assert.equal(observed.pid, pid);
+      assert(observed.startedAt > 0 && Math.abs(observed.startedAt - startedAt) < 2000);
+      assert.equal(observed.executable, await fs.realpath(java));
+      processIdentity = observed;
+      const invalid = await exec(probe, ['0']).then(() => null, error => error);
+      assert(invalid, 'Invalid process IDs must be rejected');
+    }
+    const meta = { bundleID: 'process.fixture', path: java, ...processIdentity, runtime: 'jvm', version: 'test', build: '1' };
     let saved = 0;
     runtime = new RuntimeInjection({ state: {}, persist: async () => { saved++; }, host: async () => meta, dataDir: dir });
     const call = async (name, args = {}) => JSON.parse((await runtime.invoke(name, { app: 'mac:process.fixture', ...args })).content);

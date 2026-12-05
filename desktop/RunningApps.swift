@@ -25,7 +25,7 @@ enum RunningApps {
     static func identifier(_ app: NSRunningApplication) -> String {
         if !isJava(app), let bundle = app.bundleIdentifier, !bundle.isEmpty { return bundle }
         // Unbundled processes have session identities: never reuse a PID after exit.
-        return "process.\(app.processIdentifier).\(Int64((app.launchDate?.timeIntervalSince1970 ?? 0) * 1000))"
+        return "process.\(app.processIdentifier).\((try? ProcessIdentity.startTime(app.processIdentifier)) ?? 0)"
     }
     static func resolve(_ id: String) -> NSRunningApplication? {
         NSWorkspace.shared.runningApplications.first { !$0.isTerminated && identifier($0) == id }
@@ -54,15 +54,18 @@ enum RunningApps {
         ["java", "javaw"].contains(app.executableURL?.lastPathComponent.lowercased() ?? "")
     }
     static func metadata(_ id: String) throws -> [String: Any] {
-        guard let app = resolve(id), let executable = app.executableURL else { throw InstalledAppHost.failure("This app closed. Choose its new window in BeeDazzle.") }
+        guard let app = resolve(id) else { throw InstalledAppHost.failure("This app closed. Choose its new window in BeeDazzle.") }
+        let process = try ProcessIdentity.read(app.processIdentifier)
+        if id.hasPrefix("process."), id != "process.\(process.pid).\(process.startedAt)" { throw InstalledAppHost.failure("This process restarted. Choose its new window in BeeDazzle.") }
+        guard !app.isTerminated, app.executableURL?.resolvingSymlinksInPath().path == process.executable else { throw InstalledAppHost.failure("The selected executable changed. Choose the app again.") }
         let bundle = app.bundleURL.flatMap { Bundle(url: $0) }
         let runtime = isJava(app) ? "jvm" : app.bundleURL.flatMap { InstalledAppSpec.resolve("mac:" + id)?.renderer($0) } ?? "native"
         return ["bundleID": id, "name": target(app)?.name ?? app.localizedName ?? id,
-                "path": app.bundleURL?.path ?? executable.path, "executable": executable.path,
+                "path": app.bundleURL?.path ?? process.executable, "executable": process.executable,
                 "version": bundle?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown",
                 "build": bundle?.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "unknown",
                 "runtime": runtime, "pid": Int(app.processIdentifier),
-                "startedAt": Int64((app.launchDate?.timeIntervalSince1970 ?? 0) * 1000),
+                "startedAt": process.startedAt, "processIdentitySource": "kernel",
                 "accessibility": AccessibilityAccess.granted, "accessibilityClient": AccessibilityAccess.snapshot()]
     }
 }

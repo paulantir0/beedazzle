@@ -27,6 +27,19 @@ test('a recycled PID or replaced executable cannot reuse an injection session', 
     assert.equal(sameProcess(metadata, { ...metadata, executable: '/another/java' }), false);
   } finally { await runtime.close(); }
 });
+test('missing Java identity is reported before attach, without claiming a JVM policy refusal', async () => {
+  let calls = 0;
+  const runtime = make({ host: async () => ({ ...metadata, startedAt: 0 }), execute: async () => { calls++; } });
+  try {
+    const status = await runtime.status('mac:process.42.0');
+    assert.equal(status.available, false);
+    assert.equal(status.code, 'process_identity_unavailable');
+    assert.equal(status.attach_attempted, false);
+    assert.deepEqual(status.missing, ['process start time']);
+    await assert.rejects(runtime.attach('mac:process.42.0'), /process start time.*Attachment has not been attempted/);
+    assert.equal(calls, 0);
+  } finally { await runtime.close(); }
+});
 test('injection tools obey target access and expose no arbitrary PID parameter', async () => {
   const engines = new SharedEngines({ state: {}, persist: async () => {}, host: async () => metadata,
     macApps: { assert() { throw Error('App is not enabled'); } }, installed: {}, mods: {}, injection: { invoke() { throw Error('Should not run'); } } });
