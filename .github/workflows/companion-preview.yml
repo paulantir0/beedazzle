@@ -50,7 +50,12 @@ jobs:
         with:
           node-version: '22.13.1'
       - run: npm run test:quickstart
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
       - run: bash scripts/build-macos.sh
+      - run: BEEDAZZLE_JAVA_HOME="$JAVA_HOME" node --test test/injection-integration.test.mjs
       - run: bash scripts/test-desktop-geometry.sh
       - run: bash scripts/test-desktop-attachments.sh
       - run: codesign --verify --deep --strict dist/BeeDazzle.app
@@ -59,7 +64,7 @@ jobs:
         with:
           name: BeeDazzle-macOS-download
           path: |
-            web/public/download/BeeDazzle-macOS-0.14.0-arm64.zip
+            web/public/download/BeeDazzle-macOS-0.15.0-arm64.zip
             web/public/download/macos-release.json
           retention-days: 14
       - uses: actions/upload-artifact@v4

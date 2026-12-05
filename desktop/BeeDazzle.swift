@@ -31,11 +31,10 @@ struct BeeDazzleMenu: View {
     }
     var body: some View {
         Button("Change the current app…") { model.sideToggle?.toggle() }
-        Button("Change Discord…") { show("discord") }
-        Button("Change Notion…") { show("notion") }
+        Button("Choose an open app…") { show() }
         Divider()
         Toggle("Show side toggle", isOn: $model.sideToggleEnabled)
-        Button("Undo last change in \(model.appName)") { model.demo = false; model.action("undo") }.disabled(model.busy)
+        Button("Undo in the current app") { model.sideToggle?.undo() }.disabled(model.busy)
         Button("Open BeeDazzle") { show(model.app) }
         Divider()
         Button("Quit BeeDazzle") { NSApp.terminate(nil) }.keyboardShortcut("q")
@@ -378,7 +377,7 @@ struct HarnessView: View {
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     Toggle("Show the side toggle in my apps", isOn: $model.sideToggleEnabled).font(.headline)
-                    Text("Switch to an app and click its yellow tab. BeeDazzle detects web-based apps and native controls; your agent learns and saves the app’s control mappings. Changes and mappings return when you reopen the app.").font(.caption).foregroundStyle(.secondary)
+                    Text("Switch to an app and click its yellow tab. BeeDazzle detects the app’s runtime, including Java games, web-based apps and native controls. Changes and mappings return when you reopen the app.").font(.caption).foregroundStyle(.secondary)
                     if !model.macApps.isEmpty {
                         DisclosureGroup("Enabled Mac apps (\(model.macApps.count))") {
                             ForEach(model.macApps, id: \.self) { item in
@@ -387,6 +386,8 @@ struct HarnessView: View {
                         }
                     }
                 }.padding(14).background(honey.opacity(0.10), in: RoundedRectangle(cornerRadius: 12))
+                if let controller = model.sideToggle { RunningAppPicker(controller: controller) }
+                DisclosureGroup("Discord & Notion connections") {
                 Picker("App", selection: $model.app) { Text("Discord").tag("discord"); Text("Notion").tag("notion") }.pickerStyle(.segmented)
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
@@ -413,6 +414,7 @@ struct HarnessView: View {
                         }
                     }
                 }.padding(16).background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 12))
+                }
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Connect any agent").font(.headline)
                     Text("Connect your agent to app tools and side-toggle requests. Works with MCP clients on this Mac. Connected agents must watch the request queue; Codex and Claude Code can start directly from the popup.").font(.callout).foregroundStyle(.secondary)
@@ -434,6 +436,7 @@ struct HarnessView: View {
                         }.font(.caption)
                     }
                 }.padding(16).background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 12))
+                DisclosureGroup("Discord & Notion requests") {
                 HStack {
                     Text("Or ask here").font(.headline)
                     Spacer()
@@ -457,6 +460,7 @@ struct HarnessView: View {
                     Button("Restore original") { model.demo = false; model.action("reset") }.disabled(model.busy || !model.targetReady)
                 }
                 if let reply = model.replies[model.key], !reply.isEmpty { Text(reply).font(.callout).textSelection(.enabled).padding(12).background(honey.opacity(0.12), in: RoundedRectangle(cornerRadius: 10)) }
+                }
                 if !model.error.isEmpty { Text(model.error).font(.caption).foregroundStyle(.red).textSelection(.enabled); Button("Dismiss") { model.error = "" } }
                 if let p = model.pairing {
                     VStack(alignment: .leading, spacing: 8) {
@@ -483,5 +487,28 @@ struct HarnessView: View {
                 HarnessWebView(model: model, target: "\(model.app):demo")
             }.frame(minWidth: 1000, minHeight: 700)
         }
+    }
+}
+
+struct RunningAppPicker: View {
+    @ObservedObject var controller: SideToggleController
+    @State private var selected = ""
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Choose an open app").font(.headline)
+            Text("Open an app or game, choose its window here, then tell your agent what to change.").font(.callout).foregroundStyle(.secondary)
+            Picker("App", selection: $selected) {
+                Text("Choose an app…").tag("")
+                ForEach(controller.availableTargets, id: \.bundle) { app in Text(app.name).tag(app.bundle) }
+            }
+            HStack {
+                Button("Open bee panel") { if let app = controller.availableTargets.first(where: { $0.bundle == selected }) { controller.openTarget(app) } }
+                    .buttonStyle(.borderedProminent).tint(.yellow).foregroundStyle(.black)
+                    .disabled(!controller.availableTargets.contains { $0.bundle == selected })
+                Button("Refresh") { controller.availableTargets = RunningApps.targets() }
+            }
+            Text("Changes run in the app where its runtime permits. Protected apps can limit what is possible.").font(.caption).foregroundStyle(.secondary)
+        }.padding(16).background(Color.yellow.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+        .onAppear { controller.availableTargets = RunningApps.targets() }
     }
 }

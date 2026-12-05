@@ -1,3 +1,4 @@
+import { RuntimeInjection } from './injection.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
@@ -58,7 +59,8 @@ const installed = new InstalledApps({ state, persist, runtime: await fs.readFile
   host: (name, input) => requestHost('host', { name, input }) });
 const conversations = new Map();
 const macApps = new MacApps({ state, persist, emit, host: (name, input) => requestHost('host', { name, input }) });
-const engines = new SharedEngines({ state, persist, installed, mods, macApps, host: (name, input) => requestHost('host', { name, input }) });
+const injection = new RuntimeInjection({ state, persist, dataDir, host: (name, input) => requestHost('host', { name, input }) });
+const engines = new SharedEngines({ state, persist, installed, mods, macApps, injection, host: (name, input) => requestHost('host', { name, input }) });
 const attachments = new Attachments(input => requestHost('host', { name: 'attachment-preview', input }));
 const requests = new AgentRequests(connections, (target, text, error) => emit('reply', { target, text, error }), Date.now, id => attachments.release(id));
 async function connectedCall(name, args, connection) {
@@ -141,7 +143,7 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'none'" });
       return res.end(await fs.readFile(path.join(root, 'web/browser-demo.html')));
     }
-    if (url.pathname === '/health' && req.method === 'GET') return json(res, 200, { name: 'BeeDazzle', version: '0.14.0' });
+    if (url.pathname === '/health' && req.method === 'GET') return json(res, 200, { name: 'BeeDazzle', version: '0.15.0' });
     if (url.pathname === '/agent/mcp') {
       const response = await connectedRequest({ method: req.method, host: req.headers.host, origin, authorization: req.headers.authorization, protocol: req.headers['mcp-protocol-version'], message: req.method === 'POST' ? await readJSON(req) : undefined }, connections, async (name, args, connection) => {
         const result = await connectedCall(name, args, connection);
@@ -235,6 +237,7 @@ lines.on('line', async line => {
     else if (m.type === 'disable-mac-app') { try { if (state.installed[m.app]?.enabled) await installed.disable(m.app); } finally { await macApps.disable(m.app); requests.cancelTarget(m.app); if (job?.target.key === m.app) job.controller.abort(); } }
     else if (m.type === 'enable-engine') { if (job) throw new Error('Finish or stop the current request first.'); await macApps.enable(m.app, m.name); await installed.enable(m.app); }
     else if (m.type === 'mac-apps') { macApps.status(); await macApps.sync(); }
+    else if (m.type === 'undo-runtime') { await engines.invoke('undo_runtime_mod', { app: m.app }); emit('reply', { target: m.app, text: 'Restored the previous in-app change.' }); }
     else if (m.type === 'undo-panel') { await macApps.invoke('undo_panel', { app: m.app }); emit('reply', { target: m.app, text: 'Restored the previous panel.' }); }
     else if (m.type === 'undo-engine') { await engines.invoke('undo', { app: m.app }); emit('reply', { target: m.app, text: 'Restored the previous frontend.' }); }
     else if (m.type === 'remove-panel') { await macApps.invoke('remove_panel', { app: m.app }); emit('reply', { target: m.app, text: 'Removed the panel. Undo can restore it.' }); }
@@ -266,7 +269,7 @@ function preset(target, name) {
   return { name: name === 'focus' ? 'Focus mode' : 'Warm reading', css, js: '' };
 }
 let stopping = false;
-lines.on('close', () => { stopping = true; job?.controller.abort(); relay.close(); void installed.close(); server.close(); setTimeout(() => process.exit(0), 1000).unref(); });
+lines.on('close', () => { stopping = true; job?.controller.abort(); void injection.close(); relay.close(); void installed.close(); server.close(); setTimeout(() => process.exit(0), 1000).unref(); });
 async function monitorApps() {
   if (stopping) return;
   try { await installed.refresh(); } catch (e) { emit('error', { text: e.message }); }

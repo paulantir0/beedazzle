@@ -1,3 +1,4 @@
+import { INJECTION_TOOLS } from './injection.mjs';
 import { createHash } from 'node:crypto';
 import { assertOriginalWindowTool } from './native-policy.mjs';
 import { requireBrowserExtension } from './browser.mjs';
@@ -5,8 +6,8 @@ import { isMacApp, MAC_TOOLS } from './mac-apps.mjs';
 import { AppMappings, MAPPING_TOOLS, resolveAccessibility } from './mappings.mjs';
 
 export class SharedEngines {
-  constructor({ state, persist, host, installed, mods, macApps }) {
-    Object.assign(this, { state, persist, host, installed, mods, macApps });
+  constructor({ state, persist, host, installed, mods, macApps, injection }) {
+    Object.assign(this, { state, persist, host, installed, mods, macApps, injection });
     this.mappings = new AppMappings({ state, persist, assertApp: app => this.assert(app), discover: app => this.discover(app), probe: (...args) => this.probe(...args), execute: (...args) => this.execute(...args) });
   }
   assert(app) {
@@ -17,13 +18,14 @@ export class SharedEngines {
     requireBrowserExtension(app);
     this.assert(app);
     const metadata = await this.host('engine-discover', { app });
-    if (typeof metadata.bundleID !== 'string' || !['electron', 'cef', 'native'].includes(metadata.runtime)) throw new Error('The installed app could not be identified.');
+    if (typeof metadata.bundleID !== 'string' || !['electron', 'cef', 'native', 'jvm'].includes(metadata.runtime)) throw new Error('The installed app could not be identified.');
     if (isMacApp(app) && metadata.bundleID !== app.slice(4)) throw new Error('The discovered bundle does not match the selected app.');
     const renderer = this.installed.info[app], scope = this.state.installed?.[app]?.binding?.scope || null;
     const fingerprint = createHash('sha256').update(JSON.stringify([metadata.bundleID, metadata.version, metadata.build, metadata.path, metadata.runtime, scope])).digest('hex');
     return { app, ...metadata, fingerprint, engines: {
       dom: { available: ['electron', 'cef'].includes(metadata.runtime), connected: renderer?.status === 'ready', status: renderer?.message || (['electron', 'cef'].includes(metadata.runtime) ? 'Enable & reopen the frontend engine from the side toggle.' : 'No injectable web renderer is exposed by this app.'), scope },
       accessibility: { available: isMacApp(app), permission: !!metadata.accessibility },
+      injection: this.injection ? await this.injection.capabilities(metadata) : { available: false },
       panel: { available: false },
       native_styling: { available: false, status: 'Accessibility exposes app controls, not arbitrary native colors or view styling. Only appearance settings actually offered by the app can change its original window.' },
       reconstruction: { available: false, permission: !!metadata.accessibility, mode: 'attached_region', same_window: false, status: 'Overlay reconstruction is disabled. Changes must use the original app window. Native view internals are not modified.' },
@@ -42,6 +44,8 @@ export class SharedEngines {
   async invoke(name, input) {
     assertOriginalWindowTool(name);
     const { app, ...args } = input; this.assert(app);
+    if (INJECTION_TOOLS.some(t => t.name === name)) { if (!this.injection) throw new Error('Runtime injection is unavailable.'); return this.injection.invoke(name, input); }
+    if (name === 'discover_app') return { content: JSON.stringify(await this.discover(app)) };
     if (MAPPING_TOOLS.some(t => t.name === name)) return this.mappings.invoke(name, input);
     if (name === 'save_surface') {
       const metadata = await this.discover(app);
