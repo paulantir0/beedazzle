@@ -5,7 +5,7 @@ import { EXTENSION_ZIP } from '../lib/links'
 import '../styles/installation.css'
 
 type Release = { version: string; file: string; sha256: string; architecture: string; notarized: boolean }
-const VERSION = '0.14.0'
+const VERSION = '0.15.0'
 
 /** Shared by the homepage and guide so the short setup stays identical. */
 export function Installation() {
@@ -42,7 +42,7 @@ export function Installation() {
         <p>Apple Silicon · macOS 13 or later · preview {VERSION}</p>
         <p className="install-small">{release?.notarized === false ? <>Apple hasn’t notarized this preview, so macOS blocks the first opening. <a href="#mac-opening">How to open it</a>. </> : null}Intel Macs are not included in this download.</p>
       </div>
-      <ol className="install-steps"><li>Unzip the download and move <strong>BeeDazzle.app</strong> to <strong>Applications</strong>.</li><li>Open BeeDazzle. It detects your signed-in agent. If needed, sign in to Claude Code or Codex, then choose <strong>Refresh agents</strong>.</li><li>For supported desktop apps, click the bee beside the app, choose <strong>Enable &amp; reopen</strong>, and ask for a change.</li></ol>
+      <ol className="install-steps"><li>Unzip the download and move <strong>BeeDazzle.app</strong> to <strong>Applications</strong>.</li><li>Open BeeDazzle. It detects your signed-in agent. If needed, sign in to Claude Code or Codex, then choose <strong>Refresh agents</strong>.</li><li>Open an app or game, choose it from <strong>Choose an open app</strong> in BeeDazzle, and click <strong>Open bee panel</strong>. Enable it and ask for a change.</li></ol>
       {release?.notarized === false && <aside className="install-mac-approval" id="mac-opening" aria-labelledby="mac-opening-title">
         <h3 id="mac-opening-title">Mac won’t open BeeDazzle?</h3>
         <p>If you see <strong>“Apple could not verify BeeDazzle”</strong> or an unidentified-developer warning, you can approve this preview yourself. Only do this for the copy you downloaded from beedazzle.app and trust.</p>

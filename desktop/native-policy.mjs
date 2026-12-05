@@ -10,7 +10,7 @@ export function assertOriginalWindowTool(name) {
 export async function nativeRequestContext(target, discover) {
   if (target.kind === 'browser' || !isMacApp(target.key)) return null;
   const metadata = await discover(target.key);
-  if (metadata.runtime === 'native' && !metadata.accessibility) {
+  if (metadata.runtime === 'native' && !metadata.accessibility && !metadata.engines?.injection?.available) {
     throw new Error(metadata.accessibilityClient?.message || 'macOS has not granted Accessibility to this running copy of BeeDazzle. Remove the old BeeDazzle entry in System Settings → Privacy & Security → Accessibility, add the current BeeDazzle.app, enable it, then quit and reopen BeeDazzle.');
   }
   return { runtime: metadata.runtime, ui_mode: 'original_window', instructions: ORIGINAL_WINDOW_INSTRUCTIONS };

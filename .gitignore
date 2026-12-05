@@ -11,3 +11,4 @@ web/dist/
 *.log
 web/public/download/
 dist/
+/desktop/injection/runtime/

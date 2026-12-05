@@ -3,14 +3,6 @@ import WebKit
 import AppKit
 import ApplicationServices
 
-struct SideTarget: Equatable {
-    let bundle: String, name: String, pid: pid_t
-    var electron = false
-    var isBrowser: Bool { BrowserSupport.kind(bundle) != nil }
-    var macID: String { "mac:" + bundle }
-    var adapter: String? { InstalledAppSpec.apps.first { $0.value.bundleID == bundle }?.key }
-    var frontendApp: String? { adapter ?? (electron ? macID : nil) }
-}
 
 final class FloatingPanel: NSPanel {
     var onCancel: (() -> Void)?
@@ -28,6 +20,8 @@ final class FloatingPanel: NSPanel {
 final class SideToggleController: NSObject, ObservableObject, WKNavigationDelegate, WKScriptMessageHandlerWithReply, NSWindowDelegate {
     weak var model: HarnessModel?
     @Published var target: SideTarget?
+    @Published var availableTargets: [SideTarget] = []
+    private var inventoryUpdated = Date.distantPast
     @Published var expanded = false
     @Published var drafts: [String: String] = [:]
     @Published var agent = "builtin:codex"
@@ -82,9 +76,16 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
         if pickingFiles { return }
         guard let model, model.sideToggleEnabled, !suspended else { hide(); return }
         accessibility = AccessibilityAccess.granted
-        guard let app = NSWorkspace.shared.frontmostApplication, app.activationPolicy == .regular, let bundle = app.bundleIdentifier, app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { hide(); return }
-        let electron = app.bundleURL.flatMap { InstalledAppSpec.resolve("mac:" + bundle)?.renderer($0) } != nil
-        let next = SideTarget(bundle: bundle, name: app.localizedName ?? bundle, pid: app.processIdentifier, electron: electron)
+        if Date().timeIntervalSince(inventoryUpdated) > 1 {
+            let available = RunningApps.targets(); if availableTargets != available { availableTargets = available }; inventoryUpdated = Date()
+        }
+        guard let app = NSWorkspace.shared.frontmostApplication else { hide(); return }
+        if app.processIdentifier == ProcessInfo.processInfo.processIdentifier && expanded { return }
+        guard let next = RunningApps.target(app) else { hide(); return }
+        present(next)
+    }
+    private func present(_ next: SideTarget) {
+        let bundle = next.bundle
         if target != next {
             surfaceEpoch += 1; surfaceWindow = nil
             promptPanel?.orderOut(nil); expanded = false
@@ -103,7 +104,7 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
         featurePanel?.orderOut(nil)
     }
     private func windowFrame(_ target: SideTarget) -> CGRect? {
-        let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        let windows = RunningApps.windows()
         let window = windows.first { ($0[kCGWindowOwnerPID as String] as? Int) == Int(target.pid) && ($0[kCGWindowLayer as String] as? Int) == 0 }
         guard let bounds = window?[kCGWindowBounds as String] as? NSDictionary, let rect = CGRect(dictionaryRepresentation: bounds) else { return nil }
         return DesktopGeometry.screenRect(rect, primaryHeight: NSScreen.screens.first?.frame.height ?? 900)
@@ -116,11 +117,22 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
     }
     private func makePanel(size: CGSize) -> FloatingPanel {
         let panel = FloatingPanel(contentRect: CGRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        panel.level = .floating; panel.isFloatingPanel = true; panel.hidesOnDeactivate = false
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        panel.level = .statusBar; panel.isFloatingPanel = true; panel.hidesOnDeactivate = false
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
         panel.isOpaque = false; panel.backgroundColor = .clear; panel.hasShadow = true
         panel.isReleasedWhenClosed = false
         return panel
+    }
+    func openTarget(_ selected: SideTarget) {
+        guard let running = RunningApps.resolve(selected.bundle) else { model?.error = "This app closed. Refresh the app list."; return }
+        model?.sideToggleEnabled = true
+        model?.error = ""
+        // Space changes and app activation are asynchronous. Bind the composer to
+        // the user's explicit selection now; window tracking adjusts its geometry
+        // when the selected app becomes frontmost.
+        present(selected)
+        running.activate(options: [.activateAllWindows, .activateIgnoringOtherApps])
+        if !expanded { toggle() }
     }
     func toggle() {
         guard let target else { return }
@@ -133,7 +145,7 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
             promptPanel?.contentView = NSHostingView(rootView: SideComposer(controller: self, model: model!))
         }
         hiddenPanels.remove(target.macID)
-        expanded = true; update(); promptPanel?.makeKeyAndOrderFront(nil)
+        expanded = true; present(target); promptPanel?.makeKeyAndOrderFront(nil)
     }
     func enable() {
         guard let target, let model else { return }
@@ -156,9 +168,6 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
         if target.isBrowser && !enabled { model.browserSetup(target.bundle); return }
         guard enabled else { return }
         accessibility = AccessibilityAccess.granted
-        if target.frontendApp == nil && !target.isBrowser && !accessibility {
-            model.error = AccessibilityAccess.missingMessage; return
-        }
         let text = (drafts[target.bundle] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let files = draftFiles[target.bundle] ?? []
         guard !text.isEmpty else { return }
@@ -184,6 +193,7 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
         if target?.electron == true, target?.adapter == nil {
             model?.send(["type": "undo-engine", "app": key]); return
         }
+        if target?.frontendApp == nil { model?.send(["type": "undo-runtime", "app": key]); return }
         model?.send(key.hasPrefix("mac:") ? ["type": "undo-panel", "app": key] : ["type": "undo", "target": key])
     }
     func permission() {
@@ -327,7 +337,7 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
     func call(_ operation: String, input: [String: Any]) async throws -> [String: Any] {
         guard let app = input["app"] as? String, enabledApps.contains(app), app.hasPrefix("mac:") else { throw InstalledAppHost.failure("Enable this app using its side toggle first.") }
         let bundle = String(app.dropFirst(4))
-        guard let running = NSRunningApplication.runningApplications(withBundleIdentifier: bundle).first(where: { !$0.isTerminated && $0.activationPolicy == .regular }) else { throw InstalledAppHost.failure("Open the target app first.") }
+        guard let running = RunningApps.resolve(bundle) else { throw InstalledAppHost.failure("Open the target app first.") }
         if operation == "focus_app" { running.activate(options: [.activateIgnoringOtherApps]); return ["ok": true] }
         if operation == "inspect_panel" || operation == "inspect_surface" {
             if operation == "inspect_surface" && documents[app]?["mode"] as? String != "surface" { throw NativeSurface.failure("This app has no saved native reconstruction.") }
@@ -385,7 +395,7 @@ struct SideComposer: View {
                 Button { controller.toggle() } label: { Image(systemName: "xmark") }.buttonStyle(.plain).accessibilityLabel("Close change box")
             }
             Text("What do you want to change?").font(.system(size: 21, weight: .semibold))
-            Text(target?.isBrowser == true ? "Changes appear inside your current Chrome tab." : target?.frontendApp == nil ? "Uses this app’s own controls. Arbitrary native restyling is not supported." : "Describe the change. Attach a screenshot or file if helpful.").font(.caption).foregroundStyle(.secondary)
+            Text(target?.isBrowser == true ? "Changes appear inside your current Chrome tab." : target?.java == true ? "Inject changes into this running Java app. Your agent can inspect classes and change its real interface." : target?.frontendApp == nil ? "Uses this app’s available runtime or native controls." : "Describe the change. Attach a screenshot or file if helpful.").font(.caption).foregroundStyle(.secondary)
             if !controller.enabled {
                 Button(target?.isBrowser == true ? "Set up browser extension" : target?.frontendApp != nil ? "Enable & reopen \(target?.name ?? "app")" : "Enable for \(target?.name ?? "this app")") { controller.enable() }.buttonStyle(.borderedProminent).tint(.yellow).foregroundStyle(.black).disabled(model.busy)
             }
@@ -415,7 +425,7 @@ struct SideComposer: View {
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }.frame(maxHeight: .infinity)
-            if target?.frontendApp == nil && target?.isBrowser != true {
+            if target?.frontendApp == nil && target?.java != true && target?.isBrowser != true {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(controller.accessibility ? "Accessibility: granted to this copy" : "Accessibility: not granted to this copy").font(.caption)
                     HStack {

@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 const root = path.resolve(import.meta.dirname, '..');
 const app = path.join(root, 'dist/BeeDazzle.app');
 const version = execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Print :CFBundleShortVersionString', path.join(app, 'Contents/Info.plist')], { encoding: 'utf8' }).trim();
-if (version !== '0.14.0' || process.arch !== 'arm64') throw Error('The website download requires the fixed 0.14.0 Apple Silicon build.');
+if (version !== '0.15.0' || process.arch !== 'arm64') throw Error('The website download requires the fixed 0.15.0 Apple Silicon build.');
 execFileSync('codesign', ['--verify', '--deep', '--strict', app]);
 const source = path.join(root, 'dist/BeeDazzle-macOS-arm64.zip');
 const bytes = await fs.readFile(source);

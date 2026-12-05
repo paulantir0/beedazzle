@@ -2,6 +2,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="${1:-$ROOT/dist}"
+bash "$ROOT/scripts/build-injection.sh"
 mkdir -p "$OUT"
 STAGE="$(mktemp -d "${TMPDIR:-/tmp}/beedazzle-build.XXXXXX")"
 trap 'rm -rf "$STAGE"' EXIT
@@ -52,7 +53,7 @@ cp -R "$ROOT/extension" "$APP/Contents/Resources/"
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict><key>CFBundleExecutable</key><string>BeeDazzle</string><key>CFBundleIdentifier</key><string>app.beedazzle.harness</string><key>CFBundleName</key><string>BeeDazzle</string><key>CFBundleIconFile</key><string>BeeDazzle.icns</string><key>CFBundleShortVersionString</key><string>0.14.0</string><key>CFBundleVersion</key><string>17</string><key>CFBundlePackageType</key><string>APPL</string><key>LSMinimumSystemVersion</key><string>13.0</string><key>NSHighResolutionCapable</key><true/><key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict></dict></plist>
+<plist version="1.0"><dict><key>CFBundleExecutable</key><string>BeeDazzle</string><key>CFBundleIdentifier</key><string>app.beedazzle.harness</string><key>CFBundleName</key><string>BeeDazzle</string><key>CFBundleIconFile</key><string>BeeDazzle.icns</string><key>CFBundleShortVersionString</key><string>0.15.0</string><key>CFBundleVersion</key><string>18</string><key>CFBundlePackageType</key><string>APPL</string><key>LSMinimumSystemVersion</key><string>13.0</string><key>NSHighResolutionCapable</key><true/><key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict></dict></plist>
 PLIST
 # Finder may tag a newly created .app; this metadata is not part of the signed bundle.
 xattr -d com.apple.FinderInfo "$APP" 2>/dev/null || true
