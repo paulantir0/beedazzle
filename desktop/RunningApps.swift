@@ -14,8 +14,8 @@ struct SideTarget: Equatable {
 // Window ownership, not an allowlist or a bundle identifier, defines a target.
 // Java/SDL applications often have no bundle ID and are accessory applications.
 enum RunningApps {
-    static func windows() -> [[String: Any]] {
-        (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []).filter {
+    static func windows(onScreenOnly: Bool = true) -> [[String: Any]] {
+        (CGWindowListCopyWindowInfo(onScreenOnly ? [.optionOnScreenOnly, .excludeDesktopElements] : [.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []).filter {
             guard ($0[kCGWindowLayer as String] as? Int) == 0,
                   let bounds = $0[kCGWindowBounds as String] as? NSDictionary,
                   let rect = CGRect(dictionaryRepresentation: bounds) else { return false }
@@ -31,7 +31,7 @@ enum RunningApps {
         NSWorkspace.shared.runningApplications.first { !$0.isTerminated && identifier($0) == id }
     }
     static func targets() -> [SideTarget] {
-        let visible = windows()
+        let visible = windows(onScreenOnly: false)
         let pids = Set(visible.compactMap { $0[kCGWindowOwnerPID as String] as? Int })
         return NSWorkspace.shared.runningApplications.compactMap { app in
             guard app.processIdentifier != ProcessInfo.processInfo.processIdentifier, !app.isTerminated,

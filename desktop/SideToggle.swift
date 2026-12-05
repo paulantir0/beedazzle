@@ -77,7 +77,7 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
         guard let model, model.sideToggleEnabled, !suspended else { hide(); return }
         accessibility = AccessibilityAccess.granted
         if Date().timeIntervalSince(inventoryUpdated) > 1 {
-            availableTargets = RunningApps.targets(); inventoryUpdated = Date()
+            let available = RunningApps.targets(); if availableTargets != available { availableTargets = available }; inventoryUpdated = Date()
         }
         guard let app = NSWorkspace.shared.frontmostApplication else { hide(); return }
         if app.processIdentifier == ProcessInfo.processInfo.processIdentifier && expanded { return }
