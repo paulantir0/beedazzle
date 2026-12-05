@@ -17,7 +17,7 @@ test('download verification rejects missing or false notarization on a productio
     await fs.mkdir(path.join(temp, 'web/public/download'), { recursive: true });
     await fs.copyFile(script('verify-macos-download.mjs'), path.join(temp, 'scripts/verify-macos-download.mjs'));
     const bytes = Buffer.from('release verification fixture');
-    const manifest = { version: '0.15.0', file: 'BeeDazzle-macOS-0.15.0-arm64.zip', architecture: 'arm64', sha256: createHash('sha256').update(bytes).digest('hex'), notarized: false };
+    const manifest = { version: '0.15.1', file: 'BeeDazzle-macOS-0.15.1-arm64.zip', architecture: 'arm64', sha256: createHash('sha256').update(bytes).digest('hex'), notarized: false };
     const download = path.join(temp, 'web/public/download');
     await fs.writeFile(path.join(download, manifest.file), bytes);
     const verify = () => exec(process.execPath, [path.join(temp, 'scripts/verify-macos-download.mjs')], { env: { ...process.env, BEEDAZZLE_RELEASE_MODE: 'notarized' } });
@@ -57,5 +57,27 @@ test('packaged preview cannot be submitted or staged as notarized; hardened Node
     await exec('codesign', ['--force', '--timestamp=none', '--options', 'runtime', '--entitlements', path.join(root, 'desktop/node.entitlements.plist'), '--sign', '-', helper]);
     const result = await exec(helper, ['-e', 'const vm=require("node:vm"); let n=0; for(let i=0;i<100000;i++)n+=i; if(n!==4999950000)throw Error("JIT failed"); console.log(vm.runInNewContext("21*2"));']);
     assert.equal(result.stdout.trim(), '42');
+  } finally { await fs.rm(temp, { recursive: true, force: true }); }
+});
+
+test('opt-in installer keeps the previous app and rejects corrupt downloads before replacement', { skip: process.platform !== 'darwin' || !process.env.BEEDAZZLE_PACKAGE_TEST, timeout: 90000 }, async () => {
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'bee-installer-test-'));
+  try {
+    const destination = path.join(temp, 'Applications');
+    const installer = path.join(root, 'web/public/install-macos.sh');
+    const archive = path.join(root, 'dist/BeeDazzle-macOS-arm64.zip');
+    const manifest = path.join(root, 'web/public/download/macos-release.json');
+    const args = [installer, '--archive', archive, '--manifest', manifest, '--destination', destination, '--no-open'];
+    await assert.rejects(exec('bash', args), /explicitly opt in/);
+    await exec('bash', [...args, '--allow-unnotarized']);
+    const executable = path.join(destination, 'BeeDazzle.app/Contents/MacOS/BeeDazzle');
+    const original = createHash('sha256').update(await fs.readFile(executable)).digest('hex');
+    await exec('bash', [...args, '--allow-unnotarized']);
+    assert.equal((await fs.readdir(destination)).filter(name => name.startsWith('BeeDazzle-backup-')).length, 1);
+    const badArchive = path.join(temp, 'corrupt.zip'); await fs.writeFile(badArchive, 'not the released bytes');
+    const badArgs = [...args]; badArgs[badArgs.indexOf('--archive') + 1] = badArchive;
+    await assert.rejects(exec('bash', [...badArgs, '--allow-unnotarized']), /checksum is wrong/);
+    assert.equal(createHash('sha256').update(await fs.readFile(executable)).digest('hex'), original);
+    assert.equal((await fs.readdir(destination)).filter(name => name.startsWith('.beedazzle-install')).length, 0);
   } finally { await fs.rm(temp, { recursive: true, force: true }); }
 });

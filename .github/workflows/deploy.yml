@@ -22,8 +22,8 @@ on:
       mac_release:
         description: Mac download type (notarized requires Apple signing secrets)
         type: choice
-        options: [notarized, preview]
-        default: notarized
+        options: [preview, notarized]
+        default: preview
 
 permissions:
   contents: read
@@ -76,7 +76,7 @@ jobs:
         with:
           name: BeeDazzle-macOS-download
           path: |
-            web/public/download/BeeDazzle-macOS-0.15.0-arm64.zip
+            web/public/download/BeeDazzle-macOS-0.15.1-arm64.zip
             web/public/download/macos-release.json
           if-no-files-found: error
           retention-days: 14
@@ -183,8 +183,10 @@ jobs:
           curl -fsS -o /dev/null --retry 3 https://beedazzle.app/more
           curl -fsS --retry 3 https://beedazzle.app/download/macos-release.json -o "$RUNNER_TEMP/live-macos-release.json"
           cmp web/public/download/macos-release.json "$RUNNER_TEMP/live-macos-release.json"
-          curl -fsS --retry 3 https://beedazzle.app/download/BeeDazzle-macOS-0.15.0-arm64.zip -o "$RUNNER_TEMP/live-macos.zip"
-          cmp web/public/download/BeeDazzle-macOS-0.15.0-arm64.zip "$RUNNER_TEMP/live-macos.zip"
+          curl -fsS --retry 3 https://beedazzle.app/download/BeeDazzle-macOS-0.15.1-arm64.zip -o "$RUNNER_TEMP/live-macos.zip"
+          cmp web/public/download/BeeDazzle-macOS-0.15.1-arm64.zip "$RUNNER_TEMP/live-macos.zip"
           curl -fsS --retry 3 https://beedazzle.app/download/beedazzle-extension.zip -o "$RUNNER_TEMP/live-extension.zip"
           cmp web/dist/download/beedazzle-extension.zip "$RUNNER_TEMP/live-extension.zip"
-          echo 'Live Mac manifest, Mac ZIP and extension ZIP match this build.' >> "$GITHUB_STEP_SUMMARY"
+          curl -fsS --retry 3 https://beedazzle.app/install-macos.sh -o "$RUNNER_TEMP/live-install-macos.sh"
+          cmp web/public/install-macos.sh "$RUNNER_TEMP/live-install-macos.sh"
+          echo 'Live Mac manifest, Mac ZIP, extension ZIP and installer match this build.' >> "$GITHUB_STEP_SUMMARY"

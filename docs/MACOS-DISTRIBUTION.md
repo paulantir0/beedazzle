@@ -4,6 +4,20 @@ The 0.15.0 download published on 5 December 2026 is an ad-hoc-signed, unnotarize
 
 The production path is **Developer ID Application signing → Apple notarization → staple Apple's ticket → verify the packaged download**. Users can still see the normal first-opening confirmation for an internet download. This does not require the Mac App Store.
 
+## Free opt-in installer
+
+An alternative for users who trust the unnotarized preview is the optional Terminal installer linked from the download page:
+
+```sh
+curl --proto '=https' --proto-redir '=https' -fsSL https://beedazzle.app/install-macos.sh | bash -s -- --allow-unnotarized
+```
+
+This follows the per-app quarantine approach used by Megaphone. It does not create an Apple signature or notarization ticket. The flag explicitly permits removing only `com.apple.quarantine` from the new BeeDazzle bundle. It does not disable Gatekeeper globally, remove other extended attributes, or grant Accessibility permissions.
+
+The installer validates the manifest, SHA-256, archive paths, app identity/version and code signature before touching an existing installation. It installs into `~/Applications`, keeps the previous app as a backup, and restores that backup if replacement fails. Users should quit BeeDazzle first. A checksum from the same publisher detects corruption; it is not independent malware verification. The normal browser download still needs Open Anyway.
+
+For an already downloaded release, `--archive path.zip --manifest macos-release.json` uses local files. `--destination directory` chooses an installation folder, and `--no-open` skips launching. Package CI tests only temporary destinations and does not open the GUI.
+
 ## One-time account setup
 
 1. Enroll in the [Apple Developer Program](https://developer.apple.com/programs/enroll/). Apple lists US$99 per year, with local pricing. A free Personal Team does not provide Developer ID distribution and notarization.
@@ -23,7 +37,7 @@ The production environment must continue allowing deployments from `main` only. 
 
 ## Publish
 
-Update the version and release filenames together before issuing a new public version. Open **Actions → Deploy → Run workflow**, select **main**, **website**, and **notarized**. Notarized is the default; missing credentials stop the build instead of silently publishing an unsigned substitute. **preview** remains an explicit choice for a knowingly unnotarized preview.
+Update the version and release filenames together before issuing a new public version. Open **Actions → Deploy → Run workflow**, select **main**, **website**, and **notarized**. Preview remains the default while BeeDazzle has no Developer ID credentials. Select **notarized** after account setup; missing credentials then stop the build instead of silently publishing an unsigned substitute.
 
 The build signs the bundled Node helper first, then BeeDazzle, using a secure timestamp and hardened runtime. Node has only the JIT entitlement it needs. The app contains neither `get-task-allow` nor an entitlement to disable library validation. The helper lives in `Contents/MacOS`, the bundle's executable directory.
 
