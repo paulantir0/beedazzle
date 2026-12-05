@@ -23,7 +23,7 @@ enum RunningApps {
         }
     }
     static func identifier(_ app: NSRunningApplication) -> String {
-        if let bundle = app.bundleIdentifier, !bundle.isEmpty { return bundle }
+        if !isJava(app), let bundle = app.bundleIdentifier, !bundle.isEmpty { return bundle }
         // Unbundled processes have session identities: never reuse a PID after exit.
         return "process.\(app.processIdentifier).\(Int64((app.launchDate?.timeIntervalSince1970 ?? 0) * 1000))"
     }

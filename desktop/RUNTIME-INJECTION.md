@@ -1,6 +1,6 @@
 # Runtime injection in 0.15.0
 
-Open an app or game, choose it under **Choose an open app**, and open its bee panel. The picker uses visible window owners, including unbundled Java processes. The bee joins full-screen Spaces. Minecraft’s launcher and its Java game are separate targets: select the game to change gameplay UI.
+Open an app or game, choose it under **Choose an open app**, and open its bee panel. The picker uses window owners across Spaces, including unbundled Java processes. Java processes receive separate session identities even if their interpreter shares a bundle ID. The bee joins full-screen Spaces. Minecraft’s launcher and its Java game are separate targets: select the game to change gameplay UI.
 
 ## Actual in-process execution
 
@@ -36,3 +36,5 @@ The Java bridge binds an ephemeral IPv4 loopback port, requires a per-session ra
 ## Build and verify
 
 `BEEDAZZLE_JAVA_HOME=/path/to/jdk bash scripts/build-macos.sh` builds the agent and Mac app. `npm run test:quickstart` checks routing, scope, state, rollback and the existing desktop features. `BEEDAZZLE_JAVA_HOME=/path/to/jdk node --test test/injection-integration.test.mjs` starts a separate JVM, attaches to it, inspects its loaded class, changes real method bytecode, verifies execution, and restores the original method with Undo. Run this in an environment that permits the JVM’s local attach socket. The test is mandatory in the macOS preview CI workflow.
+
+Native provider integration is exercised in Linux CI with a disposable C process: the real process output changes from 7 to 42 after a Frida hook and returns to 7 after Undo. This does not establish attachment support for protected macOS binaries.

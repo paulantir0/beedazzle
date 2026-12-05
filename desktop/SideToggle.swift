@@ -190,7 +190,7 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
         if target?.electron == true, target?.adapter == nil {
             model?.send(["type": "undo-engine", "app": key]); return
         }
-        if target?.java == true { model?.send(["type": "undo-runtime", "app": key]); return }
+        if target?.frontendApp == nil { model?.send(["type": "undo-runtime", "app": key]); return }
         model?.send(key.hasPrefix("mac:") ? ["type": "undo-panel", "app": key] : ["type": "undo", "target": key])
     }
     func permission() {

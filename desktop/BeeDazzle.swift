@@ -377,7 +377,7 @@ struct HarnessView: View {
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     Toggle("Show the side toggle in my apps", isOn: $model.sideToggleEnabled).font(.headline)
-                    Text("Switch to an app and click its yellow tab. BeeDazzle detects the app’s runtime, including Java games, web-based apps and native controls. Changes and mappings return when you reopen the app.").font(.caption).foregroundStyle(.secondary)
+                    Text("Switch to an app and click its yellow tab. BeeDazzle detects the app’s runtime, including Java games, web-based apps and native controls. Saved changes stay on this Mac. Reconnect after restarting a Java game.").font(.caption).foregroundStyle(.secondary)
                     if !model.macApps.isEmpty {
                         DisclosureGroup("Enabled Mac apps (\(model.macApps.count))") {
                             ForEach(model.macApps, id: \.self) { item in
