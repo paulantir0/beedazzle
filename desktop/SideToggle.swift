@@ -123,13 +123,28 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
         let screen = NSScreen.screens.max { $0.frame.intersection(frame).area < $1.frame.intersection(frame).area }?.visibleFrame ?? main
         return (frame, screen)
     }
-    private func makePanel(size: CGSize) -> FloatingPanel {
-        let panel = FloatingPanel(contentRect: CGRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+    private func makePanel(size: CGSize, acceptsTyping: Bool = false) -> FloatingPanel {
+        // The request composer must activate BeeDazzle to receive physical keys.
+        // Passive side tabs can remain nonactivating over the selected app.
+        let style: NSWindow.StyleMask = acceptsTyping ? [.borderless] : [.borderless, .nonactivatingPanel]
+        let panel = FloatingPanel(contentRect: CGRect(origin: .zero, size: size), styleMask: style, backing: .buffered, defer: false)
         panel.level = .statusBar; panel.isFloatingPanel = true; panel.hidesOnDeactivate = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
         panel.isOpaque = false; panel.backgroundColor = .clear; panel.hasShadow = true
         panel.isReleasedWhenClosed = false
         return panel
+    }
+    private func focusComposer() {
+        guard expanded, let panel = promptPanel else { return }
+        NSApp.activate(ignoringOtherApps: true)
+        panel.makeKeyAndOrderFront(nil)
+        RequestComposer.focus(in: panel)
+        // Hosting may install its AppKit editor on the next main-loop turn.
+        // Do this only on explicit open/return, never in the tracking timer.
+        DispatchQueue.main.async { [weak self, weak panel] in
+            guard let self, self.expanded, !self.pickingFiles, let panel, panel.isKeyWindow else { return }
+            RequestComposer.focus(in: panel)
+        }
     }
     func openTarget(_ selected: SideTarget) {
         guard let running = RunningApps.resolve(selected.bundle) else { model?.error = "This app closed. Refresh the app list."; return }
@@ -148,12 +163,12 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
         if expanded { expanded = false; explicitComposerTarget = nil; promptPanel?.orderOut(nil); return }
         if let ready = model?.agents.first(where: { $0.ready }), !((model?.agents.contains { "builtin:" + $0.name == agent && $0.ready }) ?? false), !((model?.connections.contains { "external:" + $0.id == agent }) ?? false) { agent = "builtin:" + ready.name }
         if promptPanel == nil {
-            promptPanel = makePanel(size: CGSize(width: 370, height: 480))
+            promptPanel = makePanel(size: CGSize(width: 370, height: 480), acceptsTyping: true)
             promptPanel?.onCancel = { [weak self] in self?.expanded = false; self?.explicitComposerTarget = nil }
             promptPanel?.contentView = NSHostingView(rootView: SideComposer(controller: self, model: model!))
         }
         hiddenPanels.remove(target.macID)
-        expanded = true; present(target); promptPanel?.makeKeyAndOrderFront(nil)
+        expanded = true; present(target); focusComposer()
     }
     func enable() {
         guard let target, let model else { return }
@@ -165,10 +180,9 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
     }
     func filePickerChanged(_ active: Bool) {
         if active { pickingFiles = true; return }
-        if let target { NSRunningApplication(processIdentifier: target.pid)?.activate(options: []) }
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 150_000_000)
-            pickingFiles = false; expanded = true; update(); if expanded { promptPanel?.makeKeyAndOrderFront(nil) }
+            pickingFiles = false; expanded = true; update(); focusComposer()
         }
     }
     func ask() {
