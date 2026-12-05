@@ -1,4 +1,4 @@
-# Runtime injection in 0.15.0
+# Runtime injection in 0.15.2
 
 Open an app or game, choose it under **Choose an open app**, and open its bee panel. The picker uses window owners across Spaces, including unbundled Java processes. Java processes receive separate session identities even if their interpreter shares a bundle ID. The bee joins full-screen Spaces. Minecraft’s launcher and its Java game are separate targets: select the game to change gameplay UI.
 
@@ -29,12 +29,14 @@ The optional native provider uses a locally installed official `frida` Python pa
 
 Saved source is reapplied on explicit attachment only when the runtime identity matches. Unbundled processes use session identities to avoid applying code to a recycled PID; after restart, select the new process and review/reapply its code. Runtime attachment is not silently re-established in the background.
 
+On macOS, process identity comes from `proc_pidinfo(PROC_PIDTBSDINFO)` and `proc_pidpath`. `NSRunningApplication.launchDate` is unavailable for processes started outside LaunchServices, including Minecraft started by its launcher. Missing identity is reported before attachment and is not a JVM policy refusal. Accessibility is not required for Java Attach. Version 0.15.2 replaces earlier zero-date Java target IDs; choose and enable the current game once after updating. Old zero-date IDs are not migrated because they cannot establish that a PID still belongs to the same process.
+
 Java snippets execute with the target application’s privileges. Agent instructions constrain them to the requested feature and prohibit credential access or unrelated actions; they are not a sandbox inside the target JVM. Runtime tools inherit the existing enabled-app and agent scopes and accept no caller-selected PID. Code changes can still crash or hang an app; cleanup cannot reverse arbitrary application side effects. Agents must use hooks with cleanup and avoid blocking application threads.
 
 The Java bridge binds an ephemeral IPv4 loopback port, requires a per-session random token, rejects browser origins, and checks the selected process before every call. Tokens live in a private temporary handshake directory and are removed after attachment. The native bridge uses child-process stdin/stdout. Java hooks are removed after the helper misses its heartbeat for a minute; native scripts unload when their helper exits. Saved source stays on this Mac.
 
 ## Build and verify
 
-`BEEDAZZLE_JAVA_HOME=/path/to/jdk bash scripts/build-macos.sh` builds the agent and Mac app. `npm run test:quickstart` checks routing, scope, state, rollback and the existing desktop features. `BEEDAZZLE_JAVA_HOME=/path/to/jdk node --test test/injection-integration.test.mjs` starts a separate JVM, attaches to it, inspects its loaded class, changes real method bytecode, verifies execution, and restores the original method with Undo. Run this in an environment that permits the JVM’s local attach socket. The test is mandatory in the macOS preview CI workflow.
+`BEEDAZZLE_JAVA_HOME=/path/to/jdk bash scripts/build-macos.sh` builds the agent and Mac app. `npm run test:quickstart` checks routing, scope, state, rollback and the existing desktop features. `BEEDAZZLE_JAVA_HOME=/path/to/jdk node --test test/injection-integration.test.mjs` starts a separate JVM directly without LaunchServices, reads its identity through the production Swift kernel reader, attaches to it, inspects its loaded class, changes real method bytecode, verifies execution, and restores the original method with Undo. Run this in an environment that permits the JVM’s local attach socket. The test is mandatory in the macOS preview CI workflow.
 
 Native provider integration is exercised in Linux CI with a disposable C process: the real process output changes from 7 to 42 after a Frida hook and returns to 7 after Undo. This does not establish attachment support for protected macOS binaries.

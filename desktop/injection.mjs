@@ -22,7 +22,7 @@ export const INJECTION_TOOLS = [
   tool('undo_runtime_mod', 'Restore the previous set of saved injected changes in the same process.'),
   tool('detach_runtime', 'Remove the active runtime hooks and stop keeping the injection session alive. Saved source remains available for explicit reattachment.'),
 ];
-export const INJECTION_INSTRUCTIONS = 'For every app use discover_app to select an evidenced runtime. For a JVM, attach_runtime injects a real in-process agent without a loader mod or a substitute window. List and inspect loaded classes, implement the requested change with run_runtime_code, then save_runtime_mod. Use the target Java version’s supported instrumentation/class-file APIs. ctx.transform registers scoped retransformation and automatic bytecode restoration; ctx.onCleanup registers other cleanup. Schedule rendering and UI mutations on the real app thread. Register cleanup before mutation and avoid blocking the app thread. Verify actual input and rendering; an execution receipt alone is not proof of a working feature. Do not read authentication/session data. If attachment, compilation or class transformation is blocked, report the error. Do not disable SIP, library validation, hardened runtime or attachment restrictions. For native apps, the optional Frida provider can enumerate modules and run_native_code inside the process if debugger attachment is permitted. Use ctx.onCleanup for state restoration; unload removes Frida hooks. Never disable protections to force attachment. Native Cocoa/SwiftUI apps do not become universally injectable merely because Accessibility is granted.';
+export const INJECTION_INSTRUCTIONS = 'For every app use discover_app to select an evidenced runtime. For a JVM, attach_runtime injects a real in-process agent without a loader mod or a substitute window. List and inspect loaded classes, implement the requested change with run_runtime_code, then save_runtime_mod. Use the target Java version’s supported instrumentation/class-file APIs. ctx.transform registers scoped retransformation and automatic bytecode restoration; ctx.onCleanup registers other cleanup. Schedule rendering and UI mutations on the real app thread. Register cleanup before mutation and avoid blocking the app thread. Verify actual input and rendering; an execution receipt alone is not proof of a working feature. Do not read authentication/session data. If process identification fails, say attachment was not attempted; do not describe missing metadata as an OS or JVM policy refusal. Accessibility cannot fix JVM identification or attachment. If attachment, compilation or class transformation is blocked, report the actual error. Do not disable SIP, library validation, hardened runtime or attachment restrictions. For native apps, the optional Frida provider can enumerate modules and run_native_code inside the process if debugger attachment is permitted. Use ctx.onCleanup for state restoration; unload removes Frida hooks. Never disable protections to force attachment. Native Cocoa/SwiftUI apps do not become universally injectable merely because Accessibility is granted.';
 const property = value => String(value).replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/\r/g, '\\r').replace(/[^\x20-\x7e]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
 export const sameProcess = (a, b) => a.pid === b.pid && a.startedAt === b.startedAt && a.executable === b.executable;
 const identity = meta => JSON.stringify([meta.bundleID, meta.path, meta.version, meta.build, meta.executable]);
@@ -43,9 +43,14 @@ export class RuntimeInjection {
       const native = await this.native.available();
       return { available: native.available, provider: 'frida', same_process: true, attached: [...this.sessions.values()].some(s => sameProcess(s.meta, meta)), reason: native.reason || 'Native attachment can be attempted; macOS and target protections may reject it.' };
     }
-    const available = !!meta.executable && Number.isInteger(meta.pid) && meta.pid > 0 && Number.isFinite(meta.startedAt) && meta.startedAt > 0;
+    const missing = [];
+    if (!meta.executable) missing.push('executable path');
+    if (!Number.isInteger(meta.pid) || meta.pid <= 0) missing.push('process ID');
+    if (!Number.isFinite(meta.startedAt) || meta.startedAt <= 0) missing.push('process start time');
+    const available = missing.length === 0;
     return { available, attached: [...this.sessions.values()].some(s => sameProcess(s.meta, meta)), provider: 'jvm-attach', same_process: true,
-      status: available ? 'Java Attach is available to attempt. Target policy is checked by attach_runtime; attachment is not yet guaranteed.' : 'The running Java process could not be identified.' };
+      ...(available ? {} : { code: 'process_identity_unavailable', missing, attach_attempted: false }),
+      status: available ? 'Java Attach is available to attempt. Target policy is checked by attach_runtime; attachment is not yet guaranteed.' : `BeeDazzle is missing the selected Java process ${missing.join(', ')}. Attachment has not been attempted. This is process identification, not a JVM policy refusal; Accessibility does not resolve it.` };
   }
   record(app) { return this.state.runtimeMods[app] || { version: 0, mods: [], history: [] }; }
   async status(app) {
@@ -56,7 +61,8 @@ export class RuntimeInjection {
   }
   async attach(app) {
     const meta = await this.metadata(app);
-    if (!(await this.capabilities(meta)).available) throw new Error('This app has no supported in-process injection provider. Accessibility is not a native code injector.');
+    const capabilities = await this.capabilities(meta);
+    if (!capabilities.available) throw new Error(capabilities.reason || capabilities.status || 'No in-process provider is available for this runtime. Attachment has not been attempted.');
     const previous = this.sessions.get(app);
     if (previous && sameProcess(previous.meta, meta)) { try { return await this.call(app, 'status'); } catch { previous.native?.close(); this.sessions.delete(app); } }
     else if (previous) { previous.native?.close(); this.sessions.delete(app); }
