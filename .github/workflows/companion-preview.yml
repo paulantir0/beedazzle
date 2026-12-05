@@ -65,11 +65,12 @@ jobs:
       - run: bash scripts/test-desktop-attachments.sh
       - run: codesign --verify --deep --strict dist/BeeDazzle.app
       - run: node scripts/stage-macos-download.mjs
+      - run: BEEDAZZLE_PACKAGE_TEST=1 node --test test/macos-release.test.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: BeeDazzle-macOS-download
           path: |
-            web/public/download/BeeDazzle-macOS-0.15.0-arm64.zip
+            web/public/download/BeeDazzle-macOS-0.15.1-arm64.zip
             web/public/download/macos-release.json
           retention-days: 14
       - uses: actions/upload-artifact@v4

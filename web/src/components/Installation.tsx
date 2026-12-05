@@ -5,7 +5,8 @@ import { EXTENSION_ZIP } from '../lib/links'
 import '../styles/installation.css'
 
 type Release = { version: string; file: string; sha256: string; architecture: string; notarized: boolean }
-const VERSION = '0.15.0'
+const VERSION = '0.15.1'
+const TERMINAL_INSTALL = "curl --proto '=https' --proto-redir '=https' -fsSL https://beedazzle.app/install-macos.sh | bash -s -- --allow-unnotarized"
 
 /** Shared by the homepage and guide so the short setup stays identical. */
 export function Installation() {
@@ -39,10 +40,18 @@ export function Installation() {
       <div><p className="install-kicker">Start here</p><h2 id="install-mac-title">Get BeeDazzle</h2><p>Use your signed-in Claude Code or Codex. No BeeDazzle account or API key needed.</p></div>
       <div className="install-download">
         {release ? <a className="button button-yellow" href={`/download/${release.file}`} download>{release.notarized ? 'Download for macOS' : 'Download macOS preview'}</a> : <span className="download-status" role="status">{checked ? 'Mac download is being prepared.' : 'Checking the Mac download…'}</span>}
-        <p>Apple Silicon · macOS 13 or later · preview {VERSION}</p>
+        <p>Apple Silicon · macOS 13 or later · {release?.notarized ? 'version' : 'preview'} {VERSION}</p>
         <p className="install-small">{release?.notarized === false ? <>Apple hasn’t notarized this preview, so macOS blocks the first opening. <a href="#mac-opening">How to open it</a>. </> : null}Intel Macs are not included in this download.</p>
       </div>
       <ol className="install-steps"><li>Unzip the download and move <strong>BeeDazzle.app</strong> to <strong>Applications</strong>.</li><li>Open BeeDazzle. It detects your signed-in agent. If needed, sign in to Claude Code or Codex, then choose <strong>Refresh agents</strong>.</li><li>Open an app or game, choose it from <strong>Choose an open app</strong> in BeeDazzle, and click <strong>Open bee panel</strong>. Enable it and ask for a change.</li></ol>
+      {release?.notarized === false && <details className="install-terminal">
+        <summary>Install with Terminal (optional)</summary>
+        <p>Quit BeeDazzle, then paste this command into Terminal. It installs in your Applications folder and keeps a backup when updating.</p>
+        <p>This preview has not been notarized by Apple. Running this command explicitly allows it by removing the download quarantine from BeeDazzle only. Use it only if you trust BeeDazzle.</p>
+        <pre><code>{TERMINAL_INSTALL}</code></pre>
+        <CopyButton text={TERMINAL_INSTALL} name="Copy Terminal install command" />
+        <p><a href="/install-macos.sh" target="_blank" rel="noreferrer">Read the installer script</a> · Checks the download checksum and app signature before installation.</p>
+      </details>}
       {release?.notarized === false && <aside className="install-mac-approval" id="mac-opening" aria-labelledby="mac-opening-title">
         <h3 id="mac-opening-title">Mac won’t open BeeDazzle?</h3>
         <p>If you see <strong>“Apple could not verify BeeDazzle”</strong> or an unidentified-developer warning, you can approve this preview yourself. Only do this for the copy you downloaded from beedazzle.app and trust.</p>

@@ -43,6 +43,8 @@ export async function detectAgents() {
 }
 
 export function launchSpec(agent, { url, token, dir, prompt, otherServers = [] }) {
+  const endpoint = new URL(url);
+  if (endpoint.protocol !== 'http:' || endpoint.hostname !== '127.0.0.1' || endpoint.pathname !== '/mcp' || endpoint.username || endpoint.password || endpoint.search || endpoint.hash) throw new Error('Automatic agents require BeeDazzle’s local, request-scoped MCP endpoint.');
   if (agent.name === 'claude') {
     return { binary: agent.binary, args: ['-p', '--output-format', 'text', '--no-session-persistence', '--strict-mcp-config', '--mcp-config', path.join(dir, 'mcp.json'), '--tools', '', '--allowedTools', 'mcp__beedazzle', '--permission-mode', 'dontAsk', '--setting-sources', '', '--settings', JSON.stringify({ forceLoginMethod: 'claudeai', disableAllHooks: true }), '--disable-slash-commands'], input: prompt };
   }
@@ -51,6 +53,10 @@ export function launchSpec(agent, { url, token, dir, prompt, otherServers = [] }
     '-c', 'forced_login_method="chatgpt"', '-c', 'model_provider="openai"',
     ...otherServers.flatMap(server => ['-c', server.type === 'stdio' ? `mcp_servers.${server.name}={enabled=false,command="/usr/bin/false"}` : `mcp_servers.${server.name}.enabled=false`]),
     '-c', `mcp_servers.beedazzle_job_${token.slice(0, 8)}.url=${JSON.stringify(url)}`, '-c', `mcp_servers.beedazzle_job_${token.slice(0, 8)}.bearer_token_env_var="BEEDAZZLE_JOB_TOKEN"`,
+    // The user already requested this change in BeeDazzle. Approve only this
+    // short-lived, token-authenticated server, whose tools are pinned to that app.
+    // Global approval_policy=never alone rejects MCP tools that default to prompts.
+    '-c', `mcp_servers.beedazzle_job_${token.slice(0, 8)}.default_tools_approval_mode="approve"`,
     '-c', 'features.shell_tool=false', '-c', 'features.apps=false', '-c', 'features.browser_use=false', '-c', 'features.computer_use=false', '-c', 'web_search="disabled"',
     '--output-last-message', path.join(dir, 'reply.txt'), '-'], input: prompt };
 }

@@ -94,6 +94,11 @@ test('agent launch uses temporary config, no built-in Claude tools, and no shell
   const claude=launchSpec({name:'claude',binary:'/a path/claude'},config); assert.equal(claude.args[claude.args.indexOf('--tools')+1],''); assert(claude.args.includes('--strict-mcp-config')); assert.equal(claude.input,config.prompt);
   const codex=launchSpec({name:'codex',binary:'/a path/codex'},config); assert(codex.args.includes('read-only')); assert(codex.args.includes('features.shell_tool=false')); assert(codex.args.includes('mcp_servers.existing-server={enabled=false,command="/usr/bin/false"}')); assert(codex.args.includes('mcp_servers.http-server.enabled=false'));  assert(!codex.args.some(a=>a.includes('do not execute')));
   assert(codex.args.includes('--ignore-user-config')); assert(codex.args.includes('forced_login_method="chatgpt"'));
+  assert(codex.args.includes('mcp_servers.beedazzle_job_test.default_tools_approval_mode="approve"'));
+  assert(codex.args.includes('approval_policy="never"'));
+  assert(!codex.args.includes('--dangerously-bypass-approvals-and-sandbox'));
+  assert.throws(() => launchSpec({name:'codex',binary:'/a path/codex'},{...config,url:'https://example.com/mcp'}), /local, request-scoped/);
+  assert.throws(() => launchSpec({name:'codex',binary:'/a path/codex'},{...config,url:'http://127.0.0.1:8798/agent/mcp'}), /local, request-scoped/);
   assert.equal(JSON.parse(claude.args[claude.args.indexOf('--settings')+1]).forceLoginMethod, 'claudeai');
 });
 test('automatic agents accept subscription sign-ins and strip inherited API billing routes', () => {

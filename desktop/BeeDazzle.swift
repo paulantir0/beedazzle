@@ -116,7 +116,7 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
     }
     func startWorker() {
         let process = Process(), input = Pipe(), output = Pipe(), errors = Pipe()
-        process.executableURL = resources.appendingPathComponent("node")
+        process.executableURL = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/node")
         process.arguments = [resources.appendingPathComponent("desktop/companion.mjs").path]
         process.standardInput = input; process.standardOutput = output; process.standardError = errors
         workerInput = input.fileHandleForWriting
