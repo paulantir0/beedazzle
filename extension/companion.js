@@ -47,7 +47,7 @@ export async function companionLoop({ status, reply, tool }) {
     while (true) {
       const { brain, companionToken } = await chrome.storage.local.get(['brain', 'companionToken']);
       if (brain && brain !== 'companion') return;
-      if (!companionToken) { await status({ mode: 'companion', connected: false, agentListening: false, notice: 'Open BeeDazzle on your Mac, then click Connect.' }); return; }
+      if (!companionToken) { await status({ mode: 'companion', connected: false, agentListening: false, notice: 'Open the BeeDazzle app on this computer, then click Connect.' }); return; }
       try {
         const data = await companionFetch('/ext/poll');
         await status({ mode: 'companion', linked: true, connected: true, agentListening: data.agentReady, busy: data.busy, agent: data.agent, notice: data.agentReady ? null : 'Sign in to Claude Code or Codex, then refresh agents in BeeDazzle.' });

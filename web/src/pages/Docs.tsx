@@ -15,7 +15,7 @@ import { Installation } from '../components/Installation'
 import '../styles/docs.css'
 
 export const DOC_TOC: { id: string; label: string; sub?: boolean }[] = [
-  { id: 'install', label: 'Quick setup on Mac' },
+  { id: 'install', label: 'Quick setup' },
   { id: 'connect', label: 'Connect an agent' },
   { id: 'claude-code', label: 'Claude Code', sub: true },
   { id: 'codex', label: 'Codex', sub: true },
@@ -215,7 +215,7 @@ export function Docs() {
         <p className="docs-eyebrow">Docs</p>
         <h1 className="docs-title">Get set up</h1>
         <p className="docs-sub">
-          Start with the Mac app and Chrome extension. The advanced sections cover other agents, cloud connections and troubleshooting.
+          Start with the BeeDazzle app for macOS, Linux or Windows and the Chrome extension. The advanced sections cover other agents, cloud connections and troubleshooting.
         </p>
       </div>
 
@@ -313,7 +313,7 @@ export function DocsContent({ activeSection }: { activeSection?: string }) {
               Advanced: connect through BeeDazzle Cloud
             </h2>
             <p className="docs-lede">
-              Using the Mac companion above? Your agent is already connected. These instructions are for the separate hosted Cloud mode, including other agents and computers. In the extension’s advanced settings, choose BeeDazzle Cloud and link the browser first. Then copy the agent setup prompt from the dashboard.
+              Using the BeeDazzle app above? Your agent is already connected. These instructions are for the separate hosted Cloud mode, including other agents and computers. In the extension’s advanced settings, choose BeeDazzle Cloud and link the browser first. Then copy the agent setup prompt from the dashboard.
             </p>
             <div className="docs-tile">
               <ol className="docs-steps">

@@ -81,9 +81,81 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  linux-download:
+    if: inputs.part != 'api'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.13.1'
+      - run: npm run test:quickstart
+      - run: node scripts/build-linux.mjs
+        env:
+          BEEDAZZLE_RELEASE: '1'
+      - run: node scripts/stage-linux-download.mjs
+        env:
+          BEEDAZZLE_RELEASE: '1'
+      - run: node scripts/verify-linux-download.mjs
+      - name: Install it and run the installed copy
+        run: |
+          set -euo pipefail
+          v="$(node scripts/companion-version.mjs)"
+          bash web/public/install-linux.sh --archive "web/public/download/BeeDazzle-linux-$v-x64.tar.gz" --manifest web/public/download/linux-release.json --destination "$RUNNER_TEMP/opt" --no-open
+          node scripts/smoke-desktop.mjs "$RUNNER_TEMP/opt/BeeDazzle/node" "$RUNNER_TEMP/opt/BeeDazzle/desktop/host/host.mjs"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BeeDazzle-linux-download
+          path: |
+            web/public/download/BeeDazzle-linux-*-x64.tar.gz
+            web/public/download/linux-release.json
+          if-no-files-found: error
+          retention-days: 14
+
+  windows-download:
+    if: inputs.part != 'api'
+    runs-on: windows-2022
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.13.1'
+      - run: node --test test/windows-core.test.mjs test/windows-adapter.test.mjs test/windows-release.test.mjs
+      - run: node scripts/build-windows.mjs
+        env:
+          BEEDAZZLE_RELEASE: '1'
+      - run: node scripts/stage-windows-download.mjs
+        env:
+          BEEDAZZLE_RELEASE: '1'
+      - run: node scripts/verify-windows-download.mjs
+      - name: Install it with Windows PowerShell 5.1 and run the installed copy
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $v = node scripts/companion-version.mjs
+          $dest = Join-Path $env:RUNNER_TEMP 'opt'
+          powershell -NoProfile -ExecutionPolicy Bypass -File web\public\install-windows.ps1 -Archive "web\public\download\BeeDazzle-windows-$v-x64.zip" -Manifest web\public\download\windows-release.json -Destination $dest -NoOpen
+          if ($LASTEXITCODE) { throw 'install failed' }
+          node scripts/smoke-desktop.mjs "$dest\BeeDazzle\node.exe" "$dest\BeeDazzle\desktop\host\host.mjs"
+          if ($LASTEXITCODE) { throw 'smoke test failed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BeeDazzle-windows-download
+          path: |
+            web/public/download/BeeDazzle-windows-*-x64.zip
+            web/public/download/windows-release.json
+          if-no-files-found: error
+          retention-days: 14
+
   deploy:
-    needs: mac-download
-    if: always() && !cancelled() && (needs.mac-download.result == 'success' || inputs.part == 'api')
+    needs: [mac-download, linux-download, windows-download]
+    if: always() && !cancelled() && ((needs.mac-download.result == 'success' && needs.linux-download.result == 'success' && needs.windows-download.result == 'success') || inputs.part == 'api')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment:
@@ -119,10 +191,26 @@ jobs:
           name: BeeDazzle-macOS-download
           path: web/public/download
 
-      - name: Check website and Mac download
+      - name: Stage the matching Linux download
+        if: inputs.part != 'api'
+        uses: actions/download-artifact@v4
+        with:
+          name: BeeDazzle-linux-download
+          path: web/public/download
+
+      - name: Stage the matching Windows download
+        if: inputs.part != 'api'
+        uses: actions/download-artifact@v4
+        with:
+          name: BeeDazzle-windows-download
+          path: web/public/download
+
+      - name: Check website and downloads
         if: inputs.part != 'api'
         run: |
           node scripts/verify-macos-download.mjs
+          node scripts/verify-linux-download.mjs
+          node scripts/verify-windows-download.mjs
           npm --prefix web ci
           npm --prefix web test
 
@@ -189,4 +277,15 @@ jobs:
           cmp web/dist/download/beedazzle-extension.zip "$RUNNER_TEMP/live-extension.zip"
           curl -fsS --retry 3 https://beedazzle.app/install-macos.sh -o "$RUNNER_TEMP/live-install-macos.sh"
           cmp web/public/install-macos.sh "$RUNNER_TEMP/live-install-macos.sh"
-          echo 'Live Mac manifest, Mac ZIP, extension ZIP and installer match this build.' >> "$GITHUB_STEP_SUMMARY"
+          v="$(node scripts/companion-version.mjs)"
+          for f in linux-release.json "BeeDazzle-linux-$v-x64.tar.gz" windows-release.json "BeeDazzle-windows-$v-x64.zip"; do
+            curl -fsS --retry 3 "https://beedazzle.app/download/$f" -o "$RUNNER_TEMP/live-$f"
+            cmp "web/public/download/$f" "$RUNNER_TEMP/live-$f"
+          done
+          for f in install-linux.sh install-windows.ps1; do
+            curl -fsS --retry 3 "https://beedazzle.app/$f" -o "$RUNNER_TEMP/live-$f"
+            cmp "web/public/$f" "$RUNNER_TEMP/live-$f"
+          done
+          # irm in Windows PowerShell 5.1 reads the script as text only with a text content type.
+          curl -fsSI --retry 3 https://beedazzle.app/install-windows.ps1 | grep -qi '^content-type: text/plain; charset=utf-8'
+          echo 'Live manifests, downloads for macOS, Linux and Windows, the extension ZIP and the installers match this build.' >> "$GITHUB_STEP_SUMMARY"

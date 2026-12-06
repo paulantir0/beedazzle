@@ -1,0 +1,383 @@
+import { execFile, spawn as spawnChild } from 'node:child_process';
+import fsp from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import { defaultDataDir } from '../paths.mjs';
+
+// The Windows platform adapter for desktop/host/host.mjs (contract: PLATFORMS.md).
+// Every path is built with path.win32 so the tests behave the same on Linux, and every system
+// call goes through an injectable option. Importing this module does no I/O.
+
+const win = path.win32;
+const MAX_PREVIEW = 1536;
+const QUIT_WAIT = 10000, START_WAIT = 15000;
+const APPS = {
+  discord: { name: 'Discord', image: 'Discord.exe' },
+  notion: { name: 'Notion', image: 'Notion.exe' },
+};
+
+export const DOWNLOADS = { discord: 'https://discord.com/download', notion: 'https://www.notion.com/desktop' };
+
+// Numeric version compare: app-1.0.10 is newer than app-1.0.9.
+export function compareVersions(a, b) {
+  const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0);
+  return 0;
+}
+
+// `tasklist /FO CSV /NH` rows look like "Discord.exe","1234","Console","1","98,765 K". Only the
+// image name and pid are read: they are never localized, while the memory column and the
+// "no tasks are running" INFO line are (that line has no quotes, so it never matches).
+export function parseTasklist(stdout, image) {
+  const pids = new Set();
+  for (const line of String(stdout).split(/\r?\n/)) {
+    const m = /^"([^"]*)","(\d+)"/.exec(line.trim());
+    if (m && m[1].toLowerCase() === image.toLowerCase()) pids.add(Number(m[2]));
+  }
+  return [...pids].filter(p => p > 0).sort((a, b) => a - b);
+}
+
+// PowerShell's ConvertTo-Json prints one object for a single process, an array for several and
+// nothing for none.
+export function parseProcesses(stdout) {
+  const text = String(stdout).replace(/^\uFEFF/, '').trim();
+  if (!text) return [];
+  const value = JSON.parse(text);
+  return (Array.isArray(value) ? value : [value]).filter(p => p && Number.isInteger(p.ProcessId) && p.ProcessId > 0);
+}
+
+function inside(file, root) {
+  if (typeof file !== 'string' || !win.isAbsolute(file)) return false;
+  const f = win.resolve(file).toLowerCase(), r = win.resolve(root).toLowerCase();
+  return f.startsWith(r.endsWith('\\') ? r : r + '\\');
+}
+
+// The Electron main (browser) process: its executable lives in the install and its command line
+// has no --type= (renderers, GPU and crashpad children all do). With `port`, only the instance
+// started with exactly that debugging port counts.
+export function pickMain(rows, root, port = 0) {
+  const candidates = rows.filter(p => inside(p.ExecutablePath, root) && typeof p.CommandLine === 'string' && !p.CommandLine.includes('--type=')
+    && (!port || [...p.CommandLine.matchAll(/--remote-debugging-port=(\d+)/g)].some(m => Number(m[1]) === port)));
+  if (!candidates.length) return null;
+  const pids = new Set(candidates.map(p => p.ProcessId));
+  const roots = candidates.filter(p => !pids.has(p.ParentProcessId));
+  return (roots.length ? roots : candidates).sort((a, b) => (a.CreationDate || 0) - (b.CreationDate || 0) || a.ProcessId - b.ProcessId)[0];
+}
+
+// One argument of a Windows command line, quoted the way CommandLineToArgvW and the MSVC runtime
+// (node.exe) read it back: backslashes are literal unless they precede a quote.
+export function quoteWindowsArg(arg) {
+  const value = String(arg);
+  if (/[\0\r\n]/.test(value)) throw new Error('Invalid startup argument.');
+  if (value && !/[\s"]/.test(value)) return value;
+  let out = '"', slashes = 0;
+  for (const ch of value) {
+    if (ch === '\\') { slashes++; continue; }
+    out += ch === '"' ? '\\'.repeat(slashes * 2 + 1) + '"' : '\\'.repeat(slashes) + ch;
+    slashes = 0;
+  }
+  return out + '\\'.repeat(slashes * 2) + '"';
+}
+
+export function pngSize(buffer) {
+  if (buffer.length < 24 || buffer.readUInt32BE(0) !== 0x89504e47 || buffer.readUInt32BE(4) !== 0x0d0a1a0a || buffer.toString('ascii', 12, 16) !== 'IHDR') return null;
+  return { width: buffer.readUInt32BE(16), height: buffer.readUInt32BE(20) };
+}
+
+// Fixed PowerShell programs, sent with -EncodedCommand so no quoting is involved. Values reach
+// them only through environment variables.
+const PS_PROCESSES = `$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
+[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
+@(Get-CimInstance -ClassName Win32_Process -Filter ("Name='" + $env:BEEDAZZLE_IMAGE + "'") | ForEach-Object {
+  [pscustomobject]@{ ProcessId = [int]$_.ProcessId; ParentProcessId = [int]$_.ParentProcessId; ExecutablePath = $_.ExecutablePath; CommandLine = $_.CommandLine
+    CreationDate = $(if ($_.CreationDate) { [DateTimeOffset]::new($_.CreationDate).ToUnixTimeMilliseconds() } else { 0 }) }
+}) | ConvertTo-Json -Compress`;
+const PS_ACTIVATE = `$ProgressPreference = 'SilentlyContinue'; (New-Object -ComObject WScript.Shell).AppActivate([int]$env:BEEDAZZLE_PID)`;
+const PS_VERSION = `$ProgressPreference = 'SilentlyContinue'; [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
+(Get-Item -LiteralPath $env:BEEDAZZLE_EXE).VersionInfo.ProductVersion`;
+const encoded = script => Buffer.from(script, 'utf16le').toString('base64');
+
+const TRAY = name => `${name} is still running, probably in the system tray. Right-click its tray icon and choose Quit, then click Reconnect. BeeDazzle never force-quits apps.`;
+
+export function createAdapter(options = {}) {
+  const env = options.env || process.env;
+  const home = options.home || (env.USERPROFILE && win.isAbsolute(env.USERPROFILE) ? env.USERPROFILE : os.homedir());
+  const fs = options.fs || fsp;
+  const run = options.run || (async (file, args, opts) => promisify(execFile)(file, args, opts));
+  const spawn = options.spawn || spawnChild;
+  const now = options.now || Date.now;
+  const sleep = options.sleep || (ms => new Promise(resolve => setTimeout(resolve, ms)));
+  // options.kill is accepted for the shared contract but never used: on Windows process.kill is
+  // TerminateProcess, a force-quit. Quitting goes through taskkill without /F instead.
+  const tmpdir = options.tmpdir || (() => os.tmpdir());
+  const scriptDir = options.scriptDir || fileURLToPath(new URL('.', import.meta.url));
+  // The shipped .ps1 programs run as -EncodedCommand text, never with -File: a Group Policy
+  // execution policy (AllSigned, say) overrides -ExecutionPolicy Bypass for script files, but
+  // does not apply to a command. Their values travel in BEEDAZZLE_* environment variables.
+  const readScript = options.readScript || (name => fsp.readFile(win.join(scriptDir, name), 'utf8'));
+  const scripts = new Map();
+  const shipped = name => { if (!scripts.has(name)) scripts.set(name, Promise.resolve(readScript(name)).then(text => String(text).replace(/^\uFEFF/, '')).catch(e => { scripts.delete(name); throw e; })); return scripts.get(name); };
+  // The folder host.mjs calls bundleDir: two levels above desktop/host.
+  const bundleDir = options.bundleDir || win.resolve(scriptDir, '..', '..');
+  const cache = new Map(), versions = new Map();
+
+  const dir = (name, fallback) => env[name] && win.isAbsolute(env[name]) ? env[name] : fallback;
+  const systemRoot = () => dir('SystemRoot', dir('windir', 'C:\\Windows'));
+  const localAppData = () => dir('LOCALAPPDATA', win.join(home, 'AppData', 'Local'));
+  const appData = () => dir('APPDATA', win.join(home, 'AppData', 'Roaming'));
+  const programFiles = () => [dir('ProgramFiles', 'C:\\Program Files'), dir('ProgramFiles(x86)', 'C:\\Program Files (x86)')];
+  // Absolute paths: a bare name would let libuv find a same-named file in the current directory first.
+  const system32 = file => win.join(systemRoot(), 'System32', file);
+  const powershell = () => win.join(systemRoot(), 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  const explorer = () => win.join(systemRoot(), 'explorer.exe');
+
+  const exists = async file => { try { await fs.stat(file); return true; } catch { return false; } };
+  const firstExisting = async files => { for (const f of files) if (await exists(f)) return f; return null; };
+
+  async function ps(script, extra = {}, timeout = 15000) {
+    const { stdout } = await run(powershell(), ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', encoded(script)], { env: { ...env, ...extra }, windowsHide: true, timeout, maxBuffer: 4 << 20 });
+    return String(stdout);
+  }
+
+  // Resolves once the process exists (or rejects if it could not start), without waiting for it.
+  function start(file, args, opts = {}) {
+    return new Promise((resolve, reject) => {
+      let child;
+      try { child = spawn(file, args, { detached: true, stdio: 'ignore', windowsHide: false, ...opts }); }
+      catch (e) { reject(e); return; }
+      child.once('error', reject);
+      child.once('spawn', () => { child.removeListener('error', reject); child.on('error', () => {}); child.unref?.(); resolve(child); });
+    });
+  }
+
+  // Discord (Squirrel) lives in %LOCALAPPDATA%\Discord with Update.exe and one app-<version>
+  // folder per update. The Discord folder is the stable id; the newest app-* holds the exe.
+  // Notion (electron-builder) installs per user or for all users.
+  async function locate(app) {
+    if (app === 'discord') {
+      const root = win.join(localAppData(), 'Discord');
+      let names = [];
+      try { names = await fs.readdir(root); } catch { return null; }
+      const found = names.map(n => /^app-(\d+(?:\.\d+)*)$/.exec(String(n))).filter(Boolean).sort((a, b) => compareVersions(b[1], a[1]));
+      for (const m of found) {
+        const exe = win.join(root, m[0], 'Discord.exe');
+        if (await exists(exe)) return { root, exe, version: m[1] };
+      }
+      return null;
+    }
+    if (app === 'notion') {
+      for (const root of [win.join(localAppData(), 'Programs', 'Notion'), ...programFiles().map(p => win.join(p, 'Notion'))]) {
+        const exe = win.join(root, 'Notion.exe');
+        if (await exists(exe)) return { root, exe, version: null };
+      }
+    }
+    return null;
+  }
+
+  async function tasklist(filter) {
+    const { stdout } = await run(system32('tasklist.exe'), ['/FO', 'CSV', '/NH', '/FI', filter], { windowsHide: true, timeout: 5000, maxBuffer: 1 << 20 });
+    return String(stdout);
+  }
+  async function processes(image) {
+    if (!/^[A-Za-z0-9]+\.exe$/.test(image)) throw new Error('Invalid image name.');
+    return parseProcesses(await ps(PS_PROCESSES, { BEEDAZZLE_IMAGE: image }));
+  }
+
+  // Polled every 2 s: tasklist is cheap, so CIM (a PowerShell start) only runs when the set of
+  // pids with this image name changed since the last look.
+  async function running(app, install) {
+    const { image } = APPS[app];
+    const previous = cache.get(app);
+    let pids;
+    try { pids = parseTasklist(await tasklist(`IMAGENAME eq ${image}`), image); }
+    catch (e) { if (previous?.root === install.root) return previous.main; throw e; }
+    const key = install.root.toLowerCase() + '|' + pids.join(',');
+    if (previous?.key === key) return previous.main;
+    const main = pids.length ? pickMain(await processes(image), install.root) : null;
+    cache.set(app, { key, root: install.root, main });
+    return main;
+  }
+
+  async function alive(pid, image) {
+    return parseTasklist(await tasklist(`PID eq ${pid}`), image).includes(pid);
+  }
+
+  async function version(install) {
+    if (install.version) return install.version;
+    if (versions.has(install.exe)) return versions.get(install.exe);
+    let value = 'unknown';
+    try { value = (await ps(PS_VERSION, { BEEDAZZLE_EXE: install.exe })).trim() || 'unknown'; } catch {}
+    if (!/^[\w.+-]{1,64}$/.test(value)) value = 'unknown';
+    versions.set(install.exe, value);
+    return value;
+  }
+
+  const spec = app => {
+    if (!Object.hasOwn(APPS, app)) throw new Error('Unknown app identifier.');
+    return APPS[app];
+  };
+  // Electron reads these from the environment; the app starts as it would from its own shortcut.
+  const appEnv = () => { const e = { ...env }; delete e.ELECTRON_RUN_AS_NODE; delete e.NODE_OPTIONS; return e; };
+
+  // Chrome installs for all users or, without admin rights, per user.
+  async function chrome() {
+    return firstExisting([...programFiles(), localAppData()].map(p => win.join(p, 'Google', 'Chrome', 'Application', 'chrome.exe')));
+  }
+  async function edge() {
+    return firstExisting(programFiles().reverse().map(p => win.join(p, 'Microsoft', 'Edge', 'Application', 'msedge.exe')));
+  }
+
+  const startupLink = () => win.join(appData(), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup', 'BeeDazzle.lnk');
+
+  return {
+    os: 'windows',
+    label: 'Windows',
+    downloads: { ...DOWNLOADS },
+    dataDir: () => defaultDataDir({ platform: 'win32', env, home }),
+
+    // Claude Code's native installer puts claude.exe in %USERPROFILE%\.local\bin; npm global
+    // installs (Codex, older Claude Code) put .cmd shims in %APPDATA%\npm, and those shims need
+    // node.exe, which the official installer puts in %ProgramFiles%\nodejs.
+    async agentPath() {
+      const candidates = [win.join(home, '.local', 'bin'), win.join(appData(), 'npm'), win.join(programFiles()[0], 'nodejs'), win.join(localAppData(), 'Programs', 'nodejs')];
+      if (env.NVM_SYMLINK && win.isAbsolute(env.NVM_SYMLINK)) candidates.push(env.NVM_SYMLINK);
+      const found = [];
+      for (const c of candidates) if (!found.some(f => f.toLowerCase() === c.toLowerCase()) && await exists(c)) found.push(c);
+      return found;
+    },
+
+    async inventory(apps = Object.keys(APPS)) {
+      return Promise.all((Array.isArray(apps) ? apps : []).map(async app => {
+        if (!Object.hasOwn(APPS, app)) return { app, installed: false, path: '', pid: 0 };
+        const install = await locate(app);
+        if (!install) { cache.delete(app); return { app, installed: false, path: '', pid: 0 }; }
+        const main = await running(app, install);
+        return { app, installed: true, path: install.root, pid: main?.ProcessId || 0 };
+      }));
+    },
+
+    async launch({ app, expectedPID = 0, port } = {}) {
+      const { name, image } = spec(app);
+      if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('Invalid debugging port.');
+      const install = await locate(app);
+      if (!install) throw new Error('Install the app first, then refresh BeeDazzle.');
+      const current = (await running(app, install))?.ProcessId || 0;
+      if (current !== (Number.isInteger(expectedPID) && expectedPID > 0 ? expectedPID : 0)) throw new Error('The app restarted while connecting. Click Reconnect.');
+      if (current) {
+        // Without /F, taskkill posts WM_CLOSE to the process's windows: the same as clicking
+        // their close button. Discord and Notion often hide to the tray instead of quitting.
+        try { await run(system32('taskkill.exe'), ['/PID', String(current)], { windowsHide: true, timeout: 5000 }); } catch {}
+        const deadline = now() + QUIT_WAIT;
+        while (await alive(current, image)) {
+          if (now() >= deadline) throw new Error(TRAY(name));
+          await sleep(250);
+        }
+      }
+      // The real installed exe with its normal profile, plus only the two debugging flags.
+      await start(install.exe, ['--remote-debugging-address=127.0.0.1', `--remote-debugging-port=${port}`], { cwd: win.dirname(install.exe), env: appEnv() });
+      cache.delete(app);
+      const deadline = now() + START_WAIT;
+      for (;;) {
+        const main = pickMain(await processes(image).catch(() => []), install.root, port);
+        if (main) return { pid: main.ProcessId, path: install.root, resources: win.join(win.dirname(main.ExecutablePath), 'resources') + '\\' };
+        if (now() >= deadline) throw new Error(`${name} did not start with the connection enabled. If it is updating, wait for it to finish, then click Reconnect.`);
+        await sleep(500);
+      }
+    },
+
+    async focus(app) {
+      const { name } = spec(app);
+      const install = await locate(app);
+      if (!install) throw new Error('Install the app first.');
+      const main = await running(app, install).catch(() => null);
+      if (main) {
+        try { if (/true/i.test(await ps(PS_ACTIVATE, { BEEDAZZLE_PID: String(main.ProcessId) }, 10000))) return; } catch {}
+        // Hidden in the tray: starting the exe again hands over to the running instance, which
+        // shows its window (Electron's single-instance lock), then exits.
+        await start(install.exe, [], { cwd: win.dirname(install.exe), env: appEnv() }).catch(() => {});
+        return;
+      }
+      try { await start(install.exe, [], { cwd: win.dirname(install.exe), env: appEnv() }); }
+      catch { throw new Error(`${name} could not start. Open it from the Start menu.`); }
+    },
+
+    async metadata(app) {
+      const { name } = spec(app);
+      const install = await locate(app);
+      if (!install) throw new Error('Install the app first.');
+      const main = await running(app, install).catch(() => null);
+      const executable = main?.ExecutablePath || install.exe;
+      const folder = app === 'discord' && /^app-(\d+(?:\.\d+)*)$/i.exec(win.basename(win.dirname(executable)));
+      const value = folder ? folder[1] : await version(install);
+      return {
+        bundleID: app, name, path: install.root, executable, version: value, build: value, runtime: 'electron',
+        pid: main?.ProcessId || 0, startedAt: main?.CreationDate || 0,
+        accessibility: false, accessibilityClient: { granted: false, message: 'Accessibility mappings are only available on macOS. Use the app’s web frontend engine on Windows.' },
+      };
+    },
+
+    async preview({ data, mime } = {}) {
+      if (typeof data !== 'string' || data.length > 14 * 1024 * 1024) throw new Error('Invalid attachment data.');
+      const bytes = Buffer.from(data, 'base64');
+      if (!bytes.length || bytes.length > 10 * 1024 * 1024) throw new Error('Invalid attachment data.');
+      if (mime === 'application/pdf') throw new Error('PDF text preview is not available on Windows yet. Attach the text or an image of the page.');
+      if (typeof mime !== 'string' || !mime.startsWith('image/')) throw new Error('This image could not be previewed.');
+      const size = mime === 'image/png' && pngSize(bytes);
+      if (size && size.width > 0 && size.height > 0 && Math.max(size.width, size.height) <= MAX_PREVIEW) return { image: data, ...size };
+      const folder = await fs.mkdtemp(win.join(tmpdir(), 'beedazzle-preview-'));
+      try {
+        const input = win.join(folder, 'input'), output = win.join(folder, 'preview.png');
+        await fs.writeFile(input, bytes, { mode: 0o600, flag: 'wx' });
+        try {
+          await ps(await shipped('windows-preview.ps1'), { BEEDAZZLE_INPUT: input, BEEDAZZLE_OUTPUT: output, BEEDAZZLE_MAX: String(MAX_PREVIEW) }, 30000);
+        } catch (e) {
+          if (e.code === 3 && mime === 'image/heic') throw new Error('Windows can’t read this HEIC photo. Install HEIF Image Extensions from the Microsoft Store, or attach it as JPEG or PNG.');
+          throw new Error('This image could not be previewed.');
+        }
+        const png = await fs.readFile(output);
+        const out = pngSize(png);
+        if (!out || !out.width || !out.height || Math.max(out.width, out.height) > MAX_PREVIEW) throw new Error('Image preview could not be created.');
+        return { image: png.toString('base64'), ...out };
+      } finally {
+        await fs.rm(folder, { recursive: true, force: true }).catch(() => {});
+      }
+    },
+
+    autostart: {
+      enabled: () => exists(startupLink()),
+      async set(on, { command, args = [], icon } = {}) {
+        const link = startupLink();
+        if (!on) { await fs.rm(link, { force: true }); return; }
+        if (typeof command !== 'string' || !win.isAbsolute(command) || !Array.isArray(args)) throw new Error('Invalid startup command.');
+        const ico = typeof icon === 'string' && /\.ico$/i.test(icon) && win.isAbsolute(icon) ? icon : win.join(bundleDir, 'beedazzle.ico');
+        // Values go through the environment, so the quotes in the Arguments string survive as they are.
+        await ps(await shipped('windows-shortcut.ps1'), { BEEDAZZLE_LINK: link, BEEDAZZLE_TARGET: command, BEEDAZZLE_ARGUMENTS: args.map(quoteWindowsArg).join(' '), BEEDAZZLE_DIRECTORY: bundleDir, BEEDAZZLE_ICON: await exists(ico) ? ico : '' });
+      },
+    },
+
+    // The URL carries the window's token: it is never logged.
+    async openWindow(url) {
+      const u = new URL(url);
+      if (!['http:', 'https:'].includes(u.protocol)) throw new Error('Invalid window address.');
+      const browser = await chrome() || await edge();
+      if (browser) { await start(browser, ['--app=' + u.href]); return; }
+      await start(explorer(), [u.href]);
+    },
+    async openExternal(url) {
+      let u; try { u = new URL(url); } catch { throw new Error('Only https links can be opened.'); }
+      if (u.protocol !== 'https:') throw new Error('Only https links can be opened.');
+      await start(explorer(), [u.href]);
+    },
+    async reveal(folder) {
+      if (typeof folder !== 'string' || !win.isAbsolute(folder)) throw new Error('Invalid folder.');
+      await start(explorer(), [win.resolve(folder)]);
+    },
+    async openExtensionsPage() {
+      const browser = await chrome();
+      if (!browser) throw new Error('Install Google Chrome to add the BeeDazzle extension, then try again.');
+      await start(browser, ['chrome://extensions']);
+    },
+  };
+}

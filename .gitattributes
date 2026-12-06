@@ -1,0 +1,4 @@
+# Text files are checked out with LF on every OS, Windows included, so the downloads built on each
+# CI runner and the tests that read files are the same everywhere. (Git for Windows would otherwise
+# convert them to CRLF; the Windows build writes BeeDazzle.cmd with CRLF itself.)
+* text=auto eol=lf

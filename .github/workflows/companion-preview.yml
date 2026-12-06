@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   test:
-    needs: mac-preview
+    needs: [mac-preview, linux-preview, windows-preview]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -41,6 +41,17 @@ jobs:
         with:
           name: BeeDazzle-macOS-download
           path: web/public/download
+      - uses: actions/download-artifact@v4
+        with:
+          name: BeeDazzle-linux-download
+          path: web/public/download
+      - uses: actions/download-artifact@v4
+        with:
+          name: BeeDazzle-windows-download
+          path: web/public/download
+      - run: |
+          node scripts/verify-linux-download.mjs
+          node scripts/verify-windows-download.mjs
       - run: npm --prefix web run build
       - uses: actions/upload-artifact@v4
         with:
@@ -79,4 +90,138 @@ jobs:
           path: |
             dist/BeeDazzle-macOS-*.zip
             dist/beedazzle-extension.zip
+          retention-days: 14
+  # BeeDazzle for Linux: the same companion in the Node shell (desktop/host). Built on the oldest
+  # supported Ubuntu runner, installed with the real installer, then started and quit for real.
+  linux-preview:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.13.1'
+      - run: npm run test:quickstart
+      - run: node scripts/build-linux.mjs
+        env:
+          BEEDAZZLE_RELEASE: '1'
+      - run: node scripts/stage-linux-download.mjs
+        env:
+          BEEDAZZLE_RELEASE: '1'
+      - run: node scripts/verify-linux-download.mjs
+      - name: Install with install-linux.sh, run the installed copy, update it, uninstall
+        run: |
+          set -euo pipefail
+          v="$(node scripts/companion-version.mjs)"
+          dest="$RUNNER_TEMP/Pro grams"
+          bash web/public/install-linux.sh --archive "web/public/download/BeeDazzle-linux-$v-x64.tar.gz" --manifest web/public/download/linux-release.json --destination "$dest" --no-open
+          app="$dest/BeeDazzle"
+          [ "$("$app/node" -p process.version)" = v22.13.1 ]
+          grep -qx "Exec=\"$app/BeeDazzle\"" ~/.local/share/applications/beedazzle.desktop
+          [ "$(readlink ~/.local/bin/beedazzle)" = "$app/BeeDazzle" ]
+          node scripts/smoke-desktop.mjs "$app/node" "$app/desktop/host/host.mjs"
+          # Started from a terminal it returns at once and keeps running in its own session.
+          export BEEDAZZLE_DATA_DIR="$RUNNER_TEMP/bee-data"
+          script -qec "\"$HOME/.local/bin/beedazzle\" --background" /dev/null
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8798/health && break; sleep 1; done
+          curl -fsS http://127.0.0.1:8798/health >/dev/null
+          # An update while it runs asks it to quit, keeps one backup and leaves no stage folder.
+          bash web/public/install-linux.sh --archive "web/public/download/BeeDazzle-linux-$v-x64.tar.gz" --manifest web/public/download/linux-release.json --destination "$dest" --no-open
+          if curl -fsS http://127.0.0.1:8798/health; then echo 'the old copy is still running' >&2; exit 1; fi
+          [ "$(ls -d "$dest"/BeeDazzle-backup-* | wc -l)" = 1 ]
+          [ -z "$(ls -A "$dest" | grep '^\.beedazzle-install' || true)" ]
+          bash web/public/install-linux.sh --uninstall --destination "$dest"
+          [ ! -e "$app" ] && [ ! -e ~/.local/share/applications/beedazzle.desktop ] && [ ! -e ~/.local/bin/beedazzle ]
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BeeDazzle-linux-download
+          path: |
+            web/public/download/BeeDazzle-linux-*-x64.tar.gz
+            web/public/download/linux-release.json
+          if-no-files-found: error
+          retention-days: 14
+  # BeeDazzle for Windows, built on Windows and checked against real Windows: the adapter's
+  # process, quit, shortcut and preview code, the installer under Windows PowerShell 5.1 and 7,
+  # and the installed copy started and quit for real.
+  windows-preview:
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.13.1'
+      - run: node --test test/windows-core.test.mjs test/windows-adapter.test.mjs test/windows-release.test.mjs
+      - run: node --test test/windows-live.test.mjs
+        env:
+          BEEDAZZLE_WINDOWS_LIVE: '1'
+      - run: node scripts/build-windows.mjs
+        env:
+          BEEDAZZLE_RELEASE: '1'
+      - run: node scripts/stage-windows-download.mjs
+        env:
+          BEEDAZZLE_RELEASE: '1'
+      - run: node scripts/verify-windows-download.mjs
+      - name: Installer under Windows PowerShell 5.1, the installed copy, an update while it runs
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $v = node scripts/companion-version.mjs
+          $zip = "web\public\download\BeeDazzle-windows-$v-x64.zip"; $man = 'web\public\download\windows-release.json'
+          $dest = Join-Path $env:RUNNER_TEMP 'Pro grams & Co'
+          powershell -NoProfile -ExecutionPolicy Bypass -File web\public\install-windows.ps1 -Archive $zip -Manifest $man -Destination $dest -NoOpen
+          if ($LASTEXITCODE) { throw 'install failed' }
+          $app = Join-Path $dest 'BeeDazzle'
+          if ((Get-Content -Raw "$app\VERSION").Trim() -ne $v) { throw 'VERSION' }
+          if ((& "$app\node.exe" -p process.version) -ne 'v22.13.1') { throw 'node version' }
+          $sig = Get-AuthenticodeSignature "$app\node.exe"
+          if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'OpenJS Foundation') { throw "node.exe signature: $($sig.Status) $($sig.SignerCertificate.Subject)" }
+          if (Get-ChildItem -Recurse $app -Include *.swift,*.plist) { throw 'mac files' }
+          $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut([IO.Path]::Combine([Environment]::GetFolderPath('Programs'), 'BeeDazzle.lnk'))
+          if ($lnk.TargetPath -ne "$app\node.exe" -or $lnk.Arguments -ne "`"$app\desktop\host\host.mjs`"" -or $lnk.WindowStyle -ne 7 -or $lnk.WorkingDirectory -ne $app -or $lnk.IconLocation -ne "$app\beedazzle.ico,0") { throw 'shortcut' }
+          node scripts/smoke-desktop.mjs "$app\node.exe" "$app\desktop\host\host.mjs"
+          if ($LASTEXITCODE) { throw 'smoke test failed' }
+          # Started through BeeDazzle.cmd from another folder: it detaches and keeps running.
+          $env:BEEDAZZLE_DATA_DIR = Join-Path $env:RUNNER_TEMP 'bee-data'
+          Push-Location $env:SystemRoot; cmd /c "`"$app\BeeDazzle.cmd`" --background"; Pop-Location
+          $ok = $false; for ($i = 0; $i -lt 30 -and -not $ok; $i++) { try { $ok = (Invoke-RestMethod http://127.0.0.1:8798/health).name -eq 'BeeDazzle' } catch { Start-Sleep 1 } }
+          if (-not $ok) { throw 'companion did not answer' }
+          powershell -NoProfile -ExecutionPolicy Bypass -File web\public\install-windows.ps1 -Archive $zip -Manifest $man -Destination $dest -NoOpen
+          if ($LASTEXITCODE) { throw 'reinstall failed' }
+          if (@(Get-ChildItem $dest -Filter 'BeeDazzle-backup-*').Count -ne 1) { throw 'backup' }
+          if (@(Get-ChildItem $dest -Force -Filter '.beedazzle-install-*').Count) { throw 'stage left behind' }
+          if (Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object ExecutablePath -eq "$app\node.exe") { throw 'still running' }
+          $before = (Get-FileHash "$app\desktop\companion.mjs").Hash
+          Set-Content "$env:RUNNER_TEMP\bad.zip" 'not the release'
+          $out = powershell -NoProfile -ExecutionPolicy Bypass -File web\public\install-windows.ps1 -Archive "$env:RUNNER_TEMP\bad.zip" -Manifest $man -Destination $dest -NoOpen *>&1 | Out-String
+          if ($LASTEXITCODE -ne 1 -or $out -notmatch 'checksum is wrong') { throw "corrupt archive: $out" }
+          if ((Get-FileHash "$app\desktop\companion.mjs").Hash -ne $before) { throw 'install changed' }
+          # An agent app's MCP proxy (a stand-in with the same command line) keeps node.exe open:
+          # the installer says so and changes nothing.
+          $proxy = Start-Process -FilePath "$app\node.exe" -ArgumentList @('-e', 'setInterval(Date.now,1000)', "`"$app\desktop\mcp-stdio.mjs`"") -WindowStyle Hidden -PassThru
+          Start-Sleep 1
+          $out = powershell -NoProfile -ExecutionPolicy Bypass -File web\public\install-windows.ps1 -Archive $zip -Manifest $man -Destination $dest -NoOpen *>&1 | Out-String
+          $proxy.Kill(); [void]$proxy.WaitForExit(10000)
+          if ($LASTEXITCODE -ne 1 -or $out -notmatch 'agent app is connected') { throw "proxy: $out" }
+          if ((Get-FileHash "$app\desktop\companion.mjs").Hash -ne $before -or @(Get-ChildItem $dest -Filter 'BeeDazzle-backup-*').Count -ne 1) { throw 'install changed' }
+      - name: The irm | iex forms, under Windows PowerShell 5.1 and PowerShell 7
+        run: |
+          $v = node scripts/companion-version.mjs
+          $env:BEEDAZZLE_ARCHIVE = (Resolve-Path "web\public\download\BeeDazzle-windows-$v-x64.zip").Path
+          $env:BEEDAZZLE_MANIFEST = (Resolve-Path 'web\public\download\windows-release.json').Path
+          $env:BEEDAZZLE_DESTINATION = Join-Path $env:RUNNER_TEMP 'iex'
+          $env:BEEDAZZLE_NO_OPEN = '1'
+          powershell -NoProfile -ExecutionPolicy Bypass -c "Get-Content -Raw web\public\install-windows.ps1 | iex"
+          pwsh -NoProfile -c "Get-Content -Raw web\public\install-windows.ps1 | iex"
+          pwsh -NoProfile -c "& ([scriptblock]::Create((Get-Content -Raw web\public\install-windows.ps1))) -NoOpen"
+          if (-not (Test-Path "$env:BEEDAZZLE_DESTINATION\BeeDazzle\node.exe")) { throw 'iex install' }
+          if (@(Get-ChildItem "$env:BEEDAZZLE_DESTINATION" -Filter 'BeeDazzle-backup-*').Count -ne 2) { throw 'backups' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BeeDazzle-windows-download
+          path: |
+            web/public/download/BeeDazzle-windows-*-x64.zip
+            web/public/download/windows-release.json
+          if-no-files-found: error
           retention-days: 14

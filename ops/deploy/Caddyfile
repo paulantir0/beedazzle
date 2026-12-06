@@ -71,6 +71,10 @@
 		header @hashed Cache-Control "public, max-age=31536000, immutable"
 		@html path / /index.html /download/*
 		header @html Cache-Control "no-cache"
+		# The install scripts are read as text by curl | bash and irm | iex, and change with releases.
+		@installers path /install-linux.sh /install-windows.ps1
+		header @installers Content-Type "text/plain; charset=utf-8"
+		header @installers Cache-Control "no-cache"
 		try_files {path} /index.html
 		file_server
 	}
