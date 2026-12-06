@@ -11,20 +11,22 @@ class Element{
  scrollBy(o){this.scrollLeft+=o.left}
 }
 let now=0,queue=new Map(),seq=0;
-const layer=new Element(),canvas=new Element();canvas.parentElement=layer;
-const gl=new Proxy({}, {get(o,k){if(k in o)return o[k];if(k===k.toUpperCase())return o[k]=Object.keys(o).length+1;return o[k]=(...args)=>{if(k==='getShaderParameter'||k==='getProgramParameter')return true;if(k==='getAttribLocation')return 0;if(k==='getAttachedShaders')return [];return {};};}});
-canvas.getContext=()=>gl;
-const document=new Element();document.querySelector=()=>canvas;document.createElement=()=>new Element();
+const layer=new Element();
+const document=new Element();document.createElement=()=>new Element();
 const motion=new Element();motion.matches=false;
-const ctx={document,matchMedia:()=>motion,performance:{now:()=>now},innerWidth:1440,innerHeight:900,devicePixelRatio:1,TextDecoder,atob:s=>Buffer.from(s,'base64').toString('binary'),requestAnimationFrame:fn=>{queue.set(++seq,fn);return seq},cancelAnimationFrame:id=>queue.delete(id),console,AbortController};ctx.window=ctx;
+const ctx={document,matchMedia:()=>motion,performance:{now:()=>now},innerWidth:1440,innerHeight:900,devicePixelRatio:1,TextDecoder,atob:s=>Buffer.from(s,'base64').toString('binary'),requestAnimationFrame:fn=>{queue.set(++seq,fn);return seq},cancelAnimationFrame:id=>queue.delete(id),console,AbortController};ctx.window=new Element();
 vm.createContext(ctx);
 const source=fs.readFileSync(path.join(dist,'components/bees/scene.js'),'utf8').replace('export function mountBees','function mountBees');
 vm.runInContext(source,ctx);
-const file=fs.readFileSync(path.join(dist,'assets/beedazzle/bee.glb'));
-const model=file.buffer.slice(file.byteOffset,file.byteOffset+file.byteLength);
-ctx.BeeDazzleBees=ctx.mountBees(canvas,model);
+const imageUrl='/assets/bee-cat.png';
+ctx.BeeDazzleBees=ctx.mountBees(layer,imageUrl);
 const frame=()=>{now+=16;const jobs=[...queue.values()];queue.clear();for(const fn of jobs)fn(now);};
 frame();const api=ctx.BeeDazzleBees;assert.equal(layer.children.length,3);assert.equal(api.positions.filter(p=>p.visible).length,3);
+for(const button of layer.children){
+ const image=button.children[0];
+ assert.equal(image.src,imageUrl);assert.equal(image.alt,'');assert.equal(image.draggable,false);
+ assert.match(button.attrs['aria-label'],/^Bee-cat/);
+}
 const bee=layer.children[0],start={...api.positions[0]};bee.emit('pointerdown',{clientX:start.x,clientY:start.y});assert.equal(bee.capture,1);
 bee.emit('pointermove',{clientX:start.x+250,clientY:start.y+120});frame();assert.equal(api.positions[0].x,start.x+250);assert.equal(api.positions[0].y,start.y+120);
 bee.emit('pointerup');assert.equal(bee.capture,null);const dropped={...api.positions[0]};for(let i=0;i<40;i++)frame();assert.ok(Math.abs(api.positions[0].x-dropped.x)<=3.01);assert.ok(Math.abs(api.positions[0].y-dropped.y)<=4.01);
@@ -32,11 +34,27 @@ bee.emit('pointerdown',{clientX:api.positions[0].x,clientY:api.positions[0].y});
 ctx.innerWidth=390;ctx.innerHeight=844;frame();assert.equal(api.positions.filter(p=>p.visible).length,2);assert.ok(api.positions[0].x>=30&&api.positions[0].x<=360);
 const before=api.positions[0].x;bee.emit('keydown',{key:'ArrowRight',shiftKey:true});frame();assert.ok(Math.abs(api.positions[0].x-before-30)<.1);bee.emit('keydown',{key:'Home'});frame();assert.equal(api.positions[0].placed,false);
 api.paused=true;frame();const paused=JSON.stringify(api.positions);for(let i=0;i<20;i++)frame();assert.equal(JSON.stringify(api.positions),paused);
+assert.equal(queue.size,0,'Pausing also stops the animation loop');
+ctx.innerWidth=340;ctx.window.emit('resize');frame();assert.ok(api.positions[0].x<=292);
 bee.emit('keydown',{key:'ArrowRight'});assert.equal(api.positions[0].placed,true);api.reset();frame();assert.equal(api.positions[0].placed,false);
 console.log('Bee checks passed: grab, drag, release, hover at drop, screen edges, mobile resize, keyboard, pause and reset.');
 
 
 api.dispose();assert.equal(queue.size,0);assert.equal(layer.children.length,0);
 assert.ok(Object.values(document.events).every(list=>list.length===0));
-const again=ctx.mountBees(canvas,model);frame();assert.equal(layer.children.length,3);assert.equal(again.positions.filter(b=>b.visible).length,2);again.dispose();assert.equal(layer.children.length,0);assert.equal(queue.size,0);
-console.log('Unmount/remount checks passed: animation frames, listeners, handles and GPU resources are released.');
+assert.ok(Object.values(ctx.window.events).every(list=>list.length===0));
+const again=ctx.mountBees(layer,imageUrl);frame();assert.equal(layer.children.length,3);assert.equal(again.positions.filter(b=>b.visible).length,2);again.dispose();assert.equal(layer.children.length,0);assert.equal(queue.size,0);
+console.log('Unmount/remount checks passed: animation frames, listeners, handles and mascot images are released.');
+
+const still=ctx.mountBees(layer,imageUrl,true);frame();assert.equal(queue.size,0);
+const cat=layer.children[0],original={...still.positions[0]};
+cat.emit('pointerdown',{clientX:original.x,clientY:original.y});
+cat.emit('pointermove',{clientX:original.x+50,clientY:original.y+80});frame();
+cat.emit('keydown',{key:'Escape'});frame();
+assert.equal(cat.capture,null);assert.equal(cat.style.zIndex,'');assert.equal(still.positions[0].x,original.x);assert.equal(still.positions[0].y,original.y);
+still.paused=false;frame();assert.ok(queue.size>0);
+document.hidden=true;document.emit('visibilitychange');assert.equal(queue.size,0);
+document.hidden=false;document.emit('visibilitychange');frame();assert.ok(queue.size>0);
+cat.children[0].emit('error');frame();assert.equal(cat.hidden,true);assert.equal(still.positions[0].visible,false);
+still.dispose();assert.equal(layer.children.length,0);assert.equal(queue.size,0);
+console.log('Bee-cat checks passed: artwork, reduced motion, paused resize, drag cancellation, background tabs and failed images.');

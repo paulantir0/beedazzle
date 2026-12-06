@@ -5,4 +5,4 @@ export interface BeeController {
   readonly positions: { x: number; y: number; placed: boolean; visible: boolean }[]
 }
 
-export function mountBees(canvas: HTMLCanvasElement, model: ArrayBuffer, initiallyPaused?: boolean): BeeController
+export function mountBees(layer: HTMLElement, imageUrl: string, initiallyPaused?: boolean): BeeController

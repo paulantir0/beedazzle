@@ -36,16 +36,15 @@ docs/API.md is the contract between the parts; docs/SECURITY.md is the security 
   components/ThemeToggle.tsx (System / Light / Dark) sit in the landing nav, the /docs bar and every dashboard
   header. `VITE_MOCK=1` runs it on demo data with no server (`?fresh` / `?fresh=install` on /dashboard/setup shows a
   half-set-up account). The homepage renders pages/More.tsx (also available at /more), with the big
-  "BeeDazzle" hero, draggable 3D bees (components/BeeSky.tsx +
-  bees/scene.js, a tiny WebGL glTF renderer, drawing web/src/assets/beedazzle/bee.glb from the user's square-bee
-  HTML preview), the agents row, docs and privacy content. The examples (web/src/components/examples/Rows.tsx, a chunk of its own that components/Examples.tsx loads once the page is up):
+  "BeeDazzle" hero, draggable bee-cat mascots (components/BeeSky.tsx +
+  bees/scene.js, using the transparent web/src/assets/beedazzle/bee-cat.png illustration selected by Diana), the agents row, docs and privacy content. The examples (web/src/components/examples/Rows.tsx, a chunk of its own that components/Examples.tsx loads once the page is up):
   each file in web/src/components/examples/mocks is one before/after card of a site (the contract is in
   examples/README.md; /lab/examples in the demo build shows every mock at full size); the rows draw their mocks only
   near the screen, pause off screen, move only by transforms, and can be dragged. /docs (web/src/pages/Docs.tsx) is
   the public setup guide. The bee crew (captain, flag, bow, headphones, lookout: 12x6 sprite sheets rendered from the
   3D bee by scripts/bees/) is in web/public/crew, used by components/Clawd.tsx; the extension carries two in
-  extension/crew. Preserve the selected square bee and its attribution in web/src/assets/beedazzle/BEE-MODEL.md.
-  scripts/bees/make_bee.py generates the earlier rounded mascot, not the website's selected square model.
+  extension/crew. Preserve the archived square bee and its attribution in web/src/assets/beedazzle/BEE-MODEL.md.
+  scripts/bees/make_bee.py generates the earlier rounded mascot, not the archived square model.
 - `scripts/pack-extension.mjs`: zips extension/ for the site's download (web's prebuild runs it).
 - The mark is her yellow rounded square with a black "B" (a hand-tuned cut for 16px).
   web/src/components/Brand.tsx draws it; extension/icons/icon.svg and icon-small.svg, web/public/brand/ and
