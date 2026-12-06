@@ -36,7 +36,15 @@ const exited = new Promise((resolve) => child.once('exit', (code) => resolve(cod
 
 try {
   const ready = await Promise.race([
-    new Promise((resolve, reject) => readline.createInterface({ input: child.stdout }).once('line', (line) => { try { resolve(JSON.parse(line)); } catch (e) { reject(e); } })),
+    // The first line with text is the ready message. Electron on Windows may print a blank line first.
+    new Promise((resolve, reject) => {
+      let seen = false;
+      readline.createInterface({ input: child.stdout }).on('line', (line) => {
+        if (seen || !line.trim()) return;
+        seen = true;
+        try { resolve(JSON.parse(line)); } catch { reject(new Error(`the app's first line is not its ready message: ${JSON.stringify(line.slice(0, 300))}`)); }
+      });
+    }),
     exited.then((code) => { throw new Error(`the app exited early (${code}): ${stderr}`); }),
     limit(30000).then(() => { throw new Error(`the app did not start: ${stderr}`); }),
   ]);
