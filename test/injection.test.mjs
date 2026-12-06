@@ -13,7 +13,7 @@ test('JVM runtime does not require Accessibility or create panels', async () => 
     assert.equal((await runtime.capabilities(metadata)).available, true);
     runtime.native.available = async () => ({available: false, reason: 'Not installed'});
     assert.equal((await runtime.capabilities({ ...metadata, runtime: 'native' })).available, false);
-    const context = await nativeRequestContext({ kind: 'native', key: 'mac:process.42.1000' }, async () => ({ ...metadata, accessibility: false }));
+    const context = await nativeRequestContext({ kind: 'native', key: 'mac:process.42.1000' }, async () => ({ ...metadata, accessibility: false }), async () => ({ pid: metadata.pid, inProcess: true }));
     assert.equal(context.runtime, 'jvm'); assert.equal(context.ui_mode, 'original_window');
   } finally { await runtime.close(); }
 });

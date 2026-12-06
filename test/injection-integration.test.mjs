@@ -7,6 +7,7 @@ import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createInterface } from 'node:readline';
 import { RuntimeInjection } from '../desktop/injection.mjs';
+import { nativeRequestContext } from '../desktop/native-policy.mjs';
 const exec = promisify(execFile);
 test('real JVM attachment, class inspection, retransformation, persistence and Undo', { skip: !process.env.BEEDAZZLE_JAVA_HOME, timeout: 180000 }, async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bee-runtime-test-'));
@@ -37,11 +38,16 @@ test('real JVM attachment, class inspection, retransformation, persistence and U
       const invalid = await exec(probe, ['0']).then(() => null, error => error);
       assert(invalid, 'Invalid process IDs must be rejected');
     }
-    const meta = { bundleID: 'process.fixture', path: java, ...processIdentity, runtime: 'jvm', version: 'test', build: '1' };
+    const meta = { bundleID: 'process.fixture', path: java, ...processIdentity, runtime: 'jvm', version: 'test', build: '1', accessibility: false, accessibilityClient: { message: 'macOS denied Accessibility access' } };
     let saved = 0;
     runtime = new RuntimeInjection({ state: {}, persist: async () => { saved++; }, host: async () => meta, dataDir: dir });
     const call = async (name, args = {}) => JSON.parse((await runtime.invoke(name, { app: 'mac:process.fixture', ...args })).content);
-    try { assert.equal((await call('attach_runtime')).pid, pid); } catch (e) { throw new Error(e.message + '\nTarget JVM output: ' + errors); }
+    try {
+      const context = await nativeRequestContext({ kind: 'native', key: 'mac:process.fixture' }, async () => meta, app => runtime.attach(app));
+      assert.equal(context.attachment.pid, pid);
+      assert.equal(context.attachment.in_process, true);
+      assert.equal(context.accessibility_required, false);
+    } catch (e) { throw new Error(e.message + '\nTarget JVM output: ' + errors); }
     assert((await call('list_runtime_classes', { filter: 'RuntimeFixture' })).includes('beedazzle.fixture.RuntimeFixture'));
     assert.equal((await call('inspect_runtime_class', { class_name: 'beedazzle.fixture.RuntimeFixture' })).modifiable, true);
     const read = 'return ctx.findClass("beedazzle.fixture.RuntimeFixture").getMethod("value").invoke(null);';
