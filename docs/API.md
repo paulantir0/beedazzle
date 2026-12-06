@@ -4,9 +4,9 @@ One Node server (`server/`) behind Caddy serves three audiences:
 
 | Who | Where | Auth |
 |---|---|---|
-| The website and dashboard | `https://beedazzle.app/api/*` (Caddy proxies `/api/*` to the server, so cookies are first-party) | `ta_session` cookie, plus an `Origin` check on every non-GET |
-| The Chrome extension | `wss://api.beedazzle.app/v1/browser`, `https://api.beedazzle.app/v1/device/*` | browser token `ta_browser_…` sent in the first WebSocket message |
-| Agents (Claude Code, Codex, Gemini CLI, Cursor, Claude.ai, ChatGPT…) | `https://api.beedazzle.app/mcp` (MCP Streamable HTTP) | `Authorization: Bearer ta_agent_…`, or an OAuth 2.1 access token `ta_oauth_…` |
+| The website and dashboard | `https://beedazzle.app/api/*` (Caddy proxies `/api/*` to the server, so cookies are first-party) | `bd_session` cookie, plus an `Origin` check on every non-GET |
+| The Chrome extension | `wss://api.beedazzle.app/v1/browser`, `https://api.beedazzle.app/v1/device/*` | browser token `bd_browser_…` sent in the first WebSocket message |
+| Agents (Claude Code, Codex, Gemini CLI, Cursor, Claude.ai, ChatGPT…) | `https://api.beedazzle.app/mcp` (MCP Streamable HTTP) | `Authorization: Bearer bd_agent_…`, or an OAuth 2.1 access token `bd_oauth_…` |
 
 Conventions: JSON in and out; timestamps are epoch milliseconds; ids are prefixed strings (`usr_`, `ses_`, `tok_`, `brw_`, `cli_`, `evt_`); errors are `{ "error": "human sentence", "code": "machine_code" }` with a 4xx/5xx status. Tokens are 40 random base62 characters after their prefix and are stored only as SHA-256 hashes; the plaintext is shown once.
 
@@ -14,7 +14,7 @@ Conventions: JSON in and out; timestamps are epoch milliseconds; ids are prefixe
 
 ### Sign in (email code or magic link, via Resend)
 - `POST /api/auth/start` `{ email }` → `{ ok: true }` always (no account enumeration). Sends an email with a 6-digit code and a link `https://beedazzle.app/signin?token=…`. Codes and links expire after 15 minutes. 429 `{ code: "rate_limited" }` when throttled.
-- `POST /api/auth/verify` `{ email, code }` or `{ token }` → `{ user }` and sets `ta_session` (HttpOnly, Secure, SameSite=Lax, 30 days). 400 `{ code: "invalid_code" | "expired" }`. Five wrong codes burn the code.
+- `POST /api/auth/verify` `{ email, code }` or `{ token }` → `{ user }` and sets `bd_session` (HttpOnly, Secure, SameSite=Lax, 30 days). 400 `{ code: "invalid_code" | "expired" }`. Five wrong codes burn the code.
 - `POST /api/auth/signout` → `{ ok: true }` (this session only).
 - `GET /api/me` → `{ user: { id, email, created_at }, settings: { alert_new_ip: bool, alert_new_browser: bool } }` or 401 `{ code: "signed_out" }`.
 - `PATCH /api/settings` `{ alert_new_ip?, alert_new_browser? }` → `{ settings }`.
@@ -39,7 +39,7 @@ Conventions: JSON in and out; timestamps are epoch milliseconds; ids are prefixe
 - `GET /api/browsers` → `{ browsers: [ { id, name, user_agent, connected: bool, version, user_scripts: bool | null, last_ip, last_seen_at, created_at } ] }`
 - `DELETE /api/browsers/:id` → unlink a browser (its token dies and its socket is closed).
 - `GET /api/tokens` → `{ tokens: [ { id, name, prefix, kind: "agent"|"oauth", client: string | null, scopes: string[], created_at, last_used_at, last_ip, expires_at } ] }` (active only)
-- `POST /api/tokens` `{ name, scopes?: string[] }` → `{ token: { …above }, secret: "ta_agent_…", setup: { claude_code, codex, gemini, cursor, generic_url, agent_prompt } }` (secret shown once). `agent_prompt` is one prompt to paste into any agent: it adds the MCP server to that agent's config, installs the launcher (`launcher/beedazzle-launcher.mjs`) as a login service so panel and menu messages are answered with no session open, asks for a restart, then calls `status`.
+- `POST /api/tokens` `{ name, scopes?: string[] }` → `{ token: { …above }, secret: "bd_agent_…", setup: { claude_code, codex, gemini, cursor, generic_url, agent_prompt } }` (secret shown once). `agent_prompt` is one prompt to paste into any agent: it adds the MCP server to that agent's config, installs the launcher (`launcher/beedazzle-launcher.mjs`) as a login service so panel and menu messages are answered with no session open, asks for a restart, then calls `status`.
 - `DELETE /api/tokens/:id` → revoke. `POST /api/panic` → revoke every agent and OAuth token and unlink every browser (their tokens die; link again from the extension).
 - Scopes: `read` (pages, tabs, screenshots), `act` (click/type/navigate/tabs), `mods` (save/delete mods), `code` (run_js, raw DevTools protocol), `network` (network and console logs), `sensitive` (cookies). The default for a new token is all of them.
 
@@ -53,7 +53,7 @@ Conventions: JSON in and out; timestamps are epoch milliseconds; ids are prefixe
 
 ## Extension endpoints (api.beedazzle.app)
 - `POST /v1/device/start` `{ browser_name }` → `{ device_code, user_code: "ABCD-EFGH", verification_uri: "https://beedazzle.app/link?code=ABCD-EFGH", interval: 3, expires_in: 900 }`
-- `POST /v1/device/poll` `{ device_code }` → `{ status: "pending" }` | `{ status: "denied" | "expired" }` | `{ status: "approved", token: "ta_browser_…", browser_id }`
+- `POST /v1/device/poll` `{ device_code }` → `{ status: "pending" }` | `{ status: "denied" | "expired" }` | `{ status: "approved", token: "bd_browser_…", browser_id }`
 - `GET wss://api.beedazzle.app/v1/browser` messages (JSON text frames):
   - extension → server: `{ type: "hello", token, version, browser_name, user_scripts }` (first message, within 10 s), `{ type: "state", user_scripts }` (when Allow User Scripts changes), `{ type: "result", id, content, isError, image? }`, `{ type: "chat", text, url, title, mods, errors }`, `{ type: "mods", mods: [ Mod ] }` (full list on connect and after each change), `{ type: "pong" }`
   - server → extension: `{ type: "ready", browser_id, user_email }`, `{ type: "call", id, tool, input }`, `{ type: "reply", id, text }`, `{ type: "agent", listening: bool }`, `{ type: "ping" }`, `{ type: "bye", reason }`

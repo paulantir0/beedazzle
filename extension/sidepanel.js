@@ -182,7 +182,7 @@ async function sendToModel(text, tab) {
 
 // The background worker sends it on, so the panel and the keybind menu share one conversation.
 async function sendToAgent(text, tab) {
-  const answer = await chrome.runtime.sendMessage({ type: 'tamperagent-chat', text, tabId: tab.id }).catch((e) => ({ ok: false, error: String(e?.message || e) }));
+  const answer = await chrome.runtime.sendMessage({ type: 'beedazzle-chat', text, tabId: tab.id }).catch((e) => ({ ok: false, error: String(e?.message || e) }));
   if (answer?.ok === false) {
     addLine('notice error', answer.error);
     if (!$('input').value) $('input').value = text;
@@ -514,11 +514,11 @@ async function init() {
   $('link').addEventListener('click', async () => {
     $('link').disabled = true;
     await chrome.storage.local.set({ brain: 'companion' });
-    const r = await chrome.runtime.sendMessage({ type: 'tamperagent-link' }).catch((e) => ({ ok: false, error: String(e?.message || e) }));
+    const r = await chrome.runtime.sendMessage({ type: 'beedazzle-link' }).catch((e) => ({ ok: false, error: String(e?.message || e) }));
     $('link').disabled = false;
     if (r?.ok === false) $('cloud-state').textContent = `Couldn't start linking: ${r.error}`;
   });
-  $('unlink').addEventListener('click', () => chrome.runtime.sendMessage({ type: 'tamperagent-unlink' }));
+  $('unlink').addEventListener('click', () => chrome.runtime.sendMessage({ type: 'beedazzle-unlink' }));
   $('remove-key').addEventListener('click', async () => {
     $('api-key').value = '';
     draft.keys[draft.provider] = '';
@@ -555,7 +555,7 @@ async function init() {
     if (area === 'session' && changes.agentLog) renderAgentLog(changes.agentLog.newValue ?? []);
   });
   chrome.runtime.onUserScriptMessage?.addListener(async (msg, sender) => {
-    if (msg?.tamperagent !== 'error' || state.running) return;
+    if (msg?.beedazzle !== 'error' || state.running) return;
     const mod = (await getMods())[msg.mod];
     const entry = { modName: mod?.name ?? msg.mod, url: msg.url ?? sender.url, message: msg.message };
     state.pageErrors.push(entry);
@@ -577,7 +577,7 @@ async function init() {
   const session = await chrome.storage.session.get(['bridgeStatus', 'agentLog']);
   state.bridge = session.bridgeStatus ?? null;
   renderAgentLog(session.agentLog ?? []);
-  chrome.runtime.sendMessage({ type: 'tamperagent-kick' }).catch(() => {}); // reconnect to the bridge now
+  chrome.runtime.sendMessage({ type: 'beedazzle-kick' }).catch(() => {}); // reconnect to the bridge now
   renderStatus();
   renderSite();
 }

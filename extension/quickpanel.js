@@ -38,7 +38,7 @@ $('connect').onclick = async () => {
       const result = await companionFetch('/pair/poll', { id: pair.id });
       if (!result.token) continue;
       await chrome.storage.local.set({ companionToken: result.token, brain: 'companion' });
-      await chrome.runtime.sendMessage({ type: 'tamperagent-kick' }); return;
+      await chrome.runtime.sendMessage({ type: 'beedazzle-kick' }); return;
     }
     throw new Error('Pairing expired. Click Connect to try again.');
   } catch (e) { error(e instanceof TypeError ? 'Open the BeeDazzle app first, then click Connect.' : e); }
@@ -46,7 +46,7 @@ $('connect').onclick = async () => {
 };
 $('ask').onsubmit = async e => {
   e.preventDefault(); const text = $('prompt').value.trim(); if (!text) return; error('');
-  try { const r = await chrome.runtime.sendMessage({ type: 'tamperagent-chat', text, tabId: current.id }); if (!r?.ok) throw new Error(r?.error || 'The request did not start.'); $('prompt').value = ''; } catch (e) { error(e); }
+  try { const r = await chrome.runtime.sendMessage({ type: 'beedazzle-chat', text, tabId: current.id }); if (!r?.ok) throw new Error(r?.error || 'The request did not start.'); $('prompt').value = ''; } catch (e) { error(e); }
 };
 $('undo').onclick = () => undoLatest(current).then(r => { if (r.isError) throw new Error(r.content); return refresh(); }).catch(error);
 $('cancel').onclick = () => companionFetch('/ext/cancel', {}).catch(error);
@@ -64,5 +64,5 @@ for (const button of document.querySelectorAll('[data-preset]')) button.onclick 
 chrome.storage.onChanged.addListener(() => refresh().catch(error));
 chrome.tabs.onActivated.addListener(() => refresh().catch(error));
 chrome.tabs.onUpdated.addListener((id, info) => { if (id === current?.id && (info.url || info.status === 'complete')) refresh().catch(error); });
-chrome.runtime.sendMessage({ type: 'tamperagent-kick' }).catch(error);
+chrome.runtime.sendMessage({ type: 'beedazzle-kick' }).catch(error);
 refresh().catch(error);

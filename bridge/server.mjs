@@ -3,7 +3,7 @@
 // BeeDazzle chat panel, over MCP. No API key needed: the agent you already run does the work.
 //
 //   npm run bridge                      (listens on 127.0.0.1:8799)
-//   claude mcp add --transport http tamperagent http://127.0.0.1:8799/mcp
+//   claude mcp add --transport http beedazzle http://127.0.0.1:8799/mcp
 //
 // The agent talks MCP at /mcp. The side panel (in "Local agent" mode) long-polls /ext/poll for
 // commands, runs them in the user's tab, and posts results to /ext/result; chat messages the user
@@ -42,7 +42,7 @@ function flushToPanel() {
   for (const p of pollers) {
     clearTimeout(p.timer);
     const commands = outbox.splice(0);
-    if (process.env.TAMPERAGENT_DEBUG && commands.length) console.log('sent to panel:', commands.map((c) => `${c.kind}:${c.name ?? ''}`).join(', '));
+    if (process.env.BEEDAZZLE_DEBUG && commands.length) console.log('sent to panel:', commands.map((c) => `${c.kind}:${c.name ?? ''}`).join(', '));
     send(p.res, 200, { commands, agentListening: agentListening() });
   }
   pollers.clear();
@@ -170,7 +170,7 @@ async function callTool(name, args) {
 }
 
 function makeMcpServer() {
-  const server = new Server({ name: 'tamperagent-local', version: '0.4.0' }, { capabilities: { tools: {} }, instructions: INSTRUCTIONS });
+  const server = new Server({ name: 'beedazzle-local', version: '0.4.0' }, { capabilities: { tools: {} }, instructions: INSTRUCTIONS });
   server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: MCP_TOOLS }));
   server.setRequestHandler(CallToolRequestSchema, async (req) => callTool(req.params.name, req.params.arguments ?? {}));
   return server;
@@ -186,7 +186,7 @@ async function readJson(req) {
 
 const USAGE = `BeeDazzle bridge
 MCP endpoint (Streamable HTTP): http://127.0.0.1:${PORT}/mcp
-  claude mcp add --transport http tamperagent http://127.0.0.1:${PORT}/mcp
+  claude mcp add --transport http beedazzle http://127.0.0.1:${PORT}/mcp
 Panel connected: `;
 
 const httpServer = http.createServer(async (req, res) => {
@@ -195,8 +195,8 @@ const httpServer = http.createServer(async (req, res) => {
   // extension's own requests, so the panel marks them with a custom header instead: a web page
   // can't send that cross-origin without a CORS preflight, which this server never approves.
   const origin = req.headers.origin;
-  const fromExtension = req.headers['x-tamperagent-panel'] === '1';
-  if (process.env.TAMPERAGENT_DEBUG) console.log(new Date().toISOString(), req.method, req.url, 'origin:', origin ?? '-', 'host:', req.headers.host);
+  const fromExtension = req.headers['x-beedazzle-panel'] === '1';
+  if (process.env.BEEDAZZLE_DEBUG) console.log(new Date().toISOString(), req.method, req.url, 'origin:', origin ?? '-', 'host:', req.headers.host);
   if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(req.headers.host ?? '') || (origin && !origin.startsWith('chrome-extension://'))) {
     console.log(`refused ${req.method} ${req.url} (origin ${origin ?? 'none'}, host ${req.headers.host})`);
     return send(res, 403, { error: 'forbidden' });

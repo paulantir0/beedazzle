@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import WebSocket from 'ws';
 
 const PORT = 18700 + Math.floor(Math.random() * 200);
-process.env.TA_DEV = '1';
+process.env.BD_DEV = '1';
 process.env.API_URL = `http://127.0.0.1:${PORT}`;
 process.env.WEB_URL = 'http://localhost:5197';
 
@@ -103,7 +103,7 @@ test('create an agent token; MCP needs it', async () => {
   const r = await web('POST', '/api/tokens', { name: 'Claude Code' });
   assert.equal(r.status, 200);
   agentSecret = r.body.secret;
-  assert.match(agentSecret, /^ta_agent_[A-Za-z0-9]{40}$/);
+  assert.match(agentSecret, /^bd_agent_[A-Za-z0-9]{40}$/);
   assert.match(r.body.setup.claude_code, /claude mcp add/);
   assert.ok(r.body.setup.agent_prompt.includes(r.body.setup.claude_code));
   assert.ok(r.body.setup.agent_prompt.includes('/dashboard/setup'));
