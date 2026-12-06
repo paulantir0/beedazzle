@@ -1,10 +1,13 @@
 /* The selected bee-cat artwork floats on native image elements; no WebGL is required.
    The float is CSS animations (styles/beedazzle.css: bee-x, bee-y, bee-r), so the compositor runs it
-   and nothing here runs per frame: script only places a bee on load, resize, drag and keys. */
+   and nothing here runs per frame: script only places a bee on load, resize, scroll, drag and keys.
+   The bees keep off the text: on a wide window they live in the empty margins beside the content
+   (sized to fit); where there are no margins they wait at the top of the page and fade out once it
+   scrolls. A bee someone dragged stays where they put it. */
 export function mountBees(layer, imageUrl, initiallyPaused = false) {
   const events = new AbortController();
-  const listen = (target, event, handler) => target.addEventListener(event, handler, { signal: events.signal });
-  let paused = initiallyPaused, raf = 0;
+  const listen = (target, event, handler, options = {}) => target.addEventListener(event, handler, { ...options, signal: events.signal });
+  let paused = initiallyPaused, raf = 0, topOnly = false;
   let width = innerWidth, height = innerHeight, activeDrag = null, disposed = false;
   const bees = [{ id: 0, tilt: -6 }, { id: 1, tilt: 7 }, { id: 2, tilt: -3 }];
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
@@ -16,6 +19,7 @@ export function mountBees(layer, imageUrl, initiallyPaused = false) {
   }
   function draw(bee) {
     const { button, size } = bee;
+    button.classList.toggle('is-placed', !!bee.placed);
     button.style.width = `${size}px`;
     button.style.height = `${size}px`;
     button.style.transform = `translate3d(${bee.x - size / 2}px,${bee.y - size / 2}px,0)`;
@@ -124,20 +128,35 @@ export function mountBees(layer, imageUrl, initiallyPaused = false) {
     });
   });
 
-  // Home spots and drift sizes, [x, y, size, driftX, driftY], for a narrow and a wide window.
+  // The page's content column (.section-wrap in beedazzle.css), and the margins either side of it.
+  function gutter() {
+    const column = width >= 1000 ? Math.min(1140, width - 96) : width - (width >= 760 ? 56 : 40);
+    return (width - column) / 2;
+  }
+  // Home spots and drift sizes, [x, y, size, driftX, driftY]: in the margins when they are wide
+  // enough for a bee, otherwise two small bees beside the top of the hero.
   function positionBees() {
     raf = 0;
     width = innerWidth;
     height = innerHeight;
-    const narrow = width < 640;
-    const homes = narrow ? [
-      [width * .11, 110, 80, 15, 13],
-      [width * .87, 290, 74, 13, 18],
-    ] : [
-      [width * .10, 225, 135, Math.min(35, width * .025), 32],
-      [width * .88, 185, 118, 40, 25],
-      [width * .91, height * .80, 92, 25, 28],
-    ];
+    const g = gutter();
+    topOnly = g < 90;
+    let homes;
+    if (topOnly) {
+      const size = width < 640 ? 64 : 84;
+      homes = [
+        [size * .5 + 12, 118, size, 8, 10],
+        [width - size * .5 - 12, 118, size, 8, 10],
+      ];
+    } else {
+      const size = Math.min(130, g * .72);
+      const room = Math.max(4, (g - size) / 2 - 8);
+      homes = [
+        [g / 2, height * .30, size, Math.min(room, 30), 30],
+        [width - g / 2, height * .22, size * .88, Math.min(room, 30), 25],
+        [width - g / 2, height * .78, size * .7, Math.min(room, 25), 28],
+      ];
+    }
     for (const bee of bees) {
       bee.visible = !!homes[bee.id] && !bee.failed;
       bee.button.hidden = !bee.visible;
@@ -151,13 +170,18 @@ export function mountBees(layer, imageUrl, initiallyPaused = false) {
       draw(bee);
     }
   }
+  function scrolled() {
+    layer.classList.toggle('bees-away', topOnly && (window.scrollY || 0) > 60);
+  }
   function setPaused(value) {
     paused = !!value;
     layer.classList.toggle('bees-paused', paused);
   }
-  listen(window, 'resize', () => { if (!disposed && !raf) raf = requestAnimationFrame(positionBees); });
+  listen(window, 'resize', () => { if (!disposed && !raf) raf = requestAnimationFrame(() => { positionBees(); scrolled(); }); });
+  listen(window, 'scroll', scrolled, { passive: true });
   setPaused(paused);
   positionBees();
+  scrolled();
   return {
     get paused() { return paused; },
     set paused(value) { setPaused(value); },
@@ -169,7 +193,7 @@ export function mountBees(layer, imageUrl, initiallyPaused = false) {
       cancelAnimationFrame(raf);
       raf = 0;
       endDrag();
-      layer.classList.remove('bees-paused');
+      layer.classList.remove('bees-paused', 'bees-away');
       for (const bee of bees) bee.button.remove();
     },
   };
