@@ -60,3 +60,5 @@ body:has(.beedazzle){background:var(--color-canvas)}
 .beedazzle .nav-links .nav-dashboard:hover{text-decoration:none;background:var(--soft)}
 @media(max-width:760px){.beedazzle .nav-links .nav-dashboard{border:0;padding:10px;min-height:0}}
 .beedazzle .docs-one{max-width:820px}
+.beedazzle .bee-grab{transition:opacity .3s}.beedazzle .bees-away .bee-grab:not(.is-placed):not(:focus-visible){opacity:0;pointer-events:none}
+.beedazzle .docs-sec+.docs-sec{margin-top:64px;padding-top:56px;border-top:1px solid var(--line)}

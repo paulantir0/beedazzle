@@ -1,0 +1,343 @@
+/* "Get started" (components/Installation.tsx): three computer buttons, then four numbered steps.
+   Used inside the homepage (.beedazzle tokens) and /docs (tokens.css), so each color falls back from
+   one set of names to the other. Honey yellow is only ever a fill, with black on it. */
+
+.gs {
+  --gs-ink: var(--ink, var(--color-ink));
+  --gs-line: var(--line, var(--color-border));
+  --gs-line-strong: var(--line-strong, var(--color-border-strong));
+  --gs-soft: var(--soft, var(--color-surface));
+  --gs-paper: var(--paper, var(--color-card));
+  --gs-yellow: #ffd739;
+  --gs-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  color: var(--gs-ink);
+  font-size: 17px;
+  line-height: 1.6;
+}
+
+.gs p,
+.gs ol,
+.gs ul {
+  margin: 0;
+}
+
+.gs a {
+  color: inherit;
+  text-underline-offset: 3px;
+}
+
+.gs b {
+  font-weight: 600;
+}
+
+.gs code {
+  font-family: var(--gs-mono);
+  font-size: 0.88em;
+}
+
+/* ---- heading ---- */
+
+.gs-head {
+  margin-bottom: 28px;
+}
+
+.gs-title {
+  margin: 0 0 10px;
+  font-family: var(--font-serif);
+  font-size: clamp(40px, 6vw, 64px);
+  font-weight: 500;
+  line-height: 1.05;
+  letter-spacing: -0.045em;
+}
+
+.gs-sub {
+  font-size: 18px;
+  opacity: 0.8;
+}
+
+/* ---- the three computers ---- */
+
+.gs-os {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  max-width: 720px;
+  margin-bottom: 36px;
+}
+
+.gs .gs-os button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 18px 20px;
+  border: 1.5px solid var(--gs-line-strong);
+  border-radius: 10px;
+  background: var(--gs-paper);
+  color: var(--gs-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+}
+
+.gs .gs-os button:hover {
+  background: var(--gs-soft);
+}
+
+.gs .gs-os button[aria-pressed='true'] {
+  border-color: var(--gs-yellow);
+  background: var(--gs-yellow);
+  color: #000;
+}
+
+.gs .gs-os button:focus-visible {
+  outline: 2px solid var(--gs-ink);
+  outline-offset: 3px;
+}
+
+.gs-os-name {
+  font-family: var(--font-serif);
+  font-size: 26px;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
+}
+
+.gs-os-note {
+  font-size: 14px;
+  opacity: 0.7;
+}
+
+/* ---- the steps ---- */
+
+.gs-steps {
+  max-width: 760px;
+  padding: 0;
+  list-style: none;
+}
+
+.gs-step {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: 18px;
+  padding: 26px 0;
+  border-top: 1px solid var(--gs-line);
+  scroll-margin-top: 110px;
+}
+
+.gs-num {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--gs-yellow);
+  color: #000;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.gs-step-title {
+  margin: 2px 0 10px;
+  font-family: var(--font-serif);
+  font-size: 26px;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
+}
+
+.gs-step-body > * + * {
+  margin-top: 10px;
+}
+
+.gs .gs-download {
+  display: inline-flex;
+  align-items: center;
+  min-height: 52px;
+  padding: 14px 28px;
+  border-radius: 6px;
+  background: var(--gs-yellow);
+  color: #000 !important;
+  font-weight: 600;
+  text-decoration: none;
+  transition:
+    background 0.15s,
+    transform 0.15s;
+}
+
+.gs .gs-download:hover {
+  background: #f3ca27;
+  transform: translateY(-1px);
+}
+
+.gs .gs-download:focus-visible {
+  outline: 2px solid var(--gs-ink);
+  outline-offset: 3px;
+}
+
+.gs-status {
+  font-weight: 600;
+}
+
+.gs-meta {
+  font-size: 15px;
+  opacity: 0.7;
+}
+
+.gs-sub-steps {
+  padding-left: 22px;
+  list-style: decimal;
+}
+
+.gs-sub-steps li + li,
+.gs-asks li + li {
+  margin-top: 8px;
+}
+
+.gs-asks {
+  padding: 0;
+  list-style: none;
+}
+
+.gs-inline-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  vertical-align: middle;
+}
+
+.gs-inline-copy code {
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--gs-soft);
+}
+
+.gs-keys {
+  display: inline-flex;
+  gap: 4px;
+  vertical-align: 1px;
+}
+
+.gs-keys kbd {
+  padding: 0 6px;
+  border: 1px solid var(--gs-line-strong);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: var(--gs-paper);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+/* The Mac opening help, and the optional terminal installs. */
+.gs-box,
+.gs-more {
+  border: 1px solid var(--gs-line);
+  border-radius: 10px;
+  font-size: 15.5px;
+}
+
+.gs-box {
+  padding: 18px 20px;
+  background: var(--gs-soft);
+  scroll-margin-top: 110px;
+}
+
+.gs-box h4 {
+  margin: 0 0 8px;
+  font-family: var(--font-serif);
+  font-size: 20px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+
+.gs-box > * + * {
+  margin-top: 10px;
+}
+
+.gs-box ol {
+  padding-left: 20px;
+}
+
+.gs-box li + li {
+  margin-top: 6px;
+}
+
+.gs-more {
+  padding: 14px 18px;
+}
+
+.gs-more summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.gs-more > * + * {
+  margin-top: 10px;
+}
+
+.gs-command {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.gs .gs-command pre {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 6px;
+  background: var(--gs-soft);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.gs .gs-command pre code {
+  padding: 0;
+  background: none;
+  font-family: var(--gs-mono);
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+
+@media (max-width: 560px) {
+  .gs-os {
+    gap: 8px;
+  }
+
+  .gs .gs-os button {
+    padding: 14px 12px;
+  }
+
+  .gs-os-name {
+    font-size: 20px;
+  }
+
+  .gs-os-note {
+    font-size: 12px;
+  }
+
+  .gs-step {
+    grid-template-columns: 30px minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  .gs-num {
+    width: 30px;
+    height: 30px;
+    font-size: 15px;
+  }
+
+  .gs-step-title {
+    font-size: 23px;
+  }
+
+  .gs-command {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

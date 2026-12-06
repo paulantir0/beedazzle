@@ -49,7 +49,7 @@ const TROUBLE: { sign: string; fix: ReactNode }[] = [
 
 export function Docs() {
   useEffect(() => {
-    setTitle('Get set up')
+    setTitle('Get started')
     // Arriving from the landing with a #section: the router doesn't scroll there by itself.
     const id = decodeURIComponent(window.location.hash.slice(1))
     if (id) document.getElementById(id)?.scrollIntoView()
@@ -76,14 +76,14 @@ export function Docs() {
 
       <div className="docs-head">
         <p className="docs-eyebrow">Docs</p>
-        <h1 className="docs-title">Get set up</h1>
+        <h1 className="docs-title">Get started</h1>
         <p className="docs-sub">
-          Get the app, add the extension, ask for a change.
+          Uses your signed-in Claude Code or Codex. No account or API key needed.
         </p>
       </div>
 
       <div className="docs-grid docs-one">
-        <DocsContent />
+        <DocsContent startTitle={false} />
       </div>
 
       <footer className="docs-foot">
@@ -110,43 +110,13 @@ function CopyLine({ text, name, note }: { text: string; name?: string; note?: st
   )
 }
 
-function Keys({ keys }: { keys: string[] }) {
-  return (
-    <span className="docs-keys">
-      {keys.map((k) => (
-        <kbd key={k} className="kbd">
-          {k}
-        </kbd>
-      ))}
-    </span>
-  )
-}
-
-/** The whole setup guide, on the landing and on /docs. */
-export function DocsContent() {
+/** The whole setup guide, on the landing and on /docs (which has its own "Get started" heading). */
+export function DocsContent({ startTitle = true }: { startTitle?: boolean }) {
   return (
         <div className="docs-body">
           {/* ---- install ---- */}
-          <section className="docs-sec" id="install" aria-labelledby="install-mac-title">
-            <Installation />
-          </section>
-
-          {/* ---- ask ---- */}
-          <section className="docs-sec" id="ask" aria-labelledby="ask-title">
-            <h2 id="ask-title" className="docs-h2">
-              Ask for a change
-            </h2>
-            <div className="docs-tile">
-              <ol className="docs-steps">
-                <li>
-                  On any page, press <Keys keys={['Ctrl', 'Shift', 'K']} /> (<Keys keys={['⌘', 'Shift', 'K']} /> on a Mac), or click the bee in Chrome’s toolbar.
-                </li>
-                <li>
-                  Type what to change and press <Keys keys={['Enter']} />. Try “make this page dark” or “hide the sidebar”.
-                </li>
-                <li>The page changes, and stays changed on every visit. Use <b>Undo</b> or the mod’s switch to turn it off.</li>
-              </ol>
-            </div>
+          <section className="docs-sec" id="install" {...(startTitle ? { 'aria-labelledby': 'install-title' } : { 'aria-label': 'Get started' })}>
+            <Installation title={startTitle} />
           </section>
 
           {/* ---- connect ---- */}
