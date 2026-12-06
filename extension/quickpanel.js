@@ -3,8 +3,9 @@
 // behind the site name at the top.
 import { activeTab, editable, modsFor, setEnabled, deleteMod, undoLatest } from './actions.js';
 import { companionFetch } from './companion.js';
-import { userScriptsOn } from './shared.js';
+import { userScriptsOn, openChat, forgetChat } from './shared.js';
 import { Dictation } from './dictate.js';
+import { renderMarkdown } from './markdown.js';
 
 const $ = (id) => document.getElementById(id);
 const DEFAULT_API = 'https://api.beedazzle.app';
@@ -22,7 +23,9 @@ let status = {}; // the background's connection status
 let account = {}; // sign-in in progress, from the background
 let signedIn = false;
 let log = [];
-const ui = { open: new Set(), more: new Set(), busySince: 0, pairCode: null, connecting: false, dictation: null, waitingForMic: false, drawn: '', scripts: userScriptsOn(), openedScripts: false };
+let chats = []; // kept chats, newest first (shared.js)
+let chatId = ''; // the open one
+const ui = { open: new Set(), busySince: 0, pairCode: null, connecting: false, dictation: null, waitingForMic: false, drawn: '', jump: false, scripts: userScriptsOn(), openedScripts: false };
 
 const hostOf = (tab) => (editable(tab) && /^https?:/.test(tab?.url) ? new URL(tab.url).hostname.replace(/^www\./, '') : null);
 const showError = (e) => { $('error').textContent = e ? String(e.message || e) : ''; };
@@ -36,11 +39,13 @@ const el = (tag, cls, text) => {
 async function refresh() {
   current = await activeTab();
   const [session, local] = await Promise.all([
-    chrome.storage.session.get(['bridgeStatus', 'agentLog', 'account']),
-    chrome.storage.local.get(['accountToken']),
+    chrome.storage.session.get(['bridgeStatus', 'agentLog', 'account', 'chatId']),
+    chrome.storage.local.get(['accountToken', 'chats']),
   ]);
   status = session.bridgeStatus || {};
   log = session.agentLog || [];
+  chatId = session.chatId || '';
+  chats = Array.isArray(local.chats) ? local.chats : [];
   account = session.account || {};
   signedIn = !!local.accountToken;
   if (status.busy && !ui.busySince) ui.busySince = Date.now();
@@ -48,6 +53,7 @@ async function refresh() {
   if (status.connected) ui.pairCode = null;
   renderHeader();
   renderThread();
+  renderChats();
   renderDock();
   if (!$('site-menu').hidden) await renderMods();
 }
@@ -132,7 +138,7 @@ function toolGroup(g) {
 }
 
 function renderThread(force = false) {
-  const key = JSON.stringify([log, [...ui.open], [...ui.more]]);
+  const key = JSON.stringify([log, [...ui.open]]);
   const thread = $('thread');
   if (!force && key === ui.drawn) return renderWorking();
   ui.drawn = key;
@@ -141,22 +147,61 @@ function renderThread(force = false) {
   for (const item of groups()) {
     if (item.type === 'tools') { nodes.push(toolGroup(item)); continue; }
     const kind = item.type === 'user' ? 'user' : item.type === 'reply' ? 'reply' : 'notice';
-    const msg = el('div', `msg ${kind}`, item.text);
+    const msg = el('div', `msg ${kind}`, kind === 'reply' ? null : item.text);
+    if (kind === 'reply') msg.append(renderMarkdown(item.text));
     nodes.push(msg);
-    const long = kind === 'reply' && (item.text.length > 700 || item.text.split('\n').length > 9);
-    if (long) {
-      const more = ui.more.has(item.id);
-      msg.classList.toggle('clamp', !more);
-      const button = el('button', 'more', more ? 'Show less' : 'Show more');
-      button.type = 'button';
-      button.addEventListener('click', () => { more ? ui.more.delete(item.id) : ui.more.add(item.id); renderThread(true); });
-      nodes.push(button);
-    }
   }
   $('log').replaceChildren(...nodes);
   $('empty').hidden = nodes.length > 0 || !!status.busy;
   renderWorking();
-  if (atBottom && !force) thread.scrollTop = thread.scrollHeight;
+  if ((atBottom && !force) || ui.jump) thread.scrollTop = thread.scrollHeight;
+  ui.jump = false;
+}
+
+// ---------- kept chats ----------
+
+const ago = (t) => {
+  const s = (Date.now() - t) / 1000;
+  if (s < 60) return 'now';
+  if (s < 3600) return `${Math.floor(s / 60)}m`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h`;
+  if (s < 7 * 86400) return `${Math.floor(s / 86400)}d`;
+  return new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+};
+
+function chatRow(chat, removable) {
+  const row = el('div', `chat${chat.id === chatId ? ' on' : ''}`);
+  const open = el('button', 'open');
+  open.type = 'button';
+  // A reply lands in the open chat, so chats don't switch while the agent works.
+  open.disabled = !!status.busy;
+  if (status.busy) open.title = 'Wait for the agent to finish';
+  open.append(el('span', 'title', chat.title), el('span', 'meta', [chat.host, ago(chat.at)].filter(Boolean).join(' · ')));
+  open.addEventListener('click', () => {
+    closeMenus();
+    showError('');
+    ui.open.clear();
+    ui.jump = true;
+    openChat(chat.id).catch(showError);
+  });
+  row.append(open);
+  if (removable) {
+    const remove = el('button', 'remove');
+    remove.type = 'button';
+    remove.title = 'Delete';
+    remove.setAttribute('aria-label', `Delete “${chat.title}”`);
+    remove.innerHTML = ICON.cross;
+    remove.addEventListener('click', () => forgetChat(chat.id).catch(showError));
+    row.append(remove);
+  }
+  return row;
+}
+
+function renderChats() {
+  $('history-menu').replaceChildren(el('p', 'menu-title', 'Chats'), ...(chats.length ? chats.map((c) => chatRow(c, true)) : [el('p', 'none', 'No chats yet.')]));
+  const recent = chats.filter((c) => c.id !== chatId).slice(0, 4);
+  $('recent').hidden = !recent.length;
+  $('recent-list').replaceChildren(...recent.map((c) => chatRow(c, false)));
 }
 
 function renderWorking() {
@@ -358,7 +403,7 @@ function grow() {
 
 // ---------- menus ----------
 
-const MENUS = [['site', 'site-menu'], ['me', 'me-menu'], ['agent', 'agent-menu']];
+const MENUS = [['site', 'site-menu'], ['history', 'history-menu'], ['me', 'me-menu'], ['agent', 'agent-menu']];
 function closeMenus(except) {
   for (const [button, menu] of MENUS) {
     if (button === except) continue;
@@ -449,8 +494,7 @@ setInterval(() => { if (userScriptsOn() !== ui.scripts) renderDock(); }, 2000);
 $('new-chat').addEventListener('click', () => {
   showError('');
   ui.open.clear();
-  ui.more.clear();
-  chrome.storage.session.set({ agentLog: [] }).catch(showError);
+  openChat().catch(showError);
 });
 
 $('undo').addEventListener('click', () => undoLatest(current).then((r) => { if (r.isError) throw new Error(r.content); return refresh(); }).catch(showError));

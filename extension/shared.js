@@ -116,13 +116,54 @@ export function updateCSS(id, css) {
   return { ok: true };
 }
 
-// The local-agent chat, kept in session storage so the panel can show what happened while it
-// was closed. Entries: { id, type: 'user' | 'tool' | 'reply' | 'notice', text, state? }.
+// The open chat, kept in session storage (agentLog, under chatId) so the panel can show what happened
+// while it was closed. Entries: { id, type: 'user' | 'tool' | 'reply' | 'notice', text, state?, host? }.
+// Every chat is also kept in local storage (chats, newest first), so a new chat or a browser restart
+// doesn't lose it: { id, title, host, at, log }.
+const CHATS_KEPT = 30;
+const LOG_KEPT = 200;
+export const newChatId = () => `chat-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+
 export async function editLog(fn) {
   return navigator.locks.request('beedazzle-log', async () => {
-    const { agentLog = [] } = await chrome.storage.session.get('agentLog');
+    const { agentLog = [], chatId } = await chrome.storage.session.get(['agentLog', 'chatId']);
     fn(agentLog);
-    await chrome.storage.session.set({ agentLog: agentLog.slice(-200) });
+    const id = chatId || newChatId();
+    await chrome.storage.session.set({ agentLog: agentLog.slice(-LOG_KEPT), chatId: id });
+    await keepChat(id, agentLog);
+  });
+}
+
+async function keepChat(id, log) {
+  const first = log.find((e) => e.type === 'user');
+  if (!first) return;
+  const { chats = [] } = await chrome.storage.local.get('chats');
+  const chat = { id, title: first.text.slice(0, 160), host: first.host || '', at: Date.now(), log: log.slice(-LOG_KEPT) };
+  let kept = [chat, ...chats.filter((c) => c.id !== id)].slice(0, CHATS_KEPT);
+  // Storage is full: drop the oldest chats until it fits.
+  for (;;) {
+    try { return await chrome.storage.local.set({ chats: kept }); } catch (e) {
+      if (kept.length <= 1) throw e;
+      kept = kept.slice(0, Math.ceil(kept.length / 2));
+    }
+  }
+}
+
+// Opens a kept chat, or a new one with no id; the open chat stays kept.
+export async function openChat(id) {
+  return navigator.locks.request('beedazzle-log', async () => {
+    const [{ chats = [] }, { agentLog = [], chatId }] = await Promise.all([chrome.storage.local.get('chats'), chrome.storage.session.get(['agentLog', 'chatId'])]);
+    if (agentLog.length) await keepChat(chatId || newChatId(), agentLog);
+    const chat = id && chats.find((c) => c.id === id);
+    await chrome.storage.session.set({ agentLog: chat ? chat.log : [], chatId: chat ? chat.id : newChatId() });
+  });
+}
+
+export async function forgetChat(id) {
+  return navigator.locks.request('beedazzle-log', async () => {
+    const [{ chats = [] }, { chatId }] = await Promise.all([chrome.storage.local.get('chats'), chrome.storage.session.get('chatId')]);
+    await chrome.storage.local.set({ chats: chats.filter((c) => c.id !== id) });
+    if (id === chatId) await chrome.storage.session.set({ agentLog: [], chatId: newChatId() });
   });
 }
 

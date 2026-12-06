@@ -9,13 +9,17 @@ export class DictationError extends Error {
 
 async function ticketFor(api, token) {
   let res;
-  try {
-    res = await fetch(`${api}/v1/dictation/ticket`, {
-      method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-      body: JSON.stringify({ language: 'multi' }), signal: AbortSignal.timeout(10000), cache: 'no-store',
-    });
-  } catch {
-    throw new DictationError('BeeDazzle can’t be reached. Check your connection and try again.', 'offline');
+  // A dropped connection (Chrome reusing a stale one, often) gets one more try before it's an error.
+  for (let attempt = 0; !res; attempt++) {
+    try {
+      res = await fetch(`${api}/v1/dictation/ticket`, {
+        method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+        body: JSON.stringify({ language: 'multi' }), signal: AbortSignal.timeout(10000), cache: 'no-store',
+      });
+    } catch {
+      if (attempt) throw new DictationError('BeeDazzle can’t be reached. Check your connection and try again.', 'offline');
+      await new Promise((r) => setTimeout(r, 400));
+    }
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok || typeof data.ticket !== 'string') throw new DictationError(data.error || `BeeDazzle refused dictation (${res.status}).`, data.code || '');

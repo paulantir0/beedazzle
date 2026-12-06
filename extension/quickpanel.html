@@ -10,6 +10,10 @@
     </div>
   </div>
   <span class="grow"></span>
+  <div class="pop">
+    <button type="button" class="icon" id="history" title="Chats" aria-label="Chats" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.6 9.5A5.5 5.5 0 1 0 3.9 4.3"/><path d="M3.5 1.8v2.8h2.8"/><path d="M8 5.2V8l2 1.4"/></svg></button>
+    <div class="menu right chats" id="history-menu" hidden></div>
+  </div>
   <button type="button" class="icon" id="new-chat" title="New chat" aria-label="New chat"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></button>
   <div class="pop">
     <button type="button" class="me" id="me" title="Account" aria-haspopup="true" aria-expanded="false"><img src="icons/cat-bee.png" alt="Account"></button>
@@ -22,7 +26,7 @@
 </header>
 
 <main id="thread">
-  <div class="empty" id="empty"><img src="icons/cat-bee.png" alt=""></div>
+  <div class="empty" id="empty"><img src="icons/cat-bee.png" alt=""><div class="recent" id="recent" hidden><p>Recent chats</p><div id="recent-list"></div></div></div>
   <div id="log" aria-live="polite"></div>
   <div class="working" id="working" hidden><span class="pixels" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span class="shimmer">Working</span><span class="elapsed" id="elapsed"></span></div>
 </main>

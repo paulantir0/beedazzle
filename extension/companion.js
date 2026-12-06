@@ -63,9 +63,21 @@ export async function companionLoop({ status, reply, tool }) {
     }
   } finally { polling = false; }
 }
+function earlier(log) {
+  const pairs = [];
+  for (const e of log) {
+    if (e.type === 'user') pairs.push({ request: e.text, reply: '' });
+    else if (e.type === 'reply' && pairs.length && !pairs.at(-1).reply) pairs.at(-1).reply = e.text;
+  }
+  pairs.pop(); // the request being sent now
+  return pairs.filter((p) => p.reply).slice(-4).map((p) => ({ request: p.request.slice(0, 2000), reply: p.reply.slice(0, 4000) }));
+}
 export async function companionChat(text, tab) {
   tab ||= await activeTab('focused');
   if (!editable(tab)) throw new Error('Open a website first.');
-  await companionFetch('/ext/chat', { text, tab_id: tab.id, url: tab.url, title: tab.title });
+  // The chat's id and its earlier requests and replies: the app remembers each chat apart, and a chat
+  // opened again after the app restarted still has what was said.
+  const { chatId, agentLog = [] } = await chrome.storage.session.get(['chatId', 'agentLog']);
+  await companionFetch('/ext/chat', { text, tab_id: tab.id, url: tab.url, title: tab.title, ...(chatId ? { chat: chatId, earlier: earlier(agentLog) } : {}) });
   return { ok: true, agentListening: true };
 }

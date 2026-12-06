@@ -140,10 +140,10 @@ async function ask(target, text, agentName, files = [], model, effort) {
   }
   catch (e) { if (job === current) job = null; emitStatus(); throw e; }
   if (controller.signal.aborted) { attachments.release(current.attachmentBatch); if (job === current) job = null; emitStatus(); throw new Error('Request cancelled.'); }
-  const history = conversations.get(target.key) || [];
-  const prompt = `Target: ${JSON.stringify(target)}\nRecent requests and replies: ${JSON.stringify(history)}\n${target.kind === 'browser' ? BROWSER_INSTRUCTIONS : ''}\n${current.nativeContext ? JSON.stringify(current.nativeContext) : ''}\nUser request: ${text}\nAttached files: ${JSON.stringify(attachments.list(current.attachmentBatch))}`;
+  const memory = target.memory || target.key, history = conversations.get(memory) || [];
+  const prompt = `Target: ${JSON.stringify({ ...target, memory: undefined })}\nRecent requests and replies: ${JSON.stringify(history)}\n${target.kind === 'browser' ? BROWSER_INSTRUCTIONS : ''}\n${current.nativeContext ? JSON.stringify(current.nativeContext) : ''}\nUser request: ${text}\nAttached files: ${JSON.stringify(attachments.list(current.attachmentBatch))}`;
   runAgent(agent, { url: `http://127.0.0.1:${PORT}/mcp`, token, prompt, jobsDir: path.join(dataDir, 'jobs'), signal: controller.signal, ...(validModel(model) ? { model } : {}), ...(validEffort(effort) ? { effort } : {}), onProgress: phase => { if (job === current) current.progress.stage(phase); } }).then(reply => {
-    conversations.set(target.key, [...history, { request: text, reply }].slice(-4)); publish(target, reply, false, current.progress.steps());
+    conversations.set(memory, [...history, { request: text, reply }].slice(-4)); publish(target, reply, false, current.progress.steps());
   }, e => publish(target, e.message, true, current.progress.steps())).finally(() => { attachments.release(current.attachmentBatch); if (job === current) job = null; emitStatus(); });
 }
 
@@ -201,7 +201,13 @@ const server = http.createServer(async (req, res) => {
       if (origin === 'null') throw new Error('The companion currently supports HTTP and HTTPS websites.');
       // The agent picked in the extension, with the model and thinking level picked for it there.
       const agent = agents.find(a => a.name === state.agent && a.ready) || agents.find(a => a.ready), choice = agent ? choiceOf(agent.name) : {};
-      await ask({ kind: 'browser', key: `browser:${body.tab_id}:${origin}`, tabId: body.tab_id, origin, title: String(body.title || '').slice(0, 200) }, body.text, agent?.name, [], choice.model, choice.effort);
+      // Each of the panel's chats has its own memory of earlier requests; an older extension sends no chat.
+      const chat = typeof body.chat === 'string' && /^[\w-]{1,64}$/.test(body.chat) ? body.chat : '';
+      if (chat && !conversations.has(`chat:${chat}`) && Array.isArray(body.earlier)) {
+        const earlier = body.earlier.filter(p => typeof p?.request === 'string' && typeof p?.reply === 'string').slice(-4).map(p => ({ request: p.request.slice(0, 2000), reply: p.reply.slice(0, 4000) }));
+        if (earlier.length) conversations.set(`chat:${chat}`, earlier);
+      }
+      await ask({ kind: 'browser', key: `browser:${body.tab_id}:${origin}`, tabId: body.tab_id, origin, title: String(body.title || '').slice(0, 200), ...(chat ? { memory: `chat:${chat}` } : {}) }, body.text, agent?.name, [], choice.model, choice.effort);
       return json(res, 200, { ok: true });
     }
     // The extension's agent picker: the agent is the same choice as the app's own; the model and thinking

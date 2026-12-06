@@ -505,6 +505,23 @@ test('kept launchers: menu and login entries open the app with its port; forget 
   } finally { await w.done(); }
 });
 
+test('Discord starts from its menu entry, so a wrapper the user put there still runs', async () => {
+  const w = await world({ running: false });
+  try {
+    const wrap = w.p('home/.local/bin/discord-wrap'), discord = w.p('opt/discord/Discord');
+    await w.put(wrap, `#!/bin/sh\nexec ${discord} --gpu "$@"\n`, 0o755);
+    await w.put(w.p('home/.local/share/applications/discord.desktop'), entry({ Type: 'Application', Name: 'Discord', Exec: `${wrap} --url -- %u`, StartupWMClass: 'discord' }));
+    const a = w.make();
+    w.spawnHook = argv => w.procs.add(4600, discord, [discord + ' --gpu ' + argv.slice(1).join(' ')], { start: 300 });
+    assert.equal((await a.launch({ app: 'discord', expectedPID: 0, port: 9600 })).pid, 4600);
+    w.spawnHook = null;
+    await w.procs.remove(4600);
+    await a.focus('discord', { port: 9601 });
+    await a.focus('discord');
+    assert.deepEqual(w.spawned.map(s => s.argv), [[wrap, '--url', ...FLAGS(9600), '--'], [wrap, '--url', ...FLAGS(9601), '--'], [wrap, '--url', '--']]);
+  } finally { await w.done(); }
+});
+
 test('Discord stays Discord: its desktop entry becomes the discord item, synthesized when it has none', async () => {
   const w = await world({ running: false });
   try {

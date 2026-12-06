@@ -158,13 +158,13 @@ export function createAdapter({
       const knownInstalls = await Promise.all(['discord', 'notion'].map(async app => [app, await installs(app)]));
       const mapped = new Map(), kept = [], seen = new Set();
       for (const r of records) {
-        let app = null;
+        let app = null, matched = null;
         for (const [k, list] of knownInstalls) for (const inst of list) {
           if (app) break;
           if ((r.kind === 'snap' && inst.snap && r.snap === inst.snap) || (r.kind === 'flatpak' && inst.flatpak && r.flatpak === inst.flatpak) || r.id === inst.id
-            || (r.binary && await inst.owns(r.binary, 0).catch(() => false))) app = k;
+            || (r.binary && await inst.owns(r.binary, 0).catch(() => false))) { app = k; matched = inst.id; }
         }
-        if (app) { if (!mapped.has(app)) mapped.set(app, r); continue; }
+        if (app) { if (!mapped.has(app)) mapped.set(app, Object.assign(r, { installId: matched })); continue; }
         // BeeDazzle itself, and a second entry for the same app under the same name.
         const key = r.name.toLowerCase() + '\0' + r.id;
         if (r.name === 'BeeDazzle' || seen.has(key)) continue;
@@ -176,6 +176,14 @@ export function createAdapter({
       return catalog;
     })().finally(() => { scanning = null; });
     return scanning;
+  }
+  // Discord's menu entry, when it starts the same install: BeeDazzle starts the app with its command,
+  // so a wrapper the user put there (a script adding GPU flags, say) still runs, and the desktop
+  // tracks the window as that entry's app.
+  async function entryFor(app, install) {
+    if (isAppId(app)) return null;
+    const r = (await catalogue()).mapped.get(app);
+    return r && !r.shell && r.installId === install.id ? r : null;
   }
   async function installsOf(app) {
     if (!isAppId(app)) return installs(app);
@@ -330,8 +338,8 @@ export function createAdapter({
       }
       // Its own launcher (the desktop entry's Exec, flatpak run, the snap's command) with only
       // the two debugging flags added.
-      const flag = `--remote-debugging-port=${port}`;
-      launchApp(install.debug ? install.debug(port) : [...install.command, ...debugFlags(port)], install.cwd);
+      const flag = `--remote-debugging-port=${port}`, entry = await entryFor(app, install);
+      launchApp(entry ? entry.debug(port) : install.debug ? install.debug(port) : [...install.command, ...debugFlags(port)], entry ? entry.cwd : install.cwd);
       const until = now() + START_WAIT;
       while (now() < until) {
         const list = await processes(install.needle ?? null);
@@ -347,7 +355,8 @@ export function createAdapter({
       if (!found) throw fail(isAppId(app) ? 'Install the app first.' : `Install ${name(app)} first.`);
       if (found.running) return; // Linux desktops don't let one app raise another's window reliably.
       const install = found.install, debug = Number.isInteger(port) && port >= 1024 && port <= 65535 && (!isAppId(app) || install.engine);
-      launchApp(debug ? (install.debug ? install.debug(port) : [...install.command, ...debugFlags(port)]) : install.start ? install.start() : install.command, install.cwd);
+      const run = (await entryFor(app, install)) || install;
+      launchApp(debug ? (run.debug ? run.debug(port) : [...run.command, ...debugFlags(port)]) : run.start ? run.start() : run.command, run.cwd);
     },
     launcher,
     async metadata(app) {

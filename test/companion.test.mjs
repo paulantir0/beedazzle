@@ -186,8 +186,8 @@ test('the extension picks a model and thinking level per agent; its requests lau
 const fs = require('fs'), path = require('path'), a = process.argv.slice(2);
 if (a[0] === 'login' && a[1] === 'status') { console.log('Logged in using ChatGPT'); process.exit(0); }
 if (a[0] === 'auth' && a[1] === 'status') { console.log(JSON.stringify({ loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty' })); process.exit(0); }
-fs.appendFileSync(process.env.FAKE_AGENT_LOG, JSON.stringify({ name: path.basename(process.argv[1]), args: a }) + '\\n');
-process.stdin.resume(); process.stdin.on('end', () => { const i = a.indexOf('--output-last-message'); if (i >= 0) fs.writeFileSync(a[i + 1], 'Done.'); else process.stdout.write('Done.'); });
+let input = ''; process.stdin.on('data', (d) => { input += d; });
+process.stdin.on('end', () => { fs.appendFileSync(process.env.FAKE_AGENT_LOG, JSON.stringify({ name: path.basename(process.argv[1]), args: a, input }) + '\\n'); const i = a.indexOf('--output-last-message'); if (i >= 0) fs.writeFileSync(a[i + 1], 'Done.'); else process.stdout.write('Done.'); });
 `;
   for (const name of ['claude', 'codex']) await fs.writeFile(path.join(bin, name), fake, { mode: 0o700 });
   const port = await new Promise((resolve, reject) => { const probe = net.createServer().once('error', reject).listen(0, '127.0.0.1', () => { const { port } = probe.address(); probe.close(() => resolve(port)); }); });
@@ -235,9 +235,9 @@ process.stdin.resume(); process.stdin.on('end', () => { const i = a.indexOf('--o
     throw new Error('The agent was not launched. ' + errors.slice(-2000));
   };
   // Sends a request as the panel does, and waits for the reply and for the companion to be free again.
-  const chat = async (n) => {
+  const chat = async (n, extra = {}) => {
     const from = messages.length;
-    assert.equal((await ext('/ext/chat', { text: 'Make the links blue', tab_id: 7, url: 'https://example.com/page', title: 'Example page' })).ok, true);
+    assert.equal((await ext('/ext/chat', { text: 'Make the links blue', tab_id: 7, url: 'https://example.com/page', title: 'Example page', ...extra })).ok, true);
     const launch = await launched(n);
     const reply = await wait((m) => m.type === 'reply' && messages.indexOf(m) >= from);
     assert.deepEqual([reply.text, reply.error], ['Done.', false]);
@@ -299,6 +299,22 @@ process.stdin.resume(); process.stdin.on('end', () => { const i = a.indexOf('--o
     launch = await chat(3);
     assert.equal(launch.args[launch.args.indexOf('--model') + 1], 'gpt-test-mini');
     assert(launch.args.includes('model_reasoning_effort="medium"'));
+
+    // Each of the panel's chats remembers its own requests, and a chat opened again after a restart
+    // brings what was said in it (only well-formed pairs).
+    const recent = (input) => JSON.parse(input.match(/^Recent requests and replies: (.*)$/m)[1]);
+    launch = await chat(4, { chat: 'chat-one' });
+    assert.deepEqual(recent(launch.input), []);
+    assert.doesNotMatch(launch.input, /chat-one|"memory"/);
+    launch = await chat(5, { chat: 'chat-one' });
+    assert.deepEqual(recent(launch.input), [{ request: 'Make the links blue', reply: 'Done.' }]);
+    launch = await chat(6, { chat: 'chat-two', earlier: [{ request: 'Hide the banner', reply: 'Hidden.' }, { request: 5, reply: 'Not a request' }, null] });
+    assert.deepEqual(recent(launch.input), [{ request: 'Hide the banner', reply: 'Hidden.' }]);
+    launch = await chat(7, { chat: 'chat-one', earlier: [{ request: 'Something else', reply: 'Ignored: the app remembers this chat.' }] });
+    assert.equal(recent(launch.input).length, 2);
+    // Not an id: the tab's own memory, which has the one request sent without a chat since the restart.
+    launch = await chat(8, { chat: '../not an id' });
+    assert.equal(recent(launch.input).length, 1);
   } finally {
     await stop();
     await fs.rm(dir, { recursive: true, force: true });

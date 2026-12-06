@@ -312,7 +312,8 @@ async function sendChat(text, tab) {
   const { pageErrors = [] } = await chrome.storage.session.get('pageErrors');
   await chrome.storage.session.set({ pageErrors: [] });
   const errors = pageErrors.map((e) => `${e.modName} on ${e.url}: ${e.message}`);
-  await editLog((log) => log.push({ id: `user-${Date.now()}`, type: 'user', text }));
+  const host = /^https?:/.test(tab.url || '') ? new URL(tab.url).hostname.replace(/^www\./, '') : '';
+  await editLog((log) => log.push({ id: `user-${Date.now()}`, type: 'user', text, ...(host ? { host } : {}) }));
   lastAskTab = tab.id;
   const s = await settings();
   if (s.mode === 'companion') return companionChat(text, tab);
