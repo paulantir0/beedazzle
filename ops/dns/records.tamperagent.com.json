@@ -1,9 +1,0 @@
-{
-  "domain": "tamperagent.com",
-  "ttl": 600,
-  "records": [
-    { "type": "A", "name": "", "content": "100.28.148.113", "note": "AWS Lightsail tamperagent-prod (us-east-1), Caddy serves the site" },
-    { "type": "A", "name": "api", "content": "100.28.148.113", "note": "Same server: API, MCP and the browser relay" },
-    { "type": "CNAME", "name": "www", "content": "tamperagent.com", "note": "Caddy redirects www to the apex" }
-  ]
-}

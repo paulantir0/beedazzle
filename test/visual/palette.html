@@ -39,7 +39,7 @@
       getURL: (p) => `../../extension/${p}`,
       onMessage: { addListener: (f) => listeners.push(f) },
       sendMessage: async (msg) => {
-        if (msg.type === 'tamperagent-palette-state') {
+        if (msg.type === 'beedazzle-palette-state') {
           return {
             mode: 'cloud',
             status: { linked: true, connected: true, agentListening: true, email: 'demo@example.com' },
@@ -50,8 +50,8 @@
             ],
           };
         }
-        if (msg.type === 'tamperagent-chat') {
-          setTimeout(() => listeners.forEach((f) => f({ type: 'tamperagent-reply', text: 'Done. Headlines now use the same font as the body, and it will stay that way on this site.' })), 900);
+        if (msg.type === 'beedazzle-chat') {
+          setTimeout(() => listeners.forEach((f) => f({ type: 'beedazzle-reply', text: 'Done. Headlines now use the same font as the body, and it will stay that way on this site.' })), 900);
           return { ok: true, agentListening: true };
         }
         return { ok: true };

@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
-# Resend setup for BeeDazzle (beedazzle.app; DOMAIN=tamperagent.com for the old one). Never prints API keys.
+# Resend setup for BeeDazzle (beedazzle.app). Never prints API keys.
 #
 #   ops/email/setup-resend.sh          add/get the domain, turn tracking off, create the sending key,
 #                                      write ops/email/dns-records.json
 #   ops/email/setup-resend.sh verify   ask Resend to re-check DNS and print the domain status
 #
-# Needs a FULL-ACCESS Resend key in ~/.config/tamperagent/resend-admin.env:
+# Needs a FULL-ACCESS Resend key in ~/.config/beedazzle/resend-admin.env:
 #   RESEND_ADMIN_KEY=re_...
-# Writes the sending-only key for the server to ~/.config/tamperagent/resend.env (mode 600):
+# Writes the sending-only key for the server to ~/.config/beedazzle/resend.env (mode 600):
 #   RESEND_API_KEY=re_...
 set -euo pipefail
 
 DOMAIN=${DOMAIN:-beedazzle.app}
 REGION=${REGION:-us-east-1}
 KEY_NAME=${KEY_NAME:-beedazzle-api}
-CFG=${XDG_CONFIG_HOME:-$HOME/.config}/tamperagent
+CFG=${XDG_CONFIG_HOME:-$HOME/.config}/beedazzle
 ADMIN_ENV=$CFG/resend-admin.env
 OUT_ENV=${OUT_ENV:-$CFG/resend-beedazzle.env}
 HERE=$(cd "$(dirname "$0")" && pwd)

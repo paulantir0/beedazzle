@@ -6,7 +6,7 @@ import { layout, sendEmail } from './email.js';
 import { cookie, fail, parseCookies } from './http.js';
 import { clip, newId, newSecret, now, sha256 } from './util.js';
 
-export const SESSION_COOKIE = 'ta_session';
+export const SESSION_COOKIE = 'bd_session';
 const EMAIL_RE = /^[^\s@<>()",;:]{1,64}@[a-z0-9-]+(\.[a-z0-9-]+)+$/i;
 
 export function createAuth({ h, sec, limit }) {

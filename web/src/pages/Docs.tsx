@@ -32,7 +32,7 @@ export const DOC_TOC: { id: string; label: string; sub?: boolean }[] = [
 
 // What the setup prompt writes for each agent (server/src/tokens.js). The token is a stand-in, so
 // these are shown, not copied: Connect in the dashboard hands out the same thing with a real token.
-const TOKEN = 'ta_agent_…'
+const TOKEN = 'bd_agent_…'
 
 const AGENTS: { id: string; name: string; text: ReactNode; where: string; code: string }[] = [
   {

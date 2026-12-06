@@ -131,7 +131,7 @@ export function createOAuth({ h, sec, limit }) {
       u.searchParams.set('error', 'access_denied');
       return { redirect: u.toString() };
     }
-    const code = newSecret('ta_code');
+    const code = newSecret('bd_code');
     h.run(`INSERT INTO oauth_codes (code_hash, request_id, client_id, user_id, redirect_uri, code_challenge, scopes, expires_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, sha256(code), r.id, r.client_id, user.id, r.redirect_uri, r.code_challenge, r.scopes, now() + 120_000);
     sec.record(user.id, { action: 'oauth_authorized', ip, actor, target: r.client_name, detail: { scopes: JSON.parse(r.scopes) }, ua });
@@ -141,8 +141,8 @@ export function createOAuth({ h, sec, limit }) {
 
   function issue(grantId) {
     const t = now();
-    const access = newSecret('ta_oauth');
-    const refresh = newSecret('ta_refresh');
+    const access = newSecret('bd_oauth');
+    const refresh = newSecret('bd_refresh');
     h.run('INSERT INTO oauth_tokens (token_hash, grant_id, kind, created_at, expires_at) VALUES (?, ?, ?, ?, ?)', sha256(access), grantId, 'access', t, t + LIMITS.oauthAccessSeconds * 1000);
     h.run('INSERT INTO oauth_tokens (token_hash, grant_id, kind, created_at, expires_at) VALUES (?, ?, ?, ?, ?)', sha256(refresh), grantId, 'refresh', t, t + LIMITS.oauthRefreshDays * 86_400_000);
     const g = h.get('SELECT scopes FROM oauth_grants WHERE id = ?', grantId);

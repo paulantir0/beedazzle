@@ -7,11 +7,11 @@ keep that control in the owner's hands, make every use of it visible, and make i
 
 | Credential | Looks like | Stored as | Can |
 |---|---|---|---|
-| Dashboard session | `ta_session` cookie (HttpOnly, Secure, SameSite=Lax, 30 days) | SHA-256 hash | Use the dashboard: see activity, create and revoke tokens, approve browsers and connectors |
-| Agent token | `ta_agent_` + 40 random characters | SHA-256 hash, shown once | Call the MCP tools its permissions allow |
-| OAuth access token | `ta_oauth_…`, 1 hour | SHA-256 hash | Same, for connectors (Claude.ai, ChatGPT…) |
-| OAuth refresh token | `ta_refresh_…`, 30 days, single use | SHA-256 hash | Get a new access token; reusing an old one revokes the whole grant and emails the owner |
-| Browser token | `ta_browser_…` | SHA-256 hash | Connect one linked extension to the relay; can't call tools |
+| Dashboard session | `bd_session` cookie (HttpOnly, Secure, SameSite=Lax, 30 days) | SHA-256 hash | Use the dashboard: see activity, create and revoke tokens, approve browsers and connectors |
+| Agent token | `bd_agent_` + 40 random characters | SHA-256 hash, shown once | Call the MCP tools its permissions allow |
+| OAuth access token | `bd_oauth_…`, 1 hour | SHA-256 hash | Same, for connectors (Claude.ai, ChatGPT…) |
+| OAuth refresh token | `bd_refresh_…`, 30 days, single use | SHA-256 hash | Get a new access token; reusing an old one revokes the whole grant and emails the owner |
+| Browser token | `bd_browser_…` | SHA-256 hash | Connect one linked extension to the relay; can't call tools |
 
 Tokens are 40 base62 characters from the OS random generator (rejection-sampled, so unbiased).
 Agent tokens carry permissions: `read`, `act`, `mods`, `code` (run JavaScript, raw DevTools

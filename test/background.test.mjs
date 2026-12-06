@@ -19,7 +19,7 @@ const bridge = spawn(process.execPath, [path.join(root, 'bridge/server.mjs')], {
 await new Promise((resolve) => bridge.stdout.once('data', resolve));
 
 // ---------- the extension's scripts, pointed at that port ----------
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tamperagent-test-'));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beedazzle-test-'));
 fs.writeFileSync(path.join(dir, 'package.json'), '{"type":"module"}');
 fs.cpSync(path.join(root, 'extension', 'lib'), path.join(dir, 'lib'), { recursive: true });
 for (const f of fs.readdirSync(path.join(root, 'extension')).filter((f) => f.endsWith('.js'))) {
@@ -117,7 +117,7 @@ function J(x) {
 }
 
 // ---------- drive it like an agent ----------
-const client = new Client({ name: 'tamperagent-test', version: '0' });
+const client = new Client({ name: 'beedazzle-test', version: '0' });
 let failed = false;
 try {
   await client.connect(new StreamableHTTPClientTransport(new URL(`${BASE}/mcp`)));
@@ -158,7 +158,7 @@ try {
   assert.equal(r.text, 'Shown to the user.');
   step('reply reaches the extension');
 
-  const chat = await fetch(`${BASE}/ext/chat`, { method: 'POST', headers: { 'x-tamperagent-panel': '1' }, body: JSON.stringify({ text: 'make it blue', url: tab.url, title: tab.title, mods: [], errors: [] }) });
+  const chat = await fetch(`${BASE}/ext/chat`, { method: 'POST', headers: { 'x-beedazzle-panel': '1' }, body: JSON.stringify({ text: 'make it blue', url: tab.url, title: tab.title, mods: [], errors: [] }) });
   assert.equal(chat.status, 200);
   r = await call('wait_for_message', { timeout_seconds: 5 });
   assert.ok(r.text.includes('make it blue'), r.text);

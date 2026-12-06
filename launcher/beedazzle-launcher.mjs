@@ -8,7 +8,7 @@
 // sent from and BeeDazzle's browser tools, and nothing else on this computer: no shell, no files.
 // What it says at the end is shown in your BeeDazzle chat. One message at a time; the rest wait.
 //
-//   BEEDAZZLE_TOKEN=ta_agent_… node beedazzle-launcher.mjs
+//   BEEDAZZLE_TOKEN=bd_agent_… node beedazzle-launcher.mjs
 //
 // Options:
 //   --agent claude|codex|cursor|gemini   which agent to start (default: the first one installed, in that order)
@@ -30,19 +30,16 @@ import os from 'node:os';
 import path from 'node:path';
 
 const VERSION = '1.2.0';
-// BEEDAZZLE_* names, or the TAMPERAGENT_* ones from before the rename.
-const MCP_URL = process.env.BEEDAZZLE_MCP_URL || process.env.TAMPERAGENT_MCP_URL || 'https://api.beedazzle.app/mcp';
+const MCP_URL = process.env.BEEDAZZLE_MCP_URL || 'https://api.beedazzle.app/mcp';
 const TOKEN_FILE = path.join(os.homedir(), '.beedazzle', 'token');
-const OLD_TOKEN_FILE = path.join(os.homedir(), '.tamperagent', 'token');
 const TOKEN = (() => {
-  const fromEnv = process.env.BEEDAZZLE_TOKEN || process.env.TAMPERAGENT_TOKEN;
+  const fromEnv = process.env.BEEDAZZLE_TOKEN;
   if (fromEnv) return fromEnv.trim();
-  for (const file of [TOKEN_FILE, OLD_TOKEN_FILE]) {
-    try {
-      return fs.readFileSync(file, 'utf8').trim();
-    } catch {}
+  try {
+    return fs.readFileSync(TOKEN_FILE, 'utf8').trim();
+  } catch {
+    return '';
   }
-  return '';
 })();
 const WAIT_SECONDS = 240;
 
@@ -230,7 +227,7 @@ function runAgent(o, agent, message) {
     let err = '';
     const child = spawn(bin, args, {
       cwd: WORKDIR,
-      env: { ...process.env, BEEDAZZLE_TOKEN: TOKEN, BEEDAZZLE_MCP_URL: MCP_URL, TAMPERAGENT_TOKEN: TOKEN, TAMPERAGENT_MCP_URL: MCP_URL },
+      env: { ...process.env, BEEDAZZLE_TOKEN: TOKEN, BEEDAZZLE_MCP_URL: MCP_URL },
       stdio: [stdin == null ? 'ignore' : 'pipe', 'pipe', 'pipe'],
       windowsHide: true,
     });

@@ -43,7 +43,7 @@ const MIGRATIONS = [
   );
   CREATE INDEX sessions_user ON sessions(user_id);
 
-  -- Agent tokens (ta_agent_) and browser tokens (ta_browser_).
+  -- Agent tokens (bd_agent_) and browser tokens (bd_browser_).
   CREATE TABLE tokens (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -182,7 +182,7 @@ const MIGRATIONS = [
   `,
 ];
 
-export function openDb(file = path.join(config.dataDir, 'tamperagent.db')) {
+export function openDb(file = path.join(config.dataDir, 'beedazzle.db')) {
   if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
   const db = new DatabaseSync(file);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');

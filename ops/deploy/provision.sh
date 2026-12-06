@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# One-time (idempotent) setup of the TamperAgent server: Ubuntu 24.04 on AWS Lightsail.
+# One-time (idempotent) setup of the BeeDazzle server: Ubuntu 24.04 on AWS Lightsail.
 # Run on the server as root:   sudo bash provision.sh
 #
 # Installs Node 24 (official tarball, checksum verified) and Caddy (official apt repo), creates the
-# `tamperagent` system user and its folders, adds swap, and turns on unattended security updates.
-# Secrets live in /etc/tamperagent/env (root:tamperagent, 0640); this script only creates the file.
+# `beedazzle` system user and its folders, adds swap, and turns on unattended security updates.
+# Secrets live in /etc/beedazzle/env (root:beedazzle, 0640); this script only creates the file.
 set -euo pipefail
 
 NODE_VERSION=${NODE_VERSION:-24.22.3}
-APP=/opt/tamperagent
+APP=/opt/beedazzle
 
 [ "$(id -u)" -eq 0 ] || { echo "run as root" >&2; exit 1; }
 export DEBIAN_FRONTEND=noninteractive
@@ -45,12 +45,12 @@ if ! command -v caddy >/dev/null; then
 fi
 
 # The service user and its folders.
-id tamperagent >/dev/null 2>&1 || useradd --system --home-dir "$APP" --shell /usr/sbin/nologin tamperagent
-mkdir -p "$APP/server" "$APP/web" "$APP/data" "$APP/backups" /etc/tamperagent
-chown -R tamperagent:tamperagent "$APP/data" "$APP/backups"
+id beedazzle >/dev/null 2>&1 || useradd --system --home-dir "$APP" --shell /usr/sbin/nologin beedazzle
+mkdir -p "$APP/server" "$APP/web" "$APP/data" "$APP/backups" /etc/beedazzle
+chown -R beedazzle:beedazzle "$APP/data" "$APP/backups"
 chmod 750 "$APP/data" "$APP/backups"
-if [ ! -f /etc/tamperagent/env ]; then
-  install -m 0640 -o root -g tamperagent /dev/null /etc/tamperagent/env
+if [ ! -f /etc/beedazzle/env ]; then
+  install -m 0640 -o root -g beedazzle /dev/null /etc/beedazzle/env
 fi
 
 # Unattended security updates (reboots are left to us).

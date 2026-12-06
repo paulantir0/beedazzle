@@ -1,14 +1,14 @@
-# /etc/systemd/system/tamperagent.service: the TamperAgent API, sandboxed.
+# /etc/systemd/system/beedazzle.service: the BeeDazzle API, sandboxed.
 [Unit]
-Description=TamperAgent API
+Description=BeeDazzle API
 After=network-online.target
 Wants=network-online.target
 
 [Service]
-User=tamperagent
-Group=tamperagent
-EnvironmentFile=/etc/tamperagent/env
-WorkingDirectory=/opt/tamperagent/server
+User=beedazzle
+Group=beedazzle
+EnvironmentFile=/etc/beedazzle/env
+WorkingDirectory=/opt/beedazzle/server
 ExecStart=/usr/local/bin/node src/main.js
 Restart=always
 RestartSec=2
@@ -33,7 +33,7 @@ LockPersonality=yes
 SystemCallArchitectures=native
 CapabilityBoundingSet=
 AmbientCapabilities=
-ReadWritePaths=/opt/tamperagent/data /opt/tamperagent/backups
+ReadWritePaths=/opt/beedazzle/data /opt/beedazzle/backups
 UMask=0077
 MemoryMax=600M
 TasksMax=256
