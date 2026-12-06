@@ -9,7 +9,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { ARCHIVE_NAME, BUNDLE, LAUNCH_LINE, nodePins, readTarSafe } from './build-linux.mjs';
 import { sha256 } from './build-windows.mjs';
-import { companionVersion } from './companion-version.mjs';
+import { companionVersion, runDirectly } from './companion-version.mjs';
 
 export function checkLinuxArchive(bytes, { version, pins }) {
   const entries = readTarSafe(zlib.gunzipSync(bytes));
@@ -31,7 +31,7 @@ export function checkLinuxArchive(bytes, { version, pins }) {
   return { files: files.size };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {
+if (runDirectly(import.meta.filename)) {
   try {
     const root = path.resolve(import.meta.dirname, '..');
     const source = path.resolve(process.argv[2] ?? path.join(root, 'dist', ARCHIVE_NAME));

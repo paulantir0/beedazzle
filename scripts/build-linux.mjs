@@ -11,7 +11,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { companionVersion } from './companion-version.mjs';
+import { companionVersion, runDirectly } from './companion-version.mjs';
 import { pngIcon, repoFiles, sha256, skipDesktop } from './build-windows.mjs';
 
 export const NODE_VERSION = '22.13.1';
@@ -197,6 +197,6 @@ async function main() {
   console.log(`Built ${target}: BeeDazzle ${version}, ${files.length} files, ${(archive.length / 1048576).toFixed(1)} MB, SHA-256 ${sha256(archive)}`);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {
+if (runDirectly(import.meta.filename)) {
   main().catch((err) => { console.error(err.message); process.exitCode = 1; });
 }

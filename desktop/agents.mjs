@@ -95,7 +95,8 @@ export async function detectAgents({ platform = process.platform, env = process.
     // Codex's installer: %LOCALAPPDATA%\Programs\OpenAI\Codex\bin\codex.exe (it adds that to the user PATH).
     ? [...new Set([...(envValue(env, 'PATH') || '').split(';').map(d => d.trim().replace(/^"(.*)"$/, '$1')).filter(d => winPath.isAbsolute(d)),
       winPath.join(home, '.local', 'bin'), ...[['APPDATA', 'npm'], ['LOCALAPPDATA', 'Programs', 'OpenAI', 'Codex', 'bin']].filter(([v]) => envValue(env, v)).map(([v, ...rest]) => winPath.join(envValue(env, v), ...rest))])]
-    : [...new Set([...(env.PATH || '').split(':'), path.join(home, '.local/bin'), '/opt/homebrew/bin', '/usr/local/bin', path.join(home, '.npm-global/bin')])];
+    // POSIX paths whatever OS runs this (the Windows CI checks the Mac and Linux lists too).
+    : [...new Set([...(env.PATH || '').split(':'), path.posix.join(home, '.local/bin'), '/opt/homebrew/bin', '/usr/local/bin', path.posix.join(home, '.npm-global/bin')])];
   const pathext = win ? (envValue(env, 'PATHEXT') || '.COM;.EXE;.BAT;.CMD').split(';').map(e => e.trim().toLowerCase()).filter(e => /^\.[a-z0-9]+$/.test(e)) : [];
   const agents = [];
   for (const name of ['codex', 'claude']) {
@@ -106,7 +107,7 @@ export async function detectAgents({ platform = process.platform, env = process.
       if (found) ({ binary, launcher } = found);
     } else {
       for (const dir of dirs) {
-        const candidate = path.join(dir, name);
+        const candidate = path.posix.join(dir, name);
         try { await fsx.access(candidate, fs.constants.X_OK); binary = candidate; break; } catch {}
       }
     }

@@ -78,6 +78,20 @@ test('builds one BeeDazzle folder with node, the launcher, the shell, the extens
   } finally { await f.cleanup(); }
 });
 
+test('the scripts run when started through a symlinked folder (macOS temp folders are)', { skip: process.platform === 'win32' && 'symlinks need privileges' }, async () => {
+  const f = await fixture();
+  try {
+    const link = f.dir + '-link';
+    await fs.symlink(f.dir, link, 'dir');
+    try {
+      const { stdout } = await exec(process.execPath, [path.join(link, 'scripts', 'companion-version.mjs')], { env: f.env });
+      assert.equal(stdout.trim(), VERSION);
+      await exec(process.execPath, [path.join(link, 'scripts', 'build-linux.mjs')], { env: f.env, timeout: 60000 });
+      assert.ok((await fs.stat(path.join(f.dir, 'dist/BeeDazzle-linux-x64.tar.gz'))).size > 0, 'the build ran');
+    } finally { await fs.rm(link, { force: true }); }
+  } finally { await f.cleanup(); }
+});
+
 test('the archive opens with the system tar, long names included', { skip: process.platform === 'win32' && 'GNU tar check' }, async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bee-linux-tar-'));
   try {

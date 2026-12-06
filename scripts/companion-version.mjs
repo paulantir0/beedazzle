@@ -10,4 +10,10 @@ export function companionVersion(root = path.resolve(import.meta.dirname, '..'))
   return m[1];
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) console.log(companionVersion());
+// True when `filename` was started as `node <file>`, also through a symlinked path: Node resolves a
+// module's real path but leaves argv[1] as typed (macOS's /var/folders is /private/var/folders).
+export function runDirectly(filename) {
+  try { return !!process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(filename); } catch { return false; }
+}
+
+if (runDirectly(import.meta.filename)) console.log(companionVersion());
