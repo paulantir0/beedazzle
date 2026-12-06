@@ -365,7 +365,10 @@ export class Shell {
       if (name === 'inventory') result = { apps: await a.inventory(Array.isArray(input.apps) ? input.apps.filter(x => typeof x === 'string') : []) };
       else if (name === 'engine-discover') result = await a.metadata(String(input.app || ''));
       else if (name === 'launch-installed') result = await a.launch({ app: String(input.app || ''), expectedPID: Number(input.expectedPID) || 0, port: Number(input.port) });
-      else if (name === 'focus-installed') { await a.focus(String(input.app || '')); result = { ok: true }; }
+      else if (name === 'focus-installed') { await a.focus(String(input.app || ''), { port: Number(input.port) || 0 }); result = { ok: true }; }
+      // Kept launchers (linux.mjs): an adapter without them keeps nothing.
+      else if (name === 'keep-launcher') result = a.launcher ? await a.launcher.keep({ app: String(input.app || ''), port: Number(input.port) }) : { kept: [] };
+      else if (name === 'forget-launcher') result = a.launcher ? await a.launcher.forget({ app: String(input.app || '') }) : { restored: [] };
       else if (name === 'attachment-preview') result = await a.preview({ data: input.data, mime: String(input.mime || '') });
       else if (name === 'accessibility-status') result = { granted: false, message: `Accessibility controls are available in the Mac app only. On ${a.label}, BeeDazzle changes apps through their web frontend.` };
       else if (name === 'mac-sync') result = { ok: true };

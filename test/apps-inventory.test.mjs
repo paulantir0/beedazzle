@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { createAdapter, desktopExec } from '../desktop/host/linux.mjs';
-import { parseDesktopEntry, parseExec, unescapeValue, localeKeys, localized, shownIn, shellWords, scriptTargets, snapYaml, flatpakRun, parseTheme } from '../desktop/host/linux-apps.mjs';
+import { parseDesktopEntry, parseExec, unescapeValue, localeKeys, localized, shownIn, shellWords, scriptTargets, snapYaml, flatpakRun, parseTheme, execTokens, execWithFlags, rewriteEntry } from '../desktop/host/linux-apps.mjs';
 import { slug, assignIds, withFlags, iconUrl, sniffImage, isAppId, runtimeOf, ICON_MAX } from '../desktop/host/apps.mjs';
 
 const ELF = Buffer.from([0x7f, 0x45, 0x4c, 0x46, 2, 1, 1, 0, 0, 0, 0, 0]);
@@ -34,6 +34,26 @@ test('Exec values: quoting, escapes and field codes, the inverse of desktopExec'
   }
 });
 
+test('Exec with the debugging flags: right after the program, field codes and quoting kept, old flags replaced', () => {
+  const f = FLAGS(9333);
+  assert.equal(execWithFlags('/usr/bin/slack %U', 0, f), `/usr/bin/slack ${f.join(' ')} %U`);
+  assert.equal(execWithFlags('env A=B /snap/bin/discord %U', 2, f), `env A=B /snap/bin/discord ${f.join(' ')} %U`);
+  assert.equal(execWithFlags('flatpak run --branch=stable --command=discord com.discordapp.Discord @@u %U @@', 4, f), `flatpak run --branch=stable --command=discord com.discordapp.Discord ${f.join(' ')} @@u %U @@`);
+  assert.equal(execWithFlags('"/opt/My App/app" --remote-debugging-port=1 --x -- %U', 0, f), `"/opt/My App/app" ${f.join(' ')} --x -- %U`);
+  assert.equal(execWithFlags('"unterminated', 0, f), null);
+  assert.equal(execWithFlags('/a', 3, f), null);
+  // The same split as parseExec, with positions.
+  const value = 'env "A B" %U x';
+  assert.deepEqual(execTokens(value).filter(t => t.kept).map(t => value.slice(t.start, t.end)), ['env', '"A B"', 'x']);
+  assert.deepEqual(execTokens(value).filter(t => t.kept).map(t => t.value), parseExec(value));
+  // Only the [Desktop Entry] Exec changes; marks are replaced; values are escaped back.
+  const text = '[Desktop Entry]\nName=Chat\nExec=chat %U\nX-BeeDazzle-Port=1\nIcon=chat\n\n[Desktop Action new]\nExec=chat --new\n';
+  assert.equal(rewriteEntry(text, v => execWithFlags(v, 0, f), { App: 'app:chat', Port: 9333 }),
+    `[Desktop Entry]\nName=Chat\nExec=chat ${f.join(' ')} %U\nX-BeeDazzle-App=app:chat\nX-BeeDazzle-Port=9333\nIcon=chat\n\n[Desktop Action new]\nExec=chat --new\n`);
+  const slashed = rewriteEntry('[Desktop Entry]\nExec="/opt/a\\\\b/app" %F\n', v => execWithFlags(v, 0, f));
+  assert.deepEqual(parseExec(parseDesktopEntry(slashed).Exec), ['/opt/a\\b/app', ...f]);
+  assert.equal(rewriteEntry('[Desktop Entry]\nName=No exec\n', v => v), null);
+});
 test('desktop entries: the [Desktop Entry] group only, the first key wins, localized names and desktops', () => {
   const e = parseDesktopEntry('# comment\n[Desktop Entry]\nName=Example\nName[de]=Beispiel\nName[sr@latin]=Primer\nName=Second\nComment=a\\sb\\nc\n\n[Desktop Action new]\nName=New Window\nExec=other\n');
   assert.equal(e.Name, 'Example'); assert.equal(e.Comment, 'a b\nc'); assert.equal(e.Exec, undefined);
@@ -431,6 +451,57 @@ test('focus starts a closed app:<slug> normally, without flags, and leaves a run
     ]);
     assert.equal(w.spawned[0].opts.env.ELECTRON_RUN_AS_NODE, undefined);
     assert.deepEqual(w.signals, []);
+  } finally { await w.done(); }
+});
+
+test('kept launchers: menu and login entries open the app with its port; forget puts every one back', async () => {
+  const w = await world();
+  try {
+    const a = w.make();
+    const USER_APPS = w.p('home/.local/share/applications'), AUTOSTART = w.p('home/.config/autostart');
+    const backups = w.p('home/.local/share/beedazzle/launchers');
+    const read = file => fs.readFile(file, 'utf8');
+    const ownChat = await read(path.join(USER_APPS, 'chat.desktop'));
+    const loginChat = entry({ Type: 'Application', Name: 'Chat', Exec: 'chat --hidden', 'X-GNOME-Autostart-enabled': 'true' });
+    await w.put(path.join(AUTOSTART, 'chat.desktop'), loginChat);
+    await w.put(path.join(AUTOSTART, 'other.desktop'), entry({ Type: 'Application', Name: 'Editor', Exec: w.p('opt/Editor/editor') }));
+    const system = await read(w.p('usr/share/applications/player.desktop'));
+
+    // A system entry: a copy in the user's folder that names it and carries the port.
+    assert.deepEqual(await a.launcher.keep({ app: 'app:player', port: 9555 }), { kept: [path.join(USER_APPS, 'player.desktop')] });
+    const player = parseDesktopEntry(await read(path.join(USER_APPS, 'player.desktop')));
+    assert.deepEqual([player.Exec, player['X-BeeDazzle-App'], player['X-BeeDazzle-Port'], player['X-BeeDazzle-From'], player.Icon],
+      [`player ${FLAGS(9555).join(' ')} %F`, 'app:player', '9555', w.p('usr/share/applications/player.desktop'), w.p('opt/Player/player.svg')]);
+    assert.equal(await read(w.p('usr/share/applications/player.desktop')), system);
+    // The user's own entry and a login entry for the same app: changed in place, originals kept.
+    assert.deepEqual(await a.launcher.keep({ app: 'app:chat', port: 9556 }), { kept: [path.join(USER_APPS, 'chat.desktop'), path.join(AUTOSTART, 'chat.desktop')] });
+    assert.equal(parseDesktopEntry(await read(path.join(USER_APPS, 'chat.desktop'))).Exec, `chat ${FLAGS(9556).join(' ')} %U`);
+    assert.equal(parseDesktopEntry(await read(path.join(AUTOSTART, 'chat.desktop'))).Exec, `chat ${FLAGS(9556).join(' ')} --hidden`);
+    assert.equal(await read(path.join(backups, 'applications-chat.desktop')), ownChat);
+    assert.equal(await read(path.join(backups, 'autostart-chat.desktop')), loginChat);
+    // Kept again on a new port: rebuilt from the original, never stacked.
+    await a.launcher.keep({ app: 'app:chat', port: 9557 });
+    assert.equal(parseDesktopEntry(await read(path.join(USER_APPS, 'chat.desktop'))).Exec, `chat ${FLAGS(9557).join(' ')} %U`);
+    assert.equal(await read(path.join(backups, 'applications-chat.desktop')), ownChat);
+    // A launcher run through sh -c is left as it is.
+    assert.deepEqual(await a.launcher.keep({ app: 'app:chat-work', port: 9558 }), { kept: [] });
+    // The list reads the kept entries; launch and focus use the port they are given, once.
+    assert.ok((await a.listApps()).some(x => x.id === 'app:chat' && x.name === 'Plaudern'));
+    w.spawnHook = argv => w.procs.add(4700, w.p('opt/Chat/chat'), [w.p('opt/Chat/chat') + ' ' + argv.slice(1).join(' ')], { start: 300 });
+    await a.launch({ app: 'app:chat', expectedPID: 4100, port: 9557 });
+    w.spawnHook = null;
+    await a.focus('app:player', { port: 9555 });
+    await a.focus('app:browser', { port: 0 });
+    assert.deepEqual(w.spawned.map(s => s.argv), [[w.p('bin/chat'), ...FLAGS(9557)], [w.p('bin/player'), ...FLAGS(9555)], [w.p('opt/Browser/browser'), '--new-window', '--']]);
+    // Forget: the user's files come back as they were, BeeDazzle's copy goes, other files untouched.
+    assert.deepEqual((await a.launcher.forget({ app: 'app:chat' })).restored.sort(), [path.join(AUTOSTART, 'chat.desktop'), path.join(USER_APPS, 'chat.desktop')]);
+    assert.equal(await read(path.join(USER_APPS, 'chat.desktop')), ownChat);
+    assert.equal(await read(path.join(AUTOSTART, 'chat.desktop')), loginChat);
+    await a.launcher.forget({ app: 'app:player' });
+    await assert.rejects(fs.access(path.join(USER_APPS, 'player.desktop')));
+    assert.equal(await read(w.p('usr/share/applications/player.desktop')), system);
+    assert.deepEqual(await fs.readdir(backups), []);
+    await assert.rejects(a.launcher.keep({ app: 'app:chat', port: 80 }), /Unknown app or port/);
   } finally { await w.done(); }
 });
 

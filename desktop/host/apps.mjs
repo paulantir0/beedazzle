@@ -14,11 +14,16 @@ export const ICON_SIZE = 64;
 
 export const debugFlags = port => ['--remote-debugging-address=127.0.0.1', `--remote-debugging-port=${port}`];
 
+export const DEBUG_SWITCH = /^--remote-debugging-(address|port)=/;
+
 // Chromium stops reading switches at a bare `--` (what follows are URLs or files to open), so the
-// debugging flags go before the first one after the program, else at the end.
+// debugging flags go before the first one after the program, else at the end. Debugging switches
+// the command already has (a launcher BeeDazzle keeps, see linux.mjs) are replaced.
 export function withFlags(argv, program, flags) {
-  const at = argv.indexOf('--', program + 1);
-  return at < 0 ? [...argv, ...flags] : [...argv.slice(0, at), ...flags, ...argv.slice(at)];
+  const end = argv.indexOf('--', program + 1);
+  const keep = (a, i) => i <= program || (end >= 0 && i >= end) || !DEBUG_SWITCH.test(a);
+  const clean = argv.filter(keep), at = clean.indexOf('--', program + 1);
+  return at < 0 ? [...clean, ...flags] : [...clean.slice(0, at), ...flags, ...clean.slice(at)];
 }
 
 export function slug(text) {

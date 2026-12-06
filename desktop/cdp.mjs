@@ -105,6 +105,15 @@ export async function freePort() {
   });
 }
 
+// Whether nothing on this computer listens on 127.0.0.1:`port` right now.
+export function portFree(port) {
+  return new Promise(resolve => {
+    const listener = net.createServer();
+    listener.once('error', () => resolve(false));
+    listener.listen(port, '127.0.0.1', () => listener.close(() => resolve(true)));
+  });
+}
+
 export function verifyListener(output, pid, port) {
   const lines = output.trim().split('\n');
   if (!lines.includes(`p${pid}`)) return false;

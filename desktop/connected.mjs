@@ -60,7 +60,7 @@ export async function appCall(installed, mods, name, input) {
   if (['save_mod', 'toggle_mod', 'delete_mod'].includes(name)) return mods.change(target, name, args);
   if (name === 'undo') { await mods.undo(target); return { content: 'Restored the previous saved reconstruction.' }; }
   if (name === 'restore_original') { await mods.reset(target); return { content: 'Restored the original interface.' }; }
-  if (name === 'focus_app') { await installed.host('focus-installed', { app }); return { content: 'Focused ' + app }; }
+  if (name === 'focus_app') { await installed.host('focus-installed', { app, port: installed.keptPort?.(app) || 0 }); return { content: 'Focused ' + app }; }
   return installed.invoke(target, name, { ...args, ...(window_id ? { window_id } : {}) });
 }
 

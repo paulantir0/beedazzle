@@ -396,7 +396,9 @@ function welcome(app, another) {
     el('p', { text: 'Add the BeeDazzle extension to Chrome, then click the bee and Connect to my agent. Settings has the steps.' }),
     el('div', { class: 'actions' }, el('button', { class: 'button primary', type: 'button', text: 'Show the steps', onclick: () => openSettings() })));
   const intro = {
-    enable: `BeeDazzle can only change apps it started itself. Restarting closes ${app.name} and opens it again, so anything running in it stops. BeeDazzle never closes ${app.name} on its own: if you open it yourself later, click Restart here to bring your changes back.`,
+    enable: state.os === 'Linux'
+      ? `BeeDazzle can only change apps it started itself. Restarting closes ${app.name} and opens it again, so anything running in it stops. You only do this once: after it, ${app.name} opens ready for your changes from its menu, its dock icon or at login.`
+      : `BeeDazzle can only change apps it started itself. Restarting closes ${app.name} and opens it again, so anything running in it stops. BeeDazzle never closes ${app.name} on its own: if you open it yourself later, click Restart here to bring your changes back.`,
     closed: `Open ${app.name} to change it. Your saved changes come back when it opens.`,
     missing: `BeeDazzle can’t find ${app.name} on this computer. Install it, then it shows up here.`,
     connecting: `Restarting ${app.name}…`,

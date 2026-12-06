@@ -74,8 +74,8 @@ try {
   }
   reader.cancel().catch(() => {});
   check(state?.companion === 'running', 'the window state shows the companion running');
-  check(['Linux', 'Windows'].includes(state.os) && Array.isArray(state.installedApps), `the window state is for ${state.os}`);
-  check(state.installedApps.every((a) => ['discord', 'notion'].includes(a.app)), 'lists only Discord and Notion');
+  check(['Linux', 'Windows'].includes(state.os) && Array.isArray(state.apps), `the window state is for ${state.os}`);
+  check(state.apps.some((a) => a.id === 'web') && state.apps.every((a) => typeof a.id === 'string' && typeof a.state === 'string'), 'lists the apps and websites in Chrome');
   const created = await post('/api/command', { type: 'create-connection', name: 'Smoke test' }, auth);
   check(created.status === 200, 'creates an agent connection');
   check((await post('/api/command', { type: 'open-link', link: 'https://example.com/' }, auth)).status === 400, 'refuses to open arbitrary links');

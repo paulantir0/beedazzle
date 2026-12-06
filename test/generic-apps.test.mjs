@@ -117,7 +117,8 @@ test('an app: app on Linux enables, reopens on a verified debugging port, attach
   await f.engines.invoke('save_mod', { app, name: 'Gold', css: 'body{color:gold}' });
   await f.engines.invoke('restore_original', { app }); assert.deepEqual(f.page.css(), []); assert.deepEqual(f.mods.list(app + ':installed'), []);
   await f.engines.invoke('undo', { app }); assert.deepEqual(f.page.css(), ['body{color:gold}']);
-  await f.engines.invoke('focus_app', { app }); assert.deepEqual(f.hostCalls.at(-1), { name: 'focus-installed', input: { app } });
+  // An enabled app opens with its kept port, so it is connected when it starts.
+  await f.engines.invoke('focus_app', { app }); assert.deepEqual(f.hostCalls.at(-1), { name: 'focus-installed', input: { app, port: 45678 } });
   await assert.rejects(f.engines.invoke('inspect_app', { app }), /Mac app only/);
 
   // Disabling removes the live change, stops reconciling the app and keeps its saved changes.

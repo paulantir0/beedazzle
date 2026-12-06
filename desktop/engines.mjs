@@ -75,7 +75,7 @@ export class SharedEngines {
     }
     if (name === 'focus_app') {
       if (isMacApp(app)) return this.macApps.invoke(name, input);
-      await this.host('focus-installed', { app }); return { content: 'Focused ' + app };
+      await this.host('focus-installed', { app, port: this.installed?.keptPort?.(app) || 0 }); return { content: 'Focused ' + app };
     }
     return this.dom(app, name, args);
   }

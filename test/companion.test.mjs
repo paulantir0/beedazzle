@@ -7,6 +7,7 @@ import vm from 'node:vm';
 import net from 'node:net';
 import readline from 'node:readline';
 import { spawn } from 'node:child_process';
+import * as nodeModule from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { Pairing, Relay, NativeMods, rpc, validateTool, allowedOrigin, validHost, equalSecret } from '../desktop/core.mjs';
 import { launchSpec, runAgent, subscriptionEnvironment, subscriptionLogin } from '../desktop/agents.mjs';
@@ -160,7 +161,7 @@ test('a saved model choice falls back to Default, and the level to High or the n
 
 // The real companion, on a free port (a loader hook rewrites core.mjs's PORT, so a running BeeDazzle
 // app keeps 8798), with fake Claude Code and Codex CLIs that record how they were launched.
-test('the extension picks a model and thinking level per agent; its requests launch the agent with them', { timeout: 45000 }, async () => {
+test('the extension picks a model and thinking level per agent; its requests launch the agent with them', { timeout: 45000, skip: typeof nodeModule.registerHooks !== 'function' && 'needs Node 22.15 or later (module.registerHooks)' }, async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'beedazzle-models-'));
   const bin = path.join(dir, 'bin'), home = path.join(dir, 'home'), data = path.join(dir, 'data'), launches = path.join(dir, 'launches.jsonl');
   await fs.mkdir(bin); await fs.mkdir(path.join(home, '.codex'), { recursive: true }); await fs.mkdir(data);

@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { ICON_SIZE, iconUrl, debugFlags, withFlags, mapLimit } from './apps.mjs';
+import { ICON_SIZE, iconUrl, debugFlags, withFlags, mapLimit, DEBUG_SWITCH } from './apps.mjs';
 
 // The app list of the Linux adapter (linux.mjs; contract in PLATFORMS.md): the apps the desktop's
 // menu shows, read from Desktop Entry files, with each one's icon from the icon theme and whether
@@ -73,6 +73,69 @@ export function parseExec(value) {
     if (v || a.quoted) out.push(v);
   }
   return out;
+}
+
+// Exec's arguments as parseExec splits them, each with where it starts and ends in `value`;
+// `kept` marks the ones parseExec returns (a lone field code like %U is not). null: bad quoting.
+export function execTokens(value) {
+  const text = String(value || ''), out = [];
+  let cur = '', start = -1, quoted = false, open = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (open) {
+      if (c === '\\' && i + 1 < text.length && '"`$\\'.includes(text[i + 1])) { cur += text[++i]; continue; }
+      if (c === '"') { open = false; continue; }
+      cur += c; continue;
+    }
+    if (c === '"') { if (start < 0) start = i; open = quoted = true; continue; }
+    if (c === ' ' || c === '\t' || c === '\n') { if (start >= 0) out.push({ start, end: i, cur, quoted }); cur = ''; start = -1; quoted = false; continue; }
+    if (start < 0) start = i;
+    cur += c;
+  }
+  if (open) return null;
+  if (start >= 0) out.push({ start, end: text.length, cur, quoted });
+  return out.map(({ start, end, cur, quoted }) => {
+    const value = cur.replace(/%(.)/g, (_, c) => c === '%' ? '%' : '');
+    return { start, end, value, kept: !!(value || quoted) };
+  });
+}
+
+// An Exec value with `flags` right after its program (argument `program` of parseExec's result)
+// and any debugging switches it had removed. Field codes (%U …) stay where they were, so the app
+// still gets the files and links it is opened with. null when there is no such argument.
+export function execWithFlags(value, program, flags) {
+  const tokens = execTokens(value), target = tokens?.filter(t => t.kept)[program];
+  if (!target) return null;
+  let out = String(value);
+  for (const t of [...tokens].reverse()) {
+    if (t === target) out = out.slice(0, t.end) + ' ' + flags.join(' ') + out.slice(t.end);
+    else if (t.kept && t.start > target.end && DEBUG_SWITCH.test(t.value)) out = out.slice(0, t.start).replace(/[ \t]+$/, '') + out.slice(t.end);
+  }
+  return out;
+}
+
+// A desktop entry's text with its [Desktop Entry] Exec changed (`exec` gets the unescaped value
+// and returns the new one, or null to give up) and its X-BeeDazzle-* keys replaced by `marks`.
+// Every other line and group is kept as it was. null when there is no Exec to change.
+export function rewriteEntry(text, exec, marks = {}) {
+  const escape = v => String(v).replace(/\\/g, '\\\\').replace(/\n/g, '\\n');
+  const out = [];
+  let group = null, done = false;
+  for (const raw of String(text).split('\n')) {
+    const line = raw.replace(/\r$/, '').trim();
+    if (line.startsWith('[')) { group = line.slice(1, line.indexOf(']') > 0 ? line.indexOf(']') : undefined); out.push(raw); continue; }
+    const eq = line.indexOf('='), key = eq > 0 && !line.startsWith('#') ? line.slice(0, eq).trim() : null;
+    if (group === 'Desktop Entry' && key?.startsWith('X-BeeDazzle-')) continue;
+    if (group === 'Desktop Entry' && key === 'Exec' && !done) {
+      done = true;
+      const value = exec(unescapeValue(line.slice(eq + 1).trim()));
+      if (value == null) return null;
+      out.push('Exec=' + escape(value), ...Object.entries(marks).map(([k, v]) => `X-BeeDazzle-${k}=${escape(v)}`));
+      continue;
+    }
+    out.push(raw);
+  }
+  return done ? out.join('\n') : null;
 }
 
 // Name[xx] lookup order for the message locale: lang_COUNTRY@MODIFIER, lang_COUNTRY, lang@MODIFIER, lang.
@@ -578,7 +641,11 @@ export function createLinuxApps({ fs, env, home, which, run, tmp, snapRoot = '/s
   }
   function forget() { themes = new Map(); icons = new Map(); current = undefined; converter = undefined; }
 
-  return { scan, icon, forget, dataDirs, markers, follow };
+  // One desktop file as an install record (null when it isn't a launchable app), with `program`
+  // the index of the argument the debugging flags follow.
+  const read = (file, id = path.basename(file)) => entry({ id, file }, localeKeys(env), (env.XDG_CURRENT_DESKTOP || '').split(':').filter(Boolean)).catch(() => null);
+
+  return { scan, icon, forget, dataDirs, markers, follow, read };
 }
 
 // index.theme: Inherits, and each directory's Size, Scale and Type.

@@ -111,7 +111,7 @@ test('shared DOM scope supports unfamiliar app resources, HTTPS and custom origi
 test('generic Electron enable/reopen uses the same lifecycle and retains its captured scope', async () => {
   const state={installed:{},macApps:{[app]:{enabled:true}}};let pid=100;const bindings=[],hostCalls=[];
   const lifecycle=new InstalledApps({state,persist:async()=>{},runtime:'',patches:()=>[],emit:()=>{},allocate:async()=>9393,host:async(name,input)=>{
-    hostCalls.push({name,input});if(name==='inventory')return {apps:[{app,pid,path:'/Applications/Unfamiliar.app',installed:true}]};return {pid:++pid,path:'/Applications/Unfamiliar.app'};
+    hostCalls.push({name,input});if(name==='inventory')return {apps:[{app,pid,path:'/Applications/Unfamiliar.app',installed:true}]};if(name.endsWith('-launcher'))return {};return {pid:++pid,path:'/Applications/Unfamiliar.app'};
   },endpoint:(key,binding,runtime,options)=>{bindings.push({key,binding});return {sync:async()=>{if(!binding.scope)await options.onScope({resources:binding.path+'/Contents/Resources/',origins:['https://unfamiliar.example']});return {};},invoke:async()=>({content:key}),close:async()=>{}};}});
   await lifecycle.enable(app);await lifecycle.refresh();assert.equal(lifecycle.info[app].status,'ready');assert.equal(lifecycle.info[app].app,app);
   assert.equal((await lifecycle.invoke(app+':installed','get_page',{})).content,app);

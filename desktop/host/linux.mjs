@@ -6,7 +6,7 @@ import { promisify } from 'node:util';
 import { defaultDataDir } from '../paths.mjs';
 import { procOwnsListener } from '../listeners.mjs';
 import { isAppId, assignIds, slug, byName, debugFlags, runtimeOf, notEngine, mapLimit } from './apps.mjs';
-import { createLinuxApps } from './linux-apps.mjs';
+import { createLinuxApps, parseDesktopEntry, rewriteEntry, execWithFlags } from './linux-apps.mjs';
 
 // The Linux adapter for desktop/host/host.mjs (contract: PLATFORMS.md). Discord ships official
 // Linux builds (deb, rpm, tar, Snap, Flatpak); Notion has no official Linux app, so it is reported
@@ -201,6 +201,89 @@ export function createAdapter({
   const alive = async (pid, started) => (await startTime(pid)) === started && started !== 0;
   const name = (app, install) => install?.name || (app === 'discord' ? 'Discord' : app === 'notion' ? 'Notion' : 'The app');
   const known = app => app === 'discord' || app === 'notion' || isAppId(app);
+
+  // ---- kept launchers: the app's menu and login entries open it with its debugging port ----
+  // A system entry gets a copy in the user's applications folder (same desktop id, so it shadows
+  // the system one) that names it in X-BeeDazzle-From and is rebuilt from it each time; an entry
+  // already in the user's folders is changed in place and its original kept in BeeDazzle's data
+  // folder. Every changed file says which app and port in X-BeeDazzle-App and X-BeeDazzle-Port.
+  const xdgHome = (value, fallback) => path.resolve(value && path.isAbsolute(value) ? value : path.join(home, fallback));
+  const userApps = () => path.join(xdgHome(env.XDG_DATA_HOME, '.local/share'), 'applications');
+  const autostartDir = () => path.join(xdgHome(env.XDG_CONFIG_HOME, '.config'), 'autostart');
+  const backupOf = file => path.join(defaultDataDir({ platform: 'linux', env, home }), 'launchers', path.basename(path.dirname(file)) + '-' + path.basename(file));
+  async function readSmall(file) { try { const st = await fs.stat(file); return st.isFile() && st.size <= 256 * 1024 ? await fs.readFile(file, 'utf8') : null; } catch { return null; } }
+  async function writeFile(file, text) {
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file + '.beedazzle-tmp', text, { mode: 0o644 }); await fs.rename(file + '.beedazzle-tmp', file);
+  }
+  const marksOf = text => { const e = parseDesktopEntry(text || ''); return { app: e['X-BeeDazzle-App'] || null, port: Number(e['X-BeeDazzle-Port']) || 0, from: e['X-BeeDazzle-From'] || null }; };
+  // The files BeeDazzle changed for `app`, in the two folders it writes to.
+  async function keptFiles(app) {
+    const out = [];
+    for (const dir of [userApps(), autostartDir()]) {
+      for (const name of await fs.readdir(dir).catch(() => [])) {
+        if (!name.endsWith('.desktop')) continue;
+        const file = path.join(dir, name), text = await readSmall(file);
+        if (text?.includes('X-BeeDazzle-App=') && marksOf(text).app === app) out.push({ file, text });
+      }
+    }
+    return out;
+  }
+  // `file` (as the record `r` read it) rewritten at `target` with the flags after r.program.
+  async function keepEntry(app, r, file, target, port) {
+    const current = await readSmall(file);
+    if (current == null) return false;
+    const marks = marksOf(current);
+    let source = current, from = null;
+    if (marks.port && marks.from) { from = marks.from; source = await readSmall(from); }
+    else if (marks.port) source = await readSmall(backupOf(target));
+    else if (path.resolve(file) === target) await writeFile(backupOf(target), current); // the user's own entry: keep the original
+    else from = file;
+    if (source == null) { if (marks.port) await forgetEntry(target, current); return false; } // what it was made from is gone
+    const next = rewriteEntry(source, v => execWithFlags(v, r.program, debugFlags(port)), { App: app, Port: port, ...(from ? { From: from } : {}) });
+    if (next == null) return false;
+    if (next !== await readSmall(target)) await writeFile(target, next);
+    return true;
+  }
+  async function forgetEntry(file, text) {
+    const { from } = marksOf(text), backup = backupOf(file);
+    const original = from ? null : await readSmall(backup);
+    if (original != null) await writeFile(file, original); else await fs.rm(file, { force: true });
+    await fs.rm(backup, { force: true });
+  }
+  const launcher = {
+    // Returns { kept: [files] }: the menu entry and login entries now carrying the port.
+    async keep({ app, port } = {}) {
+      if (!known(app) || !Number.isInteger(port) || port < 1024 || port > 65535) throw fail('Unknown app or port.');
+      const { generic, mapped } = await catalogue();
+      const r = isAppId(app) ? generic.get(app) : mapped.get(app);
+      const kept = [];
+      if (r && !r.shell && r.desktopId) {
+        const target = path.join(userApps(), r.desktopId);
+        if (await keepEntry(app, r, r.file, target, port)) kept.push(target);
+      }
+      // Login entries (~/.config/autostart) that start the same install, changed in place.
+      const ids = new Set([r?.id, ...(await installsOf(app)).map(i => i.id)].filter(Boolean));
+      for (const name of await fs.readdir(autostartDir()).catch(() => [])) {
+        if (!name.endsWith('.desktop') || name === 'beedazzle.desktop') continue;
+        const file = path.join(autostartDir(), name), owner = marksOf(await readSmall(file)).app;
+        if (owner && owner !== app) continue; // kept for another entry of the same program
+        const a = await appList.read(file);
+        if (a && !a.shell && ids.has(a.id) && await keepEntry(app, a, file, file, port)) kept.push(file);
+      }
+      catalog = null; // the menu entry may be a new file: read the list again
+      return { kept };
+    },
+    // Puts back every entry BeeDazzle changed for the app.
+    async forget({ app } = {}) {
+      if (!known(app)) throw fail('Unknown app.');
+      const files = await keptFiles(app);
+      for (const { file, text } of files) await forgetEntry(file, text);
+      catalog = null;
+      return { restored: files.map(f => f.file) };
+    },
+  };
+
   async function chrome() { for (const c of CHROMES) { const p = await which(c); if (p) return p; } return null; }
 
   return {
@@ -258,12 +341,15 @@ export function createAdapter({
       }
       throw fail(`${label} did not start. Open it normally and click Reconnect.`);
     },
-    async focus(app) {
+    // `port`: an app whose launcher BeeDazzle keeps opens with it, as from its menu entry.
+    async focus(app, { port } = {}) {
       const found = known(app) ? await located(app) : null;
       if (!found) throw fail(isAppId(app) ? 'Install the app first.' : `Install ${name(app)} first.`);
       if (found.running) return; // Linux desktops don't let one app raise another's window reliably.
-      launchApp(found.install.start ? found.install.start() : found.install.command, found.install.cwd);
+      const install = found.install, debug = Number.isInteger(port) && port >= 1024 && port <= 65535 && (!isAppId(app) || install.engine);
+      launchApp(debug ? (install.debug ? install.debug(port) : [...install.command, ...debugFlags(port)]) : install.start ? install.start() : install.command, install.cwd);
     },
+    launcher,
     async metadata(app) {
       const found = known(app) ? await located(app) : null;
       if (!found) throw fail(isAppId(app) ? 'Install the app first, then refresh BeeDazzle.' : known(app) ? `Install ${name(app)} first.` : 'Unknown app identifier.');

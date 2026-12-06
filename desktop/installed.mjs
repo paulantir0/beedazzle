@@ -1,19 +1,24 @@
 import fs from 'node:fs/promises';
-import { APPS, AppEndpoint, freePort, rendererResources } from './cdp.mjs';
+import { APPS, AppEndpoint, freePort, portFree, ownsListener, rendererResources } from './cdp.mjs';
 import { isMacApp } from './mac-apps.mjs';
 import { isGenericApp, isGenericAppId, displayName, GENERIC_ON_MAC } from './generic-apps.mjs';
 
 const NAMES = { discord: 'Discord', notion: 'Notion' };
 const DISABLED = 'Disabled. Saved changes are kept. Quit and reopen the app to close its local connection.';
+const PAUSED = 'Open without BeeDazzle. Restart it from BeeDazzle to bring your changes back.';
 
 // Launch lifecycle is deliberately separate from renderer editing. A normal app
 // launch gets one graceful restart with the connection enabled. Quitting an app
 // never causes it to reopen; a refused quit is never escalated to a force-quit.
 // Apps: discord, notion, enabled mac:<bundleID> apps (macOS) and app:<slug> apps
 // (Linux/Windows), which are reconciled while enabled and keep a disabled entry after.
+// Linux/Windows: an enabled app keeps one port, and the adapter changes its launchers (where it
+// can) to open it with that port, so an app opened from its menu, dock or at login is connected
+// without a restart. Disabling puts the launchers back.
 export class InstalledApps {
-  constructor({ state, persist, host, runtime, patches, emit, reapply, endpoint = (...args) => new AppEndpoint(...args), allocate = freePort, now = Date.now, platform = process.platform, stat = fs.stat }) {
-    Object.assign(this, { state, persist, host, runtime, patches, emit, reapply, endpoint, allocate, now, platform, stat });
+  constructor({ state, persist, host, runtime, patches, emit, reapply, endpoint = (...args) => new AppEndpoint(...args), allocate = freePort, now = Date.now, platform = process.platform, stat = fs.stat,
+    free = portFree, owns = (pid, port) => ownsListener(pid, port, platform) }) {
+    Object.assign(this, { state, persist, host, runtime, patches, emit, reapply, endpoint, allocate, now, platform, stat, free, owns });
     state.installed ||= {};
     this.sessions = new Map(); this.inventory = []; this.failures = new Map(); this.restarts = new Map(); this.lastStatus = ''; this.tail = Promise.resolve();
     this.info = Object.fromEntries(APPS.map(app => [app, { app, enabled: !!state.installed[app]?.enabled, status: 'checking', message: 'Looking for the installed app…' }]));
@@ -63,12 +68,20 @@ export class InstalledApps {
     if (session && session.binding.pid !== item.pid) { await this.drop(app); session = null; }
     if (!session) {
       const saved = settings.binding;
-      if (saved?.pid === item.pid && saved.path === item.path) this.attach(app, saved);
+      if (saved?.pid === item.pid && saved.path === item.path) { this.attach(app, saved); await this.keep(app, saved.port); }
+      else if (this.platform !== 'darwin' && saved?.port && saved.path === item.path && await this.owns(item.pid, saved.port)) {
+        // Opened from a kept launcher (or relaunched by itself): it already listens on its port.
+        const binding = { ...saved, pid: item.pid };
+        this.state.installed[app] = { ...settings, binding };
+        await this.persist(); this.attach(app, binding);
+        await this.keep(app, binding.port); // an app may have rewritten its login entry
+      }
       else if (this.platform !== 'darwin') {
-        // Linux/Windows: an app someone has open (opened normally, or one that relaunched itself) is
-        // never quit to reconnect it. It waits, open and untouched, until they click Restart.
+        // Linux/Windows: an app someone has open without its port (from a terminal, or an app
+        // whose launcher can't be kept) is never quit to reconnect it. It waits, open and
+        // untouched, until they click Restart.
         await this.drop(app);
-        this.status(app, 'paused', 'Open without BeeDazzle. Restart it from BeeDazzle to bring your changes back.');
+        this.status(app, 'paused', PAUSED);
         return;
       }
       else {
@@ -118,7 +131,7 @@ export class InstalledApps {
     this.restarts.set(app, [...attempts, this.now()]);
     this.status(app, 'connecting', item.pid ? 'Reopening the app to connect…' : 'Opening your installed app…');
     await this.drop(app);
-    const port = await this.allocate();
+    const port = await this.portFor(app, item);
     const result = await this.host('launch-installed', { app, expectedPID: item.pid || 0, port });
     if (!Number.isInteger(result.pid) || result.pid <= 0 || !result.path) throw new Error('The app did not start. Open it normally and click Reconnect.');
     const priorScope = manual ? undefined : this.state.installed[app]?.binding?.scope;
@@ -126,6 +139,25 @@ export class InstalledApps {
     const binding = { pid: result.pid, port, path: result.path, ...(result.resources ? { resources: result.resources } : {}), ...(priorScope ? { scope: { ...priorScope, resources } } : {}) };
     this.state.installed[app] = { ...this.state.installed[app], enabled: true, binding };
     await this.persist(); this.attach(app, binding);
+    await this.keep(app, port);
+  }
+  // Linux/Windows keep an app's port: the one it had while it is free (or its own open app
+  // holds it), else a new one, which its launchers then carry.
+  async portFor(app, item) {
+    const kept = this.platform === 'darwin' ? 0 : this.state.installed[app]?.binding?.port;
+    if (Number.isInteger(kept) && kept > 0 && (await this.free(kept) || item.pid && await this.owns(item.pid, kept))) return kept;
+    return this.allocate();
+  }
+  // The port a closed app should open with (0: none), so opening it connects it.
+  keptPort(app) {
+    const settings = this.state.installed[app];
+    return this.platform !== 'darwin' && settings?.enabled && Number.isInteger(settings.binding?.port) ? settings.binding.port : 0;
+  }
+  // Best effort: an app whose launcher can't be changed still works, it just needs Restart
+  // when it is opened another way.
+  async keep(app, port) {
+    if (this.platform === 'darwin' || !Number.isInteger(port)) return;
+    try { await this.host('keep-launcher', { app, port }); } catch {}
   }
   enable(app, { name } = {}) { return this.serial(async () => {
     this.assert(app);
@@ -146,7 +178,10 @@ export class InstalledApps {
     if (isGenericApp(app, this.platform) && !this.state.installed[app]) return; // never enabled
     this.state.installed[app] = { ...this.state.installed[app], enabled: false }; await this.persist();
     try { await this.drop(app, true); }
-    finally { this.status(app, 'disabled', DISABLED); }
+    finally {
+      if (this.platform !== 'darwin') await this.host('forget-launcher', { app }).catch(() => {});
+      this.status(app, 'disabled', DISABLED);
+    }
   }); }
   async invoke(target, name, input) {
     const app = target.replace(/:installed$/, ''); this.assert(app);
