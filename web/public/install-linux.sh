@@ -1,0 +1,152 @@
+#!/bin/bash
+# BeeDazzle installer for Linux (x86-64). Source: https://github.com/paulantir0/beedazzle
+#   curl -fsSL https://beedazzle.app/install-linux.sh | bash
+#   ... | bash -s -- --no-open             install without starting it
+#   ... | bash -s -- --destination DIR     install in DIR/BeeDazzle (default ~/.local/opt)
+#   ... | bash -s -- --uninstall           remove the app and its menu entry (your settings stay)
+# It installs for your user only: no sudo, nothing outside your home folder.
+set -euo pipefail
+
+main() {
+  local launch=true archive='' manifest='' parent="$HOME/.local/opt" uninstall=false
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --no-open) launch=false; shift ;;
+      --destination) parent="${2:?Provide an installation directory}"; shift 2 ;;
+      --archive) archive="${2:?Provide a release archive}"; shift 2 ;;
+      --manifest) manifest="${2:?Provide its release manifest}"; shift 2 ;;
+      --uninstall) uninstall=true; shift ;;
+      *) echo "Unknown installer option: $1" >&2; return 1 ;;
+    esac
+  done
+  [[ "$(uname -s)" == Linux ]] || { echo 'This installer is for Linux. On a Mac or Windows PC, see https://beedazzle.app/docs.' >&2; return 1; }
+  [[ "$(uname -m)" == x86_64 ]] || { echo 'This download is for 64-bit Intel and AMD (x86-64) computers.' >&2; return 1; }
+  [[ "$(id -u)" != 0 ]] || { echo 'Run this installer as your own user, not as root or with sudo.' >&2; return 1; }
+  [[ -z "$archive" && -z "$manifest" || -n "$archive" && -n "$manifest" ]] || { echo 'Supply both --archive and --manifest, or neither.' >&2; return 1; }
+  mkdir -p "$parent"
+  parent="$(cd "$parent" && pwd -P)"
+  # The menu entry's Exec line can quote spaces, but not these.
+  [[ "$parent" != *[\"\`\$\\%]* && "$parent" != *$'\n'* ]] || { echo 'Choose an installation folder without quotes, $, %, backslashes or line breaks in its path.' >&2; return 1; }
+  local dest="$parent/BeeDazzle" data="${XDG_DATA_HOME:-$HOME/.local/share}"
+  [[ "$data" == /* ]] || data="$HOME/.local/share"
+  local desktop_file="$data/applications/beedazzle.desktop" icon="$data/icons/hicolor/256x256/apps/beedazzle.png" link="$HOME/.local/bin/beedazzle"
+  [[ ! -L "$dest" ]] || { echo 'The destination is a symbolic link; choose another folder.' >&2; return 1; }
+  if [[ -e "$dest" ]] && ! is_ours "$dest"; then echo "$dest is not a BeeDazzle folder; nothing was changed." >&2; return 1; fi
+
+  if [[ "$uninstall" == true ]]; then
+    [[ -e "$dest" ]] || { echo "BeeDazzle is not installed in $dest."; return 0; }
+    stop_running "$dest"
+    rm -rf -- "$dest"
+    remove_ours "$desktop_file" "$dest/BeeDazzle"
+    remove_ours "${XDG_CONFIG_HOME:-$HOME/.config}/autostart/beedazzle.desktop" "$dest/BeeDazzle"
+    if [[ -L "$link" && "$(readlink -- "$link")" == "$dest/BeeDazzle" ]]; then rm -f -- "$link"; fi
+    if [[ -f "$icon" && ! -e "$desktop_file" ]]; then rm -f -- "$icon"; fi
+    echo "Removed BeeDazzle from $dest. Your settings and connections are still in ${XDG_DATA_HOME:-$HOME/.local/share}/beedazzle; delete that folder too if you want them gone."
+    if compgen -G "$parent/BeeDazzle-backup-*" >/dev/null; then echo "Copies kept by earlier updates are still in $parent (BeeDazzle-backup-*)."; fi
+    return 0
+  fi
+
+  umask 077
+  BEEDAZZLE_INSTALL_TEMP="$(mktemp -d "${TMPDIR:-/tmp}/beedazzle-install.XXXXXX")"
+  BEEDAZZLE_INSTALL_STAGE=''; BEEDAZZLE_INSTALL_BACKUP=''; BEEDAZZLE_INSTALL_DEST="$dest"
+  trap cleanup EXIT
+  if [[ -z "$manifest" ]]; then
+    manifest="$BEEDAZZLE_INSTALL_TEMP/linux-release.json"
+    fetch https://beedazzle.app/download/linux-release.json "$manifest"
+  fi
+  local version file sha
+  version="$(field version "$manifest")"; file="$(field file "$manifest")"; sha="$(field sha256 "$manifest")"
+  [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$file" == "BeeDazzle-linux-$version-x64.tar.gz" && "$sha" =~ ^[a-f0-9]{64}$ && "$(field architecture "$manifest")" == x64 ]] || { echo 'Unexpected release manifest.' >&2; return 1; }
+  if [[ -z "$archive" ]]; then
+    archive="$BEEDAZZLE_INSTALL_TEMP/release.tar.gz"
+    fetch "https://beedazzle.app/download/$file" "$archive"
+  fi
+  [[ "$(checksum "$archive")" == "$sha" ]] || { echo 'The download checksum is wrong. Your installed app was not changed.' >&2; return 1; }
+  # Only plain files and folders under BeeDazzle/, with no absolute paths or "..", before extraction.
+  tar -tzf "$archive" | awk '/(^\/|(^|\/)\.\.(\/|$))/ {bad=1} !/^BeeDazzle(\/|$)/ {bad=1} END {exit bad}' || { echo 'Unexpected archive paths.' >&2; return 1; }
+  tar -tvzf "$archive" | awk 'substr($0, 1, 1) != "-" && substr($0, 1, 1) != "d" {bad=1} END {exit bad}' || { echo 'Unexpected link or special file in the release.' >&2; return 1; }
+  BEEDAZZLE_INSTALL_STAGE="$(mktemp -d "$parent/.beedazzle-install.XXXXXX")"
+  tar -xzf "$archive" -C "$BEEDAZZLE_INSTALL_STAGE" --no-same-owner --no-same-permissions
+  local app="$BEEDAZZLE_INSTALL_STAGE/BeeDazzle"
+  [[ "$(tr -d '\r\n' < "$app/VERSION")" == "$version" && -f "$app/desktop/host/host.mjs" && -x "$app/BeeDazzle" ]] || { echo 'The archive does not contain the expected BeeDazzle version.' >&2; return 1; }
+  "$app/node" -e 'process.exit(0)' >/dev/null 2>&1 || { echo 'The bundled Node.js does not run here. BeeDazzle needs glibc 2.28 or later (Ubuntu 20.04, Debian 10, Fedora 29 or newer).' >&2; return 1; }
+
+  if [[ -e "$dest" ]]; then
+    stop_running "$dest"
+    BEEDAZZLE_INSTALL_BACKUP="$parent/BeeDazzle-backup-$(date +%Y%m%d-%H%M%S)-$$"
+    mv -- "$dest" "$BEEDAZZLE_INSTALL_BACKUP"
+  fi
+  mv -- "$app" "$dest"
+
+  # Menu entry, icon and the `beedazzle` command. Readable by others like any menu entry.
+  umask 022
+  mkdir -p "$(dirname "$desktop_file")" "$(dirname "$icon")"
+  cp -- "$dest/beedazzle.png" "$icon"
+  printf '%s\n' '[Desktop Entry]' 'Type=Application' 'Name=BeeDazzle' 'Comment=Change any website or app by asking' \
+    "Exec=\"$dest/BeeDazzle\"" 'Icon=beedazzle' 'Terminal=false' 'StartupNotify=false' 'Categories=Utility;' > "$desktop_file.tmp"
+  mv -- "$desktop_file.tmp" "$desktop_file"
+  if [[ ! -e "$link" || -L "$link" ]]; then
+    mkdir -p "$(dirname "$link")"
+    ln -sfn -- "$dest/BeeDazzle" "$link"
+  fi
+  command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database -q "$(dirname "$desktop_file")" 2>/dev/null || true
+
+  echo "Installed BeeDazzle $version in $dest"
+  if [[ -n "$BEEDAZZLE_INSTALL_BACKUP" ]]; then echo "Previous copy kept at $BEEDAZZLE_INSTALL_BACKUP (delete it once this one works)."; fi
+  case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) echo "Tip: add ~/.local/bin to your PATH to start it with the beedazzle command." ;; esac
+  if [[ "$launch" == true ]]; then
+    if ! { command -v setsid >/dev/null 2>&1 && setsid -f "$dest/BeeDazzle" </dev/null >/dev/null 2>&1; }; then nohup "$dest/BeeDazzle" </dev/null >/dev/null 2>&1 & fi
+    echo 'BeeDazzle is starting; its window opens in your browser.'
+  fi
+}
+
+# A folder this installer made: it has VERSION and the companion.
+is_ours() { [[ -d "$1" && -f "$1/VERSION" && -f "$1/desktop/companion.mjs" ]]; }
+
+# Removes a .desktop file only when it starts our launcher.
+remove_ours() { if [[ -f "$1" ]] && grep -qF "Exec=\"$2\"" "$1"; then rm -f -- "$1"; fi; }
+
+fetch() {
+  if command -v curl >/dev/null 2>&1; then curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' "$1" -o "$2"
+  elif command -v wget >/dev/null 2>&1; then wget -q --https-only -O "$2" "$1"
+  else echo 'Install curl or wget, then run this again.' >&2; return 1; fi
+}
+
+checksum() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | awk '{print $1}'; else shasum -a 256 "$1" | awk '{print $1}'; fi; }
+
+# One "key": "value" line of the manifest (the stage script writes one field per line).
+field() { sed -n "s/^  \"$1\": \"\\([^\"]*\\)\",\\{0,1\\}\$/\\1/p" "$2" | head -n 1; }
+
+# Processes running this copy's node. BeeDazzle never force-quits: it asks the copy to stop.
+# An agent app's MCP proxy (node desktop/mcp-stdio.mjs, started by Claude Desktop, Cursor…) does
+# not count: Linux lets the folder move under it, and it reconnects to the new copy.
+running_pids() {
+  local exe pid args
+  for exe in /proc/[0-9]*/exe; do
+    pid="${exe#/proc/}"; pid="${pid%/exe}"
+    [[ "$(readlink -- "$exe" 2>/dev/null)" == "$1/node" ]] || continue
+    args=(); mapfile -d '' -t args 2>/dev/null < "/proc/$pid/cmdline" || true
+    [[ "${args[1]:-}" == "$1/desktop/mcp-stdio.mjs" ]] && continue
+    echo "$pid"
+  done
+  return 0
+}
+stop_running() {
+  [[ -n "$(running_pids "$1")" ]] || return 0
+  echo 'Asking the running BeeDazzle to quit…'
+  "$1/BeeDazzle" --quit </dev/null >/dev/null 2>&1 || true
+  local i
+  for i in $(seq 1 50); do [[ -n "$(running_pids "$1")" ]] || return 0; sleep 0.3; done
+  echo 'BeeDazzle is still running. Quit it from its window, then run this installer again.' >&2
+  return 1
+}
+
+cleanup() {
+  local result=$?
+  if [[ $result -ne 0 && -n "$BEEDAZZLE_INSTALL_BACKUP" && ! -e "$BEEDAZZLE_INSTALL_DEST" ]]; then mv -- "$BEEDAZZLE_INSTALL_BACKUP" "$BEEDAZZLE_INSTALL_DEST"; fi
+  [[ -z "$BEEDAZZLE_INSTALL_STAGE" ]] || rm -rf -- "$BEEDAZZLE_INSTALL_STAGE"
+  rm -rf -- "$BEEDAZZLE_INSTALL_TEMP"
+  exit "$result"
+}
+
+main "$@"

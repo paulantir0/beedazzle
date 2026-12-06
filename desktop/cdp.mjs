@@ -2,6 +2,8 @@ import net from 'node:net';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { Script } from 'node:vm';
+import { procOwnsListener } from './listeners.mjs';
+import { windowsOwnsListener } from './listeners-windows.mjs';
 
 const exec = promisify(execFile);
 export const APPS = ['notion', 'discord'];
@@ -69,8 +71,10 @@ export function verifyListener(output, pid, port) {
   return addresses.length > 0 && addresses.every(a => a === `127.0.0.1:${port}` || a === `[::1]:${port}`);
 }
 
-export async function ownsListener(pid, port) {
+export async function ownsListener(pid, port, platform = process.platform) {
   if (!Number.isInteger(pid) || pid <= 0 || !Number.isInteger(port) || port < 1024 || port > 65535) return false;
+  if (platform === 'linux') return procOwnsListener(pid, port);
+  if (platform === 'win32') return windowsOwnsListener(pid, port);
   try {
     const { stdout } = await exec('/usr/sbin/lsof', ['-nP', '-a', '-p', String(pid), '-iTCP:' + port, '-sTCP:LISTEN', '-FpFn'], { timeout: 2500, maxBuffer: 20000 });
     return verifyListener(stdout, pid, port);

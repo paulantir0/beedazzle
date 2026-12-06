@@ -9,7 +9,7 @@ async function refresh() {
   const { bridgeStatus: s = {}, agentLog = [] } = await chrome.storage.session.get(['bridgeStatus', 'agentLog']);
   const { brain } = await chrome.storage.local.get('brain');
   $('setup').hidden = s.connected || (brain && brain !== 'companion');
-  $('status').textContent = s.busy ? 'Your agent is making the change…' : s.connected && s.agentListening ? `${s.agent || 'Your agent'} is ready` : s.notice || 'Open BeeDazzle on your Mac to connect.';
+  $('status').textContent = s.busy ? 'Your agent is making the change…' : s.connected && s.agentListening ? `${s.agent || 'Your agent'} is ready` : s.notice || 'Open the BeeDazzle app on this computer to connect.';
   $('dot').classList.toggle('ready', !!s.connected && !!s.agentListening);
   $('send').disabled = !editable(current) || !!s.busy || !(s.connected && s.agentListening);
   $('cancel').hidden = !s.busy;
@@ -31,7 +31,7 @@ $('connect').onclick = async () => {
   if (connecting) return; connecting = true; $('connect').disabled = true; error('');
   try {
     const pair = await companionFetch('/pair/start', {});
-    $('pair-help').textContent = `In the Mac app, approve code ${pair.code}.`;
+    $('pair-help').textContent = `In the BeeDazzle app, approve code ${pair.code}.`;
     const deadline = Date.now() + 120000;
     while (Date.now() < deadline) {
       await new Promise(r => setTimeout(r, 1000));
@@ -41,7 +41,7 @@ $('connect').onclick = async () => {
       await chrome.runtime.sendMessage({ type: 'tamperagent-kick' }); return;
     }
     throw new Error('Pairing expired. Click Connect to try again.');
-  } catch (e) { error(e instanceof TypeError ? 'Open the BeeDazzle Mac app first, then click Connect.' : e); }
+  } catch (e) { error(e instanceof TypeError ? 'Open the BeeDazzle app first, then click Connect.' : e); }
   finally { connecting = false; $('connect').disabled = false; }
 };
 $('ask').onsubmit = async e => {

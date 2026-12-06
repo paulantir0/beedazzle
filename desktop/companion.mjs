@@ -1,7 +1,6 @@
 import { RuntimeInjection } from './injection.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import os from 'node:os';
 import http from 'node:http';
 import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
@@ -18,10 +17,11 @@ import { Attachments, ATTACHMENT_TOOLS, ATTACHMENT_INSTRUCTIONS } from './attach
 import { BrowserBridge, CHROME_APP, BROWSER_INSTRUCTIONS, requireBrowserExtension } from './browser.mjs';
 import { IMAGE_BACKGROUND_TOOL } from './image-background.mjs';
 import { RunProgress } from './progress.mjs';
+import { defaultDataDir } from './paths.mjs';
 import { nativeRequestContext, assertOriginalWindowTool } from './native-policy.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
-const dataDir = process.env.BEEDAZZLE_DATA_DIR || path.join(os.homedir(), 'Library/Application Support/BeeDazzle');
+const dataDir = defaultDataDir();
 await fs.mkdir(path.join(dataDir, 'jobs'), { recursive: true, mode: 0o700 });
 let state = { mods: {}, history: {}, agent: 'codex' };
 try { state = { ...state, ...JSON.parse(await fs.readFile(path.join(dataDir, 'state.json'), 'utf8')) }; } catch (e) { if (e.code !== 'ENOENT') throw e; }
@@ -40,7 +40,7 @@ let agents = [], browserSeen = 0, job = null;
 const nativePending = new Map(), relay = new Relay();
 const browserConnected = () => !!state.browser && Date.now() - browserSeen < 8000;
 const browser = new BrowserBridge(relay, browserConnected);
-const emitStatus = () => emit('status', { agents: agents.map(({ binary, ...a }) => a), selectedAgent: state.agent, browserConnected: Date.now() - browserSeen < 8000, busy: !!job, progress: job?.progress?.snapshot() || null });
+const emitStatus = () => emit('status', { agents: agents.map(({ binary, launcher, ...a }) => a), selectedAgent: state.agent, browserConnected: Date.now() - browserSeen < 8000, busy: !!job, progress: job?.progress?.snapshot() || null });
 const pairing = new Pairing(request => emit('pair', request));
 function nativeCall(target, name, input) {
   if (target.endsWith(':installed')) return installed.invoke(target, name, input);

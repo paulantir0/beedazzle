@@ -1,0 +1,137 @@
+import http from 'node:http';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+
+// The window is a page on 127.0.0.1. Anything on this computer can reach that address, so:
+// - Every request must carry Host 127.0.0.1:<port> (no DNS rebinding).
+// - The window opens with a one-time code in the URL fragment (it may sit in a browser's
+//   command line, which other local users can read). The page trades it once, within two
+//   minutes, for a session token it keeps in sessionStorage and sends as a header. A custom
+//   header also means no other website can call the API: browsers preflight it and we answer
+//   no CORS.
+// - The master token in ui.json (mode 0600) lets a second launch ask this one to open a window
+//   or quit; only a process that can read the user's data folder has it.
+// - Where the OS can say who opened a connection (Linux: the socket's owner in /proc/net/tcp),
+//   `peerCheck` refuses every API call from another account, even one that read the code.
+
+const random = () => randomBytes(32).toString('hex');
+const same = (a, b) => typeof a === 'string' && typeof b === 'string' && a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+const CODE_TTL = 120000, MAX_JSON = 64 * 1024, MAX_UPLOAD = 10 * 1024 * 1024;
+const PAGE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+export function createUiServer({ shell, uiDir, assets = {}, master = random(), now = Date.now, peerCheck = null, releaseDelay = 15000 }) {
+  const codes = new Map(), sessions = new Set(), peers = new WeakMap();
+  // Files attached in a window live only in that page's memory. Each page instance sends a random
+  // id with its event stream and uploads; once its last stream has been closed for releaseDelay
+  // (closed, reloaded, or not reconnected), the shell frees the files it attached.
+  const pages = new Map();
+  const page = id => { if (!pages.has(id)) pages.set(id, { streams: 0, timer: null }); return pages.get(id); };
+  const releaseLater = id => {
+    const p = page(id); clearTimeout(p.timer);
+    p.timer = setTimeout(() => { if (pages.get(id) === p && p.streams === 0) { pages.delete(id); Promise.resolve(shell.releaseUploads?.(id)).catch(() => {}); } }, releaseDelay);
+    p.timer.unref?.();
+  };
+  const pageOf = url => { const id = url.searchParams.get('page'); return id && PAGE_ID.test(id) ? id : null; };
+  // Once per connection: its owner cannot change while it is open.
+  const peerAllowed = socket => { if (!peers.has(socket)) peers.set(socket, Promise.resolve().then(() => peerCheck(socket)).then(ok => ok === true, () => false)); return peers.get(socket); };
+  let port = 0;
+  const files = {
+    '/': [path.join(uiDir, 'index.html'), 'text/html; charset=utf-8'],
+    '/app.js': [path.join(uiDir, 'app.js'), 'text/javascript; charset=utf-8'],
+    '/style.css': [path.join(uiDir, 'style.css'), 'text/css; charset=utf-8'],
+    '/icon.png': [assets.icon, 'image/png'],
+    '/fonts/fraunces.woff2': [path.join(uiDir, 'fonts/fraunces-1.woff2'), 'font/woff2'],
+    '/fonts/inter.woff2': [path.join(uiDir, 'fonts/inter-1.woff2'), 'font/woff2'],
+  };
+  const headers = (type, extra = {}) => ({ 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cross-origin-resource-policy': 'same-origin', ...extra });
+  const json = (res, code, body) => { res.writeHead(code, headers('application/json')); res.end(JSON.stringify(body)); };
+  async function body(req, limit) {
+    const chunks = []; let size = 0;
+    for await (const chunk of req) { size += chunk.length; if (size > limit) throw Object.assign(new Error('Too large.'), { status: 413 }); chunks.push(chunk); }
+    return Buffer.concat(chunks);
+  }
+  const jsonBody = async req => {
+    if (!/^application\/json\b/.test(req.headers['content-type'] || '')) throw Object.assign(new Error('JSON required.'), { status: 415 });
+    try { return JSON.parse((await body(req, MAX_JSON)).toString('utf8') || '{}'); } catch (e) { throw e.status ? e : Object.assign(new Error('Invalid JSON.'), { status: 400 }); }
+  };
+
+  const server = http.createServer(async (req, res) => {
+    try {
+      if (req.headers.host !== `127.0.0.1:${port}`) return json(res, 421, { error: 'Open BeeDazzle from its own window.' });
+      const url = new URL(req.url, `http://127.0.0.1:${port}`);
+      const origin = req.headers.origin;
+      if (!url.pathname.startsWith('/api/')) {
+        if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { error: 'GET only.' });
+        const file = files[url.pathname];
+        if (!file?.[0]) return json(res, 404, { error: 'Not found.' });
+        const data = await fs.readFile(file[0]);
+        res.writeHead(200, headers(file[1], url.pathname === '/' ? { 'content-security-policy': CSP, 'x-frame-options': 'DENY' } : {}));
+        return res.end(req.method === 'HEAD' ? undefined : data);
+      }
+      if (peerCheck && !await peerAllowed(req.socket)) return json(res, 403, { error: 'BeeDazzle could not confirm that this connection comes from the account it runs for.' });
+      // Calls from the shell's own command line: no Origin, master token.
+      if (url.pathname === '/api/ping' || url.pathname === '/api/open' || url.pathname === '/api/quit') {
+        if (origin || !same(req.headers['x-beedazzle-master'], master)) return json(res, 403, { error: 'Forbidden.' });
+        if (url.pathname === '/api/ping') return json(res, 200, { ok: true, pid: process.pid });
+        if (req.method !== 'POST') return json(res, 405, { error: 'POST only.' });
+        if (url.pathname === '/api/open') { await shell.openWindow(); return json(res, 200, { ok: true }); }
+        json(res, 200, { ok: true }); setTimeout(() => shell.quit(), 50); return;
+      }
+      if (origin && origin !== `http://127.0.0.1:${port}`) return json(res, 403, { error: 'Forbidden.' });
+      if (req.method !== 'POST' && !(req.method === 'GET' && url.pathname === '/api/events')) return json(res, 405, { error: 'POST only.' });
+      if (url.pathname === '/api/session') {
+        const { code } = await jsonBody(req);
+        const expires = typeof code === 'string' ? codes.get(code) : undefined;
+        if (expires === undefined) return json(res, 401, { error: 'This link has expired or was already used. Open BeeDazzle again from your apps menu.' });
+        codes.delete(code);
+        if (expires < now()) return json(res, 401, { error: 'This link has expired. Open BeeDazzle again from your apps menu.' });
+        const session = random(); sessions.add(session);
+        return json(res, 200, { session });
+      }
+      const session = req.headers['x-beedazzle-session'];
+      if (typeof session !== 'string' || ![...sessions].some(s => same(s, session))) return json(res, 401, { error: 'Open BeeDazzle again from your apps menu.' });
+      if (url.pathname === '/api/events') {
+        const id = pageOf(url);
+        if (id) { const p = page(id); p.streams++; clearTimeout(p.timer); req.on('close', () => { if (--p.streams === 0) releaseLater(id); }); }
+        res.writeHead(200, headers('application/x-ndjson'));
+        const unsubscribe = shell.subscribe(line => res.write(line));
+        const beat = setInterval(() => res.write('\n'), 15000);
+        req.on('close', () => { clearInterval(beat); unsubscribe(); });
+        return;
+      }
+      if (url.pathname === '/api/command') {
+        const value = await shell.command(await jsonBody(req));
+        return json(res, 200, { ok: true, ...(value ? { value } : {}) });
+      }
+      if (url.pathname === '/api/upload') {
+        if (req.headers['content-type'] !== 'application/octet-stream') return json(res, 415, { error: 'Upload a file.' });
+        const id = pageOf(url);
+        const file = await shell.upload(url.searchParams.get('name'), await body(req, MAX_UPLOAD), id);
+        // A page whose stream is not open (yet) still gets its files freed if it never shows up.
+        if (id && page(id).streams === 0) releaseLater(id);
+        return json(res, 200, file);
+      }
+      return json(res, 404, { error: 'Not found.' });
+    } catch (e) {
+      if (!res.headersSent) json(res, e.status || 400, { error: e.expected || e.status ? e.message : (e.message || 'Something went wrong.') });
+      else res.end();
+    }
+  });
+  server.requestTimeout = 0; // the event stream stays open
+  server.headersTimeout = 10000;
+
+  return {
+    master,
+    get port() { return port; },
+    listen() { return new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', () => { port = server.address().port; resolve(port); }); }); },
+    // A fresh one-time link for a window.
+    link() {
+      for (const [c, t] of codes) if (t < now()) codes.delete(c);
+      const code = random(); codes.set(code, now() + CODE_TTL);
+      return `http://127.0.0.1:${port}/#${code}`;
+    },
+    close() { for (const p of pages.values()) clearTimeout(p.timer); pages.clear(); return new Promise(resolve => { server.closeAllConnections?.(); server.close(() => resolve()); }); },
+  };
+}

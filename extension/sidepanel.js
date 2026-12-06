@@ -224,7 +224,7 @@ function renderAgentStatus() {
   let text;
   if (!s) [tone, text] = ['', 'Connecting…'];
   else if (cloud && !s.linked) [tone, text] = ['bad', 'This browser isn\'t linked yet: open settings to link it'];
-  else if (!s.connected) [tone, text] = ['bad', state.brain === 'companion' ? 'Open the Mac companion and connect from the simple panel' : cloud ? 'Reconnecting to BeeDazzle…' : 'Bridge not running: npm run bridge'];
+  else if (!s.connected) [tone, text] = ['bad', state.brain === 'companion' ? 'Open the BeeDazzle app and connect from the simple panel' : cloud ? 'Reconnecting to BeeDazzle…' : 'Bridge not running: npm run bridge'];
   else if (s.agentListening) [tone, text] = ['ok', cloud ? `Connected${s.email ? ` as ${s.email}` : ''}. Your agent is listening` : 'Local agent connected'];
   else [tone, text] = ['warn', cloud ? `Connected${s.email ? ` as ${s.email}` : ''}. No agent listening right now` : 'Bridge running, no agent listening yet'];
   el.className = `agent-status ${tone}`;

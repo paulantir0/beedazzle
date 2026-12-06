@@ -1,7 +1,7 @@
 name: Website preview
 on:
   pull_request:
-    paths: ['web/**', 'extension/**', 'scripts/verify-macos-download.mjs', 'ops/deploy/**', '.github/workflows/website-preview.yml']
+    paths: ['web/**', 'extension/**', 'scripts/verify-*-download.mjs', 'scripts/companion-version.mjs', 'ops/deploy/**', '.github/workflows/website-preview.yml']
   push:
     branches: ['codex/website-simple-install']
   workflow_dispatch:

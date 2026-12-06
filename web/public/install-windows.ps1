@@ -1,0 +1,215 @@
+# BeeDazzle installer for Windows: per user, no administrator rights. Source: https://github.com/paulantir0/beedazzle
+#   powershell -NoProfile -ExecutionPolicy Bypass -c "irm https://beedazzle.app/install-windows.ps1 | iex"
+# Options work as parameters when this file is run directly (powershell -File install-windows.ps1 -NoOpen)
+# or through a script block:
+#   powershell -NoProfile -ExecutionPolicy Bypass -c "& ([scriptblock]::Create((irm https://beedazzle.app/install-windows.ps1))) -NoOpen"
+# and, for "irm | iex", which cannot pass parameters, as environment variables:
+#   -Destination <dir>   BEEDAZZLE_DESTINATION   install into <dir>\BeeDazzle (default %LOCALAPPDATA%\Programs)
+#   -NoOpen              BEEDAZZLE_NO_OPEN=1     do not start BeeDazzle afterwards
+#   -Archive <zip>       BEEDAZZLE_ARCHIVE       a local release zip ...
+#   -Manifest <json>     BEEDAZZLE_MANIFEST      ... and its windows-release.json (give both or neither)
+# It changes only <dir>\BeeDazzle (keeping the previous copy next to it as BeeDazzle-backup-*) and the
+# Start menu shortcut. Keep this file ASCII: Windows PowerShell 5.1 reads it as ANSI.
+param(
+  [string]$Archive = $env:BEEDAZZLE_ARCHIVE,
+  [string]$Manifest = $env:BEEDAZZLE_MANIFEST,
+  [string]$Destination = $env:BEEDAZZLE_DESTINATION,
+  [switch]$NoOpen = ($env:BEEDAZZLE_NO_OPEN -eq '1')
+)
+
+try {
+  # A script block keeps the installer's variables and helpers out of the caller's session (irm | iex
+  # runs in it) and makes every failure an exception, so nothing below continues after an error.
+  & {
+    param([string]$Archive, [string]$Manifest, [string]$Destination, [bool]$NoOpen)
+    $ErrorActionPreference = 'Stop'
+    # Windows PowerShell 5.1 downloads many times slower while it draws a progress bar.
+    $ProgressPreference = 'SilentlyContinue'
+
+    function Resolve-UserPath([string]$Path) {
+      if ([IO.Path]::IsPathRooted($Path)) { return [IO.Path]::GetFullPath($Path) }
+      # .NET resolves relative paths against the process directory, not PowerShell's location.
+      return [IO.Path]::GetFullPath([IO.Path]::Combine((Get-Location -PSProvider FileSystem).ProviderPath, $Path))
+    }
+    function Get-Sha256([string]$Path) {
+      $sha = [Security.Cryptography.SHA256]::Create()
+      $stream = [IO.File]::OpenRead($Path)
+      try { return ([BitConverter]::ToString($sha.ComputeHash($stream)) -replace '-', '').ToLowerInvariant() }
+      finally { $stream.Dispose(); $sha.Dispose() }
+    }
+    function Save-Https([string]$Url, [string]$OutFile) {
+      # Both PowerShell 5.1 (.NET Framework) and 7 refuse to follow an https -> http redirect.
+      Invoke-WebRequest -UseBasicParsing -Uri $Url -OutFile $OutFile
+    }
+    function Move-Folder([string]$From, [string]$To) {
+      # Antivirus scanners and the search indexer briefly hold new files open; retry a few times.
+      for ($try = 1; ; $try++) {
+        try { [IO.Directory]::Move($From, $To); return }
+        catch {
+          if ($try -ge 5) { throw "Could not move $From to $To. Close any window or program using it and try again. ($($_.Exception.InnerException.Message))" }
+          Start-Sleep -Milliseconds 500
+        }
+      }
+    }
+    # node.exe processes of BeeDazzle: the installed copy (shell and companion) or any other copy's shell.
+    function Get-BeeDazzleProcess([string]$NodeExe) {
+      @(Get-CimInstance -ClassName Win32_Process -Filter "Name = 'node.exe'" -ErrorAction SilentlyContinue | Where-Object {
+        ($_.ExecutablePath -and $_.ExecutablePath -ieq $NodeExe) -or ($_.CommandLine -and $_.CommandLine -match '[\\/]desktop[\\/]host[\\/]host\.mjs')
+      })
+    }
+
+    if ([Environment]::OSVersion.Platform -ne 'Win32NT') { throw 'This installer is for Windows. On a Mac, use install-macos.sh.' }
+    $os = [Environment]::OSVersion.Version
+    $arch = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
+    # Windows 11 on Arm runs x64 programs; Windows 10 on Arm does not.
+    if ($os.Major -lt 10 -or -not ($arch -eq 'AMD64' -or ($arch -eq 'ARM64' -and $os.Build -ge 22000))) {
+      throw 'BeeDazzle needs 64-bit Windows 10 or 11 (or Windows 11 on Arm).'
+    }
+    if ([bool]$Archive -ne [bool]$Manifest) { throw 'Supply both -Archive and -Manifest, or neither.' }
+    $elevated = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+    if ($elevated) { Write-Host 'This window runs as administrator. BeeDazzle installs for the account running it, and will not be started from here.' -ForegroundColor Yellow }
+    # Older .NET Framework defaults can lack TLS 1.2; this lasts only for this PowerShell process.
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+
+    if (-not $Destination) {
+      if (-not $env:LOCALAPPDATA) { throw 'LOCALAPPDATA is not set; choose a folder with -Destination.' }
+      $Destination = [IO.Path]::Combine($env:LOCALAPPDATA, 'Programs')
+    }
+    $Destination = Resolve-UserPath $Destination
+    $installDir = [IO.Path]::Combine($Destination, 'BeeDazzle')
+    $nodeExe = [IO.Path]::Combine($installDir, 'node.exe')
+    $hostMjs = [IO.Path]::Combine($installDir, 'desktop\host\host.mjs')
+
+    $temp = [IO.Path]::Combine([IO.Path]::GetTempPath(), 'beedazzle-install-' + [guid]::NewGuid().ToString('N'))
+    $stage = $null
+    [void][IO.Directory]::CreateDirectory($temp)
+    try {
+      if ($Manifest) { $manifestPath = Resolve-UserPath $Manifest }
+      else {
+        $manifestPath = [IO.Path]::Combine($temp, 'windows-release.json')
+        Save-Https 'https://beedazzle.app/download/windows-release.json' $manifestPath
+      }
+      $release = [IO.File]::ReadAllText($manifestPath) | ConvertFrom-Json
+      $fields = @($release.PSObject.Properties | ForEach-Object { $_.Name })
+      foreach ($field in 'version', 'file', 'architecture', 'sha256', 'signed') {
+        if ($fields -notcontains $field) { throw 'Unexpected release manifest.' }
+      }
+      $version = $release.version
+      # \z, not $: in .NET a $ also matches before a final newline.
+      $valid = $version -is [string] -and $version -cmatch '^[0-9]+\.[0-9]+\.[0-9]+\z' -and
+        $release.file -is [string] -and $release.file -ceq "BeeDazzle-windows-$version-x64.zip" -and
+        $release.architecture -ceq 'x64' -and $release.sha256 -is [string] -and $release.sha256 -cmatch '^[a-f0-9]{64}\z' -and
+        $release.signed -is [bool]
+      if (-not $valid) { throw 'Unexpected release manifest.' }
+      # Nothing signs the Windows build yet; a manifest claiming a signature is not one this script published.
+      if ($release.signed) { throw 'This installer cannot check a signed release. Download the installer again from https://beedazzle.app.' }
+      Write-Host "BeeDazzle $version is a preview without a code signature; the download is checked against its published SHA-256."
+
+      if ($Archive) { $archivePath = Resolve-UserPath $Archive }
+      else {
+        $archivePath = [IO.Path]::Combine($temp, $release.file)
+        Write-Host "Downloading BeeDazzle $version..."
+        Save-Https "https://beedazzle.app/download/$($release.file)" $archivePath
+      }
+      if ((Get-Sha256 $archivePath) -cne $release.sha256) { throw 'The download checksum is wrong. Your installed copy was not changed.' }
+
+      # Every entry must sit inside BeeDazzle/, with no traversal, drive or stream names.
+      $zip = [IO.Compression.ZipFile]::OpenRead($archivePath)
+      try {
+        foreach ($entry in $zip.Entries) {
+          $name = $entry.FullName
+          $bad = -not $name.StartsWith('BeeDazzle/', [StringComparison]::Ordinal) -or $name.Contains('\') -or $name.Contains(':') -or $name.Contains([string][char]0)
+          foreach ($part in $name.TrimEnd('/').Split('/')) { if ($part -eq '' -or $part -eq '.' -or $part -eq '..') { $bad = $true } }
+          if ($bad) { throw 'Unexpected archive paths. Your installed copy was not changed.' }
+        }
+      } finally { $zip.Dispose() }
+
+      $running = Get-BeeDazzleProcess $nodeExe
+      # An agent app's MCP proxy (node.exe desktop\mcp-stdio.mjs) holds node.exe open, so the folder
+      # cannot be replaced under it. Say so before anything is stopped.
+      if (@($running | Where-Object { $_.CommandLine -and $_.CommandLine -match '[\\/]desktop[\\/]mcp-stdio\.mjs' }).Count -gt 0) {
+        throw 'An agent app is connected to BeeDazzle (Claude Desktop, Cursor or another MCP client). Close it, then run this installer again.'
+      }
+      if ($running.Count -gt 0) {
+        $ours = @($running | Where-Object { $_.ExecutablePath -ieq $nodeExe })
+        if ($ours.Count -gt 0 -and [IO.File]::Exists($hostMjs)) {
+          # The running copy quits normally (it saves and stops the companion); nothing is force-closed.
+          Write-Host 'Asking the running BeeDazzle to quit...'
+          $quit = Start-Process -FilePath $nodeExe -ArgumentList @(('"' + $hostMjs + '"'), '--quit') -WorkingDirectory $installDir -WindowStyle Hidden -PassThru
+          [void]$quit.WaitForExit(15000)
+          $deadline = (Get-Date).AddSeconds(10)
+          while ((Get-BeeDazzleProcess $nodeExe).Count -gt 0 -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
+        }
+        if ((Get-BeeDazzleProcess $nodeExe).Count -gt 0) { throw 'BeeDazzle is still running. Quit it from its window, then run this installer again.' }
+      }
+
+      [void][IO.Directory]::CreateDirectory($Destination)
+      if ([IO.Directory]::Exists($installDir) -or [IO.File]::Exists($installDir)) {
+        $current = Get-Item -LiteralPath $installDir -Force
+        if ($current.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'The destination is a link; choose another folder with -Destination.' }
+        $looksOurs = $current.PSIsContainer -and [IO.File]::Exists([IO.Path]::Combine($installDir, 'VERSION')) -and [IO.File]::Exists([IO.Path]::Combine($installDir, 'desktop\companion.mjs'))
+        if (-not $looksOurs) { throw "Another program occupies $installDir; nothing was replaced." }
+      }
+
+      # Unpack next to the destination, so the final step is a rename on the same drive.
+      $stage = [IO.Path]::Combine($Destination, '.beedazzle-install-' + [guid]::NewGuid().ToString('N'))
+      [void][IO.Directory]::CreateDirectory($stage)
+      # ZipFile does not copy a downloaded zip's Mark of the Web onto the files it writes (Explorer's
+      # "Extract all" does), so node.exe starts without a SmartScreen prompt and nothing is unblocked here.
+      [IO.Compression.ZipFile]::ExtractToDirectory($archivePath, $stage)
+      $newApp = [IO.Path]::Combine($stage, 'BeeDazzle')
+      foreach ($file in 'node.exe', 'VERSION', 'beedazzle.ico', 'desktop\host\host.mjs', 'desktop\companion.mjs', 'extension\manifest.json') {
+        if (-not [IO.File]::Exists([IO.Path]::Combine($newApp, $file))) { throw 'The archive does not contain a complete BeeDazzle. Your installed copy was not changed.' }
+      }
+      if ([IO.File]::ReadAllText([IO.Path]::Combine($newApp, 'VERSION')).Trim() -cne $version) { throw 'The archive does not contain the expected BeeDazzle version.' }
+
+      $programs = [Environment]::GetFolderPath('Programs')
+      $shortcut = [IO.Path]::Combine($programs, 'BeeDazzle.lnk')
+      $hadShortcut = [IO.File]::Exists($shortcut)
+      $previousShortcut = [IO.Path]::Combine($stage, 'BeeDazzle.lnk.previous')
+      $backup = $null
+      $replaced = $false
+      try {
+        if ([IO.Directory]::Exists($installDir)) {
+          $backup = [IO.Path]::Combine($Destination, 'BeeDazzle-backup-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + $PID)
+          Move-Folder $installDir $backup
+        }
+        Move-Folder $newApp $installDir
+        $replaced = $true
+        if ($hadShortcut) { [IO.File]::Copy($shortcut, $previousShortcut) }
+        [void][IO.Directory]::CreateDirectory($programs)
+        $link = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut)
+        $link.TargetPath = $nodeExe
+        $link.Arguments = '"' + $hostMjs + '"'
+        $link.WorkingDirectory = $installDir
+        $link.IconLocation = [IO.Path]::Combine($installDir, 'beedazzle.ico') + ',0'
+        $link.WindowStyle = 7 # minimized without focus: the console of the first node.exe only flashes
+        $link.Description = 'BeeDazzle'
+        $link.Save()
+      } catch {
+        # Put everything back as it was: the new copy goes into the stage folder, which is removed below.
+        if ($replaced) { Move-Folder $installDir ([IO.Path]::Combine($stage, 'failed')) }
+        if ($backup -and [IO.Directory]::Exists($backup) -and -not [IO.Directory]::Exists($installDir)) { Move-Folder $backup $installDir; $backup = $null }
+        if ($hadShortcut -and [IO.File]::Exists($previousShortcut)) { [IO.File]::Copy($previousShortcut, $shortcut, $true) }
+        elseif (-not $hadShortcut -and [IO.File]::Exists($shortcut)) { Remove-Item -LiteralPath $shortcut -Force }
+        throw
+      }
+
+      Write-Host "Installed BeeDazzle $version in $installDir"
+      if ($backup) { Write-Host "Previous copy kept at $backup" }
+      Write-Host 'Start it any time from the Start menu: BeeDazzle.'
+      if (-not $NoOpen -and -not $elevated) {
+        Start-Process -FilePath $nodeExe -ArgumentList ('"' + $hostMjs + '"') -WorkingDirectory $installDir -WindowStyle Minimized
+      }
+    } finally {
+      if ($stage -and [IO.Directory]::Exists($stage)) { Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue }
+      if ([IO.Directory]::Exists($temp)) { Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+  } -Archive $Archive -Manifest $Manifest -Destination $Destination -NoOpen ([bool]$NoOpen)
+} catch {
+  Write-Host ('BeeDazzle was not installed: ' + $_.Exception.Message) -ForegroundColor Red
+  # Run as a file, report failure in the exit code. Through irm | iex, exit would close the
+  # person's PowerShell window, so the message above is the whole answer.
+  if ($PSCommandPath) { exit 1 }
+}

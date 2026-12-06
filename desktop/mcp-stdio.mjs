@@ -1,10 +1,10 @@
 import fs from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { AGENT_URL } from './connected.mjs';
+import { defaultDataDir } from './paths.mjs';
 
 export async function readCredential(dataDir, id) {
   if (!/^[\w-]{1,80}$/.test(id || '')) throw new Error('Choose a valid BeeDazzle agent connection.');
@@ -20,7 +20,7 @@ export async function forward(message, credential, fetcher = fetch) {
 }
 async function main() {
   const { values } = parseArgs({ options: { connection: { type: 'string' }, 'data-dir': { type: 'string' }, call: { type: 'string' }, arguments: { type: 'string', default: '{}' } } });
-  const credential = await readCredential(values['data-dir'] || path.join(os.homedir(), 'Library/Application Support/BeeDazzle'), values.connection);
+  const credential = await readCredential(values['data-dir'] || defaultDataDir(), values.connection);
   const output = value => { if (value) process.stdout.write(JSON.stringify(value) + '\n'); };
   if (values.call) {
     const result = await forward({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: values.call, arguments: JSON.parse(values.arguments) } }, credential);
@@ -33,7 +33,7 @@ async function main() {
       if (line.length > 2_000_000) throw new Error('Request too large.');
       message = JSON.parse(line); output(await forward(message, credential));
     } catch (e) {
-      if (!message || message.id !== undefined) output({ jsonrpc: '2.0', id: message?.id ?? null, error: { code: -32603, message: e.message.includes('fetch failed') ? 'Open BeeDazzle on this Mac, then reconnect your agent.' : e.message } });
+      if (!message || message.id !== undefined) output({ jsonrpc: '2.0', id: message?.id ?? null, error: { code: -32603, message: e.message.includes('fetch failed') ? 'Open BeeDazzle on this computer, then reconnect your agent.' : e.message } });
     }
   });
 }

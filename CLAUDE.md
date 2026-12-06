@@ -50,6 +50,15 @@ docs/API.md is the contract between the parts; docs/SECURITY.md is the security 
 - The mark is her yellow rounded square with a black "B" (a hand-tuned cut for 16px).
   web/src/components/Brand.tsx draws it; extension/icons/icon.svg and icon-small.svg, web/public/brand/ and
   store/art.html hold copies. `bash scripts/render-icons.sh` re-renders the extension's PNG icons.
+- `desktop/`: the BeeDazzle app (Diana's macOS companion; she owns the Mac side). `companion.mjs` and the other `*.mjs`
+  are shared by every OS (local MCP on 127.0.0.1:8798, extension pairing, Codex/Claude Code runs, installed Discord/Notion
+  over CDP with listener ownership checks in cdp.mjs, listeners.mjs and listeners-windows.mjs); `*.swift` is the Mac shell. On Linux and
+  Windows the shell is `desktop/host/host.mjs` (Node: starts the companion, answers its host requests through
+  `linux.mjs`/`windows.mjs`, and serves its window as a local page in `host/ui/`, opened as a Chrome/Edge app window).
+  host/PLATFORMS.md is the adapter contract. Data folder: desktop/paths.mjs. Never force-quit an app: SIGTERM or
+  `taskkill` without /F only. Builds: `npm run build:macos|build:linux|build:windows`, then `scripts/stage-<os>-download.mjs`;
+  installers are web/public/install-{macos.sh,linux.sh,windows.ps1}; `scripts/smoke-desktop.mjs` checks an installed copy.
+  Linux/Windows run on the same companion version (`scripts/companion-version.mjs` reads it from companion.mjs).
 - `launcher/beedazzle-launcher.mjs`: one dependency-free file people run on their computer (`npm run launcher`, served at
   /download/ by web's prebuild). It listens with wait_for_message and starts their agent CLI headless for each message
   (Claude Code with only BeeDazzle's tools, Codex read-only, Cursor, Gemini, or any --command), then posts its answer

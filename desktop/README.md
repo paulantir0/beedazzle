@@ -1,5 +1,7 @@
 # BeeDazzle for macOS · 0.13.2 preview
 
+> This page is about the Mac app. The same companion (`*.mjs` here) also runs on Linux and Windows inside a Node shell: see [host/PLATFORMS.md](host/PLATFORMS.md).
+
 **A single request box for your Mac apps.** Click the yellow tab → **What do you want to change?** → ask your agent. Native Mac apps use their own exposed controls through Accessibility; arbitrary native restyling is not supported. Side-toggle requests cannot create substitute overlay windows. Discord/Notion retain direct renderer reconstruction. The request box supports file attachments, drag/drop and Finder paste. See [the side-toggle guide and capability limits](SIDE-TOGGLE.md). Built-in agent runs now have **no elapsed-time limit** with manual Stop.
 
 **Shared engines:** new Electron apps use the generic renderer engine; native controls use agent-generated, versioned mappings. Built-in runners require local subscription sign-in and never fall back to API-key billing. See [engine and mapping guide](SHARED-ENGINES.md).

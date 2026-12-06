@@ -12,7 +12,7 @@ import '../styles/beedazzle.css'
 const REPO = 'https://github.com/paulantir0/beedazzle'
 const TOPICS = DOC_TOC.filter((topic) => !topic.sub)
 const STEPS = [
-  ['Open the Mac app', 'BeeDazzle detects your signed-in Claude Code or Codex.'],
+  ['Open the BeeDazzle app', 'BeeDazzle detects your signed-in Claude Code or Codex.'],
   ['Connect the extension', 'Load the extension in Chrome, choose Connect to my agent, and approve the matching code in BeeDazzle.'],
   ['Ask for a change', 'Press Ctrl Shift K on any page, or tell your agent. Each change is saved as a mod that runs every time you visit.'],
 ]
