@@ -4,9 +4,10 @@
 // 2001:db8::/32), and nothing leaves the page. State lives in memory; sign-in survives reloads.
 //
 // Handy inputs: code 000000 is "wrong", ?token=expired is an expired link, link codes starting
-// with ZZZZ are expired, and OAuth requests whose id contains "chatgpt" come from ChatGPT.
+// with ZZZZ are expired, link codes starting with DESK are a sign-in for dictation (the BeeDazzle app or
+// the extension's side panel), and OAuth requests whose id contains "chatgpt" come from ChatGPT.
 
-import type { ActivityEvent, Actor, CreatedToken, EventKind, IpEntry, LinkedBrowser, Me, ModDetail, Scope, Session, SetupState, Site, Token } from './api'
+import type { ActivityEvent, Actor, CreatedToken, EventKind, IpEntry, LinkedBrowser, LinkedDesktop, Me, ModDetail, Scope, Session, SetupState, Site, Token } from './api'
 import { MCP_URL, SCOPES } from './api'
 
 const NOW = Date.now()
@@ -438,6 +439,8 @@ let browsers: LinkedBrowser[] = [
   },
 ]
 
+let desktops: LinkedDesktop[] = []
+
 let tokens: Token[] = [
   {
     id: A.claude.id,
@@ -765,6 +768,18 @@ const routes: Route[] = [
       return ok()
     },
   ],
+  ['GET', /^\/api\/desktops$/, () => ok({ desktops, dictation: { day: new Date().toISOString().slice(0, 10), seconds: desktops.length ? 14 * 60 : 0, streams: desktops.length ? 9 : 0, limit_seconds: 120 * 60 } })],
+  [
+    'DELETE',
+    /^\/api\/desktops\/([^/]+)$/,
+    (m) => {
+      const d = desktops.find((x) => x.id === decodeURIComponent(m[1]))
+      if (!d) return fail(404, 'That sign-in is already unlinked.', 'not_found')
+      desktops = desktops.filter((x) => x !== d)
+      record('security', 'desktop_unlinked', d.name)
+      return ok()
+    },
+  ],
   ['GET', /^\/api\/tokens$/, () => ok({ tokens })],
   [
     'POST',
@@ -825,6 +840,7 @@ const routes: Route[] = [
       const nb = browsers.length
       tokens = []
       browsers = []
+      desktops = []
       record('security', 'panic', null, { tokens: n, browsers: nb })
       return ok()
     },
@@ -837,9 +853,12 @@ const routes: Route[] = [
       if (!/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(code) || code.startsWith('ZZZZ') || usedDeviceCodes.has(code)) {
         return fail(404, 'This link code has expired or was already used.', 'not_found')
       }
+      const desktop = code.startsWith('DESK')
       return ok({
         user_code: code,
-        browser_name: 'Chrome on Linux',
+        client: desktop ? 'desktop' : 'browser',
+        name: desktop ? 'BeeDazzle in Chrome on Linux' : 'Chrome on Linux',
+        browser_name: desktop ? 'BeeDazzle in Chrome on Linux' : 'Chrome on Linux',
         created_at: ago(70 * 1000),
         expires_at: NOW + 14 * MIN,
         ip: WORK,
@@ -853,6 +872,12 @@ const routes: Route[] = [
       const code = String(b?.user_code ?? '').toUpperCase()
       if (!code || usedDeviceCodes.has(code) || code.startsWith('ZZZZ')) return fail(404, 'This link code has expired or was already used.', 'not_found')
       usedDeviceCodes.add(code)
+      if (code.startsWith('DESK')) {
+        const name = 'BeeDazzle in Chrome on Linux'
+        if (m[1] === 'approve') desktops = [{ id: newId('dsk'), name, user_agent: UA_LINUX, dictating: false, last_ip: WORK, last_used_at: Date.now(), created_at: Date.now() }, ...desktops]
+        record('security', m[1] === 'approve' ? 'desktop_linked' : 'desktop_link_denied', name, { from_ip: WORK })
+        return ok()
+      }
       if (m[1] === 'approve') {
         const id = newId('brw')
         browsers = [

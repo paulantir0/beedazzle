@@ -84,6 +84,11 @@ export const ACTION_TEXT: Record<string, string> = {
   ip_trusted: 'Marked an IP as known',
   settings_updated: 'Changed alert settings',
   panic: 'Disconnected everything',
+  desktop_linked: 'Signed in for dictation',
+  desktop_link_denied: 'Denied a sign-in for dictation',
+  desktop_unlinked: 'Unlinked a dictation sign-in',
+  'dictation.start': 'Started dictation',
+  'dictation.end': 'Stopped dictation',
 }
 
 export function actionText(action: string | null | undefined): string {

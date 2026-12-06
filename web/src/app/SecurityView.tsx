@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { api, SCOPES, type LinkedBrowser, type Session, type Token } from '../api'
+import { api, SCOPES, type DictationUsage, type LinkedBrowser, type LinkedDesktop, type Session, type Token } from '../api'
 import { Ago } from '../components/Ago'
 import { Confirm, ConfirmButton } from '../components/Confirm'
 import { Empty } from '../components/Empty'
@@ -14,6 +14,7 @@ export function SecurityView() {
   const sessions = usePoll(() => api.sessions(), [])
   const browsers = usePoll(() => api.browsers(), [])
   const tokens = usePoll(() => api.tokens(), [])
+  const desktops = usePoll(() => api.desktops(), [])
 
   return (
     <div className="view">
@@ -21,10 +22,11 @@ export function SecurityView() {
       <div className="page page-wide">
         <SessionsSection sessions={sessions} />
         <BrowsersSection browsers={browsers} />
+        <DesktopsSection desktops={desktops} />
         <TokensSection tokens={tokens} />
         <DangerZone
           onDone={async () => {
-            await Promise.all([browsers.reload(), tokens.reload()])
+            await Promise.all([browsers.reload(), tokens.reload(), desktops.reload()])
           }}
         />
       </div>
@@ -299,6 +301,102 @@ function BrowsersSection({ browsers }: { browsers: Poll<LinkedBrowser[]> }) {
   )
 }
 
+const minutes = (seconds: number) => Math.round(seconds / 60)
+
+/** Sign-ins for dictation only: the BeeDazzle app on a computer, or the extension's side panel. Shown once there is one. */
+function DesktopsSection({ desktops }: { desktops: Poll<{ desktops: LinkedDesktop[]; dictation: DictationUsage }> }) {
+  const row = useRowAction()
+  const list = desktops.data?.desktops ?? []
+  if (!list.length) return null
+  const usage = desktops.data?.dictation
+  return (
+    <Section
+      id="desktops-title"
+      title="Dictation"
+      count={list.length}
+      lede={
+        <>
+          The BeeDazzle app and extension side panels signed in to dictate. They can only use dictation
+          {usage ? (
+            <>
+              : {minutes(usage.seconds)} of {minutes(usage.limit_seconds)} minutes used today
+            </>
+          ) : null}
+          .
+        </>
+      }
+    >
+      <table className="settings-table sec-table">
+        <thead>
+          <tr>
+            <th scope="col">Signed in</th>
+            <th scope="col" className="c-ip-col hide-sm">
+              Last IP
+            </th>
+            <th scope="col" className="c-meta">
+              Last used
+            </th>
+            <th scope="col" className="c-meta hide-sm">
+              Linked
+            </th>
+            <th scope="col" className="cell-act">
+              <span className="visually-hidden">Actions</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {list.map((d) => (
+            <tr key={d.id}>
+              <td title={d.user_agent ?? undefined}>
+                <span className="cell-line">
+                  <span className={`conn-dot ${d.dictating ? 'on' : ''}`} aria-hidden="true" />
+                  <span className="cell-text">{d.name}</span>
+                  <span className="visually-hidden">{d.dictating ? ', dictating now' : ''}</span>
+                </span>
+                {d.last_ip ? <span className="cell-sub mono show-sm">{d.last_ip}</span> : null}
+              </td>
+              {row.asking === d.id ? (
+                <td className="cell-act cell-confirm" colSpan={4}>
+                  <Confirm
+                    question="Unlink? Dictation stops working there until it signs in again."
+                    confirmLabel="Unlink"
+                    danger
+                    onCancel={() => row.setAsking(null)}
+                    onConfirm={() =>
+                      void row.run(async () => {
+                        await api.unlinkDesktop(d.id)
+                        await desktops.reload()
+                      }, 'Could not unlink that sign-in.')
+                    }
+                  />
+                </td>
+              ) : (
+                <>
+                  <td className="c-ip-col hide-sm">{d.last_ip ? <span className="mono">{d.last_ip}</span> : <span className="muted">—</span>}</td>
+                  <td className="c-meta">{d.dictating ? <span className="ok-text">Dictating</span> : d.last_used_at ? <Ago ts={d.last_used_at} /> : <span className="muted">Never</span>}</td>
+                  <td className="c-meta hide-sm" title={fullDate(d.created_at)}>
+                    {shortDate(d.created_at)}
+                  </td>
+                  <td className="cell-act">
+                    <button className="btn btn-xs btn-quiet-danger" data-row-act={d.id} onClick={() => row.setAsking(d.id)}>
+                      Unlink
+                    </button>
+                  </td>
+                </>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {row.error ? (
+        <p className="error-text sec-error" role="alert">
+          {row.error}
+        </p>
+      ) : null}
+    </Section>
+  )
+}
+
 function ScopeTags({ scopes }: { scopes: Token['scopes'] }) {
   if (SCOPES.every((s) => scopes.includes(s))) {
     return (
@@ -448,7 +546,7 @@ function DangerZone({ onDone }: { onDone: () => Promise<void> }) {
       <div className="danger-row">
         <div className="danger-text">
           <p className="danger-title">Disconnect everything</p>
-          <p className="section-lede">Revokes every agent token and connector and unlinks every browser; link them again from the extension. You stay signed in here.</p>
+          <p className="section-lede">Revokes every agent token and connector, unlinks every browser and signs out dictation everywhere; link or sign in again from the extension or the app. You stay signed in here.</p>
         </div>
         <div className="danger-action">
           {asking ? (
