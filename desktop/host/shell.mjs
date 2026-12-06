@@ -34,6 +34,9 @@ export function uploadName(name) {
   return clean || 'Attachment';
 }
 
+// The last line a window's event stream gets: BeeDazzle is quitting.
+const QUIT = '{"type":"quit"}\n';
+
 export function initialState(adapter) {
   return { os: adapter.label, companion: 'starting', status: 'Starting your companion…', agents: [], selectedAgent: 'codex', busy: false, progress: null,
     browserConnected: false, pairing: null, connections: [], connectionExport: null, externalActivity: '', replies: {}, error: '', installedApps: [], autostart: false,
@@ -53,7 +56,7 @@ export class Shell {
   // ---- state for the window ----
   change(patch) { Object.assign(this.state, patch); this.publish(); }
   publish() { const line = JSON.stringify(this.view()) + '\n'; for (const write of this.subscribers) { try { write(line); } catch {} } }
-  subscribe(write) { this.subscribers.add(write); write(JSON.stringify(this.view()) + '\n'); return () => this.subscribers.delete(write); }
+  subscribe(write) { this.subscribers.add(write); write(this.stopping ? QUIT : JSON.stringify(this.view()) + '\n'); return () => this.subscribers.delete(write); }
   view() { return { ...this.state, extensionDir: this.extensionDir }; }
   statusText() {
     const s = this.state, ready = s.agents.some(a => a.ready);
@@ -253,6 +256,8 @@ export class Shell {
   async quit() {
     if (this.stopping) return;
     this.stopping = true;
+    // Its windows close themselves; the next start (an update, or the person) opens a new one.
+    for (const write of this.subscribers) { try { write(QUIT); } catch {} }
     const child = this.child;
     if (child) {
       // Closing stdin is the companion's signal to clean up its renderer hooks and exit.

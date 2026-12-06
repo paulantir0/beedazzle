@@ -362,6 +362,22 @@ test('companion state reaches the window without secrets it should not show', as
   } finally { await fs.rm(dataDir, { recursive: true, force: true }); }
 });
 
+test('quitting tells every open window, and one that connects while it quits, to close', async () => {
+  const { shell, calls, dataDir } = await shellFixture();
+  try {
+    const open = [], late = [];
+    shell.subscribe(l => open.push(JSON.parse(l)));
+    assert.equal(open[0].os, 'Linux');
+    const quitting = shell.quit();
+    assert.deepEqual(open.at(-1), { type: 'quit' }, 'sent before the companion is stopped');
+    shell.subscribe(l => late.push(JSON.parse(l)));
+    assert.deepEqual(late, [{ type: 'quit' }]);
+    await quitting;
+    assert.deepEqual(calls.at(-1), ['quit']);
+    assert.equal(open.filter(m => m.type === 'quit').length, 1);
+  } finally { await fs.rm(dataDir, { recursive: true, force: true }); }
+});
+
 test('the window server: Host pinned, one-time links, session header, no cross-origin calls', async () => {
   let t = 0;
   const shell = { subscribe: write => { write('{"a":1}\n'); return () => {}; }, command: async body => { shell.last = body; }, upload: async (name, b) => ({ id: 'u', name, bytes: b.length }), openWindow: async () => { shell.opened = true; }, quit: () => { shell.quitted = true; } };
