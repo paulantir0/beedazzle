@@ -180,6 +180,19 @@ const MIGRATIONS = [
     PRIMARY KEY (user_id, ip_key)
   );
   `,
+  `
+  -- "Continue with Google": one row per trip to Google's account picker, found by the hashed state and
+  -- deleted when Google sends the browser back. The PKCE verifier and nonce stay here, never in the browser.
+  CREATE TABLE google_logins (
+    state_hash TEXT PRIMARY KEY,
+    verifier TEXT NOT NULL,
+    nonce TEXT NOT NULL,
+    next TEXT NOT NULL,
+    ip TEXT,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL
+  );
+  `,
 ];
 
 export function openDb(file = path.join(config.dataDir, 'beedazzle.db')) {

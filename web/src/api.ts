@@ -268,6 +268,7 @@ const enc = encodeURIComponent
 
 export const api = {
   // Sign in
+  providers: () => request<{ google: boolean }>('GET', '/api/auth/providers'),
   start: (email: string) => request<{ ok: true }>('POST', '/api/auth/start', { email }),
   verifyCode: (email: string, code: string) => request<{ user: User }>('POST', '/api/auth/verify', { email, code }),
   verifyToken: (token: string) => request<{ user: User }>('POST', '/api/auth/verify', { token }),

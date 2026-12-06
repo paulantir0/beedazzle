@@ -19,8 +19,14 @@ commands), `network` (network and console logs) and `sensitive` (cookies). An ag
 tools its token allows, and every call is checked on the server before it reaches the browser.
 
 ## Signing in
-- Email only: a 6-digit code and a one-time link in the same message, both stored hashed, valid
+- Email: a 6-digit code and a one-time link in the same message, both stored hashed, valid
   for 15 minutes, usable once (consumed atomically). Five wrong codes burn the code.
+- Continue with Google: the server runs the authorization code flow with PKCE and a nonce, and the
+  browser never holds a Google token. The state is single use, expires after 10 minutes, and must
+  match an HttpOnly cookie set for that browser, so nobody can finish a sign-in in someone else's
+  browser. Only an email Google has verified signs in, to the account with that address; with
+  sign-ups closed it never creates one. Google gives us the email address and nothing else
+  (`scope=openid email`). The client secret lives only in /etc/beedazzle/env.
 - The link is verified by a POST from the page, so email scanners that prefetch links can't use it up.
 - Rate limits per address, per email and globally. The start endpoint never reveals whether an
   account exists.

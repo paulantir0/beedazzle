@@ -25,6 +25,11 @@ function signedIn(): boolean {
   }
 }
 
+/** The demo's "Continue with Google" (components/GoogleButton.tsx): signed in at once. */
+export function mockSignIn() {
+  setSignedIn(true)
+}
+
 function setSignedIn(on: boolean) {
   try {
     if (on) localStorage.removeItem(SIGNED_OUT_KEY)
@@ -602,6 +607,7 @@ type Handler = (m: RegExpMatchArray, body: Body, q: URLSearchParams) => Response
 type Route = [method: string, pattern: RegExp, handler: Handler, open?: boolean]
 
 const routes: Route[] = [
+  ['GET', /^\/api\/auth\/providers$/, () => ok({ google: true }), true],
   [
     'POST',
     /^\/api\/auth\/start$/,
