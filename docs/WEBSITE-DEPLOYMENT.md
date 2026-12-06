@@ -45,4 +45,4 @@ The linked original Mac artifact expires on 18 December 2026. Use a new successf
 
 ## Check after deployment
 
-Open `/`, `/more`, `/?browser=chrome#extension` and `/?browser=safari#extension`. The homepage should open with the BeeDazzle hero and interactive bees. Setup links should stay on the current page and reveal the installation tab. Download both ZIPs and check the Mac ZIP against `/download/macos-release.json`, then test the Chrome install steps with the matching Mac preview.
+Open `/`, `/more`, `/?browser=chrome#extension` and `/?browser=safari#extension`. The homepage should open with the BeeDazzle hero and interactive bees. Setup links should scroll to the setup section; `?browser=safari` shows the Chrome steps with "No Safari yet". Download both ZIPs and check the Mac ZIP against `/download/macos-release.json`, then test the Chrome install steps with the matching Mac preview.

@@ -36,7 +36,7 @@ export function ConnectView() {
     e.preventDefault()
     if (busy) return
     if (!scopes.size) {
-      setError('Pick at least one scope.')
+      setError('Pick at least one permission.')
       return
     }
     setBusy(true)
@@ -65,8 +65,8 @@ export function ConnectView() {
               Connect an agent
             </h2>
             <p className="section-lede">
-              For Claude Code, Codex, Gemini CLI, Cursor or any agent that runs on your machine. Paste the prompt into it: it adds BeeDazzle to its own
-              settings, sets up the launcher so your messages are answered with no session open, and checks the connection.
+              For Claude Code, Codex, Gemini CLI, Cursor or any agent on your computer. The prompt adds BeeDazzle to the agent’s settings and sets up the
+              launcher, which answers your messages when no session is open.
             </p>
           </div>
           <AgentPrompt />
@@ -78,7 +78,7 @@ export function ConnectView() {
             Set up by hand, or with fewer permissions
           </summary>
           <div className="disclosure-body">
-            <p className="section-lede">Choose the token’s name and permissions yourself and get the config for each agent. The secret is shown once.</p>
+            <p className="section-lede">Pick a name and permissions, then copy the config for your agent. The secret is shown once.</p>
 
             {created ? (
               <div className="created">
@@ -130,10 +130,10 @@ export function ConnectView() {
                     autoComplete="off"
                     onChange={(e) => setName(e.target.value)}
                   />
-                  <p className="help-text">Shown in Activity and Security so you can tell agents apart.</p>
+                  <p className="help-text">Shown in Activity and Security.</p>
                 </div>
                 <fieldset className="scopes">
-                  <legend className="label">What it can do</legend>
+                  <legend className="label">Permissions</legend>
                   {SCOPES.map((s) => (
                     <label key={s} className="check-row">
                       <input type="checkbox" checked={scopes.has(s)} onChange={() => toggle(s)} />
@@ -168,7 +168,7 @@ export function ConnectView() {
               Claude.ai and ChatGPT
             </h2>
             <p className="section-lede">
-              These connect with OAuth, so there's nothing to copy but the URL. Add a custom connector, paste this URL, then approve it here when asked.
+              Add a custom connector with this URL, then approve it here when asked.
             </p>
           </div>
           <ConnectorUrl url={MCP_URL} />
@@ -179,7 +179,7 @@ export function ConnectView() {
             </li>
             <li>
               <span className="step-name">ChatGPT</span>
-              <span className="step-text">Settings, Connectors, then create a connector (developer mode).</span>
+              <span className="step-text">Settings, Connectors, Create (developer mode).</span>
             </li>
           </ul>
         </section>
@@ -187,10 +187,10 @@ export function ConnectView() {
         <section className="connect-step" aria-labelledby="extension-title" id="extension">
           <div className="section-head">
             <h2 id="extension-title" className="section-title">
-              The Chrome extension
+              Chrome extension
             </h2>
             <p className="section-lede">
-              Agents work through your browser, so each Chrome profile you want them to use needs the extension, linked to this account.
+              Each Chrome profile agents should use needs the extension, linked to this account.
             </p>
           </div>
           <div className="step-actions">
@@ -205,12 +205,12 @@ export function ConnectView() {
             </li>
             <li>
               <span className="step-text">
-                It opens a page here with a code to link it. Another profile or computer: open its side panel, settings, Link this browser.
+                It opens a page here with a code. For another profile or computer: side panel, Settings, Link this browser.
               </span>
             </li>
             <li>
               <span className="step-text">
-                Check the code matches the one in the extension and approve. Then turn on Allow User Scripts on its Details page.
+                If the code matches the one in the extension, approve. Then turn on Allow User Scripts on its Details page.
               </span>
             </li>
           </ol>

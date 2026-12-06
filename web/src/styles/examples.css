@@ -38,8 +38,8 @@
   transform: scaleX(-1);
 }
 
-/* A row can be dragged sideways; up and down still scroll the page. The drift is driven from
-   Examples.tsx, one transform a frame. */
+/* A row can be dragged sideways; up and down still scroll the page. The drift is a Web Animation on
+   the track (examples/Rows.tsx), run by the compositor. */
 .ex-row {
   cursor: grab;
   touch-action: pan-y;
@@ -57,8 +57,9 @@
   will-change: transform;
 }
 
-/* Off screen, nothing in the rows moves: the wipes and the mocks' own animations. */
-.ex-rows:not(.live) * {
+/* Off screen or while the page scrolls, nothing in the rows moves: the wipes and the mocks' own
+   animations. */
+.ex-rows:is(:not(.live), .scrolling) * {
   animation-play-state: paused;
 }
 
