@@ -23,6 +23,9 @@ let localError = '';
 function paintError() { const text = localError || state?.error || ''; $('error-text').textContent = text; $('error').hidden = !text; }
 function showError(text) { localError = text; paintError(); }
 function gate(text) { $('app').hidden = true; $('gate').hidden = false; $('gate-text').textContent = text; }
+// BeeDazzle quit: from this window, or an installer updating it, which then opens a new window. This one
+// closes itself; a browser that keeps it open shows why, and it stops calling a server that is gone.
+function closeWindow() { gate('BeeDazzle has quit. Open it again from your apps menu.'); window.close(); }
 
 async function connect() {
   const code = location.hash.slice(1);
@@ -47,7 +50,13 @@ async function connect() {
         if (done) break;
         buffer += value;
         let end;
-        while ((end = buffer.indexOf('\n')) >= 0) { const line = buffer.slice(0, end).trim(); buffer = buffer.slice(end + 1); if (line) render(JSON.parse(line)); }
+        while ((end = buffer.indexOf('\n')) >= 0) {
+          const line = buffer.slice(0, end).trim(); buffer = buffer.slice(end + 1);
+          if (!line) continue;
+          const message = JSON.parse(line);
+          if (message.type === 'quit') { reader.cancel().catch(() => {}); return closeWindow(); }
+          render(message);
+        }
       }
     } catch {}
     gate('BeeDazzle is not running. Open it again from your apps menu.');
@@ -109,7 +118,9 @@ function renderApp() {
   $('app-title').textContent = ready ? `Connected to ${name}` : `${name} on this computer`;
   $('app-changes').textContent = info.enabled ? `${info.changes} saved` : '';
   const noLinux = app === 'notion' && !state.downloads?.notion;
-  $('app-message').textContent = !info.installed && noLinux ? 'Notion has no official Linux app, so BeeDazzle can’t change it here. Use Notion in Chrome with the extension instead.' : info.message;
+  // The companion's text for an app it can't find is written for the Mac app; here the app is usually just not installed.
+  $('app-message').textContent = !info.installed && noLinux ? 'Notion has no official Linux app, so BeeDazzle can’t change it here. Use Notion in Chrome with the extension instead.'
+    : info.status === 'missing' ? `BeeDazzle can’t find ${name} on this computer. Install it, then click Refresh apps.` : info.message;
   $('app-enable-note').hidden = !(info.installed && !info.enabled);
   $('app-enable-note').textContent = `BeeDazzle will reopen ${name} once to connect. After that, open it as usual; saved changes come back while BeeDazzle is running.`;
   const actions = [];
