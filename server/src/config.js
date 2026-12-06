@@ -28,6 +28,10 @@ export const config = {
     authUrl: (dev && env.GOOGLE_AUTH_URL) || 'https://accounts.google.com/o/oauth2/v2/auth',
     tokenUrl: (dev && env.GOOGLE_TOKEN_URL) || 'https://oauth2.googleapis.com/token',
   },
+  // Dictation (dictation.js): the server holds the Deepgram key and relays audio, so the key never
+  // ships in the app or the extension. Unset key: /v1/dictation answers 503. DEEPGRAM_URL is for tests.
+  deepgramKey: env.DEEPGRAM_API_KEY || '',
+  deepgramUrl: env.DEEPGRAM_URL || 'wss://api.deepgram.com/v1/listen',
 };
 
 export const LIMITS = {
@@ -43,4 +47,13 @@ export const LIMITS = {
   maxBodyBytes: 2 * 1024 * 1024,
   toolTimeoutMs: 45000,
   auditDays: 180,
+  // Dictation (GET /v1/dictation). Time used is the larger of the stream's wall-clock time and
+  // the audio duration Deepgram reports, counted against the UTC day the stream started.
+  dictationStreamsPerUser: 1,
+  dictationStreamMinutes: 10,
+  dictationDailyMinutes: 120,
+  dictationIdleSeconds: 15, // closed after this long without an audio frame or a KeepAlive
+  dictationMaxFrameBytes: 128 * 1024, // one binary frame; MediaRecorder opus chunks are a few KB
+  dictationBytesPerSecond: 64 * 1024, // average audio rate allowed, after a 10 s allowance; opus speech is 3-16 KB/s
+  dictationStartsPerTenMinutes: 120, // new streams per token and per address
 };

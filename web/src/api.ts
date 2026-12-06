@@ -109,6 +109,26 @@ export interface LinkedBrowser {
   created_at: number
 }
 
+/** Something signed in for dictation only (a desktop token): the BeeDazzle app on a computer, or the extension's side panel. */
+export interface LinkedDesktop {
+  id: string
+  name: string
+  user_agent: string | null
+  /** A dictation stream is open right now. */
+  dictating: boolean
+  last_ip: string | null
+  last_used_at: number | null
+  created_at: number
+}
+
+/** Dictation time used today (UTC) by the whole account. */
+export interface DictationUsage {
+  day: string
+  seconds: number
+  streams: number
+  limit_seconds: number
+}
+
 export interface Token {
   id: string
   name: string
@@ -159,6 +179,9 @@ export interface CreatedToken {
 
 export interface DeviceRequest {
   user_code: string
+  /** What asked: the extension linking a browser ('browser'), or a sign-in for dictation only ('desktop': the BeeDazzle app or the extension's side panel). */
+  client?: 'browser' | 'desktop'
+  name?: string
   browser_name: string
   created_at: number
   expires_at: number
@@ -304,6 +327,8 @@ export const api = {
   setup: () => request<SetupState>('GET', '/api/setup'),
   browsers: () => request<{ browsers: LinkedBrowser[] }>('GET', '/api/browsers').then((r) => r.browsers),
   unlinkBrowser: (id: string) => request<{ ok: true }>('DELETE', `/api/browsers/${enc(id)}`),
+  desktops: () => request<{ desktops: LinkedDesktop[]; dictation: DictationUsage }>('GET', '/api/desktops'),
+  unlinkDesktop: (id: string) => request<{ ok: true }>('DELETE', `/api/desktops/${enc(id)}`),
   tokens: () => request<{ tokens: Token[] }>('GET', '/api/tokens').then((r) => r.tokens),
   createToken: (name: string, scopes: Scope[]) => request<CreatedToken>('POST', '/api/tokens', { name, scopes }),
   revokeToken: (id: string) => request<{ ok: true }>('DELETE', `/api/tokens/${enc(id)}`),

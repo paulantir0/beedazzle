@@ -10,6 +10,7 @@ const KINDS = {
   browser_linked: 'browsers', browser_link_denied: 'browsers', browser_unlinked: 'browsers', browser_connected: 'browsers', browser_disconnected: 'browsers',
   oauth_authorized: 'agents', oauth_denied: 'agents', tool_call: 'agents', agent_rejected: 'agents',
   mod_saved: 'mods', mod_deleted: 'mods', mods_synced: 'mods',
+  desktop_linked: 'desktop', desktop_link_denied: 'desktop', desktop_unlinked: 'desktop', 'dictation.start': 'desktop', 'dictation.end': 'desktop',
 };
 
 export function createSecurity(h) {
@@ -43,6 +44,7 @@ export function createSecurity(h) {
     actor.type === 'agent' ? `the agent token "${actor.name}"`
     : actor.type === 'oauth' ? `the connector "${actor.name}"`
     : actor.type === 'browser' ? `the browser "${actor.name}"`
+    : actor.type === 'desktop' ? `the BeeDazzle app "${actor.name}"`
     : actor.type === 'web' ? 'a dashboard session'
     : 'your account';
 

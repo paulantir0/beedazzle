@@ -8,7 +8,7 @@ import { now } from './util.js';
 
 const settingsOf = (u) => ({ alert_new_ip: !!u.alert_new_ip, alert_new_browser: !!u.alert_new_browser });
 
-export function registerDashboard(r, { h, sec, auth, google, tokens, relay, device, oauth, limit }) {
+export function registerDashboard(r, { h, sec, auth, google, tokens, relay, dictation, device, oauth, limit }) {
   // Every handler here gets ctx = { req, res, ip, ua, params, body, me } with me = { user, session } or null.
   const need = (ctx) => ctx.me ?? fail(401, 'signed_out', 'Sign in first.');
   const actor = (ctx) => ({ type: 'web', id: ctx.me?.session.id, name: 'dashboard' });
@@ -86,7 +86,7 @@ export function registerDashboard(r, { h, sec, auth, google, tokens, relay, devi
   });
 
   // ---- activity and addresses ----
-  const KIND_FILTER = { auth: 'auth', agents: 'agents', agent: 'agents', browsers: 'browsers', browser: 'browsers', security: 'security', mods: 'mods' };
+  const KIND_FILTER = { auth: 'auth', agents: 'agents', agent: 'agents', browsers: 'browsers', browser: 'browsers', security: 'security', mods: 'mods', desktop: 'desktop' };
   r.route('GET', '/api/activity', (ctx) => {
     const { user } = need(ctx);
     const q = ctx.url.searchParams;
@@ -156,6 +156,20 @@ export function registerDashboard(r, { h, sec, auth, google, tokens, relay, devi
     return { ok: true };
   });
 
+  // ---- computers running the BeeDazzle app, and the extension's panel (desktop tokens, dictation only) ----
+  r.route('GET', '/api/desktops', (ctx) => {
+    const { user } = need(ctx);
+    return { desktops: dictation.desktops(user.id), dictation: dictation.usage(user.id) };
+  });
+  r.route('DELETE', '/api/desktops/:id', (ctx) => {
+    const { user } = need(ctx);
+    if (!ctx.params.id.startsWith('dsk_')) fail(404, 'not_found', 'No such computer.');
+    const t = tokens.revoke(user.id, ctx.params.id);
+    dictation.stopToken(ctx.params.id);
+    sec.record(user.id, { action: 'desktop_unlinked', ip: ctx.ip, actor: actor(ctx), target: t.name, ua: ctx.ua });
+    return { ok: true };
+  });
+
   // ---- agent tokens ----
   r.route('GET', '/api/tokens', (ctx) => ({ tokens: tokens.list(need(ctx).user.id) }));
   r.route('POST', '/api/tokens', (ctx) => {
@@ -169,6 +183,7 @@ export function registerDashboard(r, { h, sec, auth, google, tokens, relay, devi
   r.route('DELETE', '/api/tokens/:id', (ctx) => {
     const { user } = need(ctx);
     if (ctx.params.id.startsWith('brw_')) fail(400, 'use_browsers', 'Unlink browsers from the browsers list.');
+    if (ctx.params.id.startsWith('dsk_')) fail(400, 'use_desktops', 'Unlink computers from the list of computers.');
     const t = tokens.revoke(user.id, ctx.params.id);
     sec.record(user.id, { action: 'token_revoked', ip: ctx.ip, actor: actor(ctx), target: t.name, detail: { kind: t.kind }, ua: ctx.ua });
     return { ok: true };
@@ -179,6 +194,7 @@ export function registerDashboard(r, { h, sec, auth, google, tokens, relay, devi
     const { user } = need(ctx);
     if (String(ctx.body.confirm ?? '').trim().toLowerCase() !== user.email.toLowerCase()) fail(400, 'confirm_email', 'Type your account email to confirm.');
     relay.disconnectUser(user.id, 'account_deleted');
+    dictation.stopUser(user.id);
     h.tx(() => {
       h.run('DELETE FROM login_codes WHERE email = ?', user.email);
       h.run('DELETE FROM users WHERE id = ?', user.id);
@@ -191,6 +207,7 @@ export function registerDashboard(r, { h, sec, auth, google, tokens, relay, devi
     const { user } = need(ctx);
     const count = tokens.revokeAll(user.id);
     relay.disconnectUser(user.id, 'panic');
+    dictation.stopUser(user.id);
     sec.record(user.id, { action: 'panic', ip: ctx.ip, actor: actor(ctx), detail: { revoked: count }, ua: ctx.ua });
     return { ok: true, revoked: count };
   });
