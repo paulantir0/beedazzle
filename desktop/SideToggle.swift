@@ -397,7 +397,7 @@ struct SideToggleButton: View {
                 if controller.expanded {
                     Image(systemName: "xmark").font(.system(size: 18, weight: .medium)).foregroundStyle(.black)
                 } else {
-                    BeeDazzleLogo(size: 40, sidePanel: true)
+                    BeeDazzleLogo(size: 40)
                 }
             }.frame(width: 42, height: 56).background(Color(red: 1, green: 0.92, blue: 0.68), in: RoundedRectangle(cornerRadius: 16))
         }.buttonStyle(.plain).help("Change \(controller.target?.name ?? "this app") with BeeDazzle").accessibilityLabel("BeeDazzle: change this app")
@@ -426,7 +426,7 @@ struct SideComposer: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                BeeDazzleLogo(size: 28, sidePanel: true)
+                BeeDazzleLogo(size: 28)
                 if let target, let app = NSRunningApplication(processIdentifier: target.pid), let icon = app.icon { Image(nsImage: icon).resizable().frame(width: 24, height: 24) }
                 Text(target?.name ?? "Current app").font(.headline).lineLimit(1); Spacer()
                 Button { controller.toggle() } label: { Image(systemName: "xmark") }.buttonStyle(.plain).accessibilityLabel("Close change box")

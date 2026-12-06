@@ -45,11 +45,11 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$OUT/swift-cache"
 ICONSET="$STAGE/BeeDazzle.iconset"
 mkdir -p "$ICONSET"
 for size in 16 32 128 256 512; do
-  sips -s format png -z "$size" "$size" "$ROOT/desktop/assets/BeeDazzle.png" --out "$ICONSET/icon_${size}x${size}.png" >/dev/null
+  sips -s format png -z "$size" "$size" "$ROOT/desktop/assets/CatBee.png" --out "$ICONSET/icon_${size}x${size}.png" >/dev/null
   retina=$((size * 2))
-  sips -s format png -z "$retina" "$retina" "$ROOT/desktop/assets/BeeDazzle.png" --out "$ICONSET/icon_${size}x${size}@2x.png" >/dev/null
+  sips -s format png -z "$retina" "$retina" "$ROOT/desktop/assets/CatBee.png" --out "$ICONSET/icon_${size}x${size}@2x.png" >/dev/null
 done
-"$NODE_BIN" "$ROOT/scripts/pack-macos-icon.mjs" "$ICONSET" "$APP/Contents/Resources/BeeDazzle.icns"
+"$NODE_BIN" "$ROOT/scripts/pack-macos-icon.mjs" "$ICONSET" "$APP/Contents/Resources/CatBee.icns"
 # Compile a stable source snapshot; workspace sync can otherwise change mtimes
 # while the Swift frontend is reading a file.
 mkdir -p "$STAGE/Sources"
@@ -66,7 +66,7 @@ cp -R "$ROOT/extension" "$APP/Contents/Resources/"
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict><key>CFBundleExecutable</key><string>BeeDazzle</string><key>CFBundleIdentifier</key><string>app.beedazzle.harness</string><key>CFBundleName</key><string>BeeDazzle</string><key>CFBundleIconFile</key><string>BeeDazzle.icns</string><key>CFBundleShortVersionString</key><string>0.15.6</string><key>CFBundleVersion</key><string>24</string><key>CFBundlePackageType</key><string>APPL</string><key>LSMinimumSystemVersion</key><string>13.0</string><key>NSHighResolutionCapable</key><true/><key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict></dict></plist>
+<plist version="1.0"><dict><key>CFBundleExecutable</key><string>BeeDazzle</string><key>CFBundleIdentifier</key><string>app.beedazzle.harness</string><key>CFBundleName</key><string>BeeDazzle</string><key>CFBundleIconFile</key><string>CatBee.icns</string><key>CFBundleShortVersionString</key><string>0.15.7</string><key>CFBundleVersion</key><string>25</string><key>CFBundlePackageType</key><string>APPL</string><key>LSMinimumSystemVersion</key><string>13.0</string><key>NSHighResolutionCapable</key><true/><key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict></dict></plist>
 PLIST
 # Finder may tag a newly created .app; this metadata is not part of the signed bundle.
 xattr -d com.apple.FinderInfo "$APP" 2>/dev/null || true
