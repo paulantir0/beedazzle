@@ -205,6 +205,8 @@ jobs:
           $proxy.Kill(); [void]$proxy.WaitForExit(10000)
           if ($LASTEXITCODE -ne 1 -or $out -notmatch 'agent app is connected') { throw "proxy: $out" }
           if ((Get-FileHash "$app\desktop\companion.mjs").Hash -ne $before -or @(Get-ChildItem $dest -Filter 'BeeDazzle-backup-*').Count -ne 1) { throw 'install changed' }
+          # The runner ends the step with `exit $LASTEXITCODE`; the refusals above were meant to exit 1.
+          $global:LASTEXITCODE = 0
       - name: The irm | iex forms, under Windows PowerShell 5.1 and PowerShell 7
         run: |
           $v = node scripts/companion-version.mjs
