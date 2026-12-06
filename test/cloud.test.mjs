@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 
 const PORT = 19300 + Math.floor(Math.random() * 300);
 const BASE = `http://127.0.0.1:${PORT}`;
-process.env.TA_DEV = '1';
+process.env.BD_DEV = '1';
 process.env.API_URL = BASE;
 process.env.WEB_URL = 'http://localhost:5197';
 
@@ -217,22 +217,22 @@ try {
 
   const waiting = call('wait_for_message', { timeout_seconds: 5 });
   await wait(200);
-  const sent = await new Promise((resolve) => runtimeMessage.fns[0]({ type: 'tamperagent-chat', text: 'make it dark', tabId: 7 }, {}, resolve));
+  const sent = await new Promise((resolve) => runtimeMessage.fns[0]({ type: 'beedazzle-chat', text: 'make it dark', tabId: 7 }, {}, resolve));
   assert.ok(sent.ok, JSON.stringify(sent));
   assert.match((await waiting).text, /make it dark/);
   step('a message from the panel or keybind menu reaches wait_for_message');
 
   // The launcher: nobody has an agent session open, a message comes in, and an agent is started for
-  // it (a stand-in here), works through TamperAgent and its answer lands in the chat.
+  // it (a stand-in here), works through BeeDazzle and its answer lands in the chat.
   {
     const { spawn } = await import('node:child_process');
     const fs = await import('node:fs');
     const os = await import('node:os');
     const path = await import('node:path');
-    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'ta-launcher-'));
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'bd-launcher-'));
     const file = (rel) => new URL(rel, import.meta.url).pathname;
     const launcher = spawn(process.execPath, [file('../launcher/beedazzle-launcher.mjs'), '--once', '--command', `"${process.execPath}" "${file('./fake-agent.mjs')}" {prompt}`], {
-      env: { ...process.env, HOME: home, TAMPERAGENT_TOKEN: agentSecret, TAMPERAGENT_MCP_URL: `${BASE}/mcp` },
+      env: { ...process.env, HOME: home, BEEDAZZLE_TOKEN: agentSecret, BEEDAZZLE_MCP_URL: `${BASE}/mcp` },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let out = '';
@@ -242,7 +242,7 @@ try {
     for (let i = 0; i < 50 && !/answers your messages/.test(out); i++) await wait(100);
     assert.match(out, /answers your messages/, out);
     await wait(300);
-    const asked = await new Promise((resolve) => runtimeMessage.fns[0]({ type: 'tamperagent-chat', text: 'what does this page say?', tabId: 7 }, {}, resolve));
+    const asked = await new Promise((resolve) => runtimeMessage.fns[0]({ type: 'beedazzle-chat', text: 'what does this page say?', tabId: 7 }, {}, resolve));
     assert.ok(asked.ok && asked.agentListening, `the extension sees the launcher listening: ${JSON.stringify(asked)}`);
     const answered = () => store.session.agentLog.find((e) => e.type === 'reply' && /^You asked "what does this page say\?"/.test(e.text));
     for (let i = 0; i < 100 && !answered(); i++) await wait(100);

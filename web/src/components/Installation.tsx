@@ -42,9 +42,21 @@ export function Installation() {
       <div className="install-download">
         {release ? <a className="button button-yellow" href={`/download/${release.file}`} download>{release.notarized ? 'Download for macOS' : 'Download macOS preview'}</a> : <span className="download-status" role="status">{checked ? 'Mac download is being prepared.' : 'Checking the Mac download…'}</span>}
         <p>Apple Silicon · macOS 13 or later · {release?.notarized ? 'version' : 'preview'} {VERSION}</p>
-        <p className="install-small">{release?.notarized === false ? <>Apple hasn’t notarized this preview, so macOS blocks the first opening. <a href="#mac-opening">How to open it</a>. </> : null}Intel Macs are not included in this download.</p>
+        <p className="install-small">{release?.notarized === false ? <>Apple hasn’t notarized this preview. If your Mac says it can’t verify the app is free of malware, <a href="#mac-opening">follow these opening steps</a>. </> : null}Intel Macs are not included in this download.</p>
       </div>
-      <ol className="install-steps"><li>Unzip the download and move <strong>BeeDazzle.app</strong> to <strong>Applications</strong>.</li><li>Open BeeDazzle. It detects your signed-in agent. If needed, sign in to Claude Code or Codex, then choose <strong>Refresh agents</strong>.</li><li>Open an app or game, choose it from <strong>Choose an open app</strong> in BeeDazzle, and click <strong>Open bee panel</strong>. Enable it and ask for a change.</li></ol>
+      <ol className="install-steps"><li>Unzip the download and move <strong>BeeDazzle.app</strong> to <strong>Applications</strong>.</li><li>Open BeeDazzle from Applications. {release?.notarized === false && <>If macOS blocks it, follow <a href="#mac-opening">the opening steps below</a>. </>}It detects your signed-in agent. If needed, sign in to Claude Code or Codex, then choose <strong>Refresh agents</strong>.</li><li>Open an app or game, choose it from <strong>Choose an open app</strong> in BeeDazzle, and click <strong>Open bee panel</strong>. Enable it and ask for a change.</li></ol>
+      {release?.notarized === false && <aside className="install-mac-approval" id="mac-opening" aria-labelledby="mac-opening-title">
+        <h3 id="mac-opening-title">Mac says it can’t check for malware?</h3>
+        <p>If you see <strong>“Apple could not verify BeeDazzle is free of malware”</strong> or <strong>“developer cannot be verified”</strong>, this preview hasn’t been notarized by Apple. If you downloaded it from <strong>beedazzle.app</strong> and choose to trust it, you can allow this copy:</p>
+        <ol>
+          <li>Unzip the download, move <strong>BeeDazzle.app</strong> into <strong>Applications</strong>, and open it once from there. Dismiss the warning with <strong>Done</strong> or <strong>Cancel</strong>.</li>
+          <li>Open <strong>System Settings → Privacy &amp; Security</strong> and scroll down to <strong>Security</strong>.</li>
+          <li>Find the BeeDazzle message and click <strong>Open Anyway</strong> (or <strong>Open</strong> first, if shown). Confirm that you want to open it, and enter your Mac password or use Touch ID if asked.</li>
+        </ol>
+        <p>This creates an exception for BeeDazzle only. If <strong>Open Anyway</strong> is missing, try opening BeeDazzle again, then return to Settings; the option is available for about an hour after the attempt.</p>
+        <p>If the warning says <strong>“will damage your computer”</strong>, <strong>“contains malware”</strong>, or <strong>“is damaged”</strong>, don’t override it. Those are different warnings; stop and report the message.</p>
+        <a href="https://support.apple.com/102445" target="_blank" rel="noreferrer">Apple’s instructions for opening an unnotarized app ↗</a>
+      </aside>}
       {release?.notarized === false && <details className="install-terminal">
         <summary>Install with Terminal (optional)</summary>
         <p>Quit BeeDazzle, then paste this command into Terminal. It installs in your Applications folder and keeps a backup when updating.</p>
@@ -53,17 +65,6 @@ export function Installation() {
         <CopyButton text={TERMINAL_INSTALL} name="Copy Terminal install command" />
         <p><a href="/install-macos.sh" target="_blank" rel="noreferrer">Read the installer script</a> · Checks the download checksum and app signature before installation.</p>
       </details>}
-      {release?.notarized === false && <aside className="install-mac-approval" id="mac-opening" aria-labelledby="mac-opening-title">
-        <h3 id="mac-opening-title">Mac won’t open BeeDazzle?</h3>
-        <p>If you see <strong>“Apple could not verify BeeDazzle”</strong> or an unidentified-developer warning, you can approve this preview yourself. Only do this for the copy you downloaded from beedazzle.app and trust.</p>
-        <ol>
-          <li>Try opening <strong>BeeDazzle.app</strong> once. Dismiss the warning with <strong>Done</strong> or <strong>Cancel</strong>.</li>
-          <li>Open <strong>System Settings → Privacy &amp; Security</strong> and scroll down to <strong>Security</strong>.</li>
-          <li>Click <strong>Open Anyway</strong> beside the BeeDazzle message, then confirm <strong>Open</strong>. Enter your Mac password or use Touch ID if asked.</li>
-        </ol>
-        <p>This approves this copy of BeeDazzle. Your other macOS security protections stay on. If <strong>Open Anyway</strong> is missing, try opening BeeDazzle again, then return to Settings.</p>
-        <a href="https://support.apple.com/102445" target="_blank" rel="noreferrer">Apple’s instructions for opening an unnotarized app ↗</a>
-      </aside>}
     </section>
     <InstallLinuxWindows />
     <section className="install-browser" id="extension" aria-labelledby="install-browser-title">

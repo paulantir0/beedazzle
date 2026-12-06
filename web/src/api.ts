@@ -1,5 +1,5 @@
 // REST client for the BeeDazzle website API (docs/API.md, "Website API (cookie)").
-// Every call goes through request(): relative /api/... URLs with credentials, so the ta_session
+// Every call goes through request(): relative /api/... URLs with credentials, so the bd_session
 // cookie rides along. With VITE_MOCK=1 the same wrapper hands calls to src/mock.ts instead.
 
 export type Scope = 'read' | 'act' | 'mods' | 'code' | 'network' | 'sensitive'
@@ -268,6 +268,7 @@ const enc = encodeURIComponent
 
 export const api = {
   // Sign in
+  providers: () => request<{ google: boolean }>('GET', '/api/auth/providers'),
   start: (email: string) => request<{ ok: true }>('POST', '/api/auth/start', { email }),
   verifyCode: (email: string, code: string) => request<{ user: User }>('POST', '/api/auth/verify', { email, code }),
   verifyToken: (token: string) => request<{ user: User }>('POST', '/api/auth/verify', { token }),

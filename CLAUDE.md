@@ -1,11 +1,9 @@
 # BeeDazzle
 
-Renamed from TamperAgent on 2026-11-30 (site https://beedazzle.app, API https://api.beedazzle.app;
-tamperagent.com redirects there and api.tamperagent.com still answers for older installs and agent configs).
-Internal names kept on purpose: chrome.storage keys and runtime message types (`tamperagent-chat`…), token
-prefixes (`ta_agent_`, `ta_browser_`), the server's /opt/tamperagent, /etc/tamperagent/env, tamperagent.service
-and tamperagent.db, ~/.config/tamperagent and the SSH key name. Email still goes out from @tamperagent.com
-until a beedazzle.app sending domain is set up in Resend (ops/email/setup-resend.sh needs a full-access key).
+Site https://beedazzle.app, API https://api.beedazzle.app. Everything is named BeeDazzle: the server's /opt/beedazzle,
+/etc/beedazzle/env, beedazzle.service and beedazzle.db, `bd_` token and cookie prefixes, `beedazzle-*` runtime messages,
+~/.config/beedazzle (Porkbun and Resend keys) and ~/.ssh/beedazzle_lightsail. The only old name left is the Lightsail
+instance `tamperagent-prod` and its static IP `tamperagent-ip`: AWS can't rename either.
 
 Change any website by asking. A Chrome extension (MV3, `extension/`) saves per-site CSS/JS "mods"
 as `chrome.userScripts` and gives AI agents control of the browser. Agents connect to the hosted
@@ -25,7 +23,8 @@ docs/API.md is the contract between the parts; docs/SECURITY.md is the security 
   and follow the system light/dark setting; the menu's glow is honey. store/art.html (the Chrome Web Store images,
   `bash store/render.sh`, which also screenshots the extension via store/capture.mjs) follows the same look.
 - `server/`: Node 24, no framework, SQLite through `node:sqlite`. main.js wires auth.js (email
-  sign-in, sessions), tokens.js (agent/browser tokens, scopes), oauth.js (OAuth 2.1 for connectors),
+  sign-in, sessions), google.js ("Continue with Google", run on the server; client in Google Cloud project
+  beedazzle-516920, set up by ops/google/setup-google-signin.sh), tokens.js (agent/browser tokens, scopes), oauth.js (OAuth 2.1 for connectors),
   device.js (browser linking), relay.js (browser WebSockets), mcp.js + tools.js (the MCP endpoint
   and tool list), dashboard.js (website API), security.js (audit log, IP tracking, alert emails).
 - `web/`: Vite + React 19 site and dashboard in BeeDazzle's look, designed by Paul's girlfriend (GitHub di4rm4d4):
@@ -75,14 +74,14 @@ docs/API.md is the contract between the parts; docs/SECURITY.md is the security 
 - `npm run build` re-bundles the Claude SDK into extension/lib/anthropic.mjs after an SDK upgrade.
 - After changing extension files the user reloads the extension in chrome://extensions.
 - Deploy: `npm run deploy` (`--api-only` / `--web-only`); it runs the server tests first. Secrets
-  live only on the server in /etc/tamperagent/env. Without SSH access (Diana, or away from home): the Deploy
+  live only on the server in /etc/beedazzle/env. Without SSH access (Diana, or away from home): the Deploy
   button in GitHub Actions, or `gh workflow run deploy.yml -f part=everything|website|api`; it deploys main and
-  runs the same script. .github/workflows/deploy.yml says how it gets through the firewall and how to revoke it. SSH: `ssh -i ~/.ssh/tamperagent_lightsail
-  -o IdentitiesOnly=yes -o IdentityAgent=none ubuntu@tamperagent.com` (port 22 is open only to the
+  runs the same script. .github/workflows/deploy.yml says how it gets through the firewall and how to revoke it. SSH: `ssh -i ~/.ssh/beedazzle_lightsail
+  -o IdentitiesOnly=yes -o IdentityAgent=none ubuntu@beedazzle.app` (port 22 is open only to the
   operator's address in the Lightsail firewall).
 - Launched on 2026-11-29: `/` is the landing, unknown paths are <NotFound />, and Caddy serves the extension zip at
   `/download/`. The extension isn't in the Chrome Web Store yet, so people load it unpacked (see /docs). Signups are
-  open; adding `SIGNUPS=closed` to /etc/tamperagent/env and restarting the service closes them again (existing
+  open; adding `SIGNUPS=closed` to /etc/beedazzle/env and restarting the service closes them again (existing
   accounts still sign in, unknown emails get no code). web/src/pages/ComingSoon.tsx is kept but not routed.
 - Keep personal data out of the repo: no real emails, addresses or page content in code, tests,
   fixtures or screenshots (use example.com and documentation IP ranges).

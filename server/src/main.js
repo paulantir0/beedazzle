@@ -9,6 +9,7 @@ import { createAuth } from './auth.js';
 import { registerDashboard } from './dashboard.js';
 import { helpers, openDb } from './db.js';
 import { createDevice } from './device.js';
+import { createGoogle } from './google.js';
 import { HttpError, limiter, readParams, router, sendJson } from './http.js';
 import { createMcp } from './mcp.js';
 import { authorizationServerMetadata, createOAuth, protectedResourceMetadata } from './oauth.js';
@@ -22,6 +23,7 @@ export function createApp({ dbFile } = {}) {
   const limit = limiter();
   const sec = createSecurity(h);
   const auth = createAuth({ h, sec, limit });
+  const google = createGoogle({ h, auth, limit });
   const tokens = createTokens({ h, sec });
   const device = createDevice({ h, sec, tokens, limit });
   const oauth = createOAuth({ h, sec, limit });
@@ -29,7 +31,7 @@ export function createApp({ dbFile } = {}) {
   const mcp = createMcp({ h, sec, tokens, relay, limit });
 
   const site = router();
-  registerDashboard(site, { h, sec, auth, tokens, relay, device, oauth, limit });
+  registerDashboard(site, { h, sec, auth, google, tokens, relay, device, oauth, limit });
 
   const OPEN_CORS = {
     'access-control-allow-origin': '*',
@@ -115,12 +117,13 @@ export function createApp({ dbFile } = {}) {
       h.run('DELETE FROM events WHERE at < ?', now() - LIMITS.auditDays * 86_400_000);
       h.run('DELETE FROM oauth_tokens WHERE expires_at < ?', now() - 86_400_000);
       h.run('DELETE FROM oauth_requests WHERE expires_at < ?', now() - 86_400_000);
+      h.run('DELETE FROM google_logins WHERE expires_at < ?', now());
       if (!dbFile || dbFile === ':memory:') return;
       const dir = path.join(path.dirname(dbFile), '..', 'backups');
       fs.mkdirSync(dir, { recursive: true });
-      const file = path.join(dir, `tamperagent-${new Date().toISOString().slice(0, 10)}.db`);
+      const file = path.join(dir, `beedazzle-${new Date().toISOString().slice(0, 10)}.db`);
       if (!fs.existsSync(file)) h.db.exec(`VACUUM INTO '${file.replace(/'/g, "''")}'`);
-      const old = fs.readdirSync(dir).filter((f) => f.startsWith('tamperagent-')).sort().slice(0, -config.backupKeep);
+      const old = fs.readdirSync(dir).filter((f) => f.startsWith('beedazzle-')).sort().slice(0, -config.backupKeep);
       for (const f of old) fs.rmSync(path.join(dir, f));
     } catch (e) {
       console.warn('[maintain]', e?.message);
@@ -131,7 +134,7 @@ export function createApp({ dbFile } = {}) {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const dbFile = path.join(config.dataDir, 'tamperagent.db');
+  const dbFile = path.join(config.dataDir, 'beedazzle.db');
   const app = createApp({ dbFile });
   app.server.listen(config.port, config.bind, () => {
     console.log(`BeeDazzle API on http://${config.bind}:${config.port} (web ${config.webUrl}, api ${config.apiUrl}${config.resendKey ? '' : ', emails logged not sent'})`);

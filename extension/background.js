@@ -10,8 +10,8 @@ import { companionLoop, companionChat } from './companion.js';
 
 const VERSION = chrome.runtime.getManifest().version;
 const LOCAL_BRIDGE = 'http://127.0.0.1:8799';
-const BRIDGE_HEADERS = { 'x-tamperagent-panel': '1' };
-// The server answers on api.tamperagent.com too; a cloudApi saved in storage still wins over this.
+const BRIDGE_HEADERS = { 'x-beedazzle-panel': '1' };
+// A cloudApi saved in storage wins over this.
 const DEFAULT_CLOUD = 'https://api.beedazzle.app';
 
 chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
@@ -89,7 +89,7 @@ async function handleCall(id, name, input = {}) {
 let lastAskTab = null;
 async function showReply(text) {
   await editLog((log) => log.push({ id: `reply-${Date.now()}`, type: 'reply', text }));
-  if (lastAskTab != null) chrome.tabs.sendMessage(lastAskTab, { type: 'tamperagent-reply', text }).catch(() => {});
+  if (lastAskTab != null) chrome.tabs.sendMessage(lastAskTab, { type: 'beedazzle-reply', text }).catch(() => {});
 }
 
 // ---------- BeeDazzle Cloud ----------
@@ -331,26 +331,26 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     return true;
   };
   switch (msg?.type) {
-    case 'tamperagent-kick':
+    case 'beedazzle-kick':
       cloudConnect();
       localLoop();
       startCompanion();
       return false;
-    case 'tamperagent-link':
+    case 'beedazzle-link':
       return answer(linkStart());
-    case 'tamperagent-unlink':
+    case 'beedazzle-unlink':
       return answer(unlink());
-    case 'tamperagent-chat':
+    case 'beedazzle-chat':
       return answer(tabFor().then((tab) => sendChat(String(msg.text ?? '').slice(0, 8000), tab)));
-    case 'tamperagent-palette-state':
+    case 'beedazzle-palette-state':
       return answer((async () => {
         const tab = await tabFor();
         const s = await settings();
         return { mode: s.mode, status, mods: (await modsFor(tab)).map((m) => ({ id: m.id, name: m.name, description: m.description ?? '', enabled: m.enabled !== false })) };
       })());
-    case 'tamperagent-toggle-mod':
+    case 'beedazzle-toggle-mod':
       return answer(tabFor().then((tab) => browserTool('toggle_mod', { id: msg.id, enabled: !!msg.enabled }).then(() => ({ ok: true, tab: tab.id }))));
-    case 'tamperagent-open-panel':
+    case 'beedazzle-open-panel':
       return answer(tabFor().then((tab) => chrome.sidePanel.open({ windowId: tab.windowId })));
   }
   return false;
@@ -358,7 +358,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
 
 // Errors that mods throw on page loads, kept for the next message to the agent.
 chrome.runtime.onUserScriptMessage?.addListener(async (msg, sender) => {
-  if (msg?.tamperagent !== 'error') return;
+  if (msg?.beedazzle !== 'error') return;
   const mod = (await getMods())[msg.mod];
   const { pageErrors = [] } = await chrome.storage.session.get('pageErrors');
   pageErrors.push({ modName: mod?.name ?? msg.mod, url: msg.url ?? sender.url, message: String(msg.message).slice(0, 1000) });
@@ -388,7 +388,7 @@ async function start() {
   }
 }
 
-chrome.alarms.create('tamperagent-keepalive', { periodInMinutes: 0.5 });
+chrome.alarms.create('beedazzle-keepalive', { periodInMinutes: 0.5 });
 chrome.alarms.onAlarm.addListener(start);
 chrome.runtime.onStartup.addListener(start);
 chrome.runtime.onInstalled.addListener(start);
