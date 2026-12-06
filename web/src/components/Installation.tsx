@@ -6,7 +6,7 @@ import { EXTENSION_ZIP } from '../lib/links'
 import '../styles/installation.css'
 
 type Release = { version: string; file: string; sha256: string; architecture: string; notarized: boolean }
-const VERSION = '0.15.4'
+const VERSION = '0.15.5'
 const TERMINAL_INSTALL = "curl --proto '=https' --proto-redir '=https' -fsSL https://beedazzle.app/install-macos.sh | bash -s -- --allow-unnotarized"
 
 /** Shared by the homepage and guide so the short setup stays identical. */

@@ -30,6 +30,7 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
     @Published var submitting = false
     private var pickingFiles = false
     private var explicitComposerTarget: SideTarget?
+    private var lastTargetWindow: CGRect?
     private var observers: [NSObjectProtocol] = []
     private var timer: Timer?
     private var togglePanel: FloatingPanel?, promptPanel: FloatingPanel?, featurePanel: FloatingPanel?
@@ -88,7 +89,9 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
             present(selected); return
         }
         guard let app = NSWorkspace.shared.frontmostApplication else { hide(); return }
-        if app.processIdentifier == ProcessInfo.processInfo.processIdentifier && expanded { return }
+        if app.processIdentifier == ProcessInfo.processInfo.processIdentifier && expanded {
+            if let target { present(target) }; return
+        }
         guard let next = RunningApps.target(app) else { hide(); return }
         present(next)
     }
@@ -96,6 +99,7 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
         let bundle = next.bundle
         if target != next {
             surfaceEpoch += 1; surfaceWindow = nil
+            lastTargetWindow = nil
             promptPanel?.orderOut(nil); expanded = false
             target = next
             if previousApp != bundle { featurePanel?.orderOut(nil); previousApp = bundle }
@@ -107,19 +111,25 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
         let (window, screen) = geometry(next)
         let frame = DesktopGeometry.toggle(window: window, screen: screen)
         togglePanel?.setFrame(frame, display: true); togglePanel?.orderFrontRegardless()
-        if expanded { promptPanel?.setFrame(DesktopGeometry.composer(toggle: frame, screen: screen), display: true) }
+        if expanded {
+            promptPanel?.setFrame(DesktopGeometry.composer(toggle: frame, window: window, screen: screen), display: true)
+            // Restore visibility after game/full-screen transitions without
+            // stealing keyboard focus back from the game on each tracking tick.
+            promptPanel?.orderFrontRegardless()
+        }
         // Saved auxiliary windows from older releases must never reopen as app edits.
         featurePanel?.orderOut(nil)
     }
     private func windowFrame(_ target: SideTarget) -> CGRect? {
-        let windows = RunningApps.windows()
-        let window = windows.first { ($0[kCGWindowOwnerPID as String] as? Int) == Int(target.pid) && ($0[kCGWindowLayer as String] as? Int) == 0 }
+        let windows = RunningApps.windows(onScreenOnly: false).filter { ($0[kCGWindowOwnerPID as String] as? Int) == Int(target.pid) }
+        let window = windows.first { $0[kCGWindowIsOnscreen as String] as? Bool == true } ?? windows.first
         guard let bounds = window?[kCGWindowBounds as String] as? NSDictionary, let rect = CGRect(dictionaryRepresentation: bounds) else { return nil }
         return DesktopGeometry.screenRect(rect, primaryHeight: NSScreen.screens.first?.frame.height ?? 900)
     }
     private func geometry(_ target: SideTarget) -> (CGRect, CGRect) {
         let main = NSScreen.screens.first?.frame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
-        let frame = windowFrame(target) ?? NSScreen.main?.visibleFrame ?? main
+        if let observed = windowFrame(target) { lastTargetWindow = observed }
+        let frame = lastTargetWindow ?? NSScreen.main?.visibleFrame ?? main
         let screen = NSScreen.screens.max { $0.frame.intersection(frame).area < $1.frame.intersection(frame).area }?.visibleFrame ?? main
         return (frame, screen)
     }
@@ -128,14 +138,17 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
         // Passive side tabs can remain nonactivating over the selected app.
         let style: NSWindow.StyleMask = acceptsTyping ? [.borderless] : [.borderless, .nonactivatingPanel]
         let panel = FloatingPanel(contentRect: CGRect(origin: .zero, size: size), styleMask: style, backing: .buffered, defer: false)
-        panel.level = .statusBar; panel.isFloatingPanel = true; panel.hidesOnDeactivate = false
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+        panel.level = DesktopGeometry.requestPanelLevel; panel.isFloatingPanel = true; panel.hidesOnDeactivate = false
+        panel.collectionBehavior = [.canJoinAllSpaces, .canJoinAllApplications, .fullScreenAuxiliary, .ignoresCycle]
         panel.isOpaque = false; panel.backgroundColor = .clear; panel.hasShadow = true
         panel.isReleasedWhenClosed = false
         return panel
     }
     private func focusComposer() {
         guard expanded, let panel = promptPanel else { return }
+        // Establish the composer as the key window in the game's Space before
+        // activation, so the main BeeDazzle window does not choose another Space.
+        panel.orderFrontRegardless(); panel.makeKey()
         NSApp.activate(ignoringOtherApps: true)
         panel.makeKeyAndOrderFront(nil)
         RequestComposer.focus(in: panel)
@@ -179,7 +192,9 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
         else { model.send(["type": "enable-mac-app", "app": target.macID, "name": target.name]) }
     }
     func filePickerChanged(_ active: Bool) {
-        if active { pickingFiles = true; return }
+        if active {
+            pickingFiles = true; promptPanel?.orderOut(nil); togglePanel?.orderOut(nil); return
+        }
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 150_000_000)
             pickingFiles = false; expanded = true; update(); focusComposer()
@@ -383,7 +398,7 @@ struct SideToggleButton: View {
                 if controller.expanded {
                     Image(systemName: "xmark").font(.system(size: 18, weight: .medium)).foregroundStyle(.black)
                 } else {
-                    BeeDazzleLogo(size: 40)
+                    BeeDazzleLogo(size: 40, sidePanel: true)
                 }
             }.frame(width: 42, height: 56).background(Color(red: 1, green: 0.92, blue: 0.68), in: RoundedRectangle(cornerRadius: 16))
         }.buttonStyle(.plain).help("Change \(controller.target?.name ?? "this app") with BeeDazzle").accessibilityLabel("BeeDazzle: change this app")
@@ -412,6 +427,7 @@ struct SideComposer: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
+                BeeDazzleLogo(size: 28, sidePanel: true)
                 if let target, let app = NSRunningApplication(processIdentifier: target.pid), let icon = app.icon { Image(nsImage: icon).resizable().frame(width: 24, height: 24) }
                 Text(target?.name ?? "Current app").font(.headline).lineLimit(1); Spacer()
                 Button { controller.toggle() } label: { Image(systemName: "xmark") }.buttonStyle(.plain).accessibilityLabel("Close change box")

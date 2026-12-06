@@ -1,6 +1,9 @@
 import AppKit
 
 enum DesktopGeometry {
+    // GLFW full-screen windows use mainMenu + 1 (the status-bar level).
+    // Keep the composer above them, but below native popup menus.
+    static let requestPanelLevel = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
     static func screenRect(_ quartz: CGRect, primaryHeight: CGFloat) -> CGRect {
         CGRect(x: quartz.minX, y: primaryHeight - quartz.maxY, width: quartz.width, height: quartz.height)
     }
@@ -11,8 +14,10 @@ enum DesktopGeometry {
     static func toggle(window: CGRect, screen: CGRect) -> CGRect {
         clamp(CGRect(x: window.maxX - 50, y: window.midY - 28, width: 42, height: 56), to: screen.insetBy(dx: 6, dy: 6))
     }
-    static func composer(toggle: CGRect, screen: CGRect) -> CGRect {
-        clamp(CGRect(x: toggle.minX - 380, y: toggle.midY - 240, width: 370, height: 480), to: screen.insetBy(dx: 8, dy: 8))
+    static func composer(toggle: CGRect, window: CGRect, screen: CGRect) -> CGRect {
+        let visibleWindow = window.intersection(screen).insetBy(dx: 8, dy: 8)
+        let bounds = !visibleWindow.isNull && visibleWindow.width >= 370 && visibleWindow.height >= 480 ? visibleWindow : screen.insetBy(dx: 8, dy: 8)
+        return clamp(CGRect(x: toggle.minX - 380, y: toggle.midY - 240, width: 370, height: 480), to: bounds)
     }
     static func panel(window: CGRect, screen: CGRect, size: CGSize, placement: String) -> CGRect {
         let x = placement.hasSuffix("left") ? window.minX + 12 : window.maxX - size.width - 64
