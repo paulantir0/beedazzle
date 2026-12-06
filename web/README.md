@@ -2,7 +2,7 @@
 
 The landing page, sign-in, and dashboard for BeeDazzle: Vite, React 19, react-router, TypeScript.
 It talks only to the website API in [`../docs/API.md`](../docs/API.md), through one fetch wrapper
-(`src/api.ts`) that sends relative `/api/...` requests with the `ta_session` cookie.
+(`src/api.ts`) that sends relative `/api/...` requests with the `bd_session` cookie.
 
 ![Landing](../docs/screenshots/landing.png)
 

@@ -31,9 +31,9 @@ export function userScriptsOn() {
 export function cssCode(mod) {
   return `(() => {
   const id = ${J(mod.id)};
-  document.querySelectorAll('style[data-tamperagent="' + id + '"]').forEach((e) => e.remove());
+  document.querySelectorAll('style[data-beedazzle="' + id + '"]').forEach((e) => e.remove());
   const s = document.createElement('style');
-  s.dataset.tamperagent = id;
+  s.dataset.beedazzle = id;
   s.textContent = ${J(mod.css)};
   (document.head || document.documentElement).append(s);
   return { ok: true };
@@ -44,15 +44,15 @@ export function cssCode(mod) {
 // on this page are called, so revising a mod doesn't stack two copies of it.
 export function jsCode(mod) {
   return `(async () => {
-  const __ta = (globalThis.__tamperagent ??= {});
-  for (const fn of (__ta[${J(mod.id)}] ?? []).splice(0)) { try { fn(); } catch {} }
-  const __cleanups = (__ta[${J(mod.id)}] = []);
+  const __bd = (globalThis.__beedazzle ??= {});
+  for (const fn of (__bd[${J(mod.id)}] ?? []).splice(0)) { try { fn(); } catch {} }
+  const __cleanups = (__bd[${J(mod.id)}] = []);
   const onCleanup = (fn) => { __cleanups.push(fn); };
 ${mod.js}
 })().then(() => ({ ok: true }), (e) => {
   const message = String((e && e.stack) || e);
   console.error('[BeeDazzle] ' + ${J(mod.name)} + ':', e);
-  try { chrome.runtime.sendMessage({ tamperagent: 'error', mod: ${J(mod.id)}, message, url: location.href }); } catch {}
+  try { chrome.runtime.sendMessage({ beedazzle: 'error', mod: ${J(mod.id)}, message, url: location.href }); } catch {}
   return { ok: false, error: message };
 })`;
 }
@@ -60,8 +60,8 @@ ${mod.js}
 // Undoes a mod on the current page as far as it can without a reload.
 export function undoCode(modId) {
   return `(() => {
-  for (const fn of (globalThis.__tamperagent?.[${J(modId)}] ?? []).splice(0)) { try { fn(); } catch {} }
-  document.querySelectorAll('style[data-tamperagent=${J(modId)}]').forEach((e) => e.remove());
+  for (const fn of (globalThis.__beedazzle?.[${J(modId)}] ?? []).splice(0)) { try { fn(); } catch {} }
+  document.querySelectorAll('style[data-beedazzle=${J(modId)}]').forEach((e) => e.remove());
   return { ok: true };
 })()`;
 }
@@ -79,7 +79,7 @@ export function toUserScripts(mod) {
 export async function registerAll() {
   if (!userScriptsOn()) return Object.values(await getMods()).some(m => m.enabled !== false && m.js?.trim())
     ? ['JavaScript reconstruction needs Allow User Scripts in Chrome → Extensions → BeeDazzle → Details. CSS changes work without it.'] : [];
-  return navigator.locks.request('tamperagent-register', async () => {
+  return navigator.locks.request('beedazzle-register', async () => {
     try {
       await chrome.userScripts.configureWorld({ messaging: true });
     } catch {}
@@ -108,9 +108,9 @@ export async function registerAll() {
 
 // A bundled function, never eval: safe to run with chrome.scripting before User Scripts is enabled.
 export function updateCSS(id, css) {
-  for (const el of document.querySelectorAll('style[data-tamperagent]')) if (el.dataset.tamperagent === id) el.remove();
+  for (const el of document.querySelectorAll('style[data-beedazzle]')) if (el.dataset.beedazzle === id) el.remove();
   if (css) {
-    const el = document.createElement('style'); el.dataset.tamperagent = id; el.textContent = css;
+    const el = document.createElement('style'); el.dataset.beedazzle = id; el.textContent = css;
     (document.head || document.documentElement).append(el);
   }
   return { ok: true };
@@ -119,7 +119,7 @@ export function updateCSS(id, css) {
 // The local-agent chat, kept in session storage so the panel can show what happened while it
 // was closed. Entries: { id, type: 'user' | 'tool' | 'reply' | 'notice', text, state? }.
 export async function editLog(fn) {
-  return navigator.locks.request('tamperagent-log', async () => {
+  return navigator.locks.request('beedazzle-log', async () => {
     const { agentLog = [] } = await chrome.storage.session.get('agentLog');
     fn(agentLog);
     await chrome.storage.session.set({ agentLog: agentLog.slice(-200) });

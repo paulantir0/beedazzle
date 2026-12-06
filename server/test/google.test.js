@@ -9,7 +9,7 @@ const PORT = 18900 + Math.floor(Math.random() * 200);
 const GOOGLE_PORT = PORT + 300;
 const CLIENT_ID = 'test-client.apps.googleusercontent.com';
 const CLIENT_SECRET = 'GOCSPX-test-secret-for-the-stand-in';
-process.env.TA_DEV = '1';
+process.env.BD_DEV = '1';
 process.env.API_URL = `http://127.0.0.1:${PORT}`;
 process.env.WEB_URL = 'http://localhost:5197';
 process.env.GOOGLE_CLIENT_ID = CLIENT_ID;
@@ -117,15 +117,15 @@ test('a new Google account signs up, lands on next, and starts setup like an ema
   assert.equal(p.get('code_challenge_method'), 'S256');
   assert.equal(p.get('prompt'), 'select_account');
   assert.ok(p.get('state').length >= 40 && p.get('nonce').length >= 30);
-  const state = b.jar.get('ta_google');
+  const state = b.jar.get('bd_google');
   assert.equal(state.value, p.get('state'));
   assert.equal(state.path, '/api/auth/google');
 
   const back = await b.go(pick(g, { email: 'New.Person@Example.com' }));
   assert.equal(back.status, 302);
   assert.equal(back.location, `${WEB}/dashboard/ips?x=1`);
-  assert.ok(back.setCookie.some((c) => c.startsWith('ta_session=') && c.includes('HttpOnly') && c.includes('SameSite=Lax')));
-  assert.ok(!b.jar.has('ta_google'), 'the state cookie is cleared');
+  assert.ok(back.setCookie.some((c) => c.startsWith('bd_session=') && c.includes('HttpOnly') && c.includes('SameSite=Lax')));
+  assert.ok(!b.jar.has('bd_google'), 'the state cookie is cleared');
 
   const me = await b.go('/api/me');
   assert.equal(me.status, 200);

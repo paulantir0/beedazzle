@@ -1,17 +1,17 @@
-// Server configuration, from the environment. In production these live in /etc/tamperagent/env.
+// Server configuration, from the environment. In production these live in /etc/beedazzle/env.
 const env = process.env;
-const dev = env.TA_DEV === '1';
+const dev = env.BD_DEV === '1';
 
 export const config = {
   dev,
   port: Number(env.PORT || 8787),
   bind: env.BIND || '127.0.0.1',
-  dataDir: env.DATA_DIR || (dev ? new URL('../data/', import.meta.url).pathname : '/opt/tamperagent/data'),
+  dataDir: env.DATA_DIR || (dev ? new URL('../data/', import.meta.url).pathname : '/opt/beedazzle/data'),
   webUrl: (env.WEB_URL || (dev ? 'http://localhost:5197' : 'https://beedazzle.app')).replace(/\/$/, ''),
   apiUrl: (env.API_URL || (dev ? 'http://127.0.0.1:8787' : 'https://api.beedazzle.app')).replace(/\/$/, ''),
   resendKey: env.RESEND_API_KEY || '',
-  emailFrom: env.EMAIL_FROM || 'BeeDazzle <login@tamperagent.com>',
-  alertFrom: env.ALERT_FROM || 'BeeDazzle security <security@tamperagent.com>',
+  emailFrom: env.EMAIL_FROM || 'BeeDazzle <login@beedazzle.app>',
+  alertFrom: env.ALERT_FROM || 'BeeDazzle security <security@beedazzle.app>',
   cookieSecure: env.COOKIE_SECURE ? env.COOKIE_SECURE === 'true' : !dev,
   // Caddy overwrites this header with the real client address; nothing else is trusted.
   ipHeader: (env.IP_HEADER || 'x-real-ip').toLowerCase(),

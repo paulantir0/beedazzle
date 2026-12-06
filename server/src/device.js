@@ -10,7 +10,7 @@ const USER_CODE_ALPHABET = 'BCDFGHJKLMNPQRSTVWXZ';
 export function createDevice({ h, sec, tokens, limit }) {
   function start({ browser_name }, ip, ua) {
     if (!limit(`device:start:${ip}`, 10, 3600_000)) fail(429, 'rate_limited', 'Too many link attempts from this address. Try again later.');
-    const deviceCode = newSecret('ta_device');
+    const deviceCode = newSecret('bd_device');
     const raw = randomString(8, USER_CODE_ALPHABET);
     const userCode = `${raw.slice(0, 4)}-${raw.slice(4)}`;
     const t = now();

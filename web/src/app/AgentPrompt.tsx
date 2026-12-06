@@ -9,7 +9,7 @@ import { CopyButton } from '../components/CopyButton'
 import { Icon } from '../components/Icon'
 import { copyText } from '../lib/clipboard'
 
-const KEY = 'tamperagent-setup-prompt'
+const KEY = 'beedazzle-setup-prompt'
 
 function read(): CreatedToken | null {
   try {

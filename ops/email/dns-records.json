@@ -1,0 +1,9 @@
+{
+  "note": "Resend (us-east-1, Forge) records for sending from beedazzle.app. No receiving: beedazzle.app has no MX.",
+  "records": [
+    { "type": "TXT", "name": "resend._domainkey", "content": "p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDGqBI9IbFzB/zLviNa8LgsnK+oIxV38J2v/k3TKHDDyuZFOUqrlUo27rMSiKpnvoMXcPdVJvhys8/uNT07ExYnFYL3TMB3SQUrvZGQa+Pw2AY7Cwua/8eGfcrdeIwWEP2+y38ST66ffSk0UwV+JKvnXd0Wa+6V335FRRJXKr4eKwIDAQAB", "note": "Resend DKIM (public key)" },
+    { "type": "CNAME", "name": "send", "content": "send.forge.rmta.net", "note": "Resend return path + SPF" },
+    { "type": "CNAME", "name": "rsend", "content": "rsend.forge.rmta.net", "note": "Resend sending" },
+    { "type": "TXT", "name": "_dmarc", "content": "v=DMARC1; p=none;", "note": "DMARC, monitor only" }
+  ]
+}

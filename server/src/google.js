@@ -12,7 +12,7 @@ import { config, LIMITS } from './config.js';
 import { cookie, parseCookies, sendRedirect } from './http.js';
 import { now, randomString, safeEqual, sha256 } from './util.js';
 
-const STATE_COOKIE = 'ta_google';
+const STATE_COOKIE = 'bd_google';
 const COOKIE_PATH = '/api/auth/google';
 const ISSUERS = new Set(['https://accounts.google.com', 'accounts.google.com']);
 

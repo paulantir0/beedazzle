@@ -7,11 +7,11 @@ keep that control in the owner's hands, make every use of it visible, and make i
 
 | Credential | Looks like | Stored as | Can |
 |---|---|---|---|
-| Dashboard session | `ta_session` cookie (HttpOnly, Secure, SameSite=Lax, 30 days) | SHA-256 hash | Use the dashboard: see activity, create and revoke tokens, approve browsers and connectors |
-| Agent token | `ta_agent_` + 40 random characters | SHA-256 hash, shown once | Call the MCP tools its permissions allow |
-| OAuth access token | `ta_oauth_…`, 1 hour | SHA-256 hash | Same, for connectors (Claude.ai, ChatGPT…) |
-| OAuth refresh token | `ta_refresh_…`, 30 days, single use | SHA-256 hash | Get a new access token; reusing an old one revokes the whole grant and emails the owner |
-| Browser token | `ta_browser_…` | SHA-256 hash | Connect one linked extension to the relay; can't call tools |
+| Dashboard session | `bd_session` cookie (HttpOnly, Secure, SameSite=Lax, 30 days) | SHA-256 hash | Use the dashboard: see activity, create and revoke tokens, approve browsers and connectors |
+| Agent token | `bd_agent_` + 40 random characters | SHA-256 hash, shown once | Call the MCP tools its permissions allow |
+| OAuth access token | `bd_oauth_…`, 1 hour | SHA-256 hash | Same, for connectors (Claude.ai, ChatGPT…) |
+| OAuth refresh token | `bd_refresh_…`, 30 days, single use | SHA-256 hash | Get a new access token; reusing an old one revokes the whole grant and emails the owner |
+| Browser token | `bd_browser_…` | SHA-256 hash | Connect one linked extension to the relay; can't call tools |
 
 Tokens are 40 base62 characters from the OS random generator (rejection-sampled, so unbiased).
 Agent tokens carry permissions: `read`, `act`, `mods`, `code` (run JavaScript, raw DevTools
@@ -26,7 +26,7 @@ tools its token allows, and every call is checked on the server before it reache
   match an HttpOnly cookie set for that browser, so nobody can finish a sign-in in someone else's
   browser. Only an email Google has verified signs in, to the account with that address; with
   sign-ups closed it never creates one. Google gives us the email address and nothing else
-  (`scope=openid email`). The client secret lives only in /etc/tamperagent/env.
+  (`scope=openid email`). The client secret lives only in /etc/beedazzle/env.
 - The link is verified by a POST from the page, so email scanners that prefetch links can't use it up.
 - Rate limits per address, per email and globally. The start endpoint never reveals whether an
   account exists.

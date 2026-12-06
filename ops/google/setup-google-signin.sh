@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Puts BeeDazzle's "Continue with Google" client on the server: GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET
-# in /etc/tamperagent/env (a dated backup of the old file stays beside it), then asks Google whether the
+# in /etc/beedazzle/env (a dated backup of the old file stays beside it), then asks Google whether the
 # pair is valid. If the deployed API already supports Google sign-in it is restarted to pick them up;
 # otherwise the next deploy does that.
 #
@@ -14,14 +14,14 @@
 set -euo pipefail
 
 CLIENT_ID=${GOOGLE_CLIENT_ID:-669818893188-t3lj25m99vfvii0jvkpsebunjgndd1hp.apps.googleusercontent.com}
-HOST=${TA_HOST:-ubuntu@tamperagent.com}
-KEY=${TA_KEY:-$HOME/.ssh/tamperagent_lightsail}
+HOST=${BD_HOST:-ubuntu@beedazzle.app}
+KEY=${BD_KEY:-$HOME/.ssh/beedazzle_lightsail}
 SSH=(ssh -i "$KEY" -o IdentitiesOnly=yes -o IdentityAgent=none -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15)
 
 # On the server, as root. stdin: the client ID line, then the secret line (empty for --check).
 # Google answers a made-up code with invalid_grant when the ID and secret are right, invalid_client when not.
 REMOTE='set -euo pipefail
-ENV=/etc/tamperagent/env
+ENV=/etc/beedazzle/env
 IFS= read -r id
 IFS= read -r secret || true
 if [ -n "$secret" ]; then
@@ -29,7 +29,7 @@ if [ -n "$secret" ]; then
   tmp=$(mktemp)
   grep -vE "^(GOOGLE_CLIENT_ID|GOOGLE_CLIENT_SECRET)=" "$ENV" > "$tmp" || true
   printf "GOOGLE_CLIENT_ID=%s\nGOOGLE_CLIENT_SECRET=%s\n" "$id" "$secret" >> "$tmp"
-  install -m 0640 -o root -g tamperagent "$tmp" "$ENV"
+  install -m 0640 -o root -g beedazzle "$tmp" "$ENV"
   rm -f "$tmp"
   echo "saved GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in $ENV"
 else
@@ -48,8 +48,8 @@ case "$error" in
   *) echo "Could not check with Google (${error:-no answer})."; exit 3 ;;
 esac
 # Restart only once the deployed API knows about Google; before that the new lines just wait for the deploy.
-if grep -q GOOGLE_CLIENT_ID /opt/tamperagent/server/src/config.js && systemctl is-active --quiet tamperagent; then
-  systemctl restart tamperagent
+if grep -q GOOGLE_CLIENT_ID /opt/beedazzle/server/src/config.js && systemctl is-active --quiet beedazzle; then
+  systemctl restart beedazzle
   for i in $(seq 1 20); do curl -fsS http://127.0.0.1:8787/healthz >/dev/null 2>&1 && break; sleep 0.5; done
   curl -fsS http://127.0.0.1:8787/healthz >/dev/null && echo "API restarted and healthy"
 fi'

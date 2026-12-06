@@ -25,7 +25,7 @@ const files = http.createServer((req, res) => {
 await new Promise((r) => files.listen(0, '127.0.0.1', r));
 const FILES = `http://127.0.0.1:${files.address().port}`;
 
-const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'ta-capture-'));
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'bd-capture-'));
 const chrome = spawn(process.env.CHROME || 'google-chrome', ['--headless=new', '--no-first-run', '--no-default-browser-check', '--hide-scrollbars', `--user-data-dir=${profile}`, '--remote-debugging-port=0', 'about:blank'], { stdio: 'ignore' });
 let port;
 for (let i = 0; i < 100 && !port; i++) {

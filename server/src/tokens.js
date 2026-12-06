@@ -1,4 +1,4 @@
-// Agent tokens (ta_agent_), browser tokens (ta_browser_) and OAuth access tokens (ta_oauth_):
+// Agent tokens (bd_agent_), browser tokens (bd_browser_) and OAuth access tokens (bd_oauth_):
 // creating, resolving a bearer token to its owner, and revoking.
 import { config, LIMITS } from './config.js';
 import { fail } from './http.js';
@@ -63,7 +63,7 @@ export function createTokens({ h, sec }) {
   function create(userId, { kind, name, scopes, ip, ua }) {
     const count = h.get('SELECT COUNT(*) AS n FROM tokens WHERE user_id = ? AND revoked_at IS NULL', userId).n;
     if (count >= LIMITS.maxTokensPerUser) fail(400, 'too_many_tokens', 'You have too many active tokens. Revoke some first.');
-    const secret = newSecret(kind === 'browser' ? 'ta_browser' : 'ta_agent');
+    const secret = newSecret(kind === 'browser' ? 'bd_browser' : 'bd_agent');
     const id = newId(kind === 'browser' ? 'brw' : 'tok');
     const clean = kind === 'browser' ? [] : cleanScopes(scopes);
     if (kind === 'agent' && !clean.length) fail(400, 'no_scopes', 'Pick at least one permission.');
@@ -79,7 +79,7 @@ export function createTokens({ h, sec }) {
   function resolve(secret, ip, ua, action) {
     if (typeof secret !== 'string' || secret.length > 200) return null;
     const t = now();
-    if (secret.startsWith('ta_agent_') || secret.startsWith('ta_browser_')) {
+    if (secret.startsWith('bd_agent_') || secret.startsWith('bd_browser_')) {
       const row = h.get('SELECT * FROM tokens WHERE token_hash = ?', sha256(secret));
       if (!row || row.revoked_at) return null;
       if (!row.last_used_at || t - row.last_used_at > 60_000 || row.last_ip !== ip) {
@@ -89,7 +89,7 @@ export function createTokens({ h, sec }) {
       sec.seen(row.user_id, ip, actor, action, ua);
       return { userId: row.user_id, actor, scopes: JSON.parse(row.scopes), tokenId: row.id, kind: row.kind };
     }
-    if (secret.startsWith('ta_oauth_')) {
+    if (secret.startsWith('bd_oauth_')) {
       const tok = h.get(`SELECT t.*, g.user_id, g.scopes, g.client_name, g.revoked_at AS grant_revoked, g.last_ip AS grant_ip, g.last_used_at AS grant_used
                          FROM oauth_tokens t JOIN oauth_grants g ON g.id = t.grant_id WHERE t.token_hash = ? AND t.kind = 'access'`, sha256(secret));
       if (!tok || tok.revoked_at || tok.grant_revoked || tok.expires_at < t) return null;

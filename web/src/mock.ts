@@ -78,27 +78,27 @@ const user = {
 let settings = { alert_new_ip: true, alert_new_browser: true }
 
 // Mods, grouped into sites below
-const HN_CSS = `/* Dark palette, applied while <html> has .ta-dark */
-html.ta-dark body,
-html.ta-dark #hnmain {
+const HN_CSS = `/* Dark palette, applied while <html> has .bd-dark */
+html.bd-dark body,
+html.bd-dark #hnmain {
   background: #1b1a17 !important;
 }
-html.ta-dark #hnmain > tbody > tr:first-child > td {
+html.bd-dark #hnmain > tbody > tr:first-child > td {
   background: #3a2f22 !important;
 }
-html.ta-dark,
-html.ta-dark td,
-html.ta-dark .titleline > a,
-html.ta-dark .commtext {
+html.bd-dark,
+html.bd-dark td,
+html.bd-dark .titleline > a,
+html.bd-dark .commtext {
   color: #e8e4dc !important;
 }
-html.ta-dark .subtext,
-html.ta-dark .subline,
-html.ta-dark .comhead,
-html.ta-dark a:visited {
+html.bd-dark .subtext,
+html.bd-dark .subline,
+html.bd-dark .comhead,
+html.bd-dark a:visited {
   color: #9b958a !important;
 }
-#ta-dark-toggle {
+#bd-dark-toggle {
   margin-left: 4px;
   padding: 0;
   border: 0;
@@ -109,18 +109,18 @@ html.ta-dark a:visited {
 }`
 
 const HN_JS = `// Remember the choice per browser; dark unless switched off.
-const KEY = 'ta-dark'
+const KEY = 'bd-dark'
 const root = document.documentElement
-root.classList.toggle('ta-dark', localStorage.getItem(KEY) !== 'off')
+root.classList.toggle('bd-dark', localStorage.getItem(KEY) !== 'off')
 
 const pagetop = document.querySelector('.pagetop')
-if (pagetop && !document.getElementById('ta-dark-toggle')) {
+if (pagetop && !document.getElementById('bd-dark-toggle')) {
   const btn = document.createElement('button')
-  btn.id = 'ta-dark-toggle'
-  const label = () => (btn.textContent = root.classList.contains('ta-dark') ? 'light' : 'dark')
+  btn.id = 'bd-dark-toggle'
+  const label = () => (btn.textContent = root.classList.contains('bd-dark') ? 'light' : 'dark')
   label()
   btn.addEventListener('click', () => {
-    const on = root.classList.toggle('ta-dark')
+    const on = root.classList.toggle('bd-dark')
     localStorage.setItem(KEY, on ? 'on' : 'off')
     label()
   })
@@ -183,8 +183,8 @@ const GH_JS = `// Collapse any file in a pull request diff longer than LIMIT lin
 const LIMIT = 300
 
 function collapse() {
-  for (const file of document.querySelectorAll('.file:not([data-ta-seen])')) {
-    file.dataset.taSeen = '1'
+  for (const file of document.querySelectorAll('.file:not([data-bd-seen])')) {
+    file.dataset.bdSeen = '1'
     const lines = file.querySelectorAll('.blob-code').length
     if (lines > LIMIT) file.querySelector('.file-info button[aria-expanded="true"]')?.click()
   }
@@ -442,7 +442,7 @@ let tokens: Token[] = [
   {
     id: A.claude.id,
     name: 'Claude Code',
-    prefix: 'ta_agent_7Hq2',
+    prefix: 'bd_agent_7Hq2',
     kind: 'agent',
     client: null,
     scopes: [...SCOPES],
@@ -454,7 +454,7 @@ let tokens: Token[] = [
   {
     id: A.codex.id,
     name: 'Codex',
-    prefix: 'ta_agent_Lm9x',
+    prefix: 'bd_agent_Lm9x',
     kind: 'agent',
     client: null,
     scopes: ['read', 'act', 'mods', 'network'],
@@ -466,7 +466,7 @@ let tokens: Token[] = [
   {
     id: A.chatgpt.id,
     name: 'ChatGPT',
-    prefix: 'ta_oauth_c3Vp',
+    prefix: 'bd_oauth_c3Vp',
     kind: 'oauth',
     client: 'ChatGPT',
     scopes: ['read', 'act', 'mods'],
@@ -774,7 +774,7 @@ const routes: Route[] = [
       if (!name) return fail(400, 'Give the token a name.', 'invalid_name')
       const scopes = Array.isArray(b?.scopes) ? (b.scopes as Scope[]).filter((s) => SCOPES.includes(s)) : [...SCOPES]
       if (!scopes.length) return fail(400, 'Pick at least one scope.', 'invalid_scopes')
-      const secret = `ta_agent_${randomBase62(40)}`
+      const secret = `bd_agent_${randomBase62(40)}`
       const token: Token = {
         id: newId('tok'),
         name: name.slice(0, 60),
@@ -907,7 +907,7 @@ const routes: Route[] = [
           {
             id: newId('tok'),
             name,
-            prefix: `ta_oauth_${randomBase62(4)}`,
+            prefix: `bd_oauth_${randomBase62(4)}`,
             kind: 'oauth',
             client: name,
             scopes: ['read', 'act', 'mods', 'network'],
