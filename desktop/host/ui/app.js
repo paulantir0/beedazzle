@@ -469,10 +469,10 @@ function renderModels() {
   state.agents.forEach((a, i) => {
     if (i) items.push(el('hr'));
     items.push(el('div', { class: 'label', role: 'presentation' }, el('span', { text: a.label }), a.ready ? null : el('span', { text: a.installed ? 'Not signed in' : 'Not installed' })));
-    for (const m of a.models?.length ? a.models : [{ id: '', label: 'Default' }]) {
+    for (const m of a.models?.length ? a.models : [{ id: '', label: a.label }]) {
       const checked = state.selectedAgent === a.name && (state.selectedModel?.[a.name] || '') === m.id;
-      items.push(el('button', { class: 'menu-item', type: 'button', role: 'menuitemradio', tabindex: '-1', title: m.note || '', 'aria-checked': String(checked), disabled: !a.ready, onclick: () => chooseModel(a.name, m.id) },
-        el('span', { class: 'n', text: m.label }), m.note ? el('span', { class: 't', text: m.note }) : null, svg(ICONS.check, 'c')));
+      items.push(el('button', { class: 'menu-item', type: 'button', role: 'menuitemradio', tabindex: '-1', 'aria-checked': String(checked), disabled: !a.ready, onclick: () => chooseModel(a.name, m.id) },
+        el('span', { class: 'n', text: m.label }), svg(ICONS.check, 'c')));
     }
   });
   const hadFocus = menu.contains(document.activeElement);
@@ -486,7 +486,7 @@ function effortLevels() {
   const levels = agent?.ready ? model?.efforts || [] : [];
   return { levels, at: levels.findIndex(l => l.id === (state.selectedEffort?.[agent?.name] || '')) };
 }
-const showEffort = i => { const { levels, at } = effortLevels(); $('effort-label').textContent = levels[i ?? at]?.label || 'Default'; };
+const showEffort = i => { const { levels, at } = effortLevels(); $('effort-label').textContent = levels[i ?? at]?.label || ''; };
 function renderEffort() {
   const { levels, at } = effortLevels(), box = $('effort');
   box.hidden = !levels.length;
@@ -496,7 +496,7 @@ function renderEffort() {
   const hadFocus = box.contains(document.activeElement), last = Math.max(1, levels.length - 1);
   fill($('effort-bars'), ...levels.map((l, i) => el('button', {
     class: 'lvl' + (i <= at ? ' on' : ''), type: 'button', role: 'radio', 'aria-checked': String(i === at), 'aria-label': l.label,
-    title: l.note ? `${l.label}: ${l.note}` : l.label, tabindex: i === Math.max(0, at) ? '0' : '-1',
+    title: l.label, tabindex: i === Math.max(0, at) ? '0' : '-1',
     onclick: () => chooseEffort(l.id), onpointerenter: () => showEffort(i),
   }, el('i'))));
   // Set through the CSSOM: the window's CSP blocks style attributes.

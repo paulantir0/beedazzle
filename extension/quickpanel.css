@@ -150,9 +150,8 @@ a { color: inherit; }
 /* Agent and model in full: the model moves to a second line before either name is cut. */
 .agent-name { display: flex; flex-wrap: wrap; column-gap: 4px; min-width: 0; }
 .agent-name span { overflow-wrap: anywhere; }
-.agent .glyph { display: flex; align-items: flex-end; gap: 1.5px; height: 11px; }
-.agent .glyph i { width: 2.5px; height: var(--h); border-radius: 1px; background: currentColor; opacity: .28; }
-.agent .glyph i.on { opacity: 1; }
+.agent-name .level { color: var(--faint); }
+.agent:hover .agent-name .level, .agent[aria-expanded="true"] .agent-name .level { color: var(--muted); }
 
 /* ---------- the agent picker ---------- */
 .menu.picker { display: flex; flex-direction: column; width: min(320px, calc(100vw - 28px)); max-width: none; padding: 0; overflow: hidden; }
@@ -161,24 +160,24 @@ a { color: inherit; }
 .picker .group:first-child { margin-top: 3px; }
 .picker .group .state { font-weight: 400; color: var(--faint); }
 .picker .model { gap: 10px; min-height: 30px; padding: 5px 8px; }
-.picker .model .name { flex: 0 1 auto; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
-.picker .model .note { flex: 1 1 0; min-width: 0; text-align: right; font-size: 11.5px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.picker .model .name { flex: 1 1 auto; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
 .picker .model .check { flex: none; width: 14px; height: 14px; color: var(--ink); visibility: hidden; }
 .picker .model[aria-checked="true"] .check { visibility: visible; }
 .picker .model:disabled .name { font-weight: 400; }
-.picker .thinking { flex: none; padding: 2px 6px 8px; border-top: 1px solid var(--line); }
-.picker .thinking .group { margin-top: 8px; }
-.picker .thinking .row { display: flex; align-items: center; gap: 10px; padding: 0 8px 0 5px; }
-.picker .bars { display: flex; align-items: flex-end; flex: none; height: 30px; }
-.picker .lvl { display: flex; align-items: flex-end; height: 30px; padding: 0 2.5px 6px; border-radius: 6px; }
-.picker .lvl i { display: block; width: 7px; height: var(--h); border-radius: 2px; background: var(--line-strong); transition: background-color .12s; }
-.picker .lvl.on i { background: var(--honey); box-shadow: inset 0 0 0 1px rgb(0 0 0 / .1); }
-.picker .bars:hover .lvl i { background: var(--line-strong); box-shadow: none; }
-.picker .bars:hover .lvl:hover i, .picker .bars:hover .lvl:has(~ .lvl:hover) i { background: var(--honey); opacity: .6; }
-.picker .lvl:focus-visible { outline-offset: -1px; border-radius: 6px; }
-.picker .level { min-width: 0; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.picker .level b { font-weight: 600; }
-.picker .level .note { color: var(--muted); }
+.picker .thinking { flex: none; padding: 2px 8px 8px; border-top: 1px solid var(--line); }
+.picker .thinking .group { margin: 9px 6px 2px; }
+/* The thinking meter: one segment per level, filled in honey up to the chosen one, its name below. */
+.picker .meter { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 3px; }
+.picker .seg { display: flex; flex-direction: column; gap: 7px; min-width: 0; padding: 7px 2px 5px; border-radius: 8px; font-size: 11px; line-height: 1.2; color: var(--muted); }
+.picker .seg i { display: block; height: 8px; border-radius: 4px; background: var(--line-strong); transition: background-color .12s; }
+.picker .seg span { text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.picker .seg.on i { background: var(--honey); }
+.picker .seg.at span { color: var(--ink); font-weight: 600; }
+.picker .meter:hover .seg i { background: var(--line-strong); }
+.picker .meter:hover .seg:hover i, .picker .meter:hover .seg:has(~ .seg:hover) i { background: var(--honey); }
+.picker .meter:hover .seg:hover span { color: var(--ink); }
+.picker .seg:hover { background: var(--hover); }
+.picker .seg:focus-visible { outline-offset: -2px; }
 .mic, .send { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; }
 .mic { color: var(--muted); }
 .mic:hover { background: var(--hover); color: var(--ink); }

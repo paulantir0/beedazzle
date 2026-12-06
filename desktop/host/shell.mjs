@@ -4,7 +4,7 @@ import readline from 'node:readline';
 import { randomUUID } from 'node:crypto';
 import { spawn as spawnChild } from 'node:child_process';
 import { CHROME_APP } from '../browser.mjs';
-import { AGENTS, EFFORT_LABELS, EFFORT_NOTES, codexModels, pickEffort } from '../models.mjs';
+import { AGENTS, EFFORT_LABELS, modelCatalog, modelChoices, resolveChoice } from '../models.mjs';
 import { Account, API } from './account.mjs';
 import { Dictation } from './dictation.mjs';
 
@@ -114,7 +114,7 @@ export class Shell {
     const s = this.state;
     return {
       os: s.os, companion: s.companion, error: s.error, version: s.version,
-      agents: s.agents.map(a => ({ ...a, label: AGENTS[a.name]?.label || a.name, models: this.modelsOf(a.name).map(m => ({ ...m, efforts: m.efforts.map(e => ({ id: e, label: EFFORT_LABELS[e], note: m.notes?.[e] || EFFORT_NOTES[e] || '' })), notes: undefined })) })),
+      agents: s.agents.map(({ plan, ...a }) => ({ ...a, label: AGENTS[a.name]?.label || a.name, models: modelChoices(this.modelsOf(a.name)) })),
       selectedAgent: s.selectedAgent, selectedModel: Object.fromEntries(Object.keys(AGENTS).map(n => [n, this.modelOf(n)])),
       selectedEffort: Object.fromEntries(Object.keys(AGENTS).map(n => [n, this.effortOf(n)])),
       apps: this.apps(), suggestions: this.ideas(), chats: this.chats, busy: s.busy, focus: this.focus,
@@ -126,16 +126,14 @@ export class Shell {
 
   // Every app on this computer, with what BeeDazzle can do with it. Electron and Chromium apps can be
   // changed; the rest are listed so people see why not. Websites are their own row (the extension).
-  modelsOf(name) { return this.catalog[name] || [{ id: '', label: 'Default', efforts: [] }]; }
-  modelOf(name) { const id = this.prefs.models[name] || ''; return this.modelsOf(name).some(m => m.id === id) ? id : ''; }
-  // The level picked for this agent if the chosen model offers it; otherwise High, or the nearest level
-  // below it. '' only for a model with no levels (the CLI's own setting).
-  effortOf(name) {
-    return pickEffort(this.modelsOf(name).find(x => x.id === this.modelOf(name))?.efforts || [], this.prefs.efforts[name]);
-  }
+  modelsOf(name) { return this.catalog[name] || AGENTS[name]?.models || []; }
+  // The saved model while the list has it, else the agent's preferred one; the saved level if that
+  // model offers it, else High or the nearest below (models.mjs).
+  choiceOf(name) { return resolveChoice(this.modelsOf(name), this.prefs.models[name] || '', this.prefs.efforts[name] || ''); }
+  modelOf(name) { return this.choiceOf(name).model; }
+  effortOf(name) { return this.choiceOf(name).effort; }
   async loadModels() {
-    const codex = await codexModels({ env: this.env });
-    if (codex.length) this.catalog = { ...this.catalog, codex: [AGENTS.codex.models[0], ...codex] };
+    this.catalog = await modelCatalog({ env: this.env, plans: Object.fromEntries(this.state.agents.map(a => [a.name, a.plan || ''])) });
     this.publish();
   }
   apps() {
@@ -268,7 +266,8 @@ export class Shell {
     switch (m.type) {
       case 'listening': this.change({ companion: 'running' }); break;
       case 'status': {
-        const agents = (Array.isArray(m.agents) ? m.agents : []).filter(a => AGENTS[a?.name]).map(a => ({ name: String(a.name), installed: !!a.installed, ready: !!a.ready }));
+        const agents = (Array.isArray(m.agents) ? m.agents : []).filter(a => AGENTS[a?.name]).map(a => ({ name: String(a.name), installed: !!a.installed, ready: !!a.ready, ...(typeof a.plan === 'string' && /^[a-z_]{1,20}$/.test(a.plan) ? { plan: a.plan } : {}) }));
+        const plansChanged = agents.some(a => a.plan !== this.state.agents.find(x => x.name === a.name)?.plan);
         const progress = m.progress && typeof m.progress === 'object' ? m.progress : null;
         let busy = null;
         if (m.busy) {
@@ -279,6 +278,7 @@ export class Shell {
           busy = { app, text, since, steps: cleanSteps(progress?.steps), ...(this.state.busy?.handoff ? { handoff: this.state.busy.handoff } : {}) };
         } else if (this.asking.size) busy = this.state.busy; // sent, not started yet
         Object.assign(this.state, { agents, selectedAgent: AGENTS[m.selectedAgent] ? m.selectedAgent : this.state.selectedAgent, browserConnected: !!m.browserConnected, busy });
+        if (plansChanged) this.loadModels().catch(() => {}); // Opus or Sonnet follows the plan
         if (this.state.companion === 'starting') this.state.companion = 'running';
         this.publish();
         break;

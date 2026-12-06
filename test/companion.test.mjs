@@ -12,7 +12,8 @@ import { fileURLToPath } from 'node:url';
 import { Pairing, Relay, NativeMods, rpc, validateTool, allowedOrigin, validHost, equalSecret } from '../desktop/core.mjs';
 import { launchSpec, runAgent, subscriptionEnvironment, subscriptionLogin } from '../desktop/agents.mjs';
 import { reconstructionPreset } from '../desktop/presets.mjs';
-import { resolveChoice, AGENTS } from '../desktop/models.mjs';
+import { resolveChoice, preferredModel, modelCatalog, AGENTS } from '../desktop/models.mjs';
+import { subscriptionPlan } from '../desktop/agents.mjs';
 
 test('pairing needs approval, binds an extension, expires, and consumes the secret once', () => {
   let now = 0, shown; const p = new Pairing(x => shown = x, () => now);
@@ -151,12 +152,23 @@ test('native runtime undoes JS and CSS, and rolls back a failed script', async (
   result=await call([{id:'bad',css:'b{}',js:'onCleanup(() => {}); throw new Error("broken");'}]);assert(result.isError);assert.equal(styles.length,0);
 });
 
-test('a saved model choice falls back to Default, and the level to High or the nearest below', () => {
-  assert.deepEqual(resolveChoice(AGENTS.claude.models), { model: '', effort: 'high' });
-  assert.deepEqual(resolveChoice(AGENTS.claude.models, 'opus', 'max'), { model: 'opus', effort: 'max' });
-  assert.deepEqual(resolveChoice(AGENTS.claude.models, 'retired-model', 'max'), { model: '', effort: 'max' });
-  assert.deepEqual(resolveChoice(AGENTS.claude.models, 'haiku', 'max'), { model: 'haiku', effort: '' });
-  assert.deepEqual(resolveChoice([{ id: '', efforts: ['low', 'medium'] }], '', 'xhigh'), { model: '', effort: 'medium' });
+test('each agent starts on its best model: Opus (Sonnet on Pro), Codex’s newest Astra, else Sol; levels fall back to High', async () => {
+  const claude = (await modelCatalog({ plans: { claude: 'max' }, env: {} })).claude;
+  assert.deepEqual(claude.map((m) => [m.id, !!m.default]), [['opus', true], ['sonnet', false], ['haiku', false]]);
+  assert.deepEqual(resolveChoice(claude), { model: 'opus', effort: 'high' });
+  assert.deepEqual(resolveChoice(claude, 'opus', 'max'), { model: 'opus', effort: 'max' });
+  // A model that is gone, or the old "Default" (''), goes back to the preferred one.
+  assert.deepEqual(resolveChoice(claude, 'retired-model', 'max'), { model: 'opus', effort: 'max' });
+  assert.deepEqual(resolveChoice(claude, '', ''), { model: 'opus', effort: 'high' });
+  assert.deepEqual(resolveChoice(claude, 'haiku', 'max'), { model: 'haiku', effort: '' });
+  assert.deepEqual(resolveChoice([{ id: 'x', efforts: ['low', 'medium'] }], '', 'xhigh'), { model: 'x', effort: 'medium' });
+  for (const [plan, id] of [['max', 'opus'], ['team', 'opus'], ['', 'opus'], ['pro', 'sonnet'], ['free', 'sonnet']]) assert.equal(preferredModel('claude', AGENTS.claude.models, plan), id, plan);
+  const codex = (labels) => labels.map((label, i) => ({ id: `m${i}`, label, efforts: [] }));
+  assert.equal(preferredModel('codex', codex(['GPT-6.2-Sol', 'GPT-6.2-Astra', 'GPT-6-Astra'])), 'm1');
+  assert.equal(preferredModel('codex', codex(['GPT-6.1 Terra', 'GPT-6.1-Sol', 'GPT-6-Luna'])), 'm1');
+  assert.equal(preferredModel('codex', codex(['Console', 'Other'])), 'm0');
+  assert.equal(preferredModel('codex', []), '');
+  assert.deepEqual([subscriptionPlan('claude', '{"loggedIn":true,"subscriptionType":"max"}'), subscriptionPlan('claude', '{}'), subscriptionPlan('claude', 'nope'), subscriptionPlan('codex', '{"subscriptionType":"max"}'), subscriptionPlan('claude', '{"subscriptionType":"Max; rm"}')], ['max', '', '', '', '']);
 });
 
 // The real companion, on a free port (a loader hook rewrites core.mjs's PORT, so a running BeeDazzle
@@ -238,15 +250,15 @@ process.stdin.resume(); process.stdin.on('end', () => { const i = a.indexOf('--o
     send({ type: 'approve-pair', id: pair.id }); await wait((m) => m.type === 'paired');
     token = (await ext('/pair/poll', { id: pair.id })).token;
 
-    // Every agent's models, with High picked by default.
+    // Every agent's models, each on its best one at High.
     let agents = await agentsOf();
-    assert.deepEqual(agents.claude.models.map((m) => m.id), ['', 'opus', 'sonnet', 'haiku']);
+    assert.deepEqual(agents.claude.models.map((m) => m.id), ['opus', 'sonnet', 'haiku']);
     assert.equal(agents.claude.label, 'Claude Code');
-    assert.deepEqual(agents.codex.models.map((m) => m.id), ['', 'gpt-test-large', 'gpt-test-mini']);
-    assert.deepEqual(agents.codex.models[1].efforts[0], { id: 'low', label: 'Low', note: 'Fast answers' });
-    assert.deepEqual(agents.codex.models[1].efforts.map((e) => e.label), ['Low', 'Medium', 'High', 'Extra high']);
-    assert.deepEqual(agents.claude.models[3].efforts, []);
-    for (const a of Object.values(agents)) assert.deepEqual([a.ready, a.model, a.effort], [true, '', 'high']);
+    assert.deepEqual(agents.codex.models.map((m) => m.id), ['gpt-test-large', 'gpt-test-mini']);
+    assert.deepEqual(agents.codex.models[0], { id: 'gpt-test-large', label: 'GPT-Test-Large', efforts: ['Low', 'Medium', 'High', 'Extra high'].map((label) => ({ id: label === 'Extra high' ? 'xhigh' : label.toLowerCase(), label })) });
+    assert.deepEqual(agents.claude.models[2].efforts, []);
+    assert.deepEqual([agents.claude.ready, agents.claude.model, agents.claude.effort], [true, 'opus', 'high']);
+    assert.deepEqual([agents.codex.ready, agents.codex.model, agents.codex.effort], [true, 'gpt-test-large', 'high']);
 
     // Picks are checked against the list, in plain words.
     const refused = async (body, error) => { const r = await ext('/ext/agent', body); assert.equal(r.status, 400); assert.match(r.error, error); };
@@ -278,14 +290,15 @@ process.stdin.resume(); process.stdin.on('end', () => { const i = a.indexOf('--o
     assert.equal(launch.args[launch.args.indexOf('--model') + 1], 'gpt-test-large');
     assert(launch.args.includes('model_reasoning_effort="xhigh"'));
 
-    // The choices survive a restart; Default leaves the model to the CLI's own setting.
+    // The choices survive a restart; there is no "Default" model to pick any more.
     await stop(); await start();
     agents = await agentsOf();
     assert.deepEqual([agents.claude.model, agents.claude.effort, agents.codex.model, agents.codex.effort], ['opus', 'max', 'gpt-test-large', 'xhigh']);
-    assert.deepEqual(await ext('/ext/agent', { name: 'codex', model: '' }), { status: 200, ok: true, agent: 'codex', model: '', effort: 'xhigh' });
+    await refused({ name: 'codex', model: '' }, /can’t use that model/);
+    await ext('/ext/agent', { name: 'codex', model: 'gpt-test-mini' });
     launch = await chat(3);
-    assert(!launch.args.includes('--model'));
-    assert(launch.args.includes('model_reasoning_effort="xhigh"'));
+    assert.equal(launch.args[launch.args.indexOf('--model') + 1], 'gpt-test-mini');
+    assert(launch.args.includes('model_reasoning_effort="medium"'));
   } finally {
     await stop();
     await fs.rm(dir, { recursive: true, force: true });

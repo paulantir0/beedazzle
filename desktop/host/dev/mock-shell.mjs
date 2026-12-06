@@ -2,12 +2,12 @@
 // window protocol (state lines on the event stream, commands, uploads), so the page cannot tell.
 import { randomUUID } from 'node:crypto';
 
-const LEVEL = (id, label, note) => ({ id, label, note });
-const CLAUDE_LEVELS = [LEVEL('low', 'Low', 'Quick, light thinking'), LEVEL('medium', 'Medium', 'Balanced'), LEVEL('high', 'High', 'Thinks it through'), LEVEL('xhigh', 'Extra high', 'For harder changes'), LEVEL('max', 'Max', 'Deepest and slowest')];
-const CODEX_LEVELS = [LEVEL('low', 'Low', 'Fast responses with lighter reasoning'), LEVEL('medium', 'Medium', 'Balances speed and reasoning depth'), LEVEL('high', 'High', 'Greater reasoning depth for complex problems'), LEVEL('xhigh', 'Extra high', 'Extra reasoning for the hardest changes')];
+const LEVEL = (id, label) => ({ id, label });
+const CLAUDE_LEVELS = [LEVEL('low', 'Low'), LEVEL('medium', 'Medium'), LEVEL('high', 'High'), LEVEL('xhigh', 'Extra high'), LEVEL('max', 'Max')];
+const CODEX_LEVELS = CLAUDE_LEVELS.slice(0, 4);
 const MODELS = {
-  claude: [{ id: '', label: 'Default', note: 'Your setting', efforts: CLAUDE_LEVELS }, { id: 'opus', label: 'Opus 5.5', note: 'Most capable', efforts: CLAUDE_LEVELS }, { id: 'sonnet', label: 'Sonnet 5.5', note: 'Balanced', efforts: CLAUDE_LEVELS }, { id: 'haiku', label: 'Haiku 5.5', note: 'Fastest', efforts: [] }],
-  codex: [{ id: '', label: 'Default', note: 'Your setting', efforts: CODEX_LEVELS }, { id: 'gpt-example-large', label: 'Example Large', note: 'Most capable for complex changes', efforts: CODEX_LEVELS, defaultEffort: 'medium' }, { id: 'gpt-example-fast', label: 'Example Fast', note: 'Fast, go-to model for everyday work', efforts: CODEX_LEVELS.slice(0, 3), defaultEffort: 'low' }],
+  claude: [{ id: 'opus', label: 'Opus 5.5', efforts: CLAUDE_LEVELS }, { id: 'sonnet', label: 'Sonnet 5.5', efforts: CLAUDE_LEVELS }, { id: 'haiku', label: 'Haiku 5.5', efforts: [] }],
+  codex: [{ id: 'gpt-example-astra', label: 'Example Astra', efforts: CODEX_LEVELS }, { id: 'gpt-example-sol', label: 'Example Sol', efforts: CODEX_LEVELS.slice(0, 3) }],
 };
 // What the demo "hears" when you dictate: the microphone really records, but nothing is sent anywhere.
 const SPOKEN = 'make the message text a little bigger and hide the gift button next to the emoji picker';
@@ -32,7 +32,7 @@ export class MockShell {
         { name: 'claude', label: 'Claude Code', installed: true, ready: !empty, models: MODELS.claude },
         { name: 'codex', label: 'Codex', installed: true, ready: !empty, models: MODELS.codex },
       ],
-      selectedAgent: 'claude', selectedModel: { claude: 'sonnet', codex: '' }, selectedEffort: { claude: 'high', codex: 'high' },
+      selectedAgent: 'claude', selectedModel: { claude: 'opus', codex: 'gpt-example-astra' }, selectedEffort: { claude: 'high', codex: 'high' },
       apps: [
         { id: 'discord', name: 'Discord', group: 'ready', state: 'ready', changes: empty ? 0 : 2, note: 'Connected' },
         { id: 'slack', name: 'Slack', group: 'ready', state: 'enable', changes: 0, note: 'Needs a restart' },

@@ -52,7 +52,7 @@ const pairing = new Pairing(request => emit('pair', request));
 let catalog = Object.fromEntries(Object.entries(AGENTS).map(([n, a]) => [n, a.models])), catalogAt = 0;
 async function loadCatalog(force) {
   if (!force && Date.now() - catalogAt < 60000) return;
-  catalogAt = Date.now(); catalog = await modelCatalog();
+  catalogAt = Date.now(); catalog = await modelCatalog({ plans: Object.fromEntries(agents.map(a => [a.name, a.plan || ''])) });
 }
 const choiceOf = name => resolveChoice(catalog[name], state.models[name], state.efforts[name]);
 const extAgents = () => agents.map(a => ({ name: a.name, label: AGENTS[a.name]?.label || a.name, installed: !!a.installed, ready: !!a.ready, models: modelChoices(catalog[a.name] || []), ...choiceOf(a.name) }));

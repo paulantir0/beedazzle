@@ -221,30 +221,20 @@ function thinking() {
   const levels = (a?.ready && modelOf(a)?.efforts) || [];
   return { a, levels, at: levels.findIndex((l) => l.id === a?.effort) };
 }
-const barHeight = (i, n, low, high) => `${Math.round(low + ((high - low) * i) / Math.max(1, n - 1))}px`;
-
-// The button: agent and model in full (wrapping rather than cut off), and small bars for the thinking level.
+// The button: the model and its thinking level in words ("Opus 5.5 · Extra high"), wrapping rather than cut off.
 function renderPicker() {
   const { a, levels, at } = thinking();
   const m = modelOf(a);
-  const name = [el('span', null, a?.label || 'Agent')];
-  if (m) name.push(el('span', null, `·\u00a0${m.label}`));
-  $('agent-name').replaceChildren(...name);
-  const glyph = $('agent-level');
-  glyph.hidden = at < 0;
-  glyph.replaceChildren(...levels.map((l, i) => {
-    const bar = el('i', i <= at ? 'on' : '');
-    bar.style.setProperty('--h', barHeight(i, levels.length, 4, 11));
-    return bar;
-  }));
+  const parts = [el('span', 'model', m?.label || a?.label || 'Agent')];
+  if (at >= 0) parts.push(el('span', 'level', `·\u00a0${levels[at].label}`));
+  $('agent-name').replaceChildren(...parts);
   const said = [a?.label, m?.label].filter(Boolean).join(', ');
-  const label = `Agent and model: ${said || 'none'}${at >= 0 ? `. Thinking: ${levels[at].label}` : ''}`;
-  $('agent').setAttribute('aria-label', label);
+  $('agent').setAttribute('aria-label', `Model: ${said || 'none'}${at >= 0 ? `. Thinking: ${levels[at].label}` : ''}`);
   $('agent').title = [a?.label, m?.label, at >= 0 && `${levels[at].label} thinking`].filter(Boolean).join(' · ');
 }
 
 // The menu: every agent's models under the agent's name, then the selected model's thinking levels as
-// bars, taller for more thinking. One click picks a model or a level.
+// a meter, each level named under its segment. One click picks a model or a level.
 let pickerDrawn = '';
 function renderAgents(force = false) {
   const list = agentList();
@@ -274,9 +264,7 @@ function renderAgents(force = false) {
       row.setAttribute('role', 'menuitemradio');
       row.setAttribute('aria-checked', String(checked));
       row.append(el('span', 'name', m ? m.label : a.label));
-      if (m?.note) row.append(el('span', 'note', m.note));
       row.insertAdjacentHTML('beforeend', ICON.check.replace('<svg', '<svg class="check" aria-hidden="true"'));
-      if (m?.note) row.title = `${m.label}: ${m.note}`;
       row.addEventListener('click', () => { closeMenus(); $('prompt').focus(); choose(a.name, m ? { model: m.id } : {}); });
       models.append(row);
       rows.push(row);
@@ -292,35 +280,22 @@ function renderAgents(force = false) {
     const box = el('div', 'thinking');
     const title = el('p', 'group', 'Thinking');
     title.id = 'thinking-title';
-    const bars = el('div', 'bars');
-    bars.setAttribute('role', 'radiogroup');
-    bars.setAttribute('aria-labelledby', 'thinking-title');
-    const text = el('span', 'level');
-    const show = (i = at) => {
-      const l = levels[i];
-      text.replaceChildren(el('b', null, l?.label || 'Default'));
-      if (l?.note) text.append(el('span', 'note', ` · ${l.note}`));
-    };
+    const meter = el('div', 'meter');
+    meter.setAttribute('role', 'radiogroup');
+    meter.setAttribute('aria-labelledby', 'thinking-title');
+    meter.style.setProperty('--n', levels.length);
     levels.forEach((l, i) => {
-      const bar = el('button', `lvl${i <= at ? ' on' : ''}`);
-      bar.type = 'button';
-      bar.tabIndex = i === Math.max(0, at) ? 0 : -1;
-      bar.dataset.key = `level:${l.id}`;
-      bar.setAttribute('role', 'radio');
-      bar.setAttribute('aria-checked', String(i === at));
-      bar.setAttribute('aria-label', l.label);
-      bar.title = l.note ? `${l.label}: ${l.note}` : l.label;
-      bar.style.setProperty('--h', barHeight(i, levels.length, 6, 18));
-      bar.append(el('i'));
-      bar.addEventListener('click', () => { closeMenus(); $('prompt').focus(); choose(a.name, { effort: l.id }); });
-      bar.addEventListener('pointerenter', () => show(i));
-      bars.append(bar);
+      const seg = el('button', `seg${i <= at ? ' on' : ''}${i === at ? ' at' : ''}`);
+      seg.type = 'button';
+      seg.tabIndex = i === Math.max(0, at) ? 0 : -1;
+      seg.dataset.key = `level:${l.id}`;
+      seg.setAttribute('role', 'radio');
+      seg.setAttribute('aria-checked', String(i === at));
+      seg.append(el('i'), el('span', null, l.label));
+      seg.addEventListener('click', () => { closeMenus(); $('prompt').focus(); choose(a.name, { effort: l.id }); });
+      meter.append(seg);
     });
-    bars.addEventListener('pointerleave', () => show());
-    show();
-    const row = el('div', 'row');
-    row.append(bars, text);
-    box.append(title, row);
+    box.append(title, meter);
     parts.push(box);
   }
   menu.replaceChildren(...parts);
@@ -361,7 +336,7 @@ $('agent-menu').addEventListener('keydown', (e) => {
     const go = (n) => items[(n + items.length) % items.length]?.focus();
     const moves = { ArrowDown: () => go(i + 1), ArrowUp: () => go(i - 1), Home: () => go(0), End: () => go(-1) };
     if (moves[e.key]) { e.preventDefault(); moves[e.key](); }
-  } else if (e.target.closest('.bars')) {
+  } else if (e.target.closest('.meter')) {
     // Arrows move the level at once, like any radio group, and keep the menu open.
     const step = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
     if (!step) return;

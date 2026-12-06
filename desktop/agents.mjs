@@ -27,11 +27,17 @@ export function subscriptionLogin(name, output) {
 export function invocation(agent, args) {
   return agent.launcher ? [agent.launcher[0], [...agent.launcher.slice(1), ...args]] : [agent.binary, args];
 }
-export async function checkSubscription(agent, { run = exec, platform = process.platform, env = process.env } = {}) {
+// Claude Code's plan (`subscriptionType`: pro, max, team…) from `claude auth status`; '' otherwise.
+export function subscriptionPlan(name, output) {
+  if (name !== 'claude') return '';
+  try { const plan = JSON.parse(output).subscriptionType; return typeof plan === 'string' && /^[a-z_]{1,20}$/.test(plan) ? plan : ''; } catch { return ''; }
+}
+export async function checkAccount(agent, { run = exec, platform = process.platform, env = process.env } = {}) {
   const [file, argv] = invocation(agent, agent.name === 'codex' ? ['login', 'status'] : ['auth', 'status']);
   const { stdout, stderr } = await run(file, argv, { env: { ...subscriptionEnvironment(env, platform), ...nodeEnv(file) }, timeout: 10000, maxBuffer: 10000, windowsHide: true });
-  return subscriptionLogin(agent.name, agent.name === 'codex' ? stdout + stderr : stdout);
+  return { ready: subscriptionLogin(agent.name, agent.name === 'codex' ? stdout + stderr : stdout), plan: subscriptionPlan(agent.name, stdout) };
 }
+export async function checkSubscription(agent, options) { return (await checkAccount(agent, options)).ready; }
 
 // Windows. Node refuses to start a .cmd/.bat without shell: true (CVE-2024-27980), and a shell
 // would re-parse the JSON and quotes in the agent's argv. So a real .exe runs as is, and for an
@@ -115,8 +121,8 @@ export async function detectAgents({ platform = process.platform, env = process.
     if (!binary) { agents.push({ name, installed: false, ready: false }); continue; }
     const agent = launcher ? { name, binary, launcher } : { name, binary };
     try {
-      const ready = await checkSubscription(agent, { run, platform, env });
-      agents.push({ ...agent, installed: true, ready });
+      const { ready, plan } = await checkAccount(agent, { run, platform, env });
+      agents.push({ ...agent, installed: true, ready, ...(plan ? { plan } : {}) });
     } catch { agents.push({ ...agent, installed: true, ready: false }); }
   }
   return agents;

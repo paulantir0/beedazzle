@@ -360,14 +360,15 @@ test('companion state reaches the window without secrets it should not show', as
   const { shell, companion, dataDir } = await shellFixture();
   try {
     const lines = []; shell.subscribe(l => lines.push(JSON.parse(l)));
-    companion.emit({ type: 'status', agents: [{ name: 'claude', binary: '/home/a/.local/bin/claude', launcher: ['x'], installed: true, ready: true }], selectedAgent: 'claude', busy: false, browserConnected: true });
+    companion.emit({ type: 'status', agents: [{ name: 'claude', binary: '/home/a/.local/bin/claude', launcher: ['x'], installed: true, ready: true, plan: 'max' }], selectedAgent: 'claude', busy: false, browserConnected: true });
     companion.emit({ type: 'installed-status', apps: [{ app: 'discord', status: 'ready', message: 'Connected', installed: true, enabled: true, changes: 2 }, { app: 'mac:com.apple.Notes', status: 'ready' }] });
     companion.emit({ type: 'reply', target: 'discord:installed', text: '<img src=x onerror=alert(1)>' });
     companion.emit({ type: 'pair', id: 'p1', code: '123456', origin: 'chrome-extension://abc' });
     await tick();
     const last = lines.at(-1);
     assert.deepEqual(last.agents.map(({ models, ...a }) => a), [{ name: 'claude', installed: true, ready: true, label: 'Claude Code' }]);
-    assert.deepEqual(last.agents[0].models.map(m => m.id), ['', 'opus', 'sonnet', 'haiku']);
+    assert.deepEqual(last.agents[0].models.map(m => m.id), ['opus', 'sonnet', 'haiku']);
+    assert.equal(last.selectedModel.claude, 'opus');
     assert.deepEqual(last.apps.filter(a => a.group === 'ready').map(a => [a.id, a.state, a.changes]), [['discord', 'ready', 2]]);
     assert.ok(!last.apps.some(a => a.id.startsWith('mac:')));
     assert.deepEqual(last.chats.discord.map(m => [m.role, m.text]), [['note', '<img src=x onerror=alert(1)>']]);
@@ -629,9 +630,14 @@ test('thinking levels: Codex’s own model list, a level per agent that goes alo
     companion.emit({ type: 'installed-status', apps: [{ app: 'app:slack', status: 'ready', enabled: true, changes: 0, mods: [] }] });
     await tick();
     const codex = shell.view().agents.find(a => a.name === 'codex');
-    assert.deepEqual(codex.models.map(m => m.id), ['', 'gpt-example-large', 'gpt-example-fast']);
-    assert.deepEqual(codex.models[2].efforts, [{ id: 'low', label: 'Low', note: 'Lighter' }, { id: 'high', label: 'High', note: 'Deeper' }]);
-    assert.equal(codex.models[2].defaultEffort, 'low');
+    assert.deepEqual(codex.models.map(m => m.id), ['gpt-example-large', 'gpt-example-fast']);
+    assert.deepEqual(codex.models[1], { id: 'gpt-example-fast', label: 'Example Fast', efforts: [{ id: 'low', label: 'Low' }, { id: 'high', label: 'High' }] });
+    // No "Default": Codex starts on the first model it lists here (no Astra or Sol), Claude on Opus.
+    assert.deepEqual([shell.view().selectedModel.codex, shell.view().selectedModel.claude], ['gpt-example-large', 'opus']);
+    // A Pro plan (from `claude auth status`) starts Claude Code on Sonnet instead.
+    companion.emit({ type: 'status', agents: [{ name: 'claude', installed: true, ready: true, plan: 'pro' }, { name: 'codex', installed: true, ready: true }], selectedAgent: 'claude', busy: false });
+    await tick(); await tick();
+    assert.equal(shell.view().selectedModel.claude, 'sonnet');
     await assert.rejects(shell.command({ type: 'select-agent', name: 'claude', effort: 'turbo' }), /Unknown thinking level/);
     await shell.command({ type: 'select-agent', name: 'claude', model: 'opus' });
     await shell.command({ type: 'select-agent', name: 'claude', effort: 'max' });
