@@ -49,7 +49,7 @@
   "web_accessible_resources": [
     {
       "resources": [
-        "icons/bee-cat.webp"
+        "icons/cat-bee.png"
       ],
       "matches": [
         "<all_urls>"

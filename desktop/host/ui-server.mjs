@@ -49,7 +49,7 @@ export function createUiServer({ shell, uiDir, assets = {}, master = random(), n
     '/app.js': [path.join(uiDir, 'app.js'), 'text/javascript; charset=utf-8'],
     '/style.css': [path.join(uiDir, 'style.css'), 'text/css; charset=utf-8'],
     '/icon.png': [assets.icon, 'image/png'],
-    '/bee-cat.webp': [assets.beeCat, 'image/webp'],
+    '/cat-bee.png': [assets.beeCat, 'image/png'],
     '/fonts/fraunces.woff2': [path.join(uiDir, 'fonts/fraunces-1.woff2'), 'font/woff2'],
     '/fonts/inter.woff2': [path.join(uiDir, 'fonts/inter-1.woff2'), 'font/woff2'],
   };

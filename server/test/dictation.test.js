@@ -8,7 +8,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import WebSocket, { WebSocketServer } from 'ws';
 
-process.env.TA_DEV = '1';
+process.env.BD_DEV = '1';
 process.env.WEB_URL = 'http://localhost:5197';
 process.env.DEEPGRAM_API_KEY = 'test-deepgram-key';
 
@@ -181,12 +181,12 @@ test('the desktop app links with the device flow and gets a dictation-only token
   assert.equal((await web('POST', '/api/device/approve', { user_code: start.body.user_code })).status, 200);
   const done = (await poll()).body;
   assert.equal(done.status, 'approved');
-  assert.match(done.token, /^ta_desktop_[A-Za-z0-9]{40}$/);
+  assert.match(done.token, /^bd_desktop_[A-Za-z0-9]{40}$/);
   assert.match(done.desktop_id, /^dsk_/);
   assert.equal(done.browser_id, undefined);
   desktop = done;
   assert.deepEqual((await poll()).body, { status: 'expired' }, 'handed out once');
-  assert.equal((await post('/v1/device/poll', { device_code: 'ta_device_nope' })).status, 404);
+  assert.equal((await post('/v1/device/poll', { device_code: 'bd_device_nope' })).status, 404);
 
   const row = app.h.get('SELECT * FROM tokens WHERE id = ?', done.desktop_id);
   assert.equal(row.kind, 'desktop');
@@ -195,7 +195,7 @@ test('the desktop app links with the device flow and gets a dictation-only token
   assert.deepEqual(JSON.parse(row.scopes), ['dictation']);
 
   await settle(20);
-  const alert = sentForTests.slice(mails).find((m) => /BeeDazzle app/.test(m.subject));
+  const alert = sentForTests.slice(mails).find((m) => /Dictation was signed in/.test(m.subject));
   assert.ok(alert, 'the owner is emailed');
   assert.match(alert.text, /only use dictation/);
 
@@ -222,10 +222,40 @@ test('the extension\'s link flow is unchanged', async () => {
   assert.equal((await web('GET', `/api/device/${start.body.user_code}`)).body.client, 'browser');
   await web('POST', '/api/device/approve', { user_code: start.body.user_code });
   const done = (await post('/v1/device/poll', { device_code: start.body.device_code })).body;
-  assert.match(done.token, /^ta_browser_/);
+  assert.match(done.token, /^bd_browser_/);
   assert.match(done.browser_id, /^brw_/);
   browserToken = done.token;
   agentSecret = (await web('POST', '/api/tokens', { name: 'Agent' })).body.secret;
+});
+
+// The bug this came from: the panel asked for { client: 'desktop' }, the server ignored it and made a
+// browser link ("Browser linked" on the website), and the panel, which only keeps a dictation token,
+// threw the browser token away and said the code expired.
+test('the extension\'s side panel signs in for dictation, not as a browser link', async () => {
+  const other = client('198.51.100.60');
+  await signIn(other, 'panel@example.com');
+  const start = await post('/v1/device/start', { client: 'desktop', name: 'BeeDazzle in Chrome on Linux' }, '198.51.100.61');
+  assert.equal(start.status, 200);
+  const desc = (await other('GET', `/api/device/${start.body.user_code}`)).body;
+  assert.equal(desc.client, 'desktop', 'the approval page is told it is a dictation sign-in');
+  assert.equal(desc.name, 'BeeDazzle in Chrome on Linux');
+  assert.equal((await other('POST', '/api/device/approve', { user_code: start.body.user_code })).status, 200);
+  const done = (await post('/v1/device/poll', { device_code: start.body.device_code }, '198.51.100.61')).body;
+  assert.equal(done.status, 'approved');
+  assert.match(done.token, /^bd_desktop_[A-Za-z0-9]{40}$/, 'a dictation token, which the panel keeps');
+  assert.match(done.desktop_id, /^dsk_/);
+  assert.equal(done.browser_id, undefined);
+  assert.equal((await other('GET', '/api/browsers')).body.browsers.length, 0, 'no browser was linked');
+  assert.deepEqual((await other('GET', '/api/desktops')).body.desktops.map((d) => d.name), ['BeeDazzle in Chrome on Linux']);
+  const acts = (await other('GET', '/api/activity')).body.events.map((e) => e.action);
+  assert.ok(acts.includes('desktop_linked') && !acts.includes('browser_linked'));
+
+  // What the panel does next: trade the token for a dictation ticket.
+  const ticket = await fetch(`${BASE}/v1/dictation/ticket`, {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-real-ip': '198.51.100.61', authorization: `Bearer ${done.token}` }, body: '{}',
+  });
+  assert.equal(ticket.status, 200);
+  assert.match((await ticket.json()).ticket, /^dtk_/);
 });
 
 test('a desktop token works nowhere but dictation', async () => {
@@ -248,7 +278,7 @@ test('a desktop token works nowhere but dictation', async () => {
 });
 
 test('dictation refuses anything but a desktop token, before upgrading', async () => {
-  for (const [token, why] of [[null, 'no token'], ['ta_desktop_wrong', 'wrong token'], [agentSecret, 'agent token'], [browserToken, 'browser token']]) {
+  for (const [token, why] of [[null, 'no token'], ['bd_desktop_wrong', 'wrong token'], [agentSecret, 'agent token'], [browserToken, 'browser token']]) {
     const d = dictate(token);
     const r = await d.opened;
     assert.equal(r.status, 401, why);
@@ -537,16 +567,19 @@ test('a database from before desktop tokens upgrades in place', () => {
   const file = path.join(dir, 'old.db');
   try {
     const old = new DatabaseSync(file);
+    // The production schema before this change: the first two migrations (the second is Google sign-in).
+    assert.equal(MIGRATIONS.length, 3);
     old.exec(MIGRATIONS[0]);
-    old.exec('CREATE TABLE migrations (n INTEGER PRIMARY KEY, at INTEGER NOT NULL); INSERT INTO migrations VALUES (1, 0);');
+    old.exec(MIGRATIONS[1]);
+    old.exec('CREATE TABLE migrations (n INTEGER PRIMARY KEY, at INTEGER NOT NULL); INSERT INTO migrations VALUES (1, 0), (2, 0);');
     old.exec("INSERT INTO users (id, email, created_at) VALUES ('usr_1', 'a@example.com', 0)");
-    old.exec("INSERT INTO tokens (id, user_id, kind, name, prefix, token_hash, created_at) VALUES ('brw_1', 'usr_1', 'browser', 'Chrome', 'ta_browser_abcd', 'h1', 0)");
+    old.exec("INSERT INTO tokens (id, user_id, kind, name, prefix, token_hash, created_at) VALUES ('brw_1', 'usr_1', 'browser', 'Chrome', 'bd_browser_abcd', 'h1', 0)");
     old.exec("INSERT INTO device_codes (id, device_hash, user_code, browser_name, created_at, expires_at) VALUES ('dev_1', 'd1', 'ABCD-EFGH', 'Chrome', 0, 1)");
     old.close();
     const db = openDb(file);
     assert.equal(db.prepare('SELECT name FROM tokens WHERE id = ?').get('brw_1').name, 'Chrome');
     assert.equal(db.prepare('SELECT client FROM device_codes WHERE id = ?').get('dev_1').client, 'browser');
-    db.exec("INSERT INTO tokens (id, user_id, kind, name, prefix, token_hash, created_at) VALUES ('dsk_1', 'usr_1', 'desktop', 'App', 'ta_desktop_abcd', 'h2', 0)");
+    db.exec("INSERT INTO tokens (id, user_id, kind, name, prefix, token_hash, created_at) VALUES ('dsk_1', 'usr_1', 'desktop', 'App', 'bd_desktop_abcd', 'h2', 0)");
     assert.throws(() => db.exec("INSERT INTO tokens (id, user_id, kind, name, prefix, token_hash, created_at) VALUES ('x_1', 'usr_1', 'robot', 'x', 'x', 'h3', 0)"));
     db.exec("DELETE FROM users WHERE id = 'usr_1'");
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM tokens').get().n, 0, 'still cascades from users');

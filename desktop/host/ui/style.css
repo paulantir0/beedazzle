@@ -233,7 +233,7 @@ button.group-title[aria-expanded=false] svg { transform: rotate(-90deg); }
 /* Working: Beautiful UI's thinking state, with the bee crew in place of its sparkle. */
 .working { display: flex; flex-direction: column; margin-top: 16px; }
 .working .top { display: flex; align-items: center; gap: 10px; }
-.crew { width: 26px; height: 26px; margin: -3px; background: url('/bee-cat.webp') center / contain no-repeat; animation: crew-bob 1.4s ease-in-out infinite; flex: none; }
+.crew { width: 26px; height: 26px; margin: -3px; background: url('/cat-bee.png') center / contain no-repeat; animation: crew-bob 1.4s ease-in-out infinite; flex: none; }
 @keyframes crew-bob { 50% { transform: translateY(-2px) rotate(-6deg); } }
 .shimmer {
   font-size: 13px; font-weight: 500; color: transparent; background: linear-gradient(90deg, var(--ink-3) 35%, var(--ink) 50%, var(--ink-3) 65%) 0 0 / 200% 100%;

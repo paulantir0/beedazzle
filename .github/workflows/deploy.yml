@@ -77,7 +77,7 @@ jobs:
         with:
           name: BeeDazzle-macOS-download
           path: |
-            web/public/download/BeeDazzle-macOS-0.15.5-arm64.zip
+            web/public/download/BeeDazzle-macOS-0.15.7-arm64.zip
             web/public/download/macos-release.json
           if-no-files-found: error
           retention-days: 14
@@ -168,8 +168,8 @@ jobs:
       name: production
       url: https://beedazzle.app
     env:
-      INSTANCE: tamperagent-prod
-      TA_HOST: ubuntu@tamperagent.com
+      INSTANCE: tamperagent-prod # the Lightsail instance's AWS name, which Lightsail can't change
+      BD_HOST: ubuntu@beedazzle.app
       PART: ${{ inputs.part }}
       BEEDAZZLE_RELEASE_MODE: ${{ inputs.mac_release }}
     steps:
@@ -230,10 +230,10 @@ jobs:
           KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           KNOWN_HOSTS: ${{ vars.DEPLOY_KNOWN_HOSTS }}
         run: |
-          TA_KEY=$RUNNER_TEMP/deploy_key
-          echo "TA_KEY=$TA_KEY" >> "$GITHUB_ENV"
-          install -m 600 /dev/null "$TA_KEY"
-          printf '%s\n' "$KEY" > "$TA_KEY"
+          BD_KEY=$RUNNER_TEMP/deploy_key
+          echo "BD_KEY=$BD_KEY" >> "$GITHUB_ENV"
+          install -m 600 /dev/null "$BD_KEY"
+          printf '%s\n' "$KEY" > "$BD_KEY"
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
 
@@ -245,7 +245,7 @@ jobs:
           aws lightsail open-instance-public-ports --instance-name "$INSTANCE" \
             --port-info "fromPort=22,toPort=22,protocol=TCP,cidrs=$ip/32" --query operation.status --output text
           for _ in $(seq 1 12); do
-            ssh -i "$TA_KEY" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=5 "$TA_HOST" true && exit 0
+            ssh -i "$BD_KEY" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=5 "$BD_HOST" true && exit 0
             sleep 5
           done
           echo "server still unreachable over SSH" >&2; exit 1
@@ -277,8 +277,8 @@ jobs:
           curl -fsS -o /dev/null --retry 3 https://beedazzle.app/more
           curl -fsS --retry 3 https://beedazzle.app/download/macos-release.json -o "$RUNNER_TEMP/live-macos-release.json"
           cmp web/public/download/macos-release.json "$RUNNER_TEMP/live-macos-release.json"
-          curl -fsS --retry 3 https://beedazzle.app/download/BeeDazzle-macOS-0.15.5-arm64.zip -o "$RUNNER_TEMP/live-macos.zip"
-          cmp web/public/download/BeeDazzle-macOS-0.15.5-arm64.zip "$RUNNER_TEMP/live-macos.zip"
+          curl -fsS --retry 3 https://beedazzle.app/download/BeeDazzle-macOS-0.15.7-arm64.zip -o "$RUNNER_TEMP/live-macos.zip"
+          cmp web/public/download/BeeDazzle-macOS-0.15.7-arm64.zip "$RUNNER_TEMP/live-macos.zip"
           curl -fsS --retry 3 https://beedazzle.app/download/beedazzle-extension.zip -o "$RUNNER_TEMP/live-extension.zip"
           cmp web/dist/download/beedazzle-extension.zip "$RUNNER_TEMP/live-extension.zip"
           curl -fsS --retry 3 https://beedazzle.app/install-macos.sh -o "$RUNNER_TEMP/live-install-macos.sh"

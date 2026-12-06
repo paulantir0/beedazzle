@@ -17,10 +17,10 @@
     scheduled = false;
     const wanted = Object.values(mods).filter(m => m.enabled !== false && m.css?.trim() && m.matches.some(p => matches(p, location.href)));
     const ids = new Set(wanted.map(m => m.id));
-    for (const el of document.querySelectorAll('style[data-tamperagent]')) if (!ids.has(el.dataset.tamperagent)) el.remove();
+    for (const el of document.querySelectorAll('style[data-beedazzle]')) if (!ids.has(el.dataset.beedazzle)) el.remove();
     for (const mod of wanted) {
-      let el = [...document.querySelectorAll('style[data-tamperagent]')].find(el => el.dataset.tamperagent === mod.id);
-      if (!el) { el = document.createElement('style'); el.dataset.tamperagent = mod.id; (document.head || document.documentElement)?.append(el); }
+      let el = [...document.querySelectorAll('style[data-beedazzle]')].find(el => el.dataset.beedazzle === mod.id);
+      if (!el) { el = document.createElement('style'); el.dataset.beedazzle = mod.id; (document.head || document.documentElement)?.append(el); }
       if (el.textContent !== mod.css) el.textContent = mod.css;
     }
   }

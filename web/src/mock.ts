@@ -4,8 +4,8 @@
 // 2001:db8::/32), and nothing leaves the page. State lives in memory; sign-in survives reloads.
 //
 // Handy inputs: code 000000 is "wrong", ?token=expired is an expired link, link codes starting
-// with ZZZZ are expired, link codes starting with DESK come from the BeeDazzle app on a computer,
-// and OAuth requests whose id contains "chatgpt" come from ChatGPT.
+// with ZZZZ are expired, link codes starting with DESK are a sign-in for dictation (the BeeDazzle app or
+// the extension's side panel), and OAuth requests whose id contains "chatgpt" come from ChatGPT.
 
 import type { ActivityEvent, Actor, CreatedToken, EventKind, IpEntry, LinkedBrowser, LinkedDesktop, Me, ModDetail, Scope, Session, SetupState, Site, Token } from './api'
 import { MCP_URL, SCOPES } from './api'
@@ -24,6 +24,11 @@ function signedIn(): boolean {
   } catch {
     return true
   }
+}
+
+/** The demo's "Continue with Google" (components/GoogleButton.tsx): signed in at once. */
+export function mockSignIn() {
+  setSignedIn(true)
 }
 
 function setSignedIn(on: boolean) {
@@ -74,27 +79,27 @@ const user = {
 let settings = { alert_new_ip: true, alert_new_browser: true }
 
 // Mods, grouped into sites below
-const HN_CSS = `/* Dark palette, applied while <html> has .ta-dark */
-html.ta-dark body,
-html.ta-dark #hnmain {
+const HN_CSS = `/* Dark palette, applied while <html> has .bd-dark */
+html.bd-dark body,
+html.bd-dark #hnmain {
   background: #1b1a17 !important;
 }
-html.ta-dark #hnmain > tbody > tr:first-child > td {
+html.bd-dark #hnmain > tbody > tr:first-child > td {
   background: #3a2f22 !important;
 }
-html.ta-dark,
-html.ta-dark td,
-html.ta-dark .titleline > a,
-html.ta-dark .commtext {
+html.bd-dark,
+html.bd-dark td,
+html.bd-dark .titleline > a,
+html.bd-dark .commtext {
   color: #e8e4dc !important;
 }
-html.ta-dark .subtext,
-html.ta-dark .subline,
-html.ta-dark .comhead,
-html.ta-dark a:visited {
+html.bd-dark .subtext,
+html.bd-dark .subline,
+html.bd-dark .comhead,
+html.bd-dark a:visited {
   color: #9b958a !important;
 }
-#ta-dark-toggle {
+#bd-dark-toggle {
   margin-left: 4px;
   padding: 0;
   border: 0;
@@ -105,18 +110,18 @@ html.ta-dark a:visited {
 }`
 
 const HN_JS = `// Remember the choice per browser; dark unless switched off.
-const KEY = 'ta-dark'
+const KEY = 'bd-dark'
 const root = document.documentElement
-root.classList.toggle('ta-dark', localStorage.getItem(KEY) !== 'off')
+root.classList.toggle('bd-dark', localStorage.getItem(KEY) !== 'off')
 
 const pagetop = document.querySelector('.pagetop')
-if (pagetop && !document.getElementById('ta-dark-toggle')) {
+if (pagetop && !document.getElementById('bd-dark-toggle')) {
   const btn = document.createElement('button')
-  btn.id = 'ta-dark-toggle'
-  const label = () => (btn.textContent = root.classList.contains('ta-dark') ? 'light' : 'dark')
+  btn.id = 'bd-dark-toggle'
+  const label = () => (btn.textContent = root.classList.contains('bd-dark') ? 'light' : 'dark')
   label()
   btn.addEventListener('click', () => {
-    const on = root.classList.toggle('ta-dark')
+    const on = root.classList.toggle('bd-dark')
     localStorage.setItem(KEY, on ? 'on' : 'off')
     label()
   })
@@ -179,8 +184,8 @@ const GH_JS = `// Collapse any file in a pull request diff longer than LIMIT lin
 const LIMIT = 300
 
 function collapse() {
-  for (const file of document.querySelectorAll('.file:not([data-ta-seen])')) {
-    file.dataset.taSeen = '1'
+  for (const file of document.querySelectorAll('.file:not([data-bd-seen])')) {
+    file.dataset.bdSeen = '1'
     const lines = file.querySelectorAll('.blob-code').length
     if (lines > LIMIT) file.querySelector('.file-info button[aria-expanded="true"]')?.click()
   }
@@ -440,7 +445,7 @@ let tokens: Token[] = [
   {
     id: A.claude.id,
     name: 'Claude Code',
-    prefix: 'ta_agent_7Hq2',
+    prefix: 'bd_agent_7Hq2',
     kind: 'agent',
     client: null,
     scopes: [...SCOPES],
@@ -452,7 +457,7 @@ let tokens: Token[] = [
   {
     id: A.codex.id,
     name: 'Codex',
-    prefix: 'ta_agent_Lm9x',
+    prefix: 'bd_agent_Lm9x',
     kind: 'agent',
     client: null,
     scopes: ['read', 'act', 'mods', 'network'],
@@ -464,7 +469,7 @@ let tokens: Token[] = [
   {
     id: A.chatgpt.id,
     name: 'ChatGPT',
-    prefix: 'ta_oauth_c3Vp',
+    prefix: 'bd_oauth_c3Vp',
     kind: 'oauth',
     client: 'ChatGPT',
     scopes: ['read', 'act', 'mods'],
@@ -605,6 +610,7 @@ type Handler = (m: RegExpMatchArray, body: Body, q: URLSearchParams) => Response
 type Route = [method: string, pattern: RegExp, handler: Handler, open?: boolean]
 
 const routes: Route[] = [
+  ['GET', /^\/api\/auth\/providers$/, () => ok({ google: true }), true],
   [
     'POST',
     /^\/api\/auth\/start$/,
@@ -768,7 +774,7 @@ const routes: Route[] = [
     /^\/api\/desktops\/([^/]+)$/,
     (m) => {
       const d = desktops.find((x) => x.id === decodeURIComponent(m[1]))
-      if (!d) return fail(404, 'That computer is already unlinked.', 'not_found')
+      if (!d) return fail(404, 'That sign-in is already unlinked.', 'not_found')
       desktops = desktops.filter((x) => x !== d)
       record('security', 'desktop_unlinked', d.name)
       return ok()
@@ -783,7 +789,7 @@ const routes: Route[] = [
       if (!name) return fail(400, 'Give the token a name.', 'invalid_name')
       const scopes = Array.isArray(b?.scopes) ? (b.scopes as Scope[]).filter((s) => SCOPES.includes(s)) : [...SCOPES]
       if (!scopes.length) return fail(400, 'Pick at least one scope.', 'invalid_scopes')
-      const secret = `ta_agent_${randomBase62(40)}`
+      const secret = `bd_agent_${randomBase62(40)}`
       const token: Token = {
         id: newId('tok'),
         name: name.slice(0, 60),
@@ -851,8 +857,8 @@ const routes: Route[] = [
       return ok({
         user_code: code,
         client: desktop ? 'desktop' : 'browser',
-        name: desktop ? 'BeeDazzle on Linux' : 'Chrome on Linux',
-        browser_name: desktop ? 'BeeDazzle on Linux' : 'Chrome on Linux',
+        name: desktop ? 'BeeDazzle in Chrome on Linux' : 'Chrome on Linux',
+        browser_name: desktop ? 'BeeDazzle in Chrome on Linux' : 'Chrome on Linux',
         created_at: ago(70 * 1000),
         expires_at: NOW + 14 * MIN,
         ip: WORK,
@@ -867,10 +873,9 @@ const routes: Route[] = [
       if (!code || usedDeviceCodes.has(code) || code.startsWith('ZZZZ')) return fail(404, 'This link code has expired or was already used.', 'not_found')
       usedDeviceCodes.add(code)
       if (code.startsWith('DESK')) {
-        if (m[1] === 'approve') {
-          desktops = [{ id: newId('dsk'), name: 'BeeDazzle on Linux', user_agent: null, dictating: false, last_ip: WORK, last_used_at: Date.now(), created_at: Date.now() }, ...desktops]
-        }
-        record('security', m[1] === 'approve' ? 'desktop_linked' : 'desktop_link_denied', 'BeeDazzle on Linux', { from_ip: WORK })
+        const name = 'BeeDazzle in Chrome on Linux'
+        if (m[1] === 'approve') desktops = [{ id: newId('dsk'), name, user_agent: UA_LINUX, dictating: false, last_ip: WORK, last_used_at: Date.now(), created_at: Date.now() }, ...desktops]
+        record('security', m[1] === 'approve' ? 'desktop_linked' : 'desktop_link_denied', name, { from_ip: WORK })
         return ok()
       }
       if (m[1] === 'approve') {
@@ -927,7 +932,7 @@ const routes: Route[] = [
           {
             id: newId('tok'),
             name,
-            prefix: `ta_oauth_${randomBase62(4)}`,
+            prefix: `bd_oauth_${randomBase62(4)}`,
             kind: 'oauth',
             client: name,
             scopes: ['read', 'act', 'mods', 'network'],

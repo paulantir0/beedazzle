@@ -10,7 +10,6 @@ import { Account } from '../desktop/host/account.mjs';
 import { Dictation } from '../desktop/host/dictation.mjs';
 import { connectWebSocket } from '../desktop/host/ws-client.mjs';
 
-// Production's prefix; this branch's own server still issues ta_desktop_, which is accepted too.
 const TOKEN = 'bd_desktop_' + 'a'.repeat(40);
 const tick = (ms = 20) => new Promise(r => setTimeout(r, ms));
 

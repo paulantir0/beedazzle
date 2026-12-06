@@ -1,12 +1,13 @@
 // Sign-in by email (a 6-digit code and a one-time link in the same email), dashboard sessions,
-// and the CSRF check for cookie-authenticated requests.
+// and the CSRF check for cookie-authenticated requests. Google sign-in (google.js) ends in the same
+// accountFor + openSession steps.
 import crypto from 'node:crypto';
 import { config, LIMITS } from './config.js';
 import { layout, sendEmail } from './email.js';
 import { cookie, fail, parseCookies } from './http.js';
 import { clip, newId, newSecret, now, sha256 } from './util.js';
 
-export const SESSION_COOKIE = 'ta_session';
+export const SESSION_COOKIE = 'bd_session';
 const EMAIL_RE = /^[^\s@<>()",;:]{1,64}@[a-z0-9-]+(\.[a-z0-9-]+)+$/i;
 
 export function createAuth({ h, sec, limit }) {
@@ -70,19 +71,33 @@ export function createAuth({ h, sec, limit }) {
     const used = h.run('UPDATE login_codes SET used_at = ? WHERE id = ? AND used_at IS NULL', t, row.id);
     if (!used.changes) fail(400, 'expired', 'This code was already used.');
 
-    let user = h.get('SELECT * FROM users WHERE email = ?', row.email);
-    if (!user && !config.signupsOpen) fail(400, 'expired', 'This code has expired. Ask for a new one.');
-    if (!user) {
-      user = { id: newId('usr'), email: row.email };
-      h.run('INSERT INTO users (id, email, created_at) VALUES (?, ?, ?)', user.id, user.email, t);
-    }
+    const user = accountFor(row.email);
+    if (!user) fail(400, 'expired', 'This code has expired. Ask for a new one.');
+    return openSession(user, { ip, ua, via: token ? 'link' : 'code' });
+  }
+
+  // The account for an email address its owner has just proved: the existing one, or a new one while
+  // sign-ups are open (null when they're closed). A new account starts empty; the dashboard's setup
+  // checklist takes it from there.
+  function accountFor(email) {
+    const user = h.get('SELECT * FROM users WHERE email = ?', email);
+    if (user) return user;
+    if (!config.signupsOpen) return null;
+    const id = newId('usr');
+    h.run('INSERT INTO users (id, email, created_at) VALUES (?, ?, ?)', id, email, now());
+    return h.get('SELECT * FROM users WHERE id = ?', id);
+  }
+
+  // A new dashboard session for a signed-in user: the row, the audit event and the cookie.
+  function openSession(user, { ip, ua, via }) {
+    const t = now();
     h.run('UPDATE users SET last_signin_at = ? WHERE id = ?', t, user.id);
     const secret = newSecret('ses');
     const sessionId = newId('ses');
     h.run('INSERT INTO sessions (id, user_id, token_hash, created_at, last_seen_at, expires_at, ip, user_agent) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
       sessionId, user.id, sha256(secret), t, t, t + LIMITS.sessionDays * 86_400_000, ip, clip(ua, 300));
     const actor = { type: 'web', id: sessionId, name: 'dashboard' };
-    sec.record(user.id, { action: 'signin', ip, actor, detail: { via: token ? 'link' : 'code' }, ua });
+    sec.record(user.id, { action: 'signin', ip, actor, detail: { via }, ua });
     sec.seen(user.id, ip, actor, 'signin', ua);
     return {
       user: publicUser(h.get('SELECT * FROM users WHERE id = ?', user.id)),
@@ -116,7 +131,7 @@ export function createAuth({ h, sec, limit }) {
 
   const clearCookie = cookie(SESSION_COOKIE, '', { maxAge: 0, secure: config.cookieSecure });
 
-  return { start, verify, fromRequest, checkOrigin, clearCookie, normalizeEmail };
+  return { start, verify, accountFor, openSession, fromRequest, checkOrigin, clearCookie, normalizeEmail };
 }
 
 export const publicUser = (u) => ({ id: u.id, email: u.email, created_at: u.created_at });

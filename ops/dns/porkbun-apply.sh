@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
 # Make a zone at Porkbun match ops/dns/desired.sh: records.json (beedazzle.app) + ops/email/dns-records.json.
-# For the old domain: DNS_RECORDS=ops/dns/records.tamperagent.com.json EMAIL_RECORDS=ops/email/dns-records.tamperagent.com.json
 #
 #   ops/dns/porkbun-apply.sh             dry run (default): print the plan, change nothing
 #   ops/dns/porkbun-apply.sh --apply     make the changes, then re-read the zone
 #
 # Credentials: PORKBUN_API_KEY and PORKBUN_SECRET_API_KEY from the environment, else from
-# ~/.config/tamperagent/porkbun.env. The domain needs "API Access" switched on in the Porkbun dashboard.
+# ~/.config/beedazzle/porkbun.env. The domain needs "API Access" switched on in the Porkbun dashboard.
 #
 # What it touches: the records listed in records.json (created, or edited in place), records at the apex and
 # www that conflict with them (AAAA/ALIAS/CNAME/other A), Porkbun parking defaults (pixie.porkbun.com), and
@@ -27,7 +26,7 @@ esac
 command -v jq >/dev/null || { echo "jq is required" >&2; exit 1; }
 command -v curl >/dev/null || { echo "curl is required" >&2; exit 1; }
 
-ENV_FILE=${PORKBUN_ENV:-${XDG_CONFIG_HOME:-$HOME/.config}/tamperagent/porkbun.env}
+ENV_FILE=${PORKBUN_ENV:-${XDG_CONFIG_HOME:-$HOME/.config}/beedazzle/porkbun.env}
 envval() { [ -f "$ENV_FILE" ] && sed -nE "s/^(export )?$1=[\"']?([^\"' ]+).*/\2/p" "$ENV_FILE" | head -n1; }
 PORKBUN_API_KEY=${PORKBUN_API_KEY:-$(envval PORKBUN_API_KEY || true)}
 PORKBUN_SECRET_API_KEY=${PORKBUN_SECRET_API_KEY:-$(envval PORKBUN_SECRET_API_KEY || true)}

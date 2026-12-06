@@ -7,8 +7,7 @@ import path from 'node:path';
 
 export const API = 'https://api.beedazzle.app';
 const fail = text => Object.assign(new Error(text), { expected: true });
-// bd_desktop_ from api.beedazzle.app; ta_desktop_ from this branch's own server (tests, local).
-const TOKEN = /^(bd|ta)_desktop_[A-Za-z0-9]{20,80}$/;
+const TOKEN = /^bd_desktop_[A-Za-z0-9]{20,80}$/;
 
 export class Account {
   constructor({ dataDir, api = API, fetch = globalThis.fetch, openUrl = async () => {}, name = 'BeeDazzle app', onChange = () => {}, now = Date.now, minInterval = 2 }) {

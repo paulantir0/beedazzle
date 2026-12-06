@@ -1,5 +1,6 @@
-// Live dictation for the BeeDazzle desktop app. The app opens a WebSocket to GET /v1/dictation with
-// its desktop token and streams MediaRecorder audio (webm/opus); the server opens Deepgram with its
+// Live dictation for the BeeDazzle desktop app and the extension's side panel. The client opens a
+// WebSocket to GET /v1/dictation with its desktop token (the panel: with a ticket bought with it) and
+// streams MediaRecorder audio (webm/opus); the server opens Deepgram with its
 // own key, relays the audio and sends back the transcripts, reduced to what the app needs. The key
 // never leaves the server. Nothing here logs or stores audio or transcripts: only how long each
 // stream ran, for the daily limit and the activity log.
@@ -74,7 +75,7 @@ export function createDictation({ h, sec, tokens, limit }) {
 
   // Only desktop tokens are even looked up: agent, OAuth and browser tokens never count here.
   function authenticate(secret, ip, ua) {
-    const auth = secret?.startsWith('ta_desktop_') ? tokens.resolve(secret, ip, ua, 'dictation') : null;
+    const auth = secret?.startsWith('bd_desktop_') ? tokens.resolve(secret, ip, ua, 'dictation') : null;
     return auth && auth.kind === 'desktop' && auth.scopes.includes('dictation') ? auth : null;
   }
   const bearer = (req) => {

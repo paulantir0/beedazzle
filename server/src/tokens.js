@@ -1,5 +1,5 @@
-// Agent tokens (ta_agent_), browser tokens (ta_browser_), desktop tokens (ta_desktop_) and OAuth
-// access tokens (ta_oauth_): creating, resolving a bearer token to its owner, and revoking.
+// Agent tokens (bd_agent_), browser tokens (bd_browser_), desktop tokens (bd_desktop_) and OAuth
+// access tokens (bd_oauth_): creating, resolving a bearer token to its owner, and revoking.
 import { config, LIMITS } from './config.js';
 import { fail } from './http.js';
 import { clip, newId, newSecret, now, sha256 } from './util.js';
@@ -18,9 +18,9 @@ export const ALL_SCOPES = Object.keys(SCOPES);
 // fixed permissions (agents choose theirs). A desktop token is the BeeDazzle app on a computer and
 // can only use dictation; a browser token can only hold the relay connection.
 const KINDS = {
-  agent: { secret: 'ta_agent', id: 'tok', name: 'Agent' },
-  browser: { secret: 'ta_browser', id: 'brw', name: 'Chrome', scopes: [] },
-  desktop: { secret: 'ta_desktop', id: 'dsk', name: 'BeeDazzle app', scopes: ['dictation'] },
+  agent: { secret: 'bd_agent', id: 'tok', name: 'Agent' },
+  browser: { secret: 'bd_browser', id: 'brw', name: 'Chrome', scopes: [] },
+  desktop: { secret: 'bd_desktop', id: 'dsk', name: 'BeeDazzle app', scopes: ['dictation'] },
 };
 
 export function cleanScopes(scopes) {
@@ -90,7 +90,7 @@ export function createTokens({ h, sec }) {
   function resolve(secret, ip, ua, action) {
     if (typeof secret !== 'string' || secret.length > 200) return null;
     const t = now();
-    if (secret.startsWith('ta_agent_') || secret.startsWith('ta_browser_') || secret.startsWith('ta_desktop_')) {
+    if (secret.startsWith('bd_agent_') || secret.startsWith('bd_browser_') || secret.startsWith('bd_desktop_')) {
       const row = h.get('SELECT * FROM tokens WHERE token_hash = ?', sha256(secret));
       if (!row || row.revoked_at) return null;
       if (!row.last_used_at || t - row.last_used_at > 60_000 || row.last_ip !== ip) {
@@ -100,7 +100,7 @@ export function createTokens({ h, sec }) {
       sec.seen(row.user_id, ip, actor, action, ua);
       return { userId: row.user_id, actor, scopes: JSON.parse(row.scopes), tokenId: row.id, kind: row.kind };
     }
-    if (secret.startsWith('ta_oauth_')) {
+    if (secret.startsWith('bd_oauth_')) {
       const tok = h.get(`SELECT t.*, g.user_id, g.scopes, g.client_name, g.revoked_at AS grant_revoked, g.last_ip AS grant_ip, g.last_used_at AS grant_used
                          FROM oauth_tokens t JOIN oauth_grants g ON g.id = t.grant_id WHERE t.token_hash = ? AND t.kind = 'access'`, sha256(secret));
       if (!tok || tok.revoked_at || tok.grant_revoked || tok.expires_at < t) return null;

@@ -153,7 +153,7 @@ const shell = new Shell({ adapter, desktopDir, bundleDir, dataDir, launcher, env
 } });
 // On Linux the kernel says which account opened each connection to the window server.
 const peerCheck = process.platform === 'linux' ? async socket => await procPeerUid({ address: socket.remoteAddress, port: socket.remotePort }, { address: socket.localAddress, port: socket.localPort }) === process.getuid() : null;
-ui = createUiServer({ shell, uiDir: path.join(here, 'ui'), assets: { icon: png, beeCat: path.join(bundleDir, 'extension/icons/bee-cat.webp') }, peerCheck });
+ui = createUiServer({ shell, uiDir: path.join(here, 'ui'), assets: { icon: png, beeCat: path.join(bundleDir, 'extension/icons/cat-bee.png') }, peerCheck });
 await ui.listen();
 await fs.writeFile(uiFile + '.tmp', JSON.stringify({ port: ui.port, master: ui.master, pid: process.pid }), { mode: 0o600 });
 await fs.rename(uiFile + '.tmp', uiFile);

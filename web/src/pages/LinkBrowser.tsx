@@ -46,7 +46,7 @@ type State =
   | { kind: 'approved'; name: string; desktop: boolean }
   | { kind: 'denied'; desktop: boolean }
 
-/** The BeeDazzle app on a computer (desktop token, dictation only) rather than the extension. */
+/** A sign-in for dictation (a desktop token: the BeeDazzle app, or the extension's side panel) rather than a browser link. */
 const isDesktop = (req: DeviceRequest) => req.client === 'desktop'
 
 export function LinkBrowser() {
@@ -60,7 +60,7 @@ export function LinkBrowser() {
   const [attempt, setAttempt] = useState(0)
 
   const forDesktop = state.kind === 'ask' ? isDesktop(state.req) : state.kind === 'approved' || state.kind === 'denied' ? state.desktop : false
-  useEffect(() => setTitle(forDesktop ? 'Link the BeeDazzle app' : 'Link a browser'), [forDesktop])
+  useEffect(() => setTitle(forDesktop ? 'Sign in for dictation' : 'Link a browser'), [forDesktop])
 
   useEffect(() => {
     if (!me || !code) return
@@ -127,9 +127,9 @@ export function LinkBrowser() {
     return (
       <Solo foot={foot}>
         <BeeCat mood="cheer" size={64} className="solo-bee-cat" />
-        <h1 className="solo-title">App linked</h1>
+        <h1 className="solo-title">Signed in for dictation</h1>
         <p className="solo-body">
-          <strong>{state.name}</strong> can use dictation now. Unlink it any time in Security.
+          <strong>{state.name}</strong> can use dictation now; go back to it. Unlink it any time in Security.
         </p>
         <div className="solo-actions">
           <Link className="btn btn-primary" to="/dashboard/security">
@@ -160,9 +160,9 @@ export function LinkBrowser() {
   if (state.kind === 'denied') {
     return (
       <Solo foot={foot}>
-        <h1 className="solo-title">Link request denied</h1>
+        <h1 className="solo-title">{state.desktop ? 'Sign-in denied' : 'Link request denied'}</h1>
         <p className="solo-body">
-          {state.desktop ? 'The app was not linked.' : 'That browser was not linked.'} If you didn't start this, nothing else is needed: the code can't be used again.
+          {state.desktop ? 'Nothing was signed in.' : 'That browser was not linked.'} If you didn't start this, nothing else is needed: the code can't be used again.
         </p>
         <div className="solo-actions">
           <Link className="btn" to="/dashboard/activity">
@@ -180,7 +180,7 @@ export function LinkBrowser() {
         <p className="solo-body">
           {state.kind === 'gone' ? (
             <>
-              Get a new code: choose <strong>Link this browser</strong> in the extension, or start linking again in the BeeDazzle app.
+              Get a new code: choose <strong>Link this browser</strong> or <strong>Sign in</strong> in the extension, or sign in again in the BeeDazzle app.
             </>
           ) : (
             state.message
@@ -204,14 +204,16 @@ export function LinkBrowser() {
   if (isDesktop(req)) {
     return (
       <Solo foot={foot}>
-        <h1 className="solo-title">Link the BeeDazzle app?</h1>
-        <p className="solo-body">This is the BeeDazzle app on a computer, not a browser. Approve only if you just started linking in the app and it shows this code.</p>
+        <h1 className="solo-title">Sign in for dictation?</h1>
+        <p className="solo-body">
+          This is the BeeDazzle app or the extension's side panel signing in, not a browser being linked. Approve only if you just chose Sign in there and it shows this code.
+        </p>
         <p className="link-code mono" aria-label={`Code ${req.user_code.split('').join(' ')}`}>
           {req.user_code}
         </p>
         <dl className="facts">
           <div>
-            <dt>App</dt>
+            <dt>From</dt>
             <dd>{req.name ?? req.browser_name}</dd>
           </div>
           <div>
@@ -232,11 +234,11 @@ export function LinkBrowser() {
           </div>
         </dl>
         <p className="solo-meta">
-          Once linked, the app can only use dictation: it sends what you say to BeeDazzle to turn into text. It can't see or control your browsers, mods or agents.
+          Once approved, it can only use dictation: it sends what you say to BeeDazzle to turn into text. It can't see or control your browsers, mods or agents.
         </p>
         <div className="solo-actions">
           <button className="btn btn-primary" onClick={() => void act('approve', req)} disabled={Boolean(busy)}>
-            {busy === 'approve' ? 'Linking…' : 'Approve'}
+            {busy === 'approve' ? 'Signing in…' : 'Approve'}
           </button>
           <button className="btn" onClick={() => void act('deny', req)} disabled={Boolean(busy)}>
             {busy === 'deny' ? 'Denying…' : 'Deny'}
@@ -314,7 +316,7 @@ function CodeForm({ onCode, foot }: { onCode: (code: string) => void; foot: Reac
   return (
     <Solo foot={foot}>
       <h1 className="solo-title">Link a browser</h1>
-      <p className="solo-body">Enter the code shown in the extension's side panel or the BeeDazzle app.</p>
+      <p className="solo-body">Enter the code shown in the BeeDazzle extension's side panel or the BeeDazzle app.</p>
       <form className="solo-form" onSubmit={submit}>
         <div className="field-group">
           <label className="label" htmlFor="link-code">

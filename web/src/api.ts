@@ -1,5 +1,5 @@
 // REST client for the BeeDazzle website API (docs/API.md, "Website API (cookie)").
-// Every call goes through request(): relative /api/... URLs with credentials, so the ta_session
+// Every call goes through request(): relative /api/... URLs with credentials, so the bd_session
 // cookie rides along. With VITE_MOCK=1 the same wrapper hands calls to src/mock.ts instead.
 
 export type Scope = 'read' | 'act' | 'mods' | 'code' | 'network' | 'sensitive'
@@ -109,7 +109,7 @@ export interface LinkedBrowser {
   created_at: number
 }
 
-/** A computer running the BeeDazzle app (a desktop token). It can only use dictation. */
+/** Something signed in for dictation only (a desktop token): the BeeDazzle app on a computer, or the extension's side panel. */
 export interface LinkedDesktop {
   id: string
   name: string
@@ -179,7 +179,7 @@ export interface CreatedToken {
 
 export interface DeviceRequest {
   user_code: string
-  /** What asked to be linked: the extension ('browser') or the BeeDazzle app on a computer ('desktop', dictation only). */
+  /** What asked: the extension linking a browser ('browser'), or a sign-in for dictation only ('desktop': the BeeDazzle app or the extension's side panel). */
   client?: 'browser' | 'desktop'
   name?: string
   browser_name: string
@@ -291,6 +291,7 @@ const enc = encodeURIComponent
 
 export const api = {
   // Sign in
+  providers: () => request<{ google: boolean }>('GET', '/api/auth/providers'),
   start: (email: string) => request<{ ok: true }>('POST', '/api/auth/start', { email }),
   verifyCode: (email: string, code: string) => request<{ user: User }>('POST', '/api/auth/verify', { email, code }),
   verifyToken: (token: string) => request<{ user: User }>('POST', '/api/auth/verify', { token }),

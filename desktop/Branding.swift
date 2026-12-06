@@ -2,17 +2,15 @@ import SwiftUI
 import AppKit
 
 enum BeeDazzleBrand {
-    static let sidePanelIcon: NSImage = {
-        guard let url = Bundle.main.resourceURL?.appendingPathComponent("desktop/assets/CatBee.png"),
-              let image = NSImage(contentsOf: url) else { return icon }
-        image.isTemplate = false
-        return image
-    }()
+    // The same cat bee is used by the app, menu bar, main window and side panels.
     static let icon: NSImage = {
-        guard let url = Bundle.main.url(forResource: "BeeDazzle", withExtension: "icns"),
-              let image = NSImage(contentsOf: url) else {
-            return NSImage(named: NSImage.applicationIconName) ?? NSImage(size: NSSize(width: 32, height: 32))
-        }
+        let urls = [
+            Bundle.main.resourceURL?.appendingPathComponent("desktop/assets/CatBee.png"),
+            Bundle.main.url(forResource: "CatBee", withExtension: "icns")
+        ].compactMap { $0 }
+        let image = urls.compactMap { NSImage(contentsOf: $0) }.first
+            ?? NSImage(named: NSImage.applicationIconName)
+            ?? NSImage(size: NSSize(width: 32, height: 32))
         image.isTemplate = false
         return image
     }()
@@ -27,10 +25,9 @@ enum BeeDazzleBrand {
 
 struct BeeDazzleLogo: View {
     var size: CGFloat = 42
-    var sidePanel = false
 
     var body: some View {
-        Image(nsImage: sidePanel ? BeeDazzleBrand.sidePanelIcon : BeeDazzleBrand.icon)
+        Image(nsImage: BeeDazzleBrand.icon)
             .resizable()
             .renderingMode(.original)
             .interpolation(.high)

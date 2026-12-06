@@ -303,7 +303,7 @@ function BrowsersSection({ browsers }: { browsers: Poll<LinkedBrowser[]> }) {
 
 const minutes = (seconds: number) => Math.round(seconds / 60)
 
-/** Computers running the BeeDazzle app. Shown once one is linked; they can only use dictation. */
+/** Sign-ins for dictation only: the BeeDazzle app on a computer, or the extension's side panel. Shown once there is one. */
 function DesktopsSection({ desktops }: { desktops: Poll<{ desktops: LinkedDesktop[]; dictation: DictationUsage }> }) {
   const row = useRowAction()
   const list = desktops.data?.desktops ?? []
@@ -312,11 +312,11 @@ function DesktopsSection({ desktops }: { desktops: Poll<{ desktops: LinkedDeskto
   return (
     <Section
       id="desktops-title"
-      title="Computers"
+      title="Dictation"
       count={list.length}
       lede={
         <>
-          Computers running the BeeDazzle app. They can only use dictation
+          The BeeDazzle app and extension side panels signed in to dictate. They can only use dictation
           {usage ? (
             <>
               : {minutes(usage.seconds)} of {minutes(usage.limit_seconds)} minutes used today
@@ -329,7 +329,7 @@ function DesktopsSection({ desktops }: { desktops: Poll<{ desktops: LinkedDeskto
       <table className="settings-table sec-table">
         <thead>
           <tr>
-            <th scope="col">Computer</th>
+            <th scope="col">Signed in</th>
             <th scope="col" className="c-ip-col hide-sm">
               Last IP
             </th>
@@ -358,7 +358,7 @@ function DesktopsSection({ desktops }: { desktops: Poll<{ desktops: LinkedDeskto
               {row.asking === d.id ? (
                 <td className="cell-act cell-confirm" colSpan={4}>
                   <Confirm
-                    question="Unlink? Dictation stops working on that computer."
+                    question="Unlink? Dictation stops working there until it signs in again."
                     confirmLabel="Unlink"
                     danger
                     onCancel={() => row.setAsking(null)}
@@ -366,7 +366,7 @@ function DesktopsSection({ desktops }: { desktops: Poll<{ desktops: LinkedDeskto
                       void row.run(async () => {
                         await api.unlinkDesktop(d.id)
                         await desktops.reload()
-                      }, 'Could not unlink that computer.')
+                      }, 'Could not unlink that sign-in.')
                     }
                   />
                 </td>
@@ -546,7 +546,7 @@ function DangerZone({ onDone }: { onDone: () => Promise<void> }) {
       <div className="danger-row">
         <div className="danger-text">
           <p className="danger-title">Disconnect everything</p>
-          <p className="section-lede">Revokes every agent token and connector and unlinks every browser and computer; link them again from the extension or the app. You stay signed in here.</p>
+          <p className="section-lede">Revokes every agent token and connector, unlinks every browser and signs out dictation everywhere; link or sign in again from the extension or the app. You stay signed in here.</p>
         </div>
         <div className="danger-action">
           {asking ? (

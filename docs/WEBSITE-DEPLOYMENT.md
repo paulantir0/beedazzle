@@ -33,7 +33,7 @@ node scripts/verify-macos-download.mjs
 npm run deploy -- --web-only
 ```
 
-The existing script uses `ubuntu@tamperagent.com` and `~/.ssh/tamperagent_lightsail`; override these with `TA_HOST` and `TA_KEY` if needed. Do not commit the private key. The script builds the website and publishes to `/opt/tamperagent/web`, preserving the API deployment. It refuses to publish unless the Mac, Linux and Windows downloads match their release manifests and the companion's version, so a source-only build cannot silently remove a download. The Linux and Windows builds run on any OS after `npm ci` (Node reads the pinned official Electron 45.6.1 zips, cached in `dist/cache`, and writes the bundles itself; the Windows build sets BeeDazzle.exe's icon and version information with `resedit`); a Companion preview run's `BeeDazzle-linux-download` and `BeeDazzle-windows-download` artifacts work too.
+The existing script uses `ubuntu@beedazzle.app` and `~/.ssh/beedazzle_lightsail`; override these with `BD_HOST` and `BD_KEY` if needed. Do not commit the private key. The script builds the website and publishes to `/opt/beedazzle/web`, preserving the API deployment. It refuses to publish unless the Mac, Linux and Windows downloads match their release manifests and the companion's version, so a source-only build cannot silently remove a download. The Linux and Windows builds run on any OS (Node reads the pinned official Node.js archives and writes the bundles itself); a Companion preview run's `BeeDazzle-linux-download` and `BeeDazzle-windows-download` artifacts work too.
 
 The linked original Mac artifact expires on 18 December 2026. Use a new successful Companion preview run for a newer app revision and substitute its run ID above. The GitHub Deploy workflow builds a fresh artifact every time and has no dependency on this expiry. The website-only workflow artifact omits the Mac package and is for preview, not direct production deployment.
 
@@ -45,4 +45,4 @@ The linked original Mac artifact expires on 18 December 2026. Use a new successf
 
 ## Check after deployment
 
-Open `/`, `/more`, `/?browser=chrome#extension` and `/?browser=safari#extension`. The homepage should open with the BeeDazzle hero and interactive bees. Setup links should scroll to the setup section; `?browser=safari` shows the Chrome steps with "No Safari yet". Download both ZIPs and check the Mac ZIP against `/download/macos-release.json`, then test the Chrome install steps with the matching Mac preview.
+Open `/`, `/more`, `/?browser=chrome#extension` and `/?browser=safari#extension`. The homepage should open with the BeeDazzle hero and interactive bees. Setup links should scroll to Get started, which picks your computer (`#macos`, `#windows` and `#linux` pick one); each computer shows its own download and steps. Download both ZIPs and check the Mac ZIP against `/download/macos-release.json`, then test the Chrome install steps with the matching Mac preview.

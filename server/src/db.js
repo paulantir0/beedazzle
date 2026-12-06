@@ -43,7 +43,7 @@ export const MIGRATIONS = [
   );
   CREATE INDEX sessions_user ON sessions(user_id);
 
-  -- Agent tokens (ta_agent_) and browser tokens (ta_browser_).
+  -- Agent tokens (bd_agent_) and browser tokens (bd_browser_).
   CREATE TABLE tokens (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -180,9 +180,22 @@ export const MIGRATIONS = [
     PRIMARY KEY (user_id, ip_key)
   );
   `,
-  // 2: desktop tokens (ta_desktop_, the BeeDazzle app on a computer, dictation only), which client a
-  // link code is for, and dictation time used per UTC day. SQLite can't change a CHECK, so tokens is
-  // rebuilt; nothing references it.
+  `
+  -- "Continue with Google": one row per trip to Google's account picker, found by the hashed state and
+  -- deleted when Google sends the browser back. The PKCE verifier and nonce stay here, never in the browser.
+  CREATE TABLE google_logins (
+    state_hash TEXT PRIMARY KEY,
+    verifier TEXT NOT NULL,
+    nonce TEXT NOT NULL,
+    next TEXT NOT NULL,
+    ip TEXT,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL
+  );
+  `,
+  // 3: desktop tokens (bd_desktop_: the BeeDazzle app on a computer, or the extension's panel; dictation
+  // only), which client a link code is for, and dictation time used per UTC day. SQLite can't change a
+  // CHECK, so tokens is rebuilt; nothing references it.
   `
   CREATE TABLE tokens_new (
     id TEXT PRIMARY KEY,
@@ -217,7 +230,7 @@ export const MIGRATIONS = [
   `,
 ];
 
-export function openDb(file = path.join(config.dataDir, 'tamperagent.db')) {
+export function openDb(file = path.join(config.dataDir, 'beedazzle.db')) {
   if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
   const db = new DatabaseSync(file);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');

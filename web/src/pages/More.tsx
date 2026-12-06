@@ -107,8 +107,7 @@ export function More() {
           <h2 id="agents-title">Works with the agent you already use</h2><Agents />
           <p className="works-foot"><a href="#connect">How to connect</a><span>Names and marks belong to their owners.</span></p>
         </section>
-        <section className="source-docs section-wrap" id="docs" aria-labelledby="docs-title">
-          <div className="docs-intro"><h2 id="docs-title">Get set up</h2><p>Get the app, add the extension, ask for a change. Everything is on this page.</p></div>
+        <section className="source-docs section-wrap" id="docs" aria-labelledby="install-title">
           <div className="docs-one"><DocsContent /></div>
         </section>
       </main>

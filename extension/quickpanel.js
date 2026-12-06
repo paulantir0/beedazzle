@@ -428,7 +428,7 @@ document.addEventListener('keydown', (e) => {
 
 async function signInOrOut() {
   showError('');
-  const r = await chrome.runtime.sendMessage({ type: signedIn ? 'tamperagent-account-signout' : 'tamperagent-account-link' });
+  const r = await chrome.runtime.sendMessage({ type: signedIn ? 'beedazzle-account-signout' : 'beedazzle-account-link' });
   if (r?.ok === false) throw new Error(r.error);
 }
 $('sign').addEventListener('click', () => { closeMenus(); signInOrOut().catch(showError); });
@@ -449,7 +449,7 @@ $('connect').addEventListener('click', async () => {
       const result = await companionFetch('/pair/poll', { id: pair.id });
       if (!result.token) continue;
       await chrome.storage.local.set({ companionToken: result.token, brain: 'companion' });
-      await chrome.runtime.sendMessage({ type: 'tamperagent-kick' });
+      await chrome.runtime.sendMessage({ type: 'beedazzle-kick' });
       return;
     }
     throw new Error('The code expired. Click Connect to try again.');
@@ -485,7 +485,7 @@ async function send() {
   if (!text) return;
   if (ui.dictation) { ui.dictation.h.onText = null; ui.dictation.stop(); }
   showError('');
-  const r = await chrome.runtime.sendMessage({ type: 'tamperagent-chat', text, tabId: current.id });
+  const r = await chrome.runtime.sendMessage({ type: 'beedazzle-chat', text, tabId: current.id });
   if (!r?.ok) throw new Error(r?.error || 'The request didn’t start.');
   $('prompt').value = '';
   grow();
@@ -549,7 +549,7 @@ async function toggleMic() {
   try {
     await dictation.start((cloudApi || DEFAULT_API).replace(/\/$/, ''), accountToken);
   } catch (e) {
-    if (e.code === 'unauthorized') await chrome.runtime.sendMessage({ type: 'tamperagent-account-signout' });
+    if (e.code === 'unauthorized') await chrome.runtime.sendMessage({ type: 'beedazzle-account-signout' });
     throw e;
   }
 }
@@ -560,5 +560,5 @@ $('mic').addEventListener('click', () => toggleMic().catch(showError));
 chrome.storage.onChanged.addListener(() => refresh().catch(showError));
 chrome.tabs.onActivated.addListener(() => refresh().catch(showError));
 chrome.tabs.onUpdated.addListener((id, info) => { if (id === current?.id && (info.url || info.status === 'complete' || info.favIconUrl)) refresh().catch(showError); });
-chrome.runtime.sendMessage({ type: 'tamperagent-kick' }).catch(() => {});
+chrome.runtime.sendMessage({ type: 'beedazzle-kick' }).catch(() => {});
 refresh().then(() => { $('thread').scrollTop = $('thread').scrollHeight; $('prompt').focus(); }).catch(showError);

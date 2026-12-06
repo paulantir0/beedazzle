@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { api, ApiError } from '../api'
+import { GoogleButton } from '../components/GoogleButton'
 import { Solo } from '../components/Solo'
+import { googleProblem } from '../lib/google'
 import { nextQuery, safeNext } from '../lib/next'
 import { setTitle } from '../lib/title'
 
@@ -9,8 +11,9 @@ import { setTitle } from '../lib/title'
  * /signin: three ways in.
  * - ?token=… (the email's magic link): POSTed to /api/auth/verify from here, never verified on GET.
  * - ?email=…: type the 6-digit code from the email.
- * - neither: ask for the email first.
- * `next` survives all three and is where you land afterwards.
+ * - neither: ask for the email first, with "Continue with Google" above it while the server has Google on.
+ *   A Google sign-in that didn't finish comes back here as ?google=<reason>.
+ * `next` survives all of them and is where you land afterwards.
  */
 export function SignIn() {
   const [params, setParams] = useSearchParams()
@@ -25,24 +28,31 @@ export function SignIn() {
   if (email) return <CodeEntry key={email} email={email} next={next} />
   return (
     <SignedInGate next={next}>
-      <EmailEntry
-        onSent={(addr) => {
-          const p: Record<string, string> = { email: addr }
-          if (nextRaw) p.next = next
-          setParams(p)
-        }}
-      />
+      {(google) => (
+        <EmailEntry
+          google={google}
+          next={next}
+          problem={googleProblem(params.get('google'))}
+          onSent={(addr) => {
+            const p: Record<string, string> = { email: addr }
+            if (nextRaw) p.next = next
+            setParams(p)
+          }}
+        />
+      )}
     </SignedInGate>
   )
 }
 
 /**
  * Already signed in (an old sign-in link, a bookmark, the address bar's suggestion): go straight on
- * to `next` instead of asking for an email again. The form shows once /api/me says you're signed out.
+ * to `next` instead of asking for an email again. The form shows once /api/me says you're signed out
+ * and the server has said whether Google sign-in is on (asked at the same time, so nothing jumps).
  */
-function SignedInGate({ next, children }: { next: string; children: ReactNode }) {
+function SignedInGate({ next, children }: { next: string; children: (google: boolean) => ReactNode }) {
   const navigate = useNavigate()
   const [signedOut, setSignedOut] = useState(false)
+  const [google, setGoogle] = useState<boolean | null>(null)
 
   useEffect(() => {
     let live = true
@@ -50,12 +60,16 @@ function SignedInGate({ next, children }: { next: string; children: ReactNode })
       () => live && navigate(next, { replace: true }),
       () => live && setSignedOut(true),
     )
+    api.providers().then(
+      (p) => live && setGoogle(p.google === true),
+      () => live && setGoogle(false),
+    )
     return () => {
       live = false
     }
   }, [next, navigate])
 
-  return signedOut ? children : null
+  return signedOut && google !== null ? children(google) : null
 }
 
 function errorText(err: unknown, fallback: string): string {
@@ -68,7 +82,7 @@ function errorText(err: unknown, fallback: string): string {
   return fallback
 }
 
-function EmailEntry({ onSent }: { onSent: (email: string) => void }) {
+function EmailEntry({ google, next, problem, onSent }: { google: boolean; next: string; problem: string; onSent: (email: string) => void }) {
   const [email, setEmail] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -91,7 +105,24 @@ function EmailEntry({ onSent }: { onSent: (email: string) => void }) {
   return (
     <Solo foot={<Link to="/privacy">Privacy policy</Link>}>
       <h1 className="solo-title">Sign in to BeeDazzle</h1>
-      <p className="solo-body">We'll email you a 6-digit code and a sign-in link.</p>
+      <p className="solo-body">
+        {google ? "Use Google, or we'll email you a 6-digit code and a sign-in link." : "We'll email you a 6-digit code and a sign-in link."}
+      </p>
+      {google ? (
+        <div className="solo-google">
+          <GoogleButton next={next} />
+          {problem && !error ? (
+            <p className="error-text" role="alert">
+              {problem}
+            </p>
+          ) : null}
+          <p className="solo-or">or</p>
+        </div>
+      ) : problem && !error ? (
+        <p className="error-text" role="alert">
+          {problem}
+        </p>
+      ) : null}
       <form className="solo-form" onSubmit={submit}>
         <div className="field-group">
           <label className="label" htmlFor="signin-email">

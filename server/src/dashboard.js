@@ -3,11 +3,12 @@ import { config } from './config.js';
 import { fail } from './http.js';
 import { setupSnippets, SCOPES } from './tokens.js';
 import { publicUser } from './auth.js';
+import { googleEnabled } from './google.js';
 import { now } from './util.js';
 
 const settingsOf = (u) => ({ alert_new_ip: !!u.alert_new_ip, alert_new_browser: !!u.alert_new_browser });
 
-export function registerDashboard(r, { h, sec, auth, tokens, relay, dictation, device, oauth, limit }) {
+export function registerDashboard(r, { h, sec, auth, google, tokens, relay, dictation, device, oauth, limit }) {
   // Every handler here gets ctx = { req, res, ip, ua, params, body, me } with me = { user, session } or null.
   const need = (ctx) => ctx.me ?? fail(401, 'signed_out', 'Sign in first.');
   const actor = (ctx) => ({ type: 'web', id: ctx.me?.session.id, name: 'dashboard' });
@@ -18,6 +19,11 @@ export function registerDashboard(r, { h, sec, auth, tokens, relay, dictation, d
     ctx.setCookie = out.setCookie;
     return { user: out.user };
   });
+  // "Continue with Google": the sign-in page shows the button only while this says it's on.
+  // The other two are full-page navigations that answer with redirects (google.js).
+  r.route('GET', '/api/auth/providers', () => ({ google: googleEnabled() }));
+  r.route('GET', '/api/auth/google', (ctx) => google.start(ctx));
+  r.route('GET', '/api/auth/google/callback', (ctx) => google.callback(ctx));
   r.route('POST', '/api/auth/signout', (ctx) => {
     if (ctx.me) {
       h.run('UPDATE sessions SET revoked_at = ? WHERE id = ?', now(), ctx.me.session.id);
@@ -150,7 +156,7 @@ export function registerDashboard(r, { h, sec, auth, tokens, relay, dictation, d
     return { ok: true };
   });
 
-  // ---- computers running the BeeDazzle app (desktop tokens, dictation only) ----
+  // ---- computers running the BeeDazzle app, and the extension's panel (desktop tokens, dictation only) ----
   r.route('GET', '/api/desktops', (ctx) => {
     const { user } = need(ctx);
     return { desktops: dictation.desktops(user.id), dictation: dictation.usage(user.id) };

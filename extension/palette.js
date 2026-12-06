@@ -6,9 +6,9 @@
 // beedazzle.app it is white with black type and honey yellow for the things to press, and it follows
 // the system setting: near-black with white type in dark mode.
 (() => {
-  if (window.__tamperagentPalette) return window.__tamperagentPalette.toggle();
+  if (window.__beedazzlePalette) return window.__beedazzlePalette.toggle();
 
-  const host = document.createElement('tamperagent-menu');
+  const host = document.createElement('beedazzle-menu');
   host.style.cssText = 'all: initial; position: fixed; inset: 0 0 auto 0; z-index: 2147483647; display: block; pointer-events: none;';
   const root = host.attachShadow({ mode: 'closed' });
   root.innerHTML = `
@@ -179,7 +179,7 @@
   }
   function setClawd(el, once) {
     el.className = `clawd${once ? ' once' : ''}`;
-    el.style.backgroundImage = `url("${chrome.runtime.getURL('icons/bee-cat.webp')}")`;
+    el.style.backgroundImage = `url("${chrome.runtime.getURL('icons/cat-bee.png')}")`;
   }
   let waiting = null;
 
@@ -237,7 +237,7 @@
     if (!m) return;
     m.enabled = !m.enabled;
     renderMods();
-    const r = await send({ type: 'tamperagent-toggle-mod', id: m.id, enabled: m.enabled });
+    const r = await send({ type: 'beedazzle-toggle-mod', id: m.id, enabled: m.enabled });
     if (r?.ok === false) {
       m.enabled = !m.enabled;
       renderMods();
@@ -246,7 +246,7 @@
   }
 
   async function refresh() {
-    const state = await send({ type: 'tamperagent-palette-state' });
+    const state = await send({ type: 'beedazzle-palette-state' });
     renderStatus(state);
     mods = state?.mods ?? [];
     if (sel >= mods.length) sel = mods.length - 1;
@@ -260,14 +260,14 @@
     input.value = '';
     $('.send').disabled = true;
     addReply(text, 'me');
-    const r = await send({ type: 'tamperagent-chat', text });
+    const r = await send({ type: 'beedazzle-chat', text });
     if (r?.ok === false) return addReply(r.error, 'err');
     waiting = crewLine(r?.agentListening ? 'Sent. Your agent is on it.' : 'Sent. It will be picked up when your agent next listens.');
     glow(WORKING);
   });
   input.addEventListener('input', () => ($('.send').disabled = !input.value.trim()));
   $('.close').addEventListener('click', () => toggle_(false));
-  $('.panel').addEventListener('click', () => send({ type: 'tamperagent-open-panel' }));
+  $('.panel').addEventListener('click', () => send({ type: 'beedazzle-open-panel' }));
 
   host.addEventListener('keydown', (e) => {
     e.stopPropagation(); // keep the page's own shortcuts out of the menu
@@ -295,7 +295,7 @@
   };
 
   chrome.runtime.onMessage.addListener((msg) => {
-    if (msg?.type === 'tamperagent-reply' && host.isConnected) {
+    if (msg?.type === 'beedazzle-reply' && host.isConnected) {
       const clawd = waiting?.querySelector('.clawd');
       if (clawd) setClawd(clawd, true);
       waiting = null;
@@ -319,6 +319,6 @@
     }
   }
 
-  window.__tamperagentPalette = { toggle: () => toggle_() };
+  window.__beedazzlePalette = { toggle: () => toggle_() };
   toggle_(true);
 })();

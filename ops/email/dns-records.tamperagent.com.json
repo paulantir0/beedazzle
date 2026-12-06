@@ -1,9 +1,0 @@
-{
-  "note": "Resend (us-east-1, Forge) records for sending from tamperagent.com. Receiving stays on Porkbun forwarding (root MX).",
-  "records": [
-    { "type": "TXT", "name": "resend._domainkey", "content": "p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDECZkOZYcXByYdAkGVmsLSFj52R3SS22GcYKslXLNQhEvTFmMFlF+vHLg+BIurv8XEeuAYUxwoXdstEsfgrVv40pjFGVcUgIjUpy90DsjaNg6lhF3t41P9jnJBEB6JFUnE7P1ZTWLQs3V9A9kKxxwwfIhnmqUwzsCwjlWKO/22UQIDAQAB", "note": "Resend DKIM (public key)" },
-    { "type": "CNAME", "name": "send", "content": "send.forge.rmta.net", "note": "Resend return path + SPF" },
-    { "type": "CNAME", "name": "rsend", "content": "rsend.forge.rmta.net", "note": "Resend sending" },
-    { "type": "TXT", "name": "_dmarc", "content": "v=DMARC1; p=none;", "note": "DMARC, monitor only" }
-  ]
-}

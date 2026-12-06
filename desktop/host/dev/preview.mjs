@@ -17,7 +17,7 @@ const port = Number(args[args.indexOf('--port') + 1]) || 8797;
 const shell = new MockShell({ pairing: args.includes('--pair'), empty: args.includes('--empty') });
 const ui = createUiServer({
   shell, uiDir: path.join(here, '..', 'ui'),
-  assets: { icon: path.join(repo, 'desktop/assets/BeeDazzle.png'), beeCat: path.join(repo, 'extension/icons/bee-cat.webp') },
+  assets: { icon: path.join(repo, 'desktop/assets/BeeDazzle.png'), beeCat: path.join(repo, 'extension/icons/cat-bee.png') },
   entry: '/start',
 });
 await ui.listen(port);

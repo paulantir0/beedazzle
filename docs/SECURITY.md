@@ -7,12 +7,12 @@ keep that control in the owner's hands, make every use of it visible, and make i
 
 | Credential | Looks like | Stored as | Can |
 |---|---|---|---|
-| Dashboard session | `ta_session` cookie (HttpOnly, Secure, SameSite=Lax, 30 days) | SHA-256 hash | Use the dashboard: see activity, create and revoke tokens, approve browsers and connectors |
-| Agent token | `ta_agent_` + 40 random characters | SHA-256 hash, shown once | Call the MCP tools its permissions allow |
-| OAuth access token | `ta_oauth_…`, 1 hour | SHA-256 hash | Same, for connectors (Claude.ai, ChatGPT…) |
-| OAuth refresh token | `ta_refresh_…`, 30 days, single use | SHA-256 hash | Get a new access token; reusing an old one revokes the whole grant and emails the owner |
-| Browser token | `ta_browser_…` | SHA-256 hash | Connect one linked extension to the relay; can't call tools |
-| Desktop token | `ta_desktop_…` | SHA-256 hash, shown once | Open dictation streams for the BeeDazzle app on one computer; nothing else |
+| Dashboard session | `bd_session` cookie (HttpOnly, Secure, SameSite=Lax, 30 days) | SHA-256 hash | Use the dashboard: see activity, create and revoke tokens, approve browsers and connectors |
+| Agent token | `bd_agent_` + 40 random characters | SHA-256 hash, shown once | Call the MCP tools its permissions allow |
+| OAuth access token | `bd_oauth_…`, 1 hour | SHA-256 hash | Same, for connectors (Claude.ai, ChatGPT…) |
+| OAuth refresh token | `bd_refresh_…`, 30 days, single use | SHA-256 hash | Get a new access token; reusing an old one revokes the whole grant and emails the owner |
+| Browser token | `bd_browser_…` | SHA-256 hash | Connect one linked extension to the relay; can't call tools |
+| Desktop token | `bd_desktop_…` | SHA-256 hash, shown once | Open dictation streams, for the BeeDazzle app on one computer or one extension's side panel; nothing else |
 
 Tokens are 40 base62 characters from the OS random generator (rejection-sampled, so unbiased).
 Agent tokens carry permissions: `read`, `act`, `mods`, `code` (run JavaScript, raw DevTools
@@ -20,8 +20,14 @@ commands), `network` (network and console logs) and `sensitive` (cookies). An ag
 tools its token allows, and every call is checked on the server before it reaches the browser.
 
 ## Signing in
-- Email only: a 6-digit code and a one-time link in the same message, both stored hashed, valid
+- Email: a 6-digit code and a one-time link in the same message, both stored hashed, valid
   for 15 minutes, usable once (consumed atomically). Five wrong codes burn the code.
+- Continue with Google: the server runs the authorization code flow with PKCE and a nonce, and the
+  browser never holds a Google token. The state is single use, expires after 10 minutes, and must
+  match an HttpOnly cookie set for that browser, so nobody can finish a sign-in in someone else's
+  browser. Only an email Google has verified signs in, to the account with that address; with
+  sign-ups closed it never creates one. Google gives us the email address and nothing else
+  (`scope=openid email`). The client secret lives only in /etc/beedazzle/env.
 - The link is verified by a POST from the page, so email scanners that prefetch links can't use it up.
 - Rate limits per address, per email and globally. The start endpoint never reveals whether an
   account exists.
@@ -32,16 +38,18 @@ beedazzle.app, and sees the browser's name and the address it asked from. The br
 handed out once. Linking a browser emails the owner. Unlinking it from the dashboard closes its
 connection immediately, and the extension forgets the token.
 
-## The desktop app and dictation
-The BeeDazzle app on Linux and Windows links with the same device flow. The approval page says it
-is the BeeDazzle app on a computer, not a browser, shows its name and the address it asked from,
-and says what it gets: dictation only. The poll hands out a desktop token once, the owner gets an
-email like for a browser, and the computer then shows under Security with an Unlink button.
+## Dictation sign-ins (the desktop app and the extension's panel)
+The BeeDazzle app on Linux and Windows, and the extension's side panel ("Sign in", for dictation), sign
+in with the same device flow as `client: "desktop"`. The approval page says it is a sign-in for
+dictation, not a browser link, shows its name ("BeeDazzle on Linux", "BeeDazzle in Chrome on Linux")
+and the address it asked from, and says what it gets: dictation only. The poll hands out a desktop
+token once, the owner gets an email like for a browser, and it then shows under Security, Dictation,
+with an Unlink button. The panel's desktop token is separate from the extension's browser token.
 - A desktop token's only permission is `dictation`. The MCP endpoint, the browser relay and the
   website API all refuse it, and the dictation endpoint refuses every other kind of token, before
   the WebSocket upgrade.
-- The Deepgram key lives only on the server, as `DEEPGRAM_API_KEY` in /etc/tamperagent/env. The app
-  streams audio to BeeDazzle, which opens Deepgram with the key and relays; the app never sees it.
+- The Deepgram key lives only on the server, as `DEEPGRAM_API_KEY` in /etc/beedazzle/env. Clients
+  stream audio to BeeDazzle, which opens Deepgram with the key and relays; clients never see it.
   Without a key the endpoint answers 503.
 - Limits: one open stream per account, 10 minutes per stream, 120 minutes per account per UTC day
   (the larger of wall-clock time and the audio duration Deepgram reports), closed after 15 seconds
@@ -51,13 +59,12 @@ email like for a browser, and the computer then shows under Security with an Unl
 - Audio and transcripts pass through memory only: they are never logged or stored. The activity log
   records `dictation.start` (language) and `dictation.end` (seconds, why it ended); the server keeps
   seconds used per day for the limit.
-- Unlinking the computer, or disconnecting everything, kills its token and closes an open stream at once.
-- The extension's panel signs in for dictation the same way, as `client: "desktop"` named after the browser
-  ("BeeDazzle in Chrome on Linux"), so it holds a dictation-only token, separate from any browser token.
-  Its WebSocket can't carry the token in a header, so it trades it for a ticket (`POST /v1/dictation/ticket`,
-  same checks) and puts the ticket in the WebSocket URL. A ticket is random (40 base62 characters), opens
-  one stream, expires after 60 seconds, is replaced by the token's next ticket, lives only in memory and is
-  dropped when its computer is unlinked. So the URL that proxies may log never holds the token itself.
+- Unlinking it, or disconnecting everything, kills its token and closes an open stream at once.
+- A page's WebSocket can't carry the token in a header, so the panel trades it for a ticket
+  (`POST /v1/dictation/ticket`, same checks) and puts the ticket in the WebSocket URL. A ticket is
+  random (40 base62 characters), opens one stream, expires after 60 seconds, is replaced by the
+  token's next ticket, lives only in memory and is dropped when its sign-in is unlinked. So the URL
+  that proxies may log never holds the token itself.
 
 ## OAuth for connectors
 OAuth 2.1 with dynamic client registration and PKCE (S256 only). Every client is public; redirect
@@ -75,8 +82,8 @@ its redirect host and the permissions in plain words.
 
 ## Cutting it off
 Revoke one session, sign out every other session, revoke a token or connector, unlink a browser or
-a computer, or press "Disconnect everything" (revokes every agent token and connector, and drops
-every browser and computer).
+a dictation sign-in, or press "Disconnect everything" (revokes every agent token and connector, and
+drops every browser and dictation sign-in).
 
 ## The server
 - Caddy terminates TLS (automatic certificates), sets HSTS and security headers, a strict CSP on
@@ -85,7 +92,7 @@ every browser and computer).
   its data, no new privileges, no capabilities, memory and task limits) and listens on 127.0.0.1.
 - Cookie requests that change state must come from the website's origin; agent, extension and
   desktop-app endpoints never use cookies.
-- Third-party keys (Resend, Deepgram) live only in /etc/tamperagent/env on the server.
+- Third-party keys (Resend, Deepgram, Google) live only in /etc/beedazzle/env on the server.
 - SQLite in WAL mode with daily `VACUUM INTO` snapshots kept for 14 days, plus daily server snapshots.
 - SSH is key-only and open only to the operator's address; unattended security updates are on.
 
