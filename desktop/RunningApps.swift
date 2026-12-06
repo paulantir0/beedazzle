@@ -14,13 +14,24 @@ struct SideTarget: Equatable {
 // Window ownership, not an allowlist or a bundle identifier, defines a target.
 // Java/SDL applications often have no bundle ID and are accessory applications.
 enum RunningApps {
-    static func windows(onScreenOnly: Bool = true) -> [[String: Any]] {
-        (CGWindowListCopyWindowInfo(onScreenOnly ? [.optionOnScreenOnly, .excludeDesktopElements] : [.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []).filter {
-            guard ($0[kCGWindowLayer as String] as? Int) == 0,
-                  let bounds = $0[kCGWindowBounds as String] as? NSDictionary,
-                  let rect = CGRect(dictionaryRepresentation: bounds) else { return false }
-            return rect.width >= 80 && rect.height >= 60 && ($0[kCGWindowAlpha as String] as? Double ?? 1) > 0
+    static func isTargetWindow(_ info: [String: Any], screens: [CGRect]) -> Bool {
+        guard let layer = info[kCGWindowLayer as String] as? Int,
+              let bounds = info[kCGWindowBounds as String] as? NSDictionary,
+              let rect = CGRect(dictionaryRepresentation: bounds),
+              rect.width >= 80, rect.height >= 60,
+              (info[kCGWindowAlpha as String] as? Double ?? 1) > 0 else { return false }
+        if layer == 0 { return true }
+        // GLFW raises full-screen game windows above the menu bar. Keep those
+        // targets discoverable without admitting menus, tooltips or desktop layers.
+        return layer > 0 && layer <= NSWindow.Level.statusBar.rawValue && screens.contains {
+            abs(rect.minX - $0.minX) <= 2 && abs(rect.minY - $0.minY) <= 2 &&
+            abs(rect.width - $0.width) <= 2 && abs(rect.height - $0.height) <= 2
         }
+    }
+    static func windows(onScreenOnly: Bool = true) -> [[String: Any]] {
+        let height = NSScreen.screens.first?.frame.height ?? 900
+        let screens = NSScreen.screens.map { DesktopGeometry.screenRect($0.frame, primaryHeight: height) }
+        return (CGWindowListCopyWindowInfo(onScreenOnly ? [.optionOnScreenOnly, .excludeDesktopElements] : [.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []).filter { isTargetWindow($0, screens: screens) }
     }
     static func identifier(_ app: NSRunningApplication) -> String {
         if !isJava(app), let bundle = app.bundleIdentifier, !bundle.isEmpty { return bundle }

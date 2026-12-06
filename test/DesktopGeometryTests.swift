@@ -10,7 +10,25 @@ struct GeometryTests {
         precondition(window == CGRect(x: -1800, y: 50, width: 1300, height: 800))
         let toggle = DesktopGeometry.toggle(window: window, screen: secondary)
         precondition(secondary.contains(toggle) && toggle.maxX < 0)
-        precondition(secondary.contains(DesktopGeometry.composer(toggle: toggle, screen: secondary)))
+        let composer = DesktopGeometry.composer(toggle: toggle, window: window, screen: secondary)
+        precondition(secondary.contains(composer) && window.contains(composer))
+        // A raised GLFW full-screen window must remain a target, and its prompt
+        // must be stacked above it and remain on the same display.
+        let gameLevel = NSWindow.Level.mainMenu.rawValue + 1
+        precondition(DesktopGeometry.requestPanelLevel.rawValue > gameLevel)
+        precondition(DesktopGeometry.requestPanelLevel.rawValue < NSWindow.Level.popUpMenu.rawValue)
+        func windowInfo(_ rect: CGRect, layer: Int, alpha: Double = 1) -> [String: Any] {
+            [kCGWindowBounds as String: rect.dictionaryRepresentation, kCGWindowLayer as String: layer, kCGWindowAlpha as String: alpha]
+        }
+        precondition(RunningApps.isTargetWindow(windowInfo(primary, layer: gameLevel), screens: [primary, secondary]))
+        precondition(RunningApps.isTargetWindow(windowInfo(secondary, layer: gameLevel), screens: [primary, secondary]))
+        precondition(RunningApps.isTargetWindow(windowInfo(window, layer: 0), screens: [primary, secondary]))
+        precondition(!RunningApps.isTargetWindow(windowInfo(CGRect(x: 30, y: 10, width: 250, height: 100), layer: gameLevel), screens: [primary]))
+        precondition(!RunningApps.isTargetWindow(windowInfo(primary, layer: gameLevel, alpha: 0), screens: [primary]))
+        precondition(!RunningApps.isTargetWindow(windowInfo(primary, layer: -1), screens: [primary]))
+        precondition(!RunningApps.isTargetWindow(windowInfo(primary, layer: NSWindow.Level.popUpMenu.rawValue), screens: [primary]))
+        let fullScreenToggle = DesktopGeometry.toggle(window: secondary, screen: secondary)
+        precondition(secondary.contains(DesktopGeometry.composer(toggle: fullScreenToggle, window: secondary, screen: secondary)))
         for placement in ["top-left", "top-right", "bottom-left", "bottom-right"] {
             let panel = DesktopGeometry.panel(window: window, screen: secondary, size: CGSize(width: 340, height: 300), placement: placement)
             precondition(secondary.contains(panel))

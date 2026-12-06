@@ -24,6 +24,7 @@ final class FileDropTextView: NSTextView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     func focusForTyping() {
         guard let window, window.isVisible, isEditable else { return }
+        window.orderFrontRegardless(); window.makeKey()
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(self)
