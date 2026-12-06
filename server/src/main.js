@@ -1,6 +1,6 @@
 // BeeDazzle API server. Caddy terminates TLS in front of it and routes:
 //   beedazzle.app/api/*  -> the website API (session cookie)
-//   api.beedazzle.app/*  -> MCP, OAuth, extension linking and the browser relay
+//   api.beedazzle.app/*  -> MCP, OAuth, extension and desktop-app linking, the browser relay and dictation
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -9,6 +9,7 @@ import { createAuth } from './auth.js';
 import { registerDashboard } from './dashboard.js';
 import { helpers, openDb } from './db.js';
 import { createDevice } from './device.js';
+import { createDictation } from './dictation.js';
 import { HttpError, limiter, readParams, router, sendJson } from './http.js';
 import { createMcp } from './mcp.js';
 import { authorizationServerMetadata, createOAuth, protectedResourceMetadata } from './oauth.js';
@@ -26,10 +27,11 @@ export function createApp({ dbFile } = {}) {
   const device = createDevice({ h, sec, tokens, limit });
   const oauth = createOAuth({ h, sec, limit });
   const relay = createRelay({ h, sec, tokens, limit });
+  const dictation = createDictation({ h, sec, tokens, limit });
   const mcp = createMcp({ h, sec, tokens, relay, limit });
 
   const site = router();
-  registerDashboard(site, { h, sec, auth, tokens, relay, device, oauth, limit });
+  registerDashboard(site, { h, sec, auth, tokens, relay, dictation, device, oauth, limit });
 
   const OPEN_CORS = {
     'access-control-allow-origin': '*',
@@ -88,6 +90,11 @@ export function createApp({ dbFile } = {}) {
     }
     if (p === '/v1/device/start' && req.method === 'POST') return sendJson(res, 200, device.start(await readParams(req), ip, ua));
     if (p === '/v1/device/poll' && req.method === 'POST') return sendJson(res, 200, device.poll(await readParams(req), ip, ua));
+    if (p === '/v1/dictation/ticket' && req.method === 'POST') {
+      const out = dictation.ticket(req, await readParams(req), ip, ua);
+      return sendJson(res, out.status, out.body, out.headers);
+    }
+    if (p === '/v1/dictation') return sendJson(res, 426, { error: 'Open /v1/dictation as a WebSocket.', code: 'upgrade_required' }, { upgrade: 'websocket' });
     if (p === '/' && req.method === 'GET') {
       return sendJson(res, 200, { name: 'BeeDazzle API', mcp: `${config.apiUrl}/mcp`, docs: `${config.webUrl}/dashboard/connect` });
     }
@@ -105,8 +112,9 @@ export function createApp({ dbFile } = {}) {
   server.headersTimeout = 30_000;
   server.on('upgrade', (req, socket, head) => {
     const p = new URL(req.url, 'http://local').pathname;
-    if (p !== '/v1/browser') return socket.destroy();
-    relay.handleUpgrade(req, socket, head, clientIp(req), userAgent(req));
+    if (p === '/v1/browser') return relay.handleUpgrade(req, socket, head, clientIp(req), userAgent(req));
+    if (p === '/v1/dictation') return dictation.handleUpgrade(req, socket, head, clientIp(req), userAgent(req));
+    socket.destroy();
   });
 
   // Daily: snapshot the database and drop old audit rows.
@@ -115,6 +123,7 @@ export function createApp({ dbFile } = {}) {
       h.run('DELETE FROM events WHERE at < ?', now() - LIMITS.auditDays * 86_400_000);
       h.run('DELETE FROM oauth_tokens WHERE expires_at < ?', now() - 86_400_000);
       h.run('DELETE FROM oauth_requests WHERE expires_at < ?', now() - 86_400_000);
+      h.run('DELETE FROM dictation_usage WHERE day < ?', new Date(now() - 90 * 86_400_000).toISOString().slice(0, 10));
       if (!dbFile || dbFile === ':memory:') return;
       const dir = path.join(path.dirname(dbFile), '..', 'backups');
       fs.mkdirSync(dir, { recursive: true });
@@ -127,7 +136,7 @@ export function createApp({ dbFile } = {}) {
     }
   }
 
-  return { server, h, relay, maintain };
+  return { server, h, relay, dictation, maintain };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

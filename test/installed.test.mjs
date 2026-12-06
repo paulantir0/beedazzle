@@ -5,10 +5,10 @@ import vm from 'node:vm';
 import { InstalledApps } from '../desktop/installed.mjs';
 import { allowedAppURL, pageSocket, verifyListener, CDP, Renderer, bootSource } from '../desktop/cdp.mjs';
 
-function fixture(state = { installed: {} }) {
+function fixture(state = { installed: {} }, platform = 'darwin') {
   let item = { app: 'discord', installed: true, path: '/Applications/Discord.app', pid: 101 }, refusal = false, now = 0;
   const launches = [], applied = [], endpoints = [], emitted = []; let saves = 0;
-  const harness = new InstalledApps({ state, persist: async () => { saves++; }, runtime: '', patches: () => [{ id: 'paper', css: 'body{color:red}' }], now: () => now,
+  const harness = new InstalledApps({ state, persist: async () => { saves++; }, runtime: '', patches: () => [{ id: 'paper', css: 'body{color:red}' }], now: () => now, platform,
     emit: (type, value) => emitted.push({ type, value }), allocate: async () => 40000 + launches.length,
     host: async (name, input) => {
       if (name === 'inventory') return { apps: [item] };
@@ -30,12 +30,28 @@ test('enabling the actual app restarts it once and reapplies saved changes', asy
   assert.equal(f.state.installed.discord.binding.pid, 111); assert.equal(f.harness.info.discord.status, 'ready');
   assert.equal(f.applied[0].mods[0].id, 'paper'); assert(f.saves() >= 2);
 });
-test('quitting stays closed; an ordinary later launch reconnects and restores', async () => {
-  const f = fixture(); await f.harness.enable('discord'); await f.harness.refresh();
+test('Mac: quitting stays closed; an ordinary later launch reconnects and restores', async () => {
+  const f = fixture({ installed: {} }, 'darwin'); await f.harness.enable('discord'); await f.harness.refresh();
   f.setPID(0); await f.harness.refresh(); await f.harness.refresh();
   assert.equal(f.launches.length, 1); assert.equal(f.harness.info.discord.status, 'closed'); assert(f.endpoints[0].closed);
   f.setPID(205); await f.harness.refresh(); await f.harness.refresh();
   assert.equal(f.launches.length, 2); assert.equal(f.launches[1].expectedPID, 205); assert.equal(f.harness.info.discord.status, 'ready');
+});
+test('Linux/Windows: an app opened without BeeDazzle is never quit; it waits for Restart', async () => {
+  for (const platform of ['linux', 'win32']) {
+    const f = fixture({ installed: {} }, platform); await f.harness.enable('discord'); await f.harness.refresh();
+    f.setPID(0); await f.harness.refresh();
+    assert.equal(f.harness.info.discord.status, 'closed');
+    // Opened from the dock, or relaunched by itself: left alone, however often BeeDazzle looks.
+    f.setPID(205); await f.harness.refresh(); await f.harness.refresh(); await f.harness.refresh();
+    assert.equal(f.launches.length, 1); assert.equal(f.harness.info.discord.status, 'paused');
+    // The same goes for BeeDazzle starting up with an app that is open but not connected.
+    const g = fixture({ installed: { discord: { enabled: true, binding: { pid: 99, port: 45000, path: '/Applications/Discord.app' } } } }, platform);
+    await g.harness.refresh(); assert.equal(g.launches.length, 0); assert.equal(g.harness.info.discord.status, 'paused');
+    // Restart (a click) reconnects it.
+    await f.harness.enable('discord'); await f.harness.refresh();
+    assert.equal(f.launches.length, 2); assert.equal(f.launches[1].expectedPID, 205); assert.equal(f.harness.info.discord.status, 'ready');
+  }
 });
 test('restarting BeeDazzle reuses the saved app process connection', async () => {
   const f = fixture({ installed: { discord: { enabled: true, binding: { pid: 101, port: 45000, path: '/Applications/Discord.app' } } } });
@@ -46,8 +62,8 @@ test('refused termination is not force-quit or retried in a loop', async () => {
   await f.harness.refresh(); await f.harness.refresh(); assert.equal(f.launches.length, 1); assert.equal(f.harness.info.discord.status, 'blocked');
   f.refuse(false); await f.harness.enable('discord'); await f.harness.refresh(); assert.equal(f.harness.info.discord.status, 'ready');
 });
-test('restart storms pause until explicit retry; app closure never creates a launch', async () => {
-  const f = fixture(); await f.harness.enable('discord'); f.setPID(200); await f.harness.refresh(); f.setPID(300); await f.harness.refresh();
+test('Mac: restart storms pause until explicit retry; app closure never creates a launch', async () => {
+  const f = fixture({ installed: {} }, 'darwin'); await f.harness.enable('discord'); f.setPID(200); await f.harness.refresh(); f.setPID(300); await f.harness.refresh();
   assert.equal(f.launches.length, 2); assert.match(f.harness.info.discord.message, /repeatedly/);
   f.setPID(0); await f.harness.refresh(); assert.equal(f.launches.length, 2);
 });

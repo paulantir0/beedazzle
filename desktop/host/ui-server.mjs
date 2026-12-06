@@ -17,11 +17,13 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 
 const random = () => randomBytes(32).toString('hex');
 const same = (a, b) => typeof a === 'string' && typeof b === 'string' && a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
-const CODE_TTL = 120000, MAX_JSON = 64 * 1024, MAX_UPLOAD = 10 * 1024 * 1024;
+const CODE_TTL = 120000, MAX_JSON = 64 * 1024, MAX_UPLOAD = 10 * 1024 * 1024, MAX_AUDIO = 512 * 1024;
 const PAGE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
-export function createUiServer({ shell, uiDir, assets = {}, master = random(), now = Date.now, peerCheck = null, releaseDelay = 15000 }) {
+// `entry` (the design preview only, desktop/host/dev): a path that answers with a fresh one-time link, so a
+// browser can open the window from a bookmark. The real app never passes it.
+export function createUiServer({ shell, uiDir, assets = {}, master = random(), now = Date.now, peerCheck = null, releaseDelay = 15000, entry = null }) {
   const codes = new Map(), sessions = new Set(), peers = new WeakMap();
   // Files attached in a window live only in that page's memory. Each page instance sends a random
   // id with its event stream and uploads; once its last stream has been closed for releaseDelay
@@ -37,11 +39,17 @@ export function createUiServer({ shell, uiDir, assets = {}, master = random(), n
   // Once per connection: its owner cannot change while it is open.
   const peerAllowed = socket => { if (!peers.has(socket)) peers.set(socket, Promise.resolve().then(() => peerCheck(socket)).then(ok => ok === true, () => false)); return peers.get(socket); };
   let port = 0;
+  const mint = () => {
+    for (const [c, t] of codes) if (t < now()) codes.delete(c);
+    const code = random(); codes.set(code, now() + CODE_TTL);
+    return code;
+  };
   const files = {
     '/': [path.join(uiDir, 'index.html'), 'text/html; charset=utf-8'],
     '/app.js': [path.join(uiDir, 'app.js'), 'text/javascript; charset=utf-8'],
     '/style.css': [path.join(uiDir, 'style.css'), 'text/css; charset=utf-8'],
     '/icon.png': [assets.icon, 'image/png'],
+    '/bee-cat.webp': [assets.beeCat, 'image/webp'],
     '/fonts/fraunces.woff2': [path.join(uiDir, 'fonts/fraunces-1.woff2'), 'font/woff2'],
     '/fonts/inter.woff2': [path.join(uiDir, 'fonts/inter-1.woff2'), 'font/woff2'],
   };
@@ -64,6 +72,7 @@ export function createUiServer({ shell, uiDir, assets = {}, master = random(), n
       const origin = req.headers.origin;
       if (!url.pathname.startsWith('/api/')) {
         if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { error: 'GET only.' });
+        if (entry && url.pathname === entry) { res.writeHead(302, headers('text/plain', { location: `/#${mint()}` })); return res.end(); }
         const file = files[url.pathname];
         if (!file?.[0]) return json(res, 404, { error: 'Not found.' });
         const data = await fs.readFile(file[0]);
@@ -80,7 +89,8 @@ export function createUiServer({ shell, uiDir, assets = {}, master = random(), n
         json(res, 200, { ok: true }); setTimeout(() => shell.quit(), 50); return;
       }
       if (origin && origin !== `http://127.0.0.1:${port}`) return json(res, 403, { error: 'Forbidden.' });
-      if (req.method !== 'POST' && !(req.method === 'GET' && url.pathname === '/api/events')) return json(res, 405, { error: 'POST only.' });
+      const streams = url.pathname === '/api/events' || url.pathname === '/api/dictation-events';
+      if (req.method !== 'POST' && !(req.method === 'GET' && streams)) return json(res, 405, { error: 'POST only.' });
       if (url.pathname === '/api/session') {
         const { code } = await jsonBody(req);
         const expires = typeof code === 'string' ? codes.get(code) : undefined;
@@ -113,6 +123,23 @@ export function createUiServer({ shell, uiDir, assets = {}, master = random(), n
         if (id && page(id).streams === 0) releaseLater(id);
         return json(res, 200, file);
       }
+      // Dictation: the page posts the microphone's pieces in order and reads the transcripts on their own
+      // stream; the shell relays both to BeeDazzle's server. A dictation the shell doesn't know ends the stream
+      // with an Error line.
+      if (url.pathname === '/api/dictation-audio') {
+        if (req.headers['content-type'] !== 'application/octet-stream') return json(res, 415, { error: 'Send audio.' });
+        if (!shell.dictationAudio) return json(res, 404, { error: 'Dictation isn’t available.' });
+        await shell.dictationAudio(url.searchParams.get('id'), Number(url.searchParams.get('seq')), await body(req, MAX_AUDIO));
+        return json(res, 200, { ok: true });
+      }
+      if (url.pathname === '/api/dictation-events') {
+        if (!shell.dictationEvents) return json(res, 404, { error: 'Dictation isn’t available.' });
+        res.writeHead(200, headers('application/x-ndjson'));
+        const off = shell.dictationEvents(url.searchParams.get('id'), line => { if (line == null) res.end(); else res.write(line); });
+        const beat = setInterval(() => res.write('\n'), 15000);
+        req.on('close', () => { clearInterval(beat); off?.(); });
+        return;
+      }
       return json(res, 404, { error: 'Not found.' });
     } catch (e) {
       if (!res.headersSent) json(res, e.status || 400, { error: e.expected || e.status ? e.message : (e.message || 'Something went wrong.') });
@@ -125,13 +152,9 @@ export function createUiServer({ shell, uiDir, assets = {}, master = random(), n
   return {
     master,
     get port() { return port; },
-    listen() { return new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', () => { port = server.address().port; resolve(port); }); }); },
+    listen(at = 0) { return new Promise((resolve, reject) => { server.once('error', reject); server.listen(at, '127.0.0.1', () => { port = server.address().port; resolve(port); }); }); },
     // A fresh one-time link for a window.
-    link() {
-      for (const [c, t] of codes) if (t < now()) codes.delete(c);
-      const code = random(); codes.set(code, now() + CODE_TTL);
-      return `http://127.0.0.1:${port}/#${code}`;
-    },
+    link() { return `http://127.0.0.1:${port}/#${mint()}`; },
     close() { for (const p of pages.values()) clearTimeout(p.timer); pages.clear(); return new Promise(resolve => { server.closeAllConnections?.(); server.close(() => resolve()); }); },
   };
 }

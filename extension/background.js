@@ -227,6 +227,55 @@ async function unlink() {
   await setStatus({ mode: 'cloud', linked: false, connected: false, agentListening: false, email: null });
 }
 
+// ---------- the BeeDazzle account, for dictation in the panel ----------
+// The panel signs in like the desktop app does (device flow, client 'desktop'), so its token can only
+// dictate. It is kept apart from the browser token above, whatever mode the extension runs in.
+let accountLinking = null;
+// A desktop token: bd_desktop_ from api.beedazzle.app, ta_desktop_ from this branch's own server (tests, local).
+const DESKTOP_TOKEN = /^(bd|ta)_desktop_[A-Za-z0-9]+$/;
+const setAccount = (account) => chrome.storage.session.set({ account });
+async function accountLink() {
+  if (accountLinking) {
+    chrome.tabs.create({ url: accountLinking.url });
+    return { ok: true };
+  }
+  const s = await settings();
+  const res = await fetch(`${s.api}/v1/device/start`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ client: 'desktop', name: `BeeDazzle in ${browserName()}` }) });
+  const d = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(d.error ?? `BeeDazzle answered ${res.status}`);
+  const run = (accountLinking = { url: d.verification_uri });
+  await setAccount({ linking: { code: d.user_code }, notice: null });
+  chrome.tabs.create({ url: d.verification_uri });
+  (async () => {
+    try {
+      const until = Date.now() + d.expires_in * 1000;
+      while (Date.now() < until && accountLinking === run) {
+        await new Promise((r) => setTimeout(r, (d.interval ?? 3) * 1000));
+        await chrome.storage.session.get('account'); // keeps the worker awake
+        const p = await fetch(`${s.api}/v1/device/poll`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device_code: d.device_code }) }).then((r) => r.json()).catch(() => ({ status: 'pending' }));
+        if (p.status === 'pending' || accountLinking !== run) continue;
+        if (p.status === 'approved' && DESKTOP_TOKEN.test(p.token ?? '')) {
+          await chrome.storage.local.set({ accountToken: p.token });
+          return setAccount({});
+        }
+        // A server from before dictation sign-ins ignores `client` and links a browser instead. That
+        // token can't dictate and isn't kept, so say what happened rather than "expired".
+        if (p.status === 'approved') return setAccount({ notice: 'BeeDazzle linked this browser instead of signing in for dictation. Try again later; unlink the extra browser under Security on beedazzle.app.' });
+        return setAccount({ notice: p.status === 'denied' ? 'Sign-in was declined.' : 'The sign-in code expired. Try again.' });
+      }
+      if (accountLinking === run) await setAccount({ notice: 'The sign-in code expired. Try again.' });
+    } finally {
+      if (accountLinking === run) accountLinking = null;
+    }
+  })();
+  return { ok: true };
+}
+async function accountSignOut() {
+  accountLinking = null;
+  await chrome.storage.local.remove('accountToken');
+  await setAccount({});
+}
+
 // ---------- the local MCP bridge (development) ----------
 
 let polling = false;
@@ -340,6 +389,10 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       return answer(linkStart());
     case 'tamperagent-unlink':
       return answer(unlink());
+    case 'tamperagent-account-link':
+      return answer(accountLink());
+    case 'tamperagent-account-signout':
+      return answer(accountSignOut());
     case 'tamperagent-chat':
       return answer(tabFor().then((tab) => sendChat(String(msg.text ?? '').slice(0, 8000), tab)));
     case 'tamperagent-palette-state':

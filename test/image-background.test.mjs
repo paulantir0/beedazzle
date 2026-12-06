@@ -63,3 +63,22 @@ test('progress reports active work, tool failures and long silence without endin
   await progress.tool('query_page', async () => ({ isError: true })); assert(progress.snapshot().detail.includes('reported a problem'));
   assert.equal(progress.snapshot().calls, 2); assert(notifications >= 4);
 });
+test('progress keeps a plain-words trace of each tool call, with what it was given and what went wrong', async () => {
+  let now = 0; const progress = new RunProgress({ target: 'discord:installed', now: () => now });
+  await progress.tool('query_page', async () => { now += 300; return { content: 'ok' }; }, { selector: '.member-list' });
+  await progress.tool('run_js', async () => ({ isError: true, content: [{ type: 'text', text: 'The window went away.' }] }), { code: 'return 1' });
+  await assert.rejects(progress.tool('save_mod', async () => { throw new Error('Saving failed.'); }, { name: 'Hide it', css: '.x{display:none}', js: 'x()' }));
+  await progress.tool('some_new_tool', async () => ({}));
+  assert.deepEqual(progress.snapshot().steps.map(({ what, detail, ok, ms, error }) => [what, detail, ok, ms, error]), [
+    ['Looked for parts of the screen', '.member-list', true, 300, undefined],
+    ['Ran code in the app to check or try something', 'return 1', false, 0, 'The window went away.'],
+    ['Saved the change “Hide it”', '.x{display:none}\n\nx()', false, 0, 'Saving failed.'],
+    ['Used “some new tool”', undefined, true, 0, undefined],
+  ]);
+  // A running call shows as not finished yet, and long details are cut short.
+  let release; const work = progress.tool('run_js', () => new Promise(done => { release = done; }), { code: 'x'.repeat(5000) });
+  const running = progress.steps().at(-1);
+  assert.deepEqual([running.ok, running.detail.length < 2100], [null, true]);
+  release({ content: 'done' }); await work;
+  assert.equal(progress.steps().at(-1).ok, true);
+});

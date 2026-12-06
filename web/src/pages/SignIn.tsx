@@ -61,8 +61,8 @@ function SignedInGate({ next, children }: { next: string; children: ReactNode })
 function errorText(err: unknown, fallback: string): string {
   if (err instanceof ApiError) {
     if (err.status === 429 || err.code === 'rate_limited') return 'Too many tries. Wait a few minutes and try again.'
-    if (err.code === 'invalid_code') return "That code isn't right. Check the email and try again."
-    if (err.code === 'expired') return 'That code has expired. Send yourself a new one.'
+    if (err.code === 'invalid_code') return "That code isn't right."
+    if (err.code === 'expired') return 'That code has expired. Send a new one.'
     return err.message
   }
   return fallback
@@ -91,7 +91,7 @@ function EmailEntry({ onSent }: { onSent: (email: string) => void }) {
   return (
     <Solo foot={<Link to="/privacy">Privacy policy</Link>}>
       <h1 className="solo-title">Sign in to BeeDazzle</h1>
-      <p className="solo-body">We'll email you a 6-digit code and a sign-in link. No password.</p>
+      <p className="solo-body">We'll email you a 6-digit code and a sign-in link.</p>
       <form className="solo-form" onSubmit={submit}>
         <div className="field-group">
           <label className="label" htmlFor="signin-email">
@@ -183,7 +183,7 @@ function CodeEntry({ email, next }: { email: string; next: string }) {
     setNote('')
     try {
       await api.start(email)
-      setNote('Sent. Check your inbox for a new code.')
+      setNote('New code sent.')
       setCode('')
       tried.current = ''
       setWait(RESEND_AFTER_S)
@@ -197,7 +197,7 @@ function CodeEntry({ email, next }: { email: string; next: string }) {
     <Solo foot={<Link to={`/signin${nextQuery(next)}`}>Use a different email</Link>}>
       <h1 className="solo-title">Check your email</h1>
       <p className="solo-body">
-        We sent a 6-digit code to <strong className="solo-email">{email}</strong>. It works for 15 minutes. The link in the same email signs you in too.
+        We sent a 6-digit code to <strong className="solo-email">{email}</strong>. It expires in 15 minutes. The link in the email also signs you in.
       </p>
       <form
         className="solo-form"
@@ -254,7 +254,7 @@ function CodeEntry({ email, next }: { email: string; next: string }) {
 type Failure = 'expired' | 'failed'
 
 const FAILURE: Record<Failure, { title: string; body: string }> = {
-  expired: { title: 'This sign-in link has expired or was already used', body: 'Each link works once, for 15 minutes. Send yourself a new code.' },
+  expired: { title: 'Sign-in link expired or already used', body: 'Send yourself a new code.' },
   failed: { title: 'Could not sign you in', body: 'Check your connection and try again.' },
 }
 

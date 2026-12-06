@@ -146,7 +146,8 @@ export function createMcp({ sec, tokens, relay, limit }) {
     const header = String(req.headers.authorization ?? '');
     const secret = /^bearer\s+/i.test(header) ? header.replace(/^bearer\s+/i, '').trim() : null;
     const auth = secret ? tokens.resolve(secret, ip, ua, 'mcp') : null;
-    if (!auth || auth.kind === 'browser') {
+    // Only agent and OAuth tokens: browser and desktop tokens never reach the tools.
+    if (!auth || (auth.kind !== 'agent' && auth.kind !== 'oauth')) {
       if (secret) limit(`mcp:bad:${ip}`, 30, 600_000) || (await new Promise((r) => setTimeout(r, 1000)));
       return sendJson(res, 401, { error: 'A BeeDazzle token is required.', code: 'unauthorized' }, {
         'www-authenticate': `Bearer realm="beedazzle", resource_metadata="${config.apiUrl}/.well-known/oauth-protected-resource"`,

@@ -102,9 +102,10 @@
   .foot .close:hover { color: var(--label); }
   :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
   .reply.crew { display: flex; align-items: center; gap: 8px; padding-top: 4px; padding-bottom: 4px; }
-  .clawd { width: 32px; height: 32px; flex: none; background-repeat: no-repeat; background-size: 384px 192px; background-position: 0 calc(-32px * var(--row)); animation: play 1s steps(12) infinite; }
-  .clawd.once { animation-iteration-count: 2; }
-  @keyframes play { from { background-position-x: 0; } to { background-position-x: -384px; } }
+  .clawd { width: 32px; height: 32px; flex: none; background: center / contain no-repeat; animation: bob 1.6s ease-in-out infinite; }
+  .clawd.once { animation: hop .45s ease-out 2; }
+  @keyframes bob { 50% { transform: translateY(-3px) rotate(-5deg); } }
+  @keyframes hop { 40% { transform: translateY(-6px) scale(1.06); } }
   @media (prefers-reduced-motion: reduce) {
     .wrap { animation: none; }
     .sheet { animation: fade 200ms ease; }
@@ -162,14 +163,13 @@
     replies.scrollTop = replies.scrollHeight;
   }
 
-  // A Clawd from the crew next to a line: the one in headphones listens while the agent works,
-  // the captain cheers when it answers.
-  function crewLine(text, who, row, once = false) {
+  // The bee-cat next to a line: it bobs while the agent works and hops when it answers.
+  function crewLine(text, once = false) {
     const div = document.createElement('div');
     div.className = 'reply me crew';
     const clawd = document.createElement('span');
     clawd.setAttribute('aria-hidden', 'true');
-    setClawd(clawd, who, row, once);
+    setClawd(clawd, once);
     const t = document.createElement('span');
     t.textContent = text;
     div.append(clawd, t);
@@ -177,10 +177,9 @@
     replies.scrollTop = replies.scrollHeight;
     return div;
   }
-  function setClawd(el, who, row, once) {
+  function setClawd(el, once) {
     el.className = `clawd${once ? ' once' : ''}`;
-    el.style.backgroundImage = `url("${chrome.runtime.getURL(`crew/${who}.webp`)}")`;
-    el.style.setProperty('--row', row);
+    el.style.backgroundImage = `url("${chrome.runtime.getURL('icons/bee-cat.webp')}")`;
   }
   let waiting = null;
 
@@ -263,7 +262,7 @@
     addReply(text, 'me');
     const r = await send({ type: 'tamperagent-chat', text });
     if (r?.ok === false) return addReply(r.error, 'err');
-    waiting = crewLine(r?.agentListening ? 'Sent. Your agent is on it.' : 'Sent. It will be picked up when your agent next listens.', 'headphones', 3);
+    waiting = crewLine(r?.agentListening ? 'Sent. Your agent is on it.' : 'Sent. It will be picked up when your agent next listens.');
     glow(WORKING);
   });
   input.addEventListener('input', () => ($('.send').disabled = !input.value.trim()));
@@ -298,7 +297,7 @@
   chrome.runtime.onMessage.addListener((msg) => {
     if (msg?.type === 'tamperagent-reply' && host.isConnected) {
       const clawd = waiting?.querySelector('.clawd');
-      if (clawd) setClawd(clawd, 'captain', 5, true);
+      if (clawd) setClawd(clawd, true);
       waiting = null;
       glow(ANSWERED);
       addReply(msg.text);

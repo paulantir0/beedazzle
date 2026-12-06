@@ -5,7 +5,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { config } from './config.js';
 
-const MIGRATIONS = [
+export const MIGRATIONS = [
   `
   CREATE TABLE users (
     id TEXT PRIMARY KEY,
@@ -178,6 +178,41 @@ const MIGRATIONS = [
     trusted INTEGER NOT NULL DEFAULT 0,
     alerted_at INTEGER,
     PRIMARY KEY (user_id, ip_key)
+  );
+  `,
+  // 2: desktop tokens (ta_desktop_, the BeeDazzle app on a computer, dictation only), which client a
+  // link code is for, and dictation time used per UTC day. SQLite can't change a CHECK, so tokens is
+  // rebuilt; nothing references it.
+  `
+  CREATE TABLE tokens_new (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK (kind IN ('agent', 'browser', 'desktop')),
+    name TEXT NOT NULL,
+    prefix TEXT NOT NULL,
+    token_hash TEXT NOT NULL UNIQUE,
+    scopes TEXT NOT NULL DEFAULT '[]',
+    user_agent TEXT,
+    created_at INTEGER NOT NULL,
+    created_ip TEXT,
+    last_used_at INTEGER,
+    last_ip TEXT,
+    revoked_at INTEGER
+  );
+  INSERT INTO tokens_new (id, user_id, kind, name, prefix, token_hash, scopes, user_agent, created_at, created_ip, last_used_at, last_ip, revoked_at)
+    SELECT id, user_id, kind, name, prefix, token_hash, scopes, user_agent, created_at, created_ip, last_used_at, last_ip, revoked_at FROM tokens;
+  DROP TABLE tokens;
+  ALTER TABLE tokens_new RENAME TO tokens;
+  CREATE INDEX tokens_user ON tokens(user_id, kind);
+
+  ALTER TABLE device_codes ADD COLUMN client TEXT NOT NULL DEFAULT 'browser';
+
+  CREATE TABLE dictation_usage (
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    day TEXT NOT NULL,
+    seconds REAL NOT NULL DEFAULT 0,
+    streams INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id, day)
   );
   `,
 ];

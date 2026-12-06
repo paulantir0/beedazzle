@@ -1,41 +1,51 @@
 #!/usr/bin/env node
-// Builds dist/BeeDazzle-linux-x64.tar.gz: one folder BeeDazzle/ with the official Node.js 22.13.1
-// linux-x64 `node`, desktop/ (the Node shell and companion; no Swift sources or plists),
-// extension/, beedazzle.png, VERSION, THIRD_PARTY_LICENSES.txt and the BeeDazzle launcher.
+// Builds dist/BeeDazzle-linux-x64.tar.gz: one folder BeeDazzle/ with Electron 45.6.1 for
+// linux-x64 (its `electron` program as `beedazzle`, and its runtime files, all unmodified),
+// resources/app (the entry that loads desktop/host/host.mjs), desktop/ (the shell and companion;
+// no Swift sources or plists), extension/, beedazzle.png, VERSION, THIRD_PARTY_LICENSES.txt and
+// the BeeDazzle launcher.
 //   node scripts/build-linux.mjs [outDir]
-// Node itself reads the official tarball and writes ours, so the build needs no tar or image
-// tools and gives the same bytes for the same inputs.
-// BEEDAZZLE_NODE_TARBALL=<path> uses a local copy of the official tarball; it is verified the same.
-// The tarball's SHA-256 was copied from https://nodejs.org/dist/v22.13.1/SHASUMS256.txt; the
-// binary's was taken from inside that verified tarball (SHASUMS256.txt lists no Linux binary).
+// Node itself reads the official zip and writes our tarball, so the build needs no unzip, tar or
+// image tools and gives the same bytes for the same inputs.
+// BEEDAZZLE_ELECTRON_ZIP=<path> uses a local copy of the official zip; it is verified the same.
+// The zip's SHA-256 was copied from
+// https://github.com/electron/electron/releases/download/v45.6.1/SHASUMS256.txt; the binary's was
+// taken from inside that verified zip.
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { companionVersion, runDirectly } from './companion-version.mjs';
-import { pngIcon, repoFiles, sha256, skipDesktop } from './build-windows.mjs';
+import { ELECTRON_VERSION, appFiles, checkUnique, electronFiles, electronUrl, electronZip, pinsFrom, pngIcon, repoFiles, sha256, skipDesktop } from './build-windows.mjs';
 
-export const NODE_VERSION = '22.13.1';
-export const NODE_TARBALL_NAME = `node-v${NODE_VERSION}-linux-x64.tar.gz`;
-export const NODE_TARBALL_URL = `https://nodejs.org/dist/v${NODE_VERSION}/${NODE_TARBALL_NAME}`;
-const NODE_TARBALL_SHA256 = '666148b9fe0c7e1301cc1b029e33a45e9e4a893f68d2d2bb1cc88a931a88a004';
-const NODE_BIN_SHA256 = 'a3627568bc920247f5edecc025a040bfa3c3f76bf3456ac424f6ac76aa5e6a47';
+export const ELECTRON_ZIP_NAME = `electron-v${ELECTRON_VERSION}-linux-x64.zip`;
+const ELECTRON_ZIP_SHA256 = 'c0970f342bf3d1483195437015f1bb0d319478f6c3d210d538ed21e4222f6a3c';
+// `electron` inside that zip; the bundle's `beedazzle` must be exactly this file.
+const ELECTRON_BIN_SHA256 = '22c9a270398df8c10980cf5607c41f3f6fccb52d943cd29b3f415c7535681d09';
 export const BUNDLE = 'BeeDazzle';
 export const ARCHIVE_NAME = 'BeeDazzle-linux-x64.tar.gz';
-// What the launcher runs; staging and the installer look for exactly this line.
-export const LAUNCH_LINE = 'exec "$here/node" "$here/desktop/host/host.mjs" "$@"';
+// What the launcher runs; staging looks for exactly this line.
+export const LAUNCH_LINE = 'exec "$here/beedazzle" "$@"';
+// readlink -f follows the ~/.local/bin/beedazzle link back to the install folder. Chromium's
+// sandbox needs unprivileged user namespaces or a setuid-root chrome-sandbox; Electron aborts at
+// startup with neither (Ubuntu 23.10 and later allow user namespaces only to programs with an
+// AppArmor profile), so the decision is made here, before it starts.
+export const LAUNCHER = `#!/bin/sh
+# Starts BeeDazzle from this folder (--background: no window, --quit: stop it). It keeps running in the background.
+here=$(dirname -- "$(readlink -f -- "$0")") || exit 1
+# Chromium's sandbox needs unprivileged user namespaces or a setuid-root chrome-sandbox. Where
+# neither is available it can't start at all, so the window runs without it. It only ever shows
+# BeeDazzle's own page from 127.0.0.1.
+set --  "$@"
+if [ ! -u "$here/chrome-sandbox" ] && { [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null)" = 1 ] || [ "$(cat /proc/sys/kernel/unprivileged_userns_clone 2>/dev/null)" = 0 ] || [ "$(cat /proc/sys/user/max_user_namespaces 2>/dev/null)" = 0 ]; }; then set -- --no-sandbox "$@"; fi
+${LAUNCH_LINE}
+`;
 
-// Tests build with a tiny fake tarball. A release build in CI refuses the overrides, so a real
-// download can never carry a test binary.
-export function nodePins(env = process.env) {
-  const tarball = env.BEEDAZZLE_TEST_NODE_TARBALL_SHA256;
-  const bin = env.BEEDAZZLE_TEST_NODE_BIN_SHA256;
-  if ((tarball || bin) && env.CI === 'true' && env.BEEDAZZLE_RELEASE === '1') {
-    throw new Error('BEEDAZZLE_TEST_NODE_*_SHA256 are for tests only; a release build uses the pinned Node.js hashes.');
-  }
-  for (const v of [tarball, bin]) if (v && !/^[a-f0-9]{64}$/.test(v)) throw new Error('A test Node.js hash must be 64 lowercase hex characters.');
-  if (tarball || bin) console.warn('Warning: using test Node.js hashes. Do not publish this build.');
-  return { tarball: tarball || NODE_TARBALL_SHA256, bin: bin || NODE_BIN_SHA256, test: Boolean(tarball || bin) };
-}
+// Tests build with a tiny fake Electron zip. A release build in CI refuses the overrides, so a
+// real download can never carry a test binary.
+export const electronPins = (env = process.env) => pinsFrom(env, {
+  zip: ['BEEDAZZLE_TEST_ELECTRON_ZIP_SHA256', ELECTRON_ZIP_SHA256],
+  bin: ['BEEDAZZLE_TEST_ELECTRON_BIN_SHA256', ELECTRON_BIN_SHA256],
+});
 
 // ---- tar ---------------------------------------------------------------------------------------
 
@@ -133,62 +143,47 @@ export function writeTarGz(files) {
 
 // ---- bundle ------------------------------------------------------------------------------------
 
-async function nodeTarball(root, pins) {
-  const check = (bytes, where) => {
-    if (sha256(bytes) !== pins.tarball) throw new Error(`${where} is not the official ${NODE_TARBALL_NAME} (SHA-256 mismatch).`);
-    return bytes;
+// The Electron files the bundle carries, as staging expects them: `beedazzle` (the official
+// `electron`) and the runtime files next to it, with their bundle names and modes.
+export function electronBundleFiles(zipBytes, pins) {
+  const electron = electronFiles(zipBytes, 'electron', pins.bin);
+  return {
+    license: electron.license,
+    files: [
+      { name: `${BUNDLE}/beedazzle`, data: electron.binary, mode: 0o755 },
+      ...electron.files.map((f) => ({ name: `${BUNDLE}/${f.name}`, data: f.data, mode: f.mode })),
+    ],
   };
-  if (process.env.BEEDAZZLE_NODE_TARBALL) return check(fs.readFileSync(process.env.BEEDAZZLE_NODE_TARBALL), process.env.BEEDAZZLE_NODE_TARBALL);
-  const cache = path.join(root, 'dist/cache', NODE_TARBALL_NAME);
-  if (fs.existsSync(cache)) {
-    const bytes = fs.readFileSync(cache);
-    if (sha256(bytes) === pins.tarball) return bytes;
-    fs.rmSync(cache);
-  }
-  console.log(`Downloading ${NODE_TARBALL_URL}`);
-  const res = await fetch(NODE_TARBALL_URL);
-  if (!res.ok) throw new Error(`Could not download Node.js (${res.status}).`);
-  const bytes = check(Buffer.from(await res.arrayBuffer()), NODE_TARBALL_URL);
-  fs.mkdirSync(path.dirname(cache), { recursive: true });
-  fs.writeFileSync(cache + '.part', bytes);
-  fs.renameSync(cache + '.part', cache);
-  return bytes;
 }
 
-export function bundleFiles(root, tarballBytes, pins) {
-  const top = `node-v${NODE_VERSION}-linux-x64/`;
-  const entries = new Map(readTar(zlib.gunzipSync(tarballBytes)).map((e) => [e.name, e]));
-  const pick = (name) => {
-    const e = entries.get(top + name);
-    if (!e || e.type !== '0') throw new Error(`${NODE_TARBALL_NAME} has no ${name}.`);
-    return e.data;
-  };
-  const node = pick('bin/node');
-  if (sha256(node) !== pins.bin) throw new Error('bin/node inside the Node.js tarball does not match its pinned SHA-256.');
+export function bundleFiles(root, zipBytes, pins) {
+  const electron = electronBundleFiles(zipBytes, pins);
   const version = companionVersion(root);
   if (!fs.existsSync(path.join(root, 'desktop/host/host.mjs'))) throw new Error('desktop/host/host.mjs is missing; the Linux bundle has no entry point without it.');
-  // Keep the executable bit that git checked out (none of these need it today).
+  // Keep the executable bit that git checked out.
   const repo = (base, skip) => repoFiles(root, base, skip).map(({ name, file }) => ({ name: `${BUNDLE}/${name}`, data: fs.readFileSync(file), mode: fs.statSync(file).mode & 0o111 ? 0o755 : 0o644 }));
-  const licenses = `BeeDazzle for Linux includes Node.js ${NODE_VERSION} (node), unmodified, from\n${NODE_TARBALL_URL}\nIts license and the notices of the libraries built into it follow.\n\n` + pick('LICENSE').toString('utf8');
-  // readlink -f follows the ~/.local/bin/beedazzle link back to the install folder.
-  const launcher = `#!/bin/sh\n# Starts BeeDazzle from this folder (--background: no window, --quit: stop it). It keeps running in the background.\nhere=$(dirname -- "$(readlink -f -- "$0")") || exit 1\n${LAUNCH_LINE}\n`;
+  const licenses = `BeeDazzle for Linux includes Electron ${ELECTRON_VERSION}, unmodified, from\n${electronUrl(ELECTRON_ZIP_NAME)}\n`
+    + "Its program `electron` is named beedazzle here; its default app and the locales other than\n"
+    + "en-US are left out. Electron's MIT license follows. The notices of Chromium and the other\n"
+    + 'libraries built into Electron are in LICENSES.chromium.html in this folder.\n\n' + electron.license;
   const files = [
-    { name: `${BUNDLE}/BeeDazzle`, data: Buffer.from(launcher), mode: 0o755 },
+    { name: `${BUNDLE}/BeeDazzle`, data: Buffer.from(LAUNCHER), mode: 0o755 },
+    ...electron.files,
+    ...appFiles(version).map((f) => ({ name: `${BUNDLE}/${f.name}`, data: f.data, mode: 0o644 })),
     { name: `${BUNDLE}/THIRD_PARTY_LICENSES.txt`, data: Buffer.from(licenses), mode: 0o644 },
     { name: `${BUNDLE}/VERSION`, data: Buffer.from(version + '\n'), mode: 0o644 },
     { name: `${BUNDLE}/beedazzle.png`, data: pngIcon(fs.readFileSync(path.join(root, 'desktop/assets/BeeDazzle.png')), 256), mode: 0o644 },
     ...repo('desktop', skipDesktop(root)),
     ...repo('extension'),
-    { name: `${BUNDLE}/node`, data: node, mode: 0o755 },
   ];
-  return { version, files };
+  return { version, files: checkUnique(files) };
 }
 
 async function main() {
   const root = path.resolve(import.meta.dirname, '..');
   const out = path.resolve(process.argv[2] ?? path.join(root, 'dist'));
-  const pins = nodePins();
-  const { version, files } = bundleFiles(root, await nodeTarball(root, pins), pins);
+  const pins = electronPins();
+  const { version, files } = bundleFiles(root, await electronZip(root, ELECTRON_ZIP_NAME, pins.zip), pins);
   const archive = writeTarGz(files);
   fs.mkdirSync(out, { recursive: true });
   const target = path.join(out, ARCHIVE_NAME);

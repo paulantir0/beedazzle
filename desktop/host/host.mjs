@@ -2,11 +2,17 @@
 // BeeDazzle for Linux and Windows. The Mac app is BeeDazzle.app (desktop/*.swift); this is the
 // same companion in a shell made of Node and a small local web page. See PLATFORMS.md.
 //
-//   node desktop/host/host.mjs               start, or open the window of the running copy
-//   node desktop/host/host.mjs --background  start without opening a window (login item)
-//   node desktop/host/host.mjs --quit        stop the running copy
+// In the app this file is Electron's main process (resources/app/main.mjs imports it) and the page
+// opens in BeeDazzle's own window (window.mjs). Run with plain Node, for development and tests, the
+// page opens as a Chrome app window instead.
+//
+//   BeeDazzle                                start, or open the window of the running copy
+//   BeeDazzle --background                   start without opening a window (login item)
+//   BeeDazzle --quit                         stop the running copy
 //   --no-window                              like --background, and print the window link (tests)
+//   node desktop/host/host.mjs [same flags]  the same, without Electron
 import fs from 'node:fs/promises';
+import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -15,30 +21,71 @@ import { Shell } from './shell.mjs';
 import { createUiServer } from './ui-server.mjs';
 import { procPeerUid } from '../listeners.mjs';
 
+const electron = process.versions.electron && !process.env.ELECTRON_RUN_AS_NODE ? await import('electron') : null;
 const here = path.dirname(fileURLToPath(import.meta.url));
 const desktopDir = path.dirname(here), bundleDir = path.dirname(desktopDir);
-const args = process.argv.slice(2);
+// A packaged Electron app gets no script path in argv; `electron host.mjs` (process.defaultApp) and node do.
+const args = process.argv.slice(electron && !process.defaultApp ? 1 : 2);
+// A packaged app ignores a script path: `BeeDazzle some.mjs` without ELECTRON_RUN_AS_NODE=1 starts
+// the whole app again instead of the script. A spawn that forgot the variable would then chain copy
+// after copy, so such a start stops here before it does anything.
+if (electron && !process.defaultApp && args.some(a => /\.(m|c)?js$/i.test(a))) {
+  process.stderr.write('BeeDazzle was started with a script path but without ELECTRON_RUN_AS_NODE=1; not starting another copy.\n');
+  process.exit(2);
+}
 const flag = name => args.includes(name);
+const headless = flag('--background') || flag('--no-window') || flag('--quit');
 const say = (type, value = {}) => process.stdout.write(JSON.stringify({ type, ...value }) + '\n');
-const die = text => { process.stderr.write(text + '\n'); process.exit(1); };
+const die = text => {
+  process.stderr.write(text + '\n');
+  // Started from the app menu nobody reads stderr.
+  if (electron && !headless) { try { electron.dialog.showErrorBox('BeeDazzle', text); } catch {} }
+  process.exit(1);
+};
 
 if (process.platform !== 'linux' && process.platform !== 'win32') die('On macOS, open BeeDazzle.app. This launcher is for Linux and Windows.');
 
-// Windows: node.exe is a console program. Start again detached and hidden, so the console of
-// this first process (minimized by the shortcut) closes at once. Linux, from a terminal: start
-// again in its own session, so the prompt comes back and closing the terminal leaves it running.
-const fromTerminal = process.platform === 'win32' || process.stdout.isTTY || process.stdin.isTTY;
+// Started from a terminal on Linux: start again in its own session, so the prompt comes back and
+// closing the terminal leaves it running. Windows with plain Node: node.exe is a console program,
+// so it starts again detached and hidden and the console of this first process (minimized by the
+// shortcut) closes at once. Electron is a window program and needs neither on Windows.
+const fromTerminal = (process.platform === 'win32' && !electron) || process.stdout.isTTY || process.stdin.isTTY;
 if (fromTerminal && !flag('--attached') && !flag('--quit') && !flag('--no-window') && !process.env.BEEDAZZLE_NO_DETACH) {
-  const child = spawn(process.execPath, [fileURLToPath(import.meta.url), ...args, '--attached'], { detached: true, stdio: 'ignore', windowsHide: true });
+  const again = electron ? process.argv.slice(1) : [fileURLToPath(import.meta.url), ...args];
+  const child = spawn(process.execPath, [...again, '--attached'], { detached: true, stdio: 'ignore', windowsHide: true });
   child.unref();
   process.exit(0);
 }
 
-const { createAdapter } = await import(process.platform === 'win32' ? './windows.mjs' : './linux.mjs');
-const adapter = createAdapter();
 const dataDir = defaultDataDir();
+mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+
+// One copy per data folder. Electron's own lock hands a second launch's arguments to the running
+// copy, which opens its window or quits; the ui.json check below still finds a copy that started
+// without Electron (development) or before the update. Both Electron calls must come before its
+// ready event, so nothing above them waits.
+const AUMID = 'app.beedazzle.BeeDazzle';
+const early = [];
+let fromSecond = argv => early.push(argv);
+if (electron) {
+  const { app } = electron;
+  app.setName('BeeDazzle');
+  app.setPath('userData', path.join(dataDir, 'window')); // Chromium's own files (cache, page storage)
+  if (!app.requestSingleInstanceLock({ args })) process.exit(0);
+  app.on('second-instance', (event, argv, cwd, data) => fromSecond(Array.isArray(data?.args) ? data.args : argv));
+  app.on('window-all-closed', () => {}); // closing the window leaves BeeDazzle running; Quit is in the tray and Settings
+  // Windows groups taskbar buttons, pins and notifications by this id; the Start menu shortcut
+  // gets the same one below, so a pinned BeeDazzle and its running window share one button.
+  if (process.platform === 'win32') app.setAppUserModelId(AUMID);
+}
+
+// Electron points CHROME_DESKTOP at BeeDazzle's menu entry; the apps BeeDazzle starts (Chrome among
+// them) must not inherit it.
+const childEnv = { ...process.env };
+if (electron) delete childEnv.CHROME_DESKTOP;
+const { createAdapter } = await import(process.platform === 'win32' ? './windows.mjs' : './linux.mjs');
+const adapter = createAdapter({ env: childEnv });
 const uiFile = path.join(dataDir, 'ui.json'), lockFile = path.join(dataDir, 'shell.lock');
-await fs.mkdir(dataDir, { recursive: true, mode: 0o700 });
 
 async function running() {
   try {
@@ -73,12 +120,12 @@ if (flag('--quit')) {
   process.exit(0);
 }
 if (existing) {
-  if (!flag('--background') && !flag('--no-window')) await existing.call('/api/open').catch(() => die('BeeDazzle is running but did not answer. Quit it and try again.'));
+  if (!headless) await existing.call('/api/open').catch(() => die('BeeDazzle is running but did not answer. Quit it and try again.'));
   process.exit(0);
 }
 const locked = await lock();
 if (locked !== true) {
-  if (!flag('--background') && !flag('--no-window')) await locked.call('/api/open').catch(() => {});
+  if (!headless) await locked.call('/api/open').catch(() => {});
   process.exit(0);
 }
 
@@ -87,24 +134,61 @@ const unixLauncher = path.join(bundleDir, 'BeeDazzle');
 const hostScript = fileURLToPath(import.meta.url);
 const launcher = process.platform === 'linux' && await fs.access(unixLauncher).then(() => true, () => false)
   ? { command: unixLauncher, args: ['--background'], icon: path.join(bundleDir, 'beedazzle.png') }
-  : { command: process.execPath, args: [hostScript, '--background'] };
+  : electron && !process.defaultApp ? { command: process.execPath, args: ['--background'] }
+  : { command: process.execPath, args: [electron ? process.argv[1] : hostScript, '--background'] };
 
-let ui;
-const shell = new Shell({ adapter, desktopDir, bundleDir, dataDir, launcher, onQuit: async () => {
+const exists = file => fs.access(file).then(() => true, () => false);
+const png = await exists(path.join(bundleDir, 'beedazzle.png')) ? path.join(bundleDir, 'beedazzle.png') : path.join(desktopDir, 'assets/BeeDazzle.png');
+const ico = path.join(bundleDir, 'beedazzle.ico');
+const windowIcon = process.platform === 'win32' && await exists(ico) ? ico : png;
+
+let ui, appWindow;
+// The companion runs on the same binary: Electron's is Node with ELECTRON_RUN_AS_NODE=1.
+const companionEnv = electron ? { ...childEnv, ELECTRON_RUN_AS_NODE: '1' } : childEnv;
+const shell = new Shell({ adapter, desktopDir, bundleDir, dataDir, launcher, env: companionEnv, onActivity: event => appWindow?.activity(event), onQuit: async () => {
+  appWindow?.close();
   await ui?.close();
   await fs.rm(uiFile, { force: true }); await fs.rm(lockFile, { force: true });
   process.exit(0);
 } });
-const icon = [path.join(bundleDir, 'beedazzle.png'), path.join(desktopDir, 'assets/BeeDazzle.png')];
 // On Linux the kernel says which account opened each connection to the window server.
 const peerCheck = process.platform === 'linux' ? async socket => await procPeerUid({ address: socket.remoteAddress, port: socket.remotePort }, { address: socket.localAddress, port: socket.localPort }) === process.getuid() : null;
-ui = createUiServer({ shell, uiDir: path.join(here, 'ui'), assets: { icon: await fs.access(icon[0]).then(() => icon[0], () => icon[1]) }, peerCheck });
-shell.openWindow = () => adapter.openWindow(ui.link());
+ui = createUiServer({ shell, uiDir: path.join(here, 'ui'), assets: { icon: png, beeCat: path.join(bundleDir, 'extension/icons/bee-cat.webp') }, peerCheck });
 await ui.listen();
 await fs.writeFile(uiFile + '.tmp', JSON.stringify({ port: ui.port, master: ui.master, pid: process.pid }), { mode: 0o600 });
 await fs.rename(uiFile + '.tmp', uiFile);
 
+// The installer's Start menu shortcut starts this exe; give it the app's id (see AUMID) if it lacks it.
+function tagShortcut(shellApi) {
+  const link = path.join(process.env.APPDATA || '', 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'BeeDazzle.lnk');
+  try {
+    const current = shellApi.readShortcutLink(link);
+    if (path.resolve(current.target).toLowerCase() === process.execPath.toLowerCase() && current.appUserModelId !== AUMID) shellApi.writeShortcutLink(link, 'update', { appUserModelId: AUMID });
+  } catch {} // no shortcut (started from the folder) or not ours: leave it
+}
+
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => shell.quit());
-await shell.start();
-say('ready', { port: ui.port, ...(flag('--no-window') ? { link: ui.link() } : {}) });
-if (!flag('--background') && !flag('--no-window')) await shell.openWindow().catch(e => shell.change({ error: e.message }));
+async function run() {
+  await shell.start();
+  say('ready', { port: ui.port, ...(flag('--no-window') ? { link: ui.link() } : {}) });
+  if (!headless) await shell.openWindow().catch(e => shell.change({ error: e.message }));
+}
+if (electron) {
+  // Electron sends ready only once this module has finished loading, so the window is set up from
+  // its callback; awaiting it up here would never return.
+  electron.app.whenReady().then(async () => {
+    const { createAppWindow } = await import('./window.mjs');
+    appWindow = createAppWindow(electron, { link: () => ui.link(), icon: windowIcon, dataDir, quit: () => shell.quit(), tray: !flag('--no-window') });
+    shell.openWindow = async () => appWindow.open();
+    fromSecond = argv => {
+      if (argv.includes('--quit')) shell.quit();
+      else if (!argv.includes('--background') && !argv.includes('--no-window')) shell.openWindow().catch(e => shell.change({ error: e.message }));
+    };
+    for (const argv of early.splice(0)) fromSecond(argv);
+    if (process.platform === 'win32' && !process.defaultApp) tagShortcut(electron.shell);
+    await run();
+  }).catch(e => die(`BeeDazzle couldn’t start: ${e.message}`));
+} else {
+  shell.openWindow = () => adapter.openWindow(ui.link());
+  await run();
+}

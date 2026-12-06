@@ -84,6 +84,12 @@ export const ACTION_TEXT: Record<string, string> = {
   ip_trusted: 'Marked an IP as known',
   settings_updated: 'Changed alert settings',
   panic: 'Disconnected everything',
+  desktop_linked: 'Linked the BeeDazzle app',
+  desktop_link_denied: 'Denied linking the BeeDazzle app',
+  desktop_unlinked: 'Unlinked a computer',
+  dictation: 'Dictation',
+  'dictation.start': 'Started dictation',
+  'dictation.end': 'Stopped dictation',
 }
 
 export function actionText(action: string | null | undefined): string {

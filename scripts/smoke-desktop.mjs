@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 // Starts an installed BeeDazzle for Linux or Windows headless and checks it end to end, then quits
 // it the way a person does. CI runs it against the installed bundle on each OS.
-//   node scripts/smoke-desktop.mjs <bundle node> <bundle desktop/host/host.mjs>
+//   node scripts/smoke-desktop.mjs <app> [arguments...]
+// <app> is the installed program, started with --no-window (and later --quit) after any arguments
+// given here: BeeDazzle/beedazzle on Linux (it still needs a display server: on a machine without
+// one, run this under xvfb-run), BeeDazzle\BeeDazzle.exe on Windows.
 // It uses a throwaway data folder, needs the companion port 8798 free, and never touches a
 // running BeeDazzle of the person's own (it refuses to start if 8798 answers).
 import fs from 'node:fs/promises';
@@ -12,8 +15,8 @@ import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { companionVersion } from './companion-version.mjs';
 
-const [node, host] = process.argv.slice(2);
-if (!node || !host) { console.error('Usage: node scripts/smoke-desktop.mjs <node> <host.mjs>'); process.exit(2); }
+const [app, ...lead] = process.argv.slice(2);
+if (!app) { console.error('Usage: node scripts/smoke-desktop.mjs <app> [arguments...]'); process.exit(2); }
 const exec = promisify(execFile);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // A race's time limit: it must not keep the script alive once the race is decided.
@@ -25,7 +28,8 @@ const expected = companionVersion(path.resolve(import.meta.dirname, '..'));
 if (await answers('http://127.0.0.1:8798/health')) { console.error('Something already answers on 127.0.0.1:8798; quit BeeDazzle first.'); process.exit(2); }
 const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'beedazzle-smoke-'));
 const env = { ...process.env, BEEDAZZLE_DATA_DIR: dataDir, BEEDAZZLE_NO_DETACH: '1' };
-const child = spawn(node, [host, '--no-window'], { env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+delete env.ELECTRON_RUN_AS_NODE; // the app itself, not Electron's Node mode
+const child = spawn(app, [...lead, '--no-window'], { env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
 let stderr = '';
 child.stderr.on('data', (b) => { stderr = (stderr + b).slice(-4000); });
 const exited = new Promise((resolve) => child.once('exit', (code) => resolve(code)));
@@ -33,8 +37,8 @@ const exited = new Promise((resolve) => child.once('exit', (code) => resolve(cod
 try {
   const ready = await Promise.race([
     new Promise((resolve, reject) => readline.createInterface({ input: child.stdout }).once('line', (line) => { try { resolve(JSON.parse(line)); } catch (e) { reject(e); } })),
-    exited.then((code) => { throw new Error(`host exited early (${code}): ${stderr}`); }),
-    limit(30000).then(() => { throw new Error(`host did not start: ${stderr}`); }),
+    exited.then((code) => { throw new Error(`the app exited early (${code}): ${stderr}`); }),
+    limit(30000).then(() => { throw new Error(`the app did not start: ${stderr}`); }),
   ]);
   check(ready.type === 'ready' && Number.isInteger(ready.port) && typeof ready.link === 'string', 'the shell reports ready with a window link');
   const base = `http://127.0.0.1:${ready.port}`;
@@ -76,10 +80,10 @@ try {
   check(created.status === 200, 'creates an agent connection');
   check((await post('/api/command', { type: 'open-link', link: 'https://example.com/' }, auth)).status === 400, 'refuses to open arbitrary links');
 
-  const again = await exec(node, [host, '--no-window'], { env, timeout: 20000, windowsHide: true });
+  const again = await exec(app, [...lead, '--no-window'], { env, timeout: 20000, windowsHide: true });
   check(!again.stdout.includes('"ready"'), 'a second start hands over to the running copy');
 
-  await exec(node, [host, '--quit'], { env, timeout: 20000, windowsHide: true });
+  await exec(app, [...lead, '--quit'], { env, timeout: 20000, windowsHide: true });
   const code2 = await Promise.race([exited, limit(15000).then(() => 'timeout')]);
   check(code2 === 0, 'quits cleanly when asked');
   let gone = false;
@@ -94,9 +98,9 @@ try {
 } finally {
   if (child.exitCode === null) {
     // Ask it to stop; tell the person if it would not.
-    await exec(node, [host, '--quit'], { env, timeout: 20000, windowsHide: true }).catch(() => {});
+    await exec(app, [...lead, '--quit'], { env, timeout: 20000, windowsHide: true }).catch(() => {});
     await Promise.race([exited, limit(10000)]);
-    if (child.exitCode === null) { console.error('The shell did not quit.'); process.exitCode = 1; }
+    if (child.exitCode === null) { console.error('The app did not quit.'); process.exitCode = 1; }
   }
   await fs.rm(dataDir, { recursive: true, force: true }).catch(() => {});
 }

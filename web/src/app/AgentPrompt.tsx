@@ -85,7 +85,7 @@ export function AgentPrompt({ name, onCreated }: { name?: string; onCreated?: (t
           <Icon name="copy" size={14} />
           {busy ? 'Creating token…' : 'Copy setup prompt'}
         </button>
-        <span className="prompt-start-hint">Creates a token with every permission. You can narrow or revoke it later in Security.</span>
+        <span className="prompt-start-hint">Creates a token with every permission. Revoke it any time in Security.</span>
         {error ? (
           <p className="error-text" role="alert">
             {error}

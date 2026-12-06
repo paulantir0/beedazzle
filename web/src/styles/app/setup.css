@@ -312,38 +312,64 @@
   white-space: nowrap;
 }
 
-/* ---- a crew sprite (components/Clawd.tsx) ---- */
+/* ---- the bee-cat (components/BeeCat.tsx) ---- */
 
-.clawd {
+.bee-cat-mini {
   display: inline-block;
-  width: var(--s);
-  height: var(--s);
-  background-repeat: no-repeat;
-  background-size: calc(var(--s) * 12) calc(var(--s) * 6);
-  background-position: 0 calc(var(--s) * var(--row) * -1);
-  animation: clawd-play 1s steps(12) infinite;
+  object-fit: contain;
+  transform-origin: 50% 85%;
+  animation: bee-cat-float 4s ease-in-out infinite;
 }
 
-.clawd-cheer {
-  animation-iteration-count: 2;
+.bee-cat-look {
+  animation: bee-cat-look 3.2s ease-in-out infinite;
 }
 
-@keyframes clawd-play {
-  from {
-    background-position-x: 0;
+.bee-cat-wave {
+  animation: bee-cat-wave 1.2s ease-in-out infinite;
+}
+
+.bee-cat-cheer {
+  animation: bee-cat-cheer 0.5s ease-out 3, bee-cat-float 4s ease-in-out 1.5s infinite;
+}
+
+@keyframes bee-cat-float {
+  50% {
+    transform: translateY(-4px) rotate(-2deg);
   }
-  to {
-    background-position-x: calc(var(--s) * -12);
+}
+
+@keyframes bee-cat-look {
+  25% {
+    transform: rotate(-7deg);
+  }
+  75% {
+    transform: rotate(6deg);
+  }
+}
+
+@keyframes bee-cat-wave {
+  25% {
+    transform: rotate(-8deg);
+  }
+  75% {
+    transform: rotate(8deg);
+  }
+}
+
+@keyframes bee-cat-cheer {
+  40% {
+    transform: translateY(-8px) scale(1.05);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .clawd,
+  .bee-cat-mini,
   .live-dot {
     animation: none !important;
   }
 }
 
-.solo-clawd {
+.solo-bee-cat {
   margin-bottom: var(--space-2);
 }

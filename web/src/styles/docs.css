@@ -209,7 +209,14 @@
 }
 
 .docs-sec + .docs-sec {
-  margin-top: clamp(72px, 12vh, 128px);
+  margin-top: clamp(48px, 8vh, 80px);
+  padding-top: clamp(48px, 8vh, 80px);
+  border-top: 1px solid var(--color-border);
+}
+
+/* One column: everything on one page, nothing behind tabs or a side list. */
+.docs-grid.docs-one {
+  display: block;
 }
 
 .docs-h2,

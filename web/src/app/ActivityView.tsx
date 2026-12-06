@@ -123,7 +123,7 @@ export function ActivityView() {
             }
           />
         ) : !events?.length ? (
-          <Empty title={kind ? `No ${label.toLowerCase()} activity yet.` : 'No activity yet.'} hint="Sign-ins, agent actions, browsers and mods show up here as they happen." />
+          <Empty title={kind ? `No ${label.toLowerCase()} activity yet.` : 'No activity yet.'} />
         ) : (
           <>
             <ActivityList events={events} />
@@ -133,7 +133,7 @@ export function ActivityView() {
                   {loadingOlder ? 'Loading…' : 'Load older'}
                 </button>
               ) : (
-                <span className="muted">That's everything.</span>
+                <span className="muted">No older activity.</span>
               )}
               {olderError ? (
                 <span className="error-text" role="alert">

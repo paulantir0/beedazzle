@@ -51,10 +51,12 @@ try {
         }
       }
     }
-    # node.exe processes of BeeDazzle: the installed copy (shell and companion) or any other copy's shell.
-    function Get-BeeDazzleProcess([string]$NodeExe) {
-      @(Get-CimInstance -ClassName Win32_Process -Filter "Name = 'node.exe'" -ErrorAction SilentlyContinue | Where-Object {
-        ($_.ExecutablePath -and $_.ExecutablePath -ieq $NodeExe) -or ($_.CommandLine -and $_.CommandLine -match '[\\/]desktop[\\/]host[\\/]host\.mjs')
+    # Processes of BeeDazzle: the installed BeeDazzle.exe (the app, Electron's helper processes and
+    # the companion all run it), or an older copy's node.exe (the installed one, or any copy's shell).
+    function Get-BeeDazzleProcess([string]$AppExe, [string]$NodeExe) {
+      @(Get-CimInstance -ClassName Win32_Process -Filter "Name = 'BeeDazzle.exe' OR Name = 'node.exe'" -ErrorAction SilentlyContinue | Where-Object {
+        ($_.ExecutablePath -and ($_.ExecutablePath -ieq $AppExe -or $_.ExecutablePath -ieq $NodeExe)) -or
+        ($_.Name -ieq 'node.exe' -and $_.CommandLine -and $_.CommandLine -match '[\\/]desktop[\\/]host[\\/]host\.mjs')
       })
     }
 
@@ -78,6 +80,8 @@ try {
     }
     $Destination = Resolve-UserPath $Destination
     $installDir = [IO.Path]::Combine($Destination, 'BeeDazzle')
+    $appExe = [IO.Path]::Combine($installDir, 'BeeDazzle.exe')
+    # An installed copy from before BeeDazzle.exe: node.exe running desktop\host\host.mjs.
     $nodeExe = [IO.Path]::Combine($installDir, 'node.exe')
     $hostMjs = [IO.Path]::Combine($installDir, 'desktop\host\host.mjs')
 
@@ -125,23 +129,30 @@ try {
         }
       } finally { $zip.Dispose() }
 
-      $running = Get-BeeDazzleProcess $nodeExe
-      # An agent app's MCP proxy (node.exe desktop\mcp-stdio.mjs) holds node.exe open, so the folder
-      # cannot be replaced under it. Say so before anything is stopped.
+      $running = Get-BeeDazzleProcess $appExe $nodeExe
+      # An agent app's MCP proxy (BeeDazzle.exe, or an older node.exe, running desktop\mcp-stdio.mjs)
+      # holds the program open, so the folder cannot be replaced under it. Say so before anything is stopped.
       if (@($running | Where-Object { $_.CommandLine -and $_.CommandLine -match '[\\/]desktop[\\/]mcp-stdio\.mjs' }).Count -gt 0) {
         throw 'An agent app is connected to BeeDazzle (Claude Desktop, Cursor or another MCP client). Close it, then run this installer again.'
       }
       if ($running.Count -gt 0) {
-        $ours = @($running | Where-Object { $_.ExecutablePath -ieq $nodeExe })
-        if ($ours.Count -gt 0 -and [IO.File]::Exists($hostMjs)) {
-          # The running copy quits normally (it saves and stops the companion); nothing is force-closed.
+        $ours = @($running | Where-Object { $_.ExecutablePath -ieq $appExe -or $_.ExecutablePath -ieq $nodeExe })
+        $quit = $null
+        # The running copy quits normally (it saves and stops the companion); nothing is force-closed.
+        if ($ours.Count -gt 0 -and [IO.File]::Exists($appExe)) {
+          Write-Host 'Asking the running BeeDazzle to quit...'
+          $quit = Start-Process -FilePath $appExe -ArgumentList '--quit' -WorkingDirectory $installDir -WindowStyle Hidden -PassThru
+        } elseif ($ours.Count -gt 0 -and [IO.File]::Exists($nodeExe) -and [IO.File]::Exists($hostMjs)) {
+          # A copy from before BeeDazzle.exe.
           Write-Host 'Asking the running BeeDazzle to quit...'
           $quit = Start-Process -FilePath $nodeExe -ArgumentList @(('"' + $hostMjs + '"'), '--quit') -WorkingDirectory $installDir -WindowStyle Hidden -PassThru
+        }
+        if ($quit) {
           [void]$quit.WaitForExit(15000)
           $deadline = (Get-Date).AddSeconds(10)
-          while ((Get-BeeDazzleProcess $nodeExe).Count -gt 0 -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
+          while ((Get-BeeDazzleProcess $appExe $nodeExe).Count -gt 0 -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
         }
-        if ((Get-BeeDazzleProcess $nodeExe).Count -gt 0) { throw 'BeeDazzle is still running. Quit it from its window, then run this installer again.' }
+        if ((Get-BeeDazzleProcess $appExe $nodeExe).Count -gt 0) { throw 'BeeDazzle is still running. Quit it from its window, then run this installer again.' }
       }
 
       [void][IO.Directory]::CreateDirectory($Destination)
@@ -156,10 +167,10 @@ try {
       $stage = [IO.Path]::Combine($Destination, '.beedazzle-install-' + [guid]::NewGuid().ToString('N'))
       [void][IO.Directory]::CreateDirectory($stage)
       # ZipFile does not copy a downloaded zip's Mark of the Web onto the files it writes (Explorer's
-      # "Extract all" does), so node.exe starts without a SmartScreen prompt and nothing is unblocked here.
+      # "Extract all" does), so BeeDazzle.exe starts without a SmartScreen prompt and nothing is unblocked here.
       [IO.Compression.ZipFile]::ExtractToDirectory($archivePath, $stage)
       $newApp = [IO.Path]::Combine($stage, 'BeeDazzle')
-      foreach ($file in 'node.exe', 'VERSION', 'beedazzle.ico', 'desktop\host\host.mjs', 'desktop\companion.mjs', 'extension\manifest.json') {
+      foreach ($file in 'BeeDazzle.exe', 'VERSION', 'beedazzle.ico', 'resources\app\package.json', 'desktop\host\host.mjs', 'desktop\companion.mjs', 'extension\manifest.json') {
         if (-not [IO.File]::Exists([IO.Path]::Combine($newApp, $file))) { throw 'The archive does not contain a complete BeeDazzle. Your installed copy was not changed.' }
       }
       if ([IO.File]::ReadAllText([IO.Path]::Combine($newApp, 'VERSION')).Trim() -cne $version) { throw 'The archive does not contain the expected BeeDazzle version.' }
@@ -180,11 +191,11 @@ try {
         if ($hadShortcut) { [IO.File]::Copy($shortcut, $previousShortcut) }
         [void][IO.Directory]::CreateDirectory($programs)
         $link = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut)
-        $link.TargetPath = $nodeExe
-        $link.Arguments = '"' + $hostMjs + '"'
+        $link.TargetPath = $appExe
+        $link.Arguments = ''
         $link.WorkingDirectory = $installDir
-        $link.IconLocation = [IO.Path]::Combine($installDir, 'beedazzle.ico') + ',0'
-        $link.WindowStyle = 7 # minimized without focus: the console of the first node.exe only flashes
+        $link.IconLocation = $appExe + ',0'
+        $link.WindowStyle = 1 # a normal window
         $link.Description = 'BeeDazzle'
         $link.Save()
       } catch {
@@ -200,7 +211,7 @@ try {
       if ($backup) { Write-Host "Previous copy kept at $backup" }
       Write-Host 'Start it any time from the Start menu: BeeDazzle.'
       if (-not $NoOpen -and -not $elevated) {
-        Start-Process -FilePath $nodeExe -ArgumentList ('"' + $hostMjs + '"') -WorkingDirectory $installDir -WindowStyle Minimized
+        Start-Process -FilePath $appExe -WorkingDirectory $installDir
       }
     } finally {
       if ($stage -and [IO.Directory]::Exists($stage)) { Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue }

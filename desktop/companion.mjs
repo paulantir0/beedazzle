@@ -5,7 +5,8 @@ import http from 'node:http';
 import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { TOOLS, PORT, secret, equalSecret, allowedOrigin, validHost, Pairing, Relay, NativeMods, rpc, targetOrigin, validateTool } from './core.mjs';
-import { detectAgents, runAgent } from './agents.mjs';
+import { detectAgents, runAgent, validModel, validEffort } from './agents.mjs';
+import { AGENTS, EFFORT_LABELS, modelCatalog, modelChoices, resolveChoice } from './models.mjs';
 import { reconstructionPreset } from './presets.mjs';
 import { InstalledApps } from './installed.mjs';
 import { AgentConnections, connectedRequest, PINNED_TOOLS, pinnedMacTools, CONNECTED_INSTRUCTIONS } from './connected.mjs';
@@ -19,11 +20,15 @@ import { IMAGE_BACKGROUND_TOOL } from './image-background.mjs';
 import { RunProgress } from './progress.mjs';
 import { defaultDataDir } from './paths.mjs';
 import { nativeRequestContext, assertOriginalWindowTool } from './native-policy.mjs';
+import { isGenericApp, GENERIC_CONTEXT } from './generic-apps.mjs';
+import { leaveElectronNode } from './runtime.mjs';
+
+leaveElectronNode();
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const dataDir = defaultDataDir();
 await fs.mkdir(path.join(dataDir, 'jobs'), { recursive: true, mode: 0o700 });
-let state = { mods: {}, history: {}, agent: 'codex' };
+let state = { mods: {}, history: {}, agent: 'codex', models: {}, efforts: {} };
 try { state = { ...state, ...JSON.parse(await fs.readFile(path.join(dataDir, 'state.json'), 'utf8')) }; } catch (e) { if (e.code !== 'ENOENT') throw e; }
 let persistTail = Promise.resolve();
 const persist = () => {
@@ -42,6 +47,15 @@ const browserConnected = () => !!state.browser && Date.now() - browserSeen < 800
 const browser = new BrowserBridge(relay, browserConnected);
 const emitStatus = () => emit('status', { agents: agents.map(({ binary, launcher, ...a }) => a), selectedAgent: state.agent, browserConnected: Date.now() - browserSeen < 8000, busy: !!job, progress: job?.progress?.snapshot() || null });
 const pairing = new Pairing(request => emit('pair', request));
+// The model and thinking level picked for each agent in the extension (state.models, state.efforts).
+// Codex's own list is read again at most once a minute, and whenever the agents are refreshed.
+let catalog = Object.fromEntries(Object.entries(AGENTS).map(([n, a]) => [n, a.models])), catalogAt = 0;
+async function loadCatalog(force) {
+  if (!force && Date.now() - catalogAt < 60000) return;
+  catalogAt = Date.now(); catalog = await modelCatalog();
+}
+const choiceOf = name => resolveChoice(catalog[name], state.models[name], state.efforts[name]);
+const extAgents = () => agents.map(a => ({ name: a.name, label: AGENTS[a.name]?.label || a.name, installed: !!a.installed, ready: !!a.ready, models: modelChoices(catalog[a.name] || []), ...choiceOf(a.name) }));
 function nativeCall(target, name, input) {
   if (target.endsWith(':installed')) return installed.invoke(target, name, input);
   return requestHost('native', { target, name, input });
@@ -71,11 +85,11 @@ async function connectedCall(name, args, connection) {
     const request = requests.claimed(connection.id);
     if (request.app !== args.app) throw new Error('Use the app from this attachment’s claimed request.');
     const { app, ...input } = args;
-    return saveAttachedBackground(app === CHROME_APP ? request.browserTarget : { kind: 'native', key: isMacApp(app) ? app : app + ':installed' }, input, request.attachmentBatch);
+    return saveAttachedBackground(app === CHROME_APP ? request.browserTarget : { kind: 'native', key: isMacApp(app) || isGenericApp(app) ? app : app + ':installed' }, input, request.attachmentBatch);
   }
   if (args.app === CHROME_APP) { const request = requests.claimed(connection.id); if (request.app !== CHROME_APP || !request.browserTarget) throw new Error('Send a Chrome request from its bee toggle first.'); const { app, ...input } = args; return browser.invoke(request.browserTarget, name, input); }
   if (['next_request', 'complete_request'].includes(name)) return requests.invoke(name, args, connection);
-  if (name === 'list_apps') return { content: JSON.stringify([...Object.values(installed.info).filter(a => !isMacApp(a.app)), ...macApps.list().filter(a => a.app !== CHROME_APP).map(a => ({ ...a, renderer: installed.info[a.app] || null })), ...(browserConnected() ? [{ app: CHROME_APP, name: 'Chrome', status: 'ready', capabilities: ['browser_extension'], message: 'Send a request from the Chrome bee toggle, then claim it with next_request.' }] : [])]) };
+  if (name === 'list_apps') return { content: JSON.stringify([...Object.values(installed.info).filter(a => !isMacApp(a.app) && (!isGenericApp(a.app) || a.enabled)), ...macApps.list().filter(a => a.app !== CHROME_APP).map(a => ({ ...a, renderer: installed.info[a.app] || null })), ...(browserConnected() ? [{ app: CHROME_APP, name: 'Chrome', status: 'ready', capabilities: ['browser_extension'], message: 'Send a request from the Chrome bee toggle, then claim it with next_request.' }] : [])]) };
   return engines.invoke(name, args);
 }
 
@@ -88,6 +102,7 @@ async function saveAttachedBackground(target, input, batch) {
     if (!info.engines.dom.connected) throw new Error('Connect this app’s Electron frontend before applying an image background. Native Cocoa surfaces do not support this image tool yet.');
     key += ':installed';
   }
+  if (isGenericApp(key)) key += ':installed';
   const { attachment_id, ...style } = input;
   const image = await attachments.prepareImage(batch, attachment_id);
   return mods.saveImage(key, style, image);
@@ -95,18 +110,18 @@ async function saveAttachedBackground(target, input, batch) {
 
 async function scopedCall(target, name, input) {
   if (target.kind === 'browser') return browser.invoke(target, name, input);
-  if (isMacApp(target.key)) { assertOriginalWindowTool(name); return engines.invoke(name, { ...input, app: target.key }); }
+  if (isMacApp(target.key) || isGenericApp(target.key)) { assertOriginalWindowTool(name); return engines.invoke(name, { ...input, app: target.key }); }
   if (target.key.endsWith(':installed')) return engines.invoke(name, { ...input, app: target.key.replace(/:installed$/, '') });
   validateTool(name, input);
   if (name === 'list_mods') return { content: JSON.stringify(mods.list(target.key)) };
   if (['save_mod', 'toggle_mod', 'delete_mod'].includes(name)) return mods.change(target.key, name, input);
   return nativeCall(target.key, name, input);
 }
-function publish(target, text, error = false) {
+function publish(target, text, error = false, steps) {
   if (target.kind === 'browser') relay.commands.push({ kind: 'reply', text, error });
-  emit('reply', { target: target.displayKey || target.key, text, error });
+  emit('reply', { target: target.displayKey || target.key, text, error, ...(steps ? { steps } : {}) });
 }
-async function ask(target, text, agentName, files = []) {
+async function ask(target, text, agentName, files = [], model, effort) {
   if (job) throw new Error('Finish or cancel the current request first.');
   if (typeof text !== 'string' || !text.trim() || text.length > 8000) throw new Error('Write a request up to 8,000 characters.');
   const agent = agentName ? agents.find(a => a.name === agentName && a.ready) : agents.find(a => a.name === state.agent && a.ready) || agents.find(a => a.ready);
@@ -119,6 +134,7 @@ async function ask(target, text, agentName, files = []) {
       current.progress.stage('Connecting to the Java runtime');
       return injection.attach(app);
     });
+    if (!current.nativeContext && target.kind !== 'browser' && isGenericApp(target.key)) current.nativeContext = GENERIC_CONTEXT;
     if (controller.signal.aborted) throw new Error('Request cancelled.');
     current.attachmentBatch = await attachments.capture(files);
   }
@@ -126,9 +142,9 @@ async function ask(target, text, agentName, files = []) {
   if (controller.signal.aborted) { attachments.release(current.attachmentBatch); if (job === current) job = null; emitStatus(); throw new Error('Request cancelled.'); }
   const history = conversations.get(target.key) || [];
   const prompt = `Target: ${JSON.stringify(target)}\nRecent requests and replies: ${JSON.stringify(history)}\n${target.kind === 'browser' ? BROWSER_INSTRUCTIONS : ''}\n${current.nativeContext ? JSON.stringify(current.nativeContext) : ''}\nUser request: ${text}\nAttached files: ${JSON.stringify(attachments.list(current.attachmentBatch))}`;
-  runAgent(agent, { url: `http://127.0.0.1:${PORT}/mcp`, token, prompt, jobsDir: path.join(dataDir, 'jobs'), signal: controller.signal, onProgress: phase => { if (job === current) current.progress.stage(phase); } }).then(reply => {
-    conversations.set(target.key, [...history, { request: text, reply }].slice(-4)); publish(target, reply);
-  }, e => publish(target, e.message, true)).finally(() => { attachments.release(current.attachmentBatch); if (job === current) job = null; emitStatus(); });
+  runAgent(agent, { url: `http://127.0.0.1:${PORT}/mcp`, token, prompt, jobsDir: path.join(dataDir, 'jobs'), signal: controller.signal, ...(validModel(model) ? { model } : {}), ...(validEffort(effort) ? { effort } : {}), onProgress: phase => { if (job === current) current.progress.stage(phase); } }).then(reply => {
+    conversations.set(target.key, [...history, { request: text, reply }].slice(-4)); publish(target, reply, false, current.progress.steps());
+  }, e => publish(target, e.message, true, current.progress.steps())).finally(() => { attachments.release(current.attachmentBatch); if (job === current) job = null; emitStatus(); });
 }
 
 async function readJSON(req) {
@@ -142,10 +158,6 @@ const server = http.createServer(async (req, res) => {
   if (!validHost(req.headers.host) || !allowedOrigin(origin)) return json(res, 403, { error: 'Local companion access only.' });
   try {
     const url = new URL(req.url, `http://127.0.0.1:${PORT}`);
-    if (url.pathname === '/demo' && req.method === 'GET') {
-      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'none'" });
-      return res.end(await fs.readFile(path.join(root, 'web/browser-demo.html')));
-    }
     if (url.pathname === '/health' && req.method === 'GET') return json(res, 200, { name: 'BeeDazzle', version: '0.15.5' });
     if (url.pathname === '/agent/mcp') {
       const response = await connectedRequest({ method: req.method, host: req.headers.host, origin, authorization: req.headers.authorization, protocol: req.headers['mcp-protocol-version'], message: req.method === 'POST' ? await readJSON(req) : undefined }, connections, async (name, args, connection) => {
@@ -174,12 +186,12 @@ const server = http.createServer(async (req, res) => {
         if (ATTACHMENT_TOOLS.some(t => t.name === name)) return attachments.invoke(active.attachmentBatch, name, args);
         if (name === IMAGE_BACKGROUND_TOOL.name) return saveAttachedBackground(active.target, args, active.attachmentBatch);
         return scopedCall(active.target, name, args);
-      }), isMacApp(active.target.key) ? { tools: pinnedMacTools(active.nativeContext?.runtime), instructions: active.nativeContext?.runtime === 'jvm' ? active.nativeContext.instructions + ' ' + ATTACHMENT_INSTRUCTIONS : CONNECTED_INSTRUCTIONS } : active.target.key.endsWith(':installed') ? { tools: PINNED_TOOLS, instructions: CONNECTED_INSTRUCTIONS } : { tools: [...TOOLS, ...ATTACHMENT_TOOLS, ...(active.target.kind === 'browser' ? [] : [IMAGE_BACKGROUND_TOOL])], instructions: ATTACHMENT_INSTRUCTIONS });
+      }, args), isMacApp(active.target.key) ? { tools: pinnedMacTools(active.nativeContext?.runtime), instructions: active.nativeContext?.runtime === 'jvm' ? active.nativeContext.instructions + ' ' + ATTACHMENT_INSTRUCTIONS : CONNECTED_INSTRUCTIONS } : isGenericApp(active.target.key) || active.target.key.endsWith(':installed') ? { tools: PINNED_TOOLS, instructions: CONNECTED_INSTRUCTIONS } : { tools: [...TOOLS, ...ATTACHMENT_TOOLS, ...(active.target.kind === 'browser' ? [] : [IMAGE_BACKGROUND_TOOL])], instructions: ATTACHMENT_INSTRUCTIONS });
       return json(res, result ? 200 : 202, result);
     }
     if (!extensionOrigin || extensionOrigin !== state.browser?.origin || !equalSecret(req.headers.authorization, `Bearer ${state.browser?.token}`)) return json(res, 401, { error: 'Pair the extension with BeeDazzle.' });
     browserSeen = Date.now();
-    if (url.pathname === '/ext/poll' && req.method === 'GET') return json(res, 200, { commands: relay.poll(), busy: !!job, agentReady: agents.some(a => a.ready), agent: state.agent });
+    if (url.pathname === '/ext/poll' && req.method === 'GET') { await loadCatalog(); return json(res, 200, { commands: relay.poll(), busy: !!job, agentReady: agents.some(a => a.ready), agent: state.agent, agents: extAgents() }); }
     if (req.method !== 'POST') return json(res, 405, { error: 'POST required.' });
     const body = await readJSON(req);
     if (url.pathname === '/ext/result') { relay.result(body.id, body.result); return json(res, 200, { ok: true }); }
@@ -187,8 +199,28 @@ const server = http.createServer(async (req, res) => {
       if (!Number.isInteger(body.tab_id)) throw new Error('Choose a browser tab first.');
       const origin = targetOrigin(body.url);
       if (origin === 'null') throw new Error('The companion currently supports HTTP and HTTPS websites.');
-      await ask({ kind: 'browser', key: `browser:${body.tab_id}:${origin}`, tabId: body.tab_id, origin, title: String(body.title || '').slice(0, 200) }, body.text);
+      // The agent picked in the extension, with the model and thinking level picked for it there.
+      const agent = agents.find(a => a.name === state.agent && a.ready) || agents.find(a => a.ready), choice = agent ? choiceOf(agent.name) : {};
+      await ask({ kind: 'browser', key: `browser:${body.tab_id}:${origin}`, tabId: body.tab_id, origin, title: String(body.title || '').slice(0, 200) }, body.text, agent?.name, [], choice.model, choice.effort);
       return json(res, 200, { ok: true });
+    }
+    // The extension's agent picker: the agent is the same choice as the app's own; the model and thinking
+    // level (both optional) are kept per agent for requests from the extension.
+    if (url.pathname === '/ext/agent') {
+      if (!agents.some(a => a.name === body.name && a.ready)) throw new Error('That agent isn’t signed in on this computer.');
+      const label = AGENTS[body.name]?.label || 'This agent', models = catalog[body.name] || [];
+      if (body.model !== undefined && (typeof body.model !== 'string' || !models.some(m => m.id === body.model))) throw new Error(`${label} can’t use that model. Choose one from the list.`);
+      const model = body.model ?? choiceOf(body.name).model, chosen = models.find(m => m.id === model);
+      if (body.effort !== undefined) {
+        if (typeof body.effort !== 'string' || !Object.hasOwn(EFFORT_LABELS, body.effort)) throw new Error('That isn’t a thinking level. Choose one from the list.');
+        if (!chosen?.efforts.includes(body.effort)) throw new Error(chosen?.efforts.length ? `${chosen.label} can’t think at the ${EFFORT_LABELS[body.effort]} level. Choose one from the list.` : `${chosen?.label || 'This model'} has no thinking levels to choose from.`);
+      }
+      state.agent = body.name;
+      // A level is kept even when the next model lacks it, so switching back restores it.
+      if (body.model !== undefined) state.models = { ...state.models, [body.name]: body.model };
+      if (body.effort !== undefined) state.efforts = { ...state.efforts, [body.name]: body.effort };
+      await persist(); emitStatus();
+      return json(res, 200, { ok: true, agent: state.agent, ...choiceOf(state.agent) });
     }
     if (url.pathname === '/ext/cancel') { if (job?.target.kind === 'browser') job.controller.abort(); return json(res, 200, { ok: true }); }
     return json(res, 404, { error: 'Not found.' });
@@ -216,22 +248,22 @@ lines.on('line', async line => {
       return;
     }
     if (m.type === 'approve-pair') { state.browser = pairing.approve(m.id); await persist(); emit('paired'); }
-    else if (m.type === 'create-connection') emit('agent-export', await connections.create(m.name, m.macos ? ['discord', 'notion', 'macos'] : ['discord', 'notion']));
+    else if (m.type === 'create-connection') emit('agent-export', await connections.create(m.name, [...(m.macos ? ['discord', 'notion', 'macos'] : ['discord', 'notion']), ...(m.apps === true ? ['apps'] : [])]));
     else if (m.type === 'export-connection') emit('agent-export', await connections.export(m.id));
     else if (m.type === 'revoke-connection') { await connections.revoke(m.id); requests.revoke(m.id); }
     else if (m.type === 'connections') connections.status();
-    else if (m.type === 'agents') { agents = await detectAgents(); if (!agents.some(a => a.name === state.agent && a.ready)) state.agent = agents.find(a => a.ready)?.name || 'codex'; emitStatus(); }
+    else if (m.type === 'agents') { agents = await detectAgents(); await loadCatalog(true); if (!agents.some(a => a.name === state.agent && a.ready)) state.agent = agents.find(a => a.ready)?.name || 'codex'; emitStatus(); }
     else if (m.type === 'select-agent') { if (!['codex', 'claude'].includes(m.name)) throw new Error('Unknown agent.'); state.agent = m.name; await persist(); emitStatus(); }
-    else if (m.type === 'ask-browser') { await ask(await browser.resolve(m.browser), m.text, m.agent, m.files); if (m.requestID) emit('request-result', { id: m.requestID }); }
+    else if (m.type === 'ask-browser') { await ask(await browser.resolve(m.browser), m.text, m.agent, m.files, m.model, m.effort); if (m.requestID) emit('request-result', { id: m.requestID }); }
     else if (m.type === 'undo-browser') { const target = await browser.resolve(m.browser), result = await browser.invoke(target, 'undo', {}); if (result.isError) throw new Error(result.content); emit('reply', { target: CHROME_APP, text: result.content }); }
-    else if (m.type === 'ask') { requireBrowserExtension(m.target); assertTarget(m.target); await ask({ kind: 'native', key: m.target }, m.text, m.agent, m.files); if (m.requestID) emit('request-result', { id: m.requestID }); }
+    else if (m.type === 'ask') { requireBrowserExtension(m.target); assertTarget(m.target); await ask({ kind: 'native', key: m.target }, m.text, m.agent, m.files, m.model, m.effort); if (m.requestID) emit('request-result', { id: m.requestID }); }
     else if (m.type === 'queue-request') {
       requireBrowserExtension(m.target, { allowChrome: true });
       const browserTarget = m.target === CHROME_APP ? await browser.resolve(m.target) : null;
       if (!browserTarget) assertTarget(m.target);
       await nativeRequestContext(browserTarget || { kind: 'native', key: m.target }, app => engines.discover(app), app => injection.attach(app));
       const batch = await attachments.capture(m.files);
-      try { if (!browserTarget) assertTarget(m.target); requests.enqueue(m.connection, isMacApp(m.target) ? m.target : m.target.split(':')[0], m.text, m.target, attachments.list(batch), batch, browserTarget); }
+      try { if (!browserTarget) assertTarget(m.target); requests.enqueue(m.connection, isMacApp(m.target) || isGenericApp(m.target) ? m.target : m.target.split(':')[0], m.text, m.target, attachments.list(batch), batch, browserTarget); }
       catch (e) { attachments.release(batch); throw e; }
       if (m.requestID) emit('request-result', { id: m.requestID });
     }
@@ -251,17 +283,20 @@ lines.on('line', async line => {
       assertOriginalWindowTool('save_panel');
       emit('reply', { target: m.app, text: 'Your sample notes panel is ready. Save a note, switch apps, then come back. Undo removes the panel.' });
     }
-    else if (m.type === 'enable-app') { if (job) throw new Error('Finish or cancel your agent request first.'); await installed.enable(m.app); }
+    else if (m.type === 'enable-app') { if (job) throw new Error('Finish or cancel your agent request first.'); await installed.enable(m.app, { name: m.name }); }
     else if (m.type === 'disable-app') { if (job) throw new Error('Finish or cancel your agent request first.'); await installed.disable(m.app); }
     else if (m.type === 'refresh-apps') { await installed.refresh(); }
-    else if (m.type === 'loaded') { assertTarget(m.target); const r = await mods.reapply(m.target); if (r.isError) emit('error', { text: r.content }); }
-    else if (m.type === 'undo') { assertTarget(m.target); await mods.undo(m.target); emit('reply', { target: m.target, text: 'Undid the last change.' }); }
-    else if (m.type === 'preset') { assertTarget(m.target); await mods.change(m.target, 'save_mod', preset(m.target, m.name)); emit('reply', { target: m.target, text: 'Applied. Use Undo to restore the previous interface.' }); }
-    else if (m.type === 'reset') { assertTarget(m.target); await mods.reset(m.target); emit('reply', { target: m.target, text: 'Restored the original interface. Undo can bring your changes back.' }); }
+    else if (m.type === 'loaded') { assertDemoTarget(m.target); const r = await mods.reapply(m.target); if (r.isError) emit('error', { text: r.content }); }
+    else if (m.type === 'undo') { assertTarget(m.target); await mods.undo(modsTarget(m.target)); emit('reply', { target: m.target, text: 'Undid the last change.' }); }
+    else if (m.type === 'preset') { assertDemoTarget(m.target); await mods.change(m.target, 'save_mod', preset(m.target, m.name)); emit('reply', { target: m.target, text: 'Applied. Use Undo to restore the previous interface.' }); }
+    else if (m.type === 'reset') { assertTarget(m.target); await mods.reset(modsTarget(m.target)); emit('reply', { target: m.target, text: 'Restored the original interface. Undo can bring your changes back.' }); }
     else if (m.type === 'cancel') job?.controller.abort();
   } catch (e) { if (e.code === 'browser_setup_required') emit('browser-setup', { bundle: e.app.slice(4) }); if (m?.requestID) emit('request-result', { id: m.requestID, error: e.message }); else emit('error', { text: e.message }); }
 });
-function assertTarget(target) { if (isMacApp(target)) return macApps.assert(target); if (!/^(notion|discord):(demo|installed)$/.test(target)) throw new Error('Unknown app target.'); }
+// app:<slug> targets (Linux/Windows, enabled) keep their mods under app:<slug>:installed, like mac: apps.
+function assertTarget(target) { if (isMacApp(target)) return macApps.assert(target); if (isGenericApp(target)) return engines.assert(target); if (!/^(notion|discord):(demo|installed)$/.test(target)) throw new Error('Unknown app target.'); }
+function assertDemoTarget(target) { if (isGenericApp(target)) throw new Error('Presets and the local demo are for Discord and Notion.'); assertTarget(target); }
+function modsTarget(target) { return isGenericApp(target) ? target + ':installed' : target; }
 function preset(target, name) {
   if (name === 'reconstruct') return reconstructionPreset(target);
   const notion = target.startsWith('notion:');
@@ -279,5 +314,5 @@ async function monitorApps() {
   if (!stopping) setTimeout(monitorApps, 2000).unref();
 }
 void monitorApps();
-agents = await detectAgents(); if (!agents.some(a => a.name === state.agent && a.ready)) state.agent = agents.find(a => a.ready)?.name || 'codex'; emitStatus();
+agents = await detectAgents(); await loadCatalog(true); if (!agents.some(a => a.name === state.agent && a.ready)) state.agent = agents.find(a => a.ready)?.name || 'codex'; emitStatus();
 setInterval(emitStatus, 5000).unref();

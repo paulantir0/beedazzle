@@ -1,5 +1,5 @@
-// Agent tokens (ta_agent_), browser tokens (ta_browser_) and OAuth access tokens (ta_oauth_):
-// creating, resolving a bearer token to its owner, and revoking.
+// Agent tokens (ta_agent_), browser tokens (ta_browser_), desktop tokens (ta_desktop_) and OAuth
+// access tokens (ta_oauth_): creating, resolving a bearer token to its owner, and revoking.
 import { config, LIMITS } from './config.js';
 import { fail } from './http.js';
 import { clip, newId, newSecret, now, sha256 } from './util.js';
@@ -13,6 +13,15 @@ export const SCOPES = {
   sensitive: 'Read cookies',
 };
 export const ALL_SCOPES = Object.keys(SCOPES);
+
+// Kinds of rows in the tokens table: the secret's prefix, the id prefix, the default name, and the
+// fixed permissions (agents choose theirs). A desktop token is the BeeDazzle app on a computer and
+// can only use dictation; a browser token can only hold the relay connection.
+const KINDS = {
+  agent: { secret: 'ta_agent', id: 'tok', name: 'Agent' },
+  browser: { secret: 'ta_browser', id: 'brw', name: 'Chrome', scopes: [] },
+  desktop: { secret: 'ta_desktop', id: 'dsk', name: 'BeeDazzle app', scopes: ['dictation'] },
+};
 
 export function cleanScopes(scopes) {
   if (scopes == null) return ALL_SCOPES;
@@ -63,23 +72,25 @@ export function createTokens({ h, sec }) {
   function create(userId, { kind, name, scopes, ip, ua }) {
     const count = h.get('SELECT COUNT(*) AS n FROM tokens WHERE user_id = ? AND revoked_at IS NULL', userId).n;
     if (count >= LIMITS.maxTokensPerUser) fail(400, 'too_many_tokens', 'You have too many active tokens. Revoke some first.');
-    const secret = newSecret(kind === 'browser' ? 'ta_browser' : 'ta_agent');
-    const id = newId(kind === 'browser' ? 'brw' : 'tok');
-    const clean = kind === 'browser' ? [] : cleanScopes(scopes);
+    const k = Object.hasOwn(KINDS, kind) ? KINDS[kind] : fail(500, 'server_error', 'Unknown token kind.');
+    const secret = newSecret(k.secret);
+    const id = newId(k.id);
+    const clean = k.scopes ?? cleanScopes(scopes);
     if (kind === 'agent' && !clean.length) fail(400, 'no_scopes', 'Pick at least one permission.');
-    name = clip(String(name ?? '').trim(), 60) || (kind === 'browser' ? 'Chrome' : 'Agent');
+    name = clip(String(name ?? '').trim(), 60) || k.name;
     h.run(`INSERT INTO tokens (id, user_id, kind, name, prefix, token_hash, scopes, user_agent, created_at, created_ip)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, userId, kind, name, secret.slice(0, kind === 'browser' ? 15 : 13),
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, userId, kind, name, secret.slice(0, k.secret.length + 5),
       sha256(secret), JSON.stringify(clean), clip(ua, 300), now(), ip);
     return { id, secret, name, scopes: clean };
   }
 
-  // Resolve a bearer token to { userId, actor, scopes } or null. Updates last-used (at most once a
-  // minute, or whenever the address changes) and runs new-address tracking.
+  // Resolve a bearer token to { userId, actor, scopes, kind } or null. Updates last-used (at most once
+  // a minute, or whenever the address changes) and runs new-address tracking. Callers must check
+  // `kind`: each endpoint accepts only its own kinds.
   function resolve(secret, ip, ua, action) {
     if (typeof secret !== 'string' || secret.length > 200) return null;
     const t = now();
-    if (secret.startsWith('ta_agent_') || secret.startsWith('ta_browser_')) {
+    if (secret.startsWith('ta_agent_') || secret.startsWith('ta_browser_') || secret.startsWith('ta_desktop_')) {
       const row = h.get('SELECT * FROM tokens WHERE token_hash = ?', sha256(secret));
       if (!row || row.revoked_at) return null;
       if (!row.last_used_at || t - row.last_used_at > 60_000 || row.last_ip !== ip) {

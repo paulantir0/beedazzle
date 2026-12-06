@@ -9,6 +9,7 @@ import { MAPPING_TOOLS, MAPPING_INSTRUCTIONS } from './mappings.mjs';
 import { ATTACHMENT_TOOLS, ATTACHMENT_INSTRUCTIONS } from './attachments.mjs';
 import { IMAGE_BACKGROUND_TOOL, IMAGE_BACKGROUND_INSTRUCTIONS } from './image-background.mjs';
 import { OVERLAY_TOOLS } from './native-policy.mjs';
+import { nodeEnv } from './runtime.mjs';
 
 export const AGENT_URL = `http://127.0.0.1:${PORT}/agent/mcp`;
 const string = { type: 'string' }, windowID = { window_id: string }, world = { type: 'string', enum: ['isolated', 'main'] };
@@ -82,7 +83,7 @@ export class AgentConnections {
   credentialPath(id) { if (!/^[\w-]{1,80}$/.test(id)) throw new Error('Invalid connection.'); return path.join(this.dir, 'connections', id + '.json'); }
   create(name, apps = ['discord', 'notion']) { return this.serial(async () => {
     if (typeof name !== 'string' || !name.trim() || name.length > 80) throw new Error('Name this agent connection (up to 80 characters).');
-    if (!Array.isArray(apps) || !apps.length || apps.some(a => !['discord', 'notion', 'macos'].includes(a))) throw new Error('Unknown app access.');
+    if (!Array.isArray(apps) || !apps.length || apps.some(a => !['discord', 'notion', 'macos', 'apps'].includes(a))) throw new Error('Unknown app access.');
     if (this.records.filter(r => !r.revoked).length >= 20) throw new Error('Revoke an unused connection first.');
     const token = secret(), id = randomUUID(), record = { id, name: name.trim(), apps: [...new Set(apps)], createdAt: Date.now(), tokenHash: digest(token), revoked: false };
     await fs.writeFile(this.credentialPath(id), JSON.stringify({ token, url: AGENT_URL }), { mode: 0o600, flag: 'wx' });
@@ -102,9 +103,10 @@ export class AgentConnections {
   async export(id) {
     const record = this.active(id), credential = JSON.parse(await fs.readFile(this.credentialPath(id), 'utf8'));
     const proxy = fileURLToPath(new URL('./mcp-stdio.mjs', import.meta.url));
-    const config = { mcpServers: { beedazzle: { command: process.execPath, args: [proxy, '--connection', id, '--data-dir', this.dir] } } };
+    const env = nodeEnv();
+    const config = { mcpServers: { beedazzle: { command: process.execPath, args: [proxy, '--connection', id, '--data-dir', this.dir], ...(Object.keys(env).length ? { env } : {}) } } };
     return { id, name: record.name, config: JSON.stringify(config, null, 2), url: AGENT_URL, token: credential.token,
-      setup: `Connect this local MCP server to your agent. Keep BeeDazzle running.\n\n${JSON.stringify(config, null, 2)}\n\nScope: ${record.apps.join(', ')}. Use list_apps and read each app’s capabilities. Discord/Notion support save_mod for persistent CSS/JS reconstruction. For unfamiliar mac:<bundleID> apps call discover_app; use the shared DOM or Accessibility engine it reports. Inspect, generate stable named control bindings, save_mapping, then verify_mapping. Panels use BeeDazzle.read/run to resolve saved mappings after restarts. To handle my floating side-toggle requests, watch next_request while this agent session is active, act on the returned app and text, and call complete_request with the result. Empty queue returns null; do not busy-loop. MCP cannot start an idle agent. Only perform account actions I ask for. If your client needs another config format, keep the same executable and arguments. Hosted agents need an authenticated relay to reach this computer; localhost is not remotely accessible.` };
+      setup: `Connect this local MCP server to your agent. Keep BeeDazzle running.\n\n${JSON.stringify(config, null, 2)}\n\nScope: ${record.apps.join(', ')}.${record.apps.includes('apps') ? ' app:<name> targets are desktop apps enabled in BeeDazzle on Linux or Windows; call discover_app, then use the same DOM tools as Discord/Notion.' : ''} Use list_apps and read each app’s capabilities. Discord/Notion support save_mod for persistent CSS/JS reconstruction. For unfamiliar mac:<bundleID> apps call discover_app; use the shared DOM or Accessibility engine it reports. Inspect, generate stable named control bindings, save_mapping, then verify_mapping. Panels use BeeDazzle.read/run to resolve saved mappings after restarts. To handle my floating side-toggle requests, watch next_request while this agent session is active, act on the returned app and text, and call complete_request with the result. Empty queue returns null; do not busy-loop. MCP cannot start an idle agent. Only perform account actions I ask for. If your client needs another config format, keep the same executable, arguments and environment. Hosted agents need an authenticated relay to reach this computer; localhost is not remotely accessible.` };
   }
   revoke(id) { return this.serial(async () => {
     const record = this.active(id); record.revoked = true;

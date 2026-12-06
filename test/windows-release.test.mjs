@@ -1,5 +1,7 @@
-// The Windows bundle, its staging and verification, built on any OS with a fake Node.js zip, plus
-// static checks of the PowerShell installer (it runs for real on the windows-2022 CI runner).
+// The Windows bundle, its staging and verification, built on any OS with a fake Electron zip whose
+// electron.exe is a tiny real PE (made here with resedit, so the icon and version edit runs for
+// real), plus static checks of the PowerShell installer (it runs for real on the windows-2022 CI
+// runner). Needs the root devDependencies (npm ci) for resedit.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -8,21 +10,43 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createHash } from 'node:crypto';
-import { readZip, extractZip, writeZip, safeEntryName, nodePins } from '../scripts/build-windows.mjs';
+import * as ResEdit from 'resedit';
+import { readZip, extractZip, writeZip, safeEntryName, electronPins, brandExe, peCertificate, makeIco, ICON_SIZES } from '../scripts/build-windows.mjs';
 const exec = promisify(execFile);
 const root = path.resolve(import.meta.dirname, '..');
 const sha = (b) => createHash('sha256').update(b).digest('hex');
 const VERSION = '9.8.7';
-const NODE_EXE = Buffer.from('MZ fake node.exe for tests');
-const NODE_LICENSE = 'Node.js is licensed for use as follows: (test fixture)\n';
+const ELECTRON_LICENSE = 'Copyright (c) Electron contributors (test fixture)\n';
 
-// A throwaway checkout: the real scripts and icon artwork, a fixture desktop/ and extension/.
+// A minimal 64-bit Windows program with what electron.exe has: one icon and a version resource.
+function fakeElectronExe() {
+  const pe = ResEdit.NtExecutable.createEmpty(false, false);
+  const res = ResEdit.NtExecutableResource.from(pe);
+  ResEdit.Resource.IconGroupEntry.replaceIconsForResource(res.entries, 1, 1033, [ResEdit.Data.RawIconItem.from(Buffer.from('not really a png'), 16, 16, 32)]);
+  const info = ResEdit.Resource.VersionInfo.createEmpty();
+  info.lang = 1033;
+  info.setFileVersion(45, 6, 1, 0, 1033);
+  info.setStringValues({ lang: 1033, codepage: 1200 }, { CompanyName: 'GitHub, Inc.', FileDescription: 'Electron', OriginalFilename: 'electron.exe', ProductName: 'Electron' });
+  info.outputToResourceEntries(res.entries);
+  res.outputResource(pe);
+  return Buffer.from(pe.generate());
+}
+const ELECTRON_EXE = fakeElectronExe();
+const versionOf = (exe) => {
+  const [info] = ResEdit.Resource.VersionInfo.fromEntries(ResEdit.NtExecutableResource.from(ResEdit.NtExecutable.from(exe)).entries);
+  return { fixed: info.fixedInfo, strings: info.getStringValues({ lang: 1033, codepage: 1200 }) };
+};
+const iconsOf = (exe) => ResEdit.Resource.IconGroupEntry.fromEntries(ResEdit.NtExecutableResource.from(ResEdit.NtExecutable.from(exe)).entries);
+
+// A throwaway checkout: the real scripts and icon artwork, a fixture desktop/ and extension/, and
+// the repository's node_modules (for resedit).
 async function fixture() {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bee-windows-release-'));
   const put = async (rel, data) => { await fs.mkdir(path.dirname(path.join(dir, rel)), { recursive: true }); await fs.writeFile(path.join(dir, rel), data); };
   for (const name of ['build-windows.mjs', 'stage-windows-download.mjs', 'verify-windows-download.mjs', 'companion-version.mjs']) {
     await put(`scripts/${name}`, await fs.readFile(path.join(root, 'scripts', name)));
   }
+  await fs.symlink(path.join(root, 'node_modules'), path.join(dir, 'node_modules'), 'junction');
   await put('desktop/companion.mjs', `json(res, 200, { name: 'BeeDazzle', version: '${VERSION}' });\n`);
   await put('desktop/paths.mjs', 'export {};\n');
   await put('desktop/host/host.mjs', '// shell\n');
@@ -35,19 +59,26 @@ async function fixture() {
   await put('desktop/assets/BeeDazzle.png', await fs.readFile(path.join(root, 'desktop/assets/BeeDazzle.png')));
   await put('extension/manifest.json', '{"manifest_version":3}\n');
   await put('extension/icons/icon-16.png', 'png\n');
-  const nodeZip = writeZip([
-    { name: 'node-v22.13.1-win-x64/LICENSE', data: Buffer.from(NODE_LICENSE) },
-    { name: 'node-v22.13.1-win-x64/node.exe', data: NODE_EXE },
-    { name: 'node-v22.13.1-win-x64/npm.cmd', data: Buffer.from('@echo off\r\n') },
+  const electronZip = writeZip([
+    { name: 'LICENSE', data: Buffer.from(ELECTRON_LICENSE) },
+    { name: 'LICENSES.chromium.html', data: Buffer.from('<p>Chromium notices (test fixture)</p>\n') },
+    { name: 'electron.exe', data: ELECTRON_EXE },
+    { name: 'ffmpeg.dll', data: Buffer.from('MZ ffmpeg') },
+    { name: 'icudtl.dat', data: Buffer.from('icu') },
+    { name: 'locales/de.pak', data: Buffer.from('de') },
+    { name: 'locales/en-US.pak', data: Buffer.from('en-US') },
+    { name: 'resources.pak', data: Buffer.from('resources') },
+    { name: 'resources/default_app.asar', data: Buffer.from('default app') },
+    { name: 'version', data: Buffer.from('45.6.1') },
   ]);
-  await put('node.zip', nodeZip);
-  const env = { ...process.env, BEEDAZZLE_NODE_ZIP: path.join(dir, 'node.zip'), BEEDAZZLE_TEST_NODE_ZIP_SHA256: sha(nodeZip), BEEDAZZLE_TEST_NODE_EXE_SHA256: sha(NODE_EXE) };
+  await put('electron.zip', electronZip);
+  const env = { ...process.env, BEEDAZZLE_ELECTRON_ZIP: path.join(dir, 'electron.zip'), BEEDAZZLE_TEST_ELECTRON_ZIP_SHA256: sha(electronZip), BEEDAZZLE_TEST_ELECTRON_EXE_SHA256: sha(ELECTRON_EXE) };
   delete env.BEEDAZZLE_RELEASE;
   const run = (name, extraEnv = {}, args = []) => exec(process.execPath, [path.join(dir, 'scripts', name), ...args], { env: { ...env, ...extraEnv }, timeout: 60000 });
   return { dir, put, env, run, cleanup: () => fs.rm(dir, { recursive: true, force: true }) };
 }
 
-test('builds one BeeDazzle folder with node.exe, the shell, the extension and no Mac-only files', { timeout: 120000 }, async () => {
+test('builds one BeeDazzle folder with BeeDazzle.exe, Electron\'s runtime, the entry, the shell, the extension and no Mac-only files', { timeout: 120000 }, async () => {
   const f = await fixture();
   try {
     await f.run('build-windows.mjs');
@@ -57,17 +88,32 @@ test('builds one BeeDazzle folder with node.exe, the shell, the extension and no
     const names = entries.map((e) => e.name);
     const file = (n) => entries.find((e) => e.name === `BeeDazzle/${n}`).read();
     assert.ok(names.every((n) => n.startsWith('BeeDazzle/') && !n.includes('\\')));
-    for (const n of ['node.exe', 'BeeDazzle.cmd', 'VERSION', 'beedazzle.ico', 'THIRD_PARTY_LICENSES.txt', 'desktop/host/host.mjs', 'desktop/companion.mjs', 'desktop/injection/native-host.py', 'extension/manifest.json', 'extension/icons/icon-16.png']) {
+    for (const n of ['BeeDazzle.exe', 'ffmpeg.dll', 'icudtl.dat', 'resources.pak', 'locales/en-US.pak', 'LICENSES.chromium.html', 'resources/app/package.json', 'resources/app/main.mjs',
+      'VERSION', 'beedazzle.ico', 'THIRD_PARTY_LICENSES.txt', 'desktop/host/host.mjs', 'desktop/companion.mjs', 'desktop/injection/native-host.py', 'extension/manifest.json', 'extension/icons/icon-16.png']) {
       assert.ok(names.includes(`BeeDazzle/${n}`), n);
     }
-    assert.deepEqual(names.filter((n) => /\.(swift|plist)$/i.test(n) || n.includes('/injection/runtime/') || n.includes('.DS_Store') || n.includes('npm')), []);
-    assert.deepEqual(file('node.exe'), NODE_EXE);
-    assert.equal(file('VERSION').toString().trim(), VERSION);
-    assert.match(file('THIRD_PARTY_LICENSES.txt').toString(), /Node\.js 22\.13\.1[\s\S]*\(test fixture\)/);
-    const cmd = file('BeeDazzle.cmd').toString();
-    assert.match(cmd, /^@echo off\r\n/);
-    assert.ok(!/[^\r]\n/.test(cmd), 'BeeDazzle.cmd uses CRLF line endings');
-    assert.ok(cmd.includes('"%~dp0node.exe" "%~dp0desktop\\host\\host.mjs" %*\r\n'));
+    // Left out: Node.js and BeeDazzle.cmd, electron.exe under its own name, the default app, Electron's version and bare LICENSE files, other locales.
+    for (const n of ['node.exe', 'BeeDazzle.cmd', 'electron.exe', 'version', 'LICENSE', 'resources/default_app.asar', 'locales/de.pak']) assert.ok(!names.includes(`BeeDazzle/${n}`), n);
+    assert.deepEqual(names.filter((n) => /\.(swift|plist)$/i.test(n) || n.includes('/injection/runtime/') || n.includes('.DS_Store')), []);
+    assert.equal(file('ffmpeg.dll').toString(), 'MZ ffmpeg');
+    assert.equal(file('VERSION').toString(), `${VERSION}\r\n`);
+    assert.deepEqual(JSON.parse(file('resources/app/package.json')), { name: 'beedazzle', productName: 'BeeDazzle', version: VERSION, private: true, type: 'module', main: 'main.mjs', desktopName: 'beedazzle.desktop' });
+    assert.ok(file('resources/app/main.mjs').toString().split('\n').includes("import '../../desktop/host/host.mjs';"));
+    const licenses = file('THIRD_PARTY_LICENSES.txt').toString();
+    assert.match(licenses, /Electron 45\.6\.1[\s\S]*BeeDazzle\.exe is Electron's electron\.exe[\s\S]*LICENSES\.chromium\.html[\s\S]*\(test fixture\)/);
+    assert.ok(!/[^\r]\n/.test(licenses), 'CRLF line endings');
+    // BeeDazzle.exe: Electron's program with our version information and icon, unsigned.
+    const exe = file('BeeDazzle.exe');
+    assert.notDeepEqual(exe, ELECTRON_EXE);
+    const { fixed, strings } = versionOf(exe);
+    assert.deepEqual(strings, {
+      CompanyName: 'BeeDazzle', FileDescription: 'BeeDazzle', FileVersion: VERSION, InternalName: 'BeeDazzle', OriginalFilename: 'BeeDazzle.exe', ProductName: 'BeeDazzle', ProductVersion: VERSION,
+      LegalCopyright: 'BeeDazzle. Built on Electron 45.6.1, Copyright (c) Electron contributors and GitHub Inc. (MIT license).',
+    });
+    assert.deepEqual([fixed.fileVersionMS, fixed.fileVersionLS, fixed.productVersionMS, fixed.productVersionLS], [(9 << 16) | 8, 7 << 16, (9 << 16) | 8, 7 << 16]);
+    const [group] = iconsOf(exe);
+    assert.deepEqual(group.icons.map((i) => i.width || 256), ICON_SIZES);
+    assert.deepEqual(peCertificate(exe), [0, 0]);
     // A PNG-compressed icon: header, 7 sizes up to 256 (stored as 0), each entry a real PNG.
     const ico = file('beedazzle.ico');
     assert.equal(ico.readUInt32LE(0), 0x00010000);
@@ -85,19 +131,38 @@ test('builds one BeeDazzle folder with node.exe, the shell, the extension and no
   } finally { await f.cleanup(); }
 });
 
-test('the build refuses a Node.js zip or node.exe that does not match the pinned hashes', { timeout: 60000 }, async () => {
+test('the build refuses an Electron zip or electron.exe that does not match the pinned hashes', { timeout: 60000 }, async () => {
   const f = await fixture();
   try {
-    await assert.rejects(f.run('build-windows.mjs', { BEEDAZZLE_TEST_NODE_ZIP_SHA256: '', BEEDAZZLE_TEST_NODE_EXE_SHA256: '' }), /is not the official node-v22\.13\.1-win-x64\.zip/);
-    await assert.rejects(f.run('build-windows.mjs', { BEEDAZZLE_TEST_NODE_EXE_SHA256: '' }), /node\.exe inside the Node\.js zip does not match/);
+    await assert.rejects(f.run('build-windows.mjs', { BEEDAZZLE_TEST_ELECTRON_ZIP_SHA256: '', BEEDAZZLE_TEST_ELECTRON_EXE_SHA256: '' }), /is not the official electron-v45\.6\.1-win32-x64\.zip/);
+    await assert.rejects(f.run('build-windows.mjs', { BEEDAZZLE_TEST_ELECTRON_EXE_SHA256: '' }), /electron\.exe inside the Electron zip does not match/);
     await assert.rejects(f.run('build-windows.mjs', { CI: 'true', BEEDAZZLE_RELEASE: '1' }), /for tests only/);
-    await assert.rejects(f.run('build-windows.mjs', { BEEDAZZLE_TEST_NODE_ZIP_SHA256: 'abc' }), /64 lowercase hex/);
+    await assert.rejects(f.run('build-windows.mjs', { BEEDAZZLE_TEST_ELECTRON_ZIP_SHA256: 'abc' }), /64 lowercase hex/);
     await assert.rejects(fs.stat(path.join(f.dir, 'dist/BeeDazzle-windows-x64.zip')));
     await fs.rm(path.join(f.dir, 'desktop/host/host.mjs'));
     await assert.rejects(f.run('build-windows.mjs'), /host\.mjs is missing/);
   } finally { await f.cleanup(); }
-  assert.throws(() => nodePins({ BEEDAZZLE_TEST_NODE_EXE_SHA256: 'a'.repeat(64), CI: 'true', BEEDAZZLE_RELEASE: '1' }), /for tests only/);
-  assert.equal(nodePins({}).test, false);
+  assert.throws(() => electronPins({ BEEDAZZLE_TEST_ELECTRON_EXE_SHA256: 'a'.repeat(64), CI: 'true', BEEDAZZLE_RELEASE: '1' }), /for tests only/);
+  assert.equal(electronPins({}).test, false);
+});
+
+test('the exe edit is deterministic and drops an Authenticode signature it would break', async () => {
+  const ico = makeIco(await fs.readFile(path.join(root, 'desktop/assets/BeeDazzle.png')));
+  const a = await brandExe(ELECTRON_EXE, { version: VERSION, ico });
+  assert.deepEqual(await brandExe(ELECTRON_EXE, { version: VERSION, ico }), a);
+  assert.notDeepEqual(await brandExe(ELECTRON_EXE, { version: '9.8.8', ico }), a);
+  // The same program with a (fake) certificate table appended, as a signed electron.exe would have.
+  const cert = Buffer.alloc(16, 0xab);
+  const signed = Buffer.concat([ELECTRON_EXE, cert]);
+  const dirs = signed.readUInt32LE(0x3c) + 24 + 112;
+  signed.writeUInt32LE(ELECTRON_EXE.length, dirs + 32);
+  signed.writeUInt32LE(cert.length, dirs + 36);
+  assert.deepEqual(peCertificate(signed), [ELECTRON_EXE.length, cert.length]);
+  const out = await brandExe(signed, { version: VERSION, ico });
+  assert.deepEqual(peCertificate(out), [0, 0]);
+  assert.equal(out.indexOf(cert), -1, 'the certificate bytes are gone');
+  assert.deepEqual(out, a);
+  await assert.rejects(brandExe(Buffer.from('MZ not a program'), { version: VERSION, ico }));
 });
 
 test('staging writes a correct manifest, and verification rejects a tampered zip, a wrong version or a signature claim', { timeout: 120000 }, async () => {
@@ -106,7 +171,7 @@ test('staging writes a correct manifest, and verification rejects a tampered zip
     await f.run('build-windows.mjs');
     const built = await fs.readFile(path.join(f.dir, 'dist/BeeDazzle-windows-x64.zip'));
     const { stdout } = await f.run('stage-windows-download.mjs');
-    assert.match(stdout, /Staged BeeDazzle-windows-9\.8\.7-x64\.zip \(unsigned preview, TEST Node\.js binary\)/);
+    assert.match(stdout, /Staged BeeDazzle-windows-9\.8\.7-x64\.zip \(unsigned preview, TEST Electron binary\)/);
     const download = path.join(f.dir, 'web/public/download');
     const manifestPath = path.join(download, 'windows-release.json');
     const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'));
@@ -133,19 +198,32 @@ test('staging writes a correct manifest, and verification rejects a tampered zip
   } finally { await f.cleanup(); }
 });
 
-test('staging refuses archives with Mac-only files, a different node.exe, extra top folders or traversal', { timeout: 60000 }, async () => {
+test('staging refuses a changed BeeDazzle.exe or Electron file, leftovers, Mac-only files, extra top folders or traversal', { timeout: 120000 }, async () => {
   const f = await fixture();
   try {
     await f.run('build-windows.mjs');
     const good = readZip(await fs.readFile(path.join(f.dir, 'dist/BeeDazzle-windows-x64.zip'))).map((e) => ({ name: e.name, data: e.read() }));
+    const swap = (name, data) => good.map((e) => (e.name === `BeeDazzle/${name}` ? { ...e, data } : e));
     const stage = async (files, pattern) => {
       const zip = path.join(f.dir, 'bad.zip');
       await fs.writeFile(zip, writeZip(files));
       await assert.rejects(f.run('stage-windows-download.mjs', {}, [zip]), pattern);
     };
+    const exe = good.find((e) => e.name === 'BeeDazzle/BeeDazzle.exe').data;
+    const flipped = Buffer.from(exe); flipped[flipped.length - 1] ^= 1;
+    await stage(swap('BeeDazzle.exe', ELECTRON_EXE), /BeeDazzle\.exe in the archive is not the pinned official electron\.exe with BeeDazzle's icon and version/);
+    await stage(swap('BeeDazzle.exe', flipped), /not the pinned official electron\.exe/);
+    await stage(swap('ffmpeg.dll', Buffer.from('MZ other')), /ffmpeg\.dll in the archive is not the official Electron file/);
+    await stage(swap('beedazzle.ico', Buffer.from([0, 0, 1, 0, 0, 0])), /beedazzle\.ico is not the icon/);
+    await stage(swap('resources/app/main.mjs', Buffer.from("import './other.mjs';\n")), /not the entry this build writes/);
+    await stage(good.filter((e) => e.name !== 'BeeDazzle/locales/en-US.pak'), /missing BeeDazzle\/locales\/en-US\.pak/);
+    for (const leftover of ['node.exe', 'BeeDazzle.cmd', 'locales/de.pak', 'resources/default_app.asar']) {
+      await stage([...good, { name: `BeeDazzle/${leftover}`, data: Buffer.from('x') }], /files this build does not make/);
+    }
+    // Electron's `version` next to our VERSION: one file on Windows.
+    await stage([...good, { name: 'BeeDazzle/version', data: Buffer.from('45.6.1') }], /Duplicate zip entry: BeeDazzle\/version/);
     await stage([...good, { name: 'BeeDazzle/desktop/Leftover.swift', data: Buffer.from('x') }], /Mac-only files/);
     await stage([...good, { name: 'BeeDazzle/desktop/injection/runtime/a.jar', data: Buffer.from('x') }], /Mac-only files/);
-    await stage(good.map((e) => (e.name.endsWith('/node.exe') ? { ...e, data: Buffer.from('MZ other') } : e)), /not the pinned official Node\.js binary/);
     await stage([...good, { name: 'Other/readme.txt', data: Buffer.from('x') }], /exactly one folder/);
     await stage(good.filter((e) => !e.name.endsWith('/host/host.mjs')), /missing BeeDazzle\/desktop\/host\/host\.mjs/);
     await stage([...good, { name: 'BeeDazzle/../../escape.txt', data: Buffer.from('x') }], /Unsafe path in zip/);
@@ -169,6 +247,8 @@ test('the zip reader rejects traversal, absolute, drive, stream and symlink entr
   body[31 + 'a.txt'.length] ^= 0xff;
   assert.throws(() => readZip(body)[0].read());
   assert.deepEqual(safeEntryName('dir\\sub/'), { name: 'dir/sub/', dir: true });
+  // Unix modes round-trip: 0644 unless a file says otherwise.
+  assert.deepEqual(readZip(writeZip([{ name: 'a', data: Buffer.alloc(1) }, { name: 'b', data: Buffer.alloc(1), mode: 0o755 }])).map((e) => e.mode), [0o644, 0o755]);
 
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bee-zip-extract-'));
   try {
@@ -198,11 +278,18 @@ test('install-windows.ps1 stays within its own paths and runs on Windows PowerSh
   assert.ok(code.indexOf('Get-Sha256 $archivePath') < code.indexOf('ExtractToDirectory'), 'checksum before extracting');
   assert.ok(code.indexOf('Unexpected archive paths') < code.indexOf('ExtractToDirectory'), 'paths checked before extracting');
   assert.ok(code.indexOf('ExtractToDirectory') < code.indexOf('Move-Folder $installDir $backup'), 'the old copy is moved only after the new one is unpacked');
-  // An agent app's MCP proxy keeps node.exe open: the installer says so before it stops anything.
+  // An agent app's MCP proxy keeps BeeDazzle.exe (or an older node.exe) open: the installer says so before it stops anything.
   assert.ok(code.indexOf("mcp-stdio\\.mjs'") > 0 && code.indexOf("mcp-stdio\\.mjs'") < code.indexOf("'--quit'"), 'proxies are checked before the running copy is asked to quit');
+  assert.match(code, /Name = 'BeeDazzle\.exe' OR Name = 'node\.exe'/, 'finds the app and older Node copies');
   // exit only when run as a file; through irm | iex it would close the person's window.
   assert.deepEqual(code.match(/\bexit\b[^\n]*/g), ['exit 1 }']);
   assert.match(code, /if \(\$PSCommandPath\) \{ exit 1 \}/);
   for (const v of ['BEEDAZZLE_ARCHIVE', 'BEEDAZZLE_MANIFEST', 'BEEDAZZLE_DESTINATION', 'BEEDAZZLE_NO_OPEN']) assert.ok(code.includes(`$env:${v}`), v);
-  assert.match(code, /\$link\.WindowStyle = 7/);
+  // The shortcut starts BeeDazzle.exe itself, in a normal window, with its own icon.
+  assert.match(code, /\$link\.TargetPath = \$appExe\n/);
+  assert.match(code, /\$link\.Arguments = ''\n/);
+  assert.match(code, /\$link\.WindowStyle = 1\b/);
+  assert.match(code, /\$link\.IconLocation = \$appExe \+ ',0'\n/);
+  assert.match(code, /Start-Process -FilePath \$appExe -WorkingDirectory \$installDir\n/);
+  assert.doesNotMatch(code, /BeeDazzle\.cmd/);
 });

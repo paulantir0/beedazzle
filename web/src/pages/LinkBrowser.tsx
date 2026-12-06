@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router'
 import { api, ApiError, type DeviceRequest, type Me } from '../api'
 import { Ago, Until } from '../components/Ago'
 import { PixelLoader } from '../components/Loader'
-import { Clawd } from '../components/Clawd'
+import { BeeCat } from '../components/BeeCat'
 import { Solo } from '../components/Solo'
 import { setTitle } from '../lib/title'
 
@@ -38,7 +38,16 @@ function normalizeCode(raw: string): string {
   return c.length === 8 ? `${c.slice(0, 4)}-${c.slice(4)}` : raw.trim().toUpperCase()
 }
 
-type State = { kind: 'loading' } | { kind: 'ask'; req: DeviceRequest } | { kind: 'gone'; message: string } | { kind: 'error'; message: string } | { kind: 'approved'; name: string } | { kind: 'denied' }
+type State =
+  | { kind: 'loading' }
+  | { kind: 'ask'; req: DeviceRequest }
+  | { kind: 'gone'; message: string }
+  | { kind: 'error'; message: string }
+  | { kind: 'approved'; name: string; desktop: boolean }
+  | { kind: 'denied'; desktop: boolean }
+
+/** The BeeDazzle app on a computer (desktop token, dictation only) rather than the extension. */
+const isDesktop = (req: DeviceRequest) => req.client === 'desktop'
 
 export function LinkBrowser() {
   const [params, setParams] = useSearchParams()
@@ -50,7 +59,8 @@ export function LinkBrowser() {
   const [actionError, setActionError] = useState('')
   const [attempt, setAttempt] = useState(0)
 
-  useEffect(() => setTitle('Link a browser'), [])
+  const forDesktop = state.kind === 'ask' ? isDesktop(state.req) : state.kind === 'approved' || state.kind === 'denied' ? state.desktop : false
+  useEffect(() => setTitle(forDesktop ? 'Link the BeeDazzle app' : 'Link a browser'), [forDesktop])
 
   useEffect(() => {
     if (!me || !code) return
@@ -75,10 +85,10 @@ export function LinkBrowser() {
     try {
       if (what === 'approve') {
         await api.approveDevice(req.user_code)
-        setState({ kind: 'approved', name: req.browser_name })
+        setState({ kind: 'approved', name: req.name ?? req.browser_name, desktop: isDesktop(req) })
       } else {
         await api.denyDevice(req.user_code)
-        setState({ kind: 'denied' })
+        setState({ kind: 'denied', desktop: isDesktop(req) })
       }
     } catch (e) {
       if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 429) setState({ kind: 'gone', message: e.message })
@@ -113,13 +123,30 @@ export function LinkBrowser() {
 
   if (state.kind === 'loading') return <Waiting />
 
+  if (state.kind === 'approved' && state.desktop) {
+    return (
+      <Solo foot={foot}>
+        <BeeCat mood="cheer" size={64} className="solo-bee-cat" />
+        <h1 className="solo-title">App linked</h1>
+        <p className="solo-body">
+          <strong>{state.name}</strong> can use dictation now. Unlink it any time in Security.
+        </p>
+        <div className="solo-actions">
+          <Link className="btn btn-primary" to="/dashboard/security">
+            Open Security
+          </Link>
+        </div>
+      </Solo>
+    )
+  }
+
   if (state.kind === 'approved') {
     return (
       <Solo foot={foot}>
-        <Clawd sheet="captain" anim="cheer" size={64} className="solo-clawd" />
+        <BeeCat mood="cheer" size={64} className="solo-bee-cat" />
         <h1 className="solo-title">Browser linked</h1>
         <p className="solo-body">
-          <strong>{state.name}</strong> is connected to your account. Next, turn on Allow User Scripts and connect your agent: setup walks you through both.
+          <strong>{state.name}</strong> is connected to your account. Next, turn on Allow User Scripts and connect your agent.
         </p>
         <div className="solo-actions">
           <Link className="btn btn-primary" to="/dashboard/setup">
@@ -134,7 +161,9 @@ export function LinkBrowser() {
     return (
       <Solo foot={foot}>
         <h1 className="solo-title">Link request denied</h1>
-        <p className="solo-body">That browser was not linked. If you didn't start this yourself, nothing else is needed: the code can't be used again.</p>
+        <p className="solo-body">
+          {state.desktop ? 'The app was not linked.' : 'That browser was not linked.'} If you didn't start this, nothing else is needed: the code can't be used again.
+        </p>
         <div className="solo-actions">
           <Link className="btn" to="/dashboard/activity">
             See activity
@@ -147,11 +176,11 @@ export function LinkBrowser() {
   if (state.kind === 'gone' || state.kind === 'error') {
     return (
       <Solo foot={foot}>
-        <h1 className="solo-title">{state.kind === 'gone' ? 'This link code has expired or was already used' : 'Could not load this request'}</h1>
+        <h1 className="solo-title">{state.kind === 'gone' ? 'Code expired or already used' : 'Could not load this request'}</h1>
         <p className="solo-body">
           {state.kind === 'gone' ? (
             <>
-              Codes last 15 minutes and work once. Open the extension and choose <strong>Link this browser</strong> again.
+              Get a new code: choose <strong>Link this browser</strong> in the extension, or start linking again in the BeeDazzle app.
             </>
           ) : (
             state.message
@@ -172,6 +201,55 @@ export function LinkBrowser() {
   }
 
   const { req } = state
+  if (isDesktop(req)) {
+    return (
+      <Solo foot={foot}>
+        <h1 className="solo-title">Link the BeeDazzle app?</h1>
+        <p className="solo-body">This is the BeeDazzle app on a computer, not a browser. Approve only if you just started linking in the app and it shows this code.</p>
+        <p className="link-code mono" aria-label={`Code ${req.user_code.split('').join(' ')}`}>
+          {req.user_code}
+        </p>
+        <dl className="facts">
+          <div>
+            <dt>App</dt>
+            <dd>{req.name ?? req.browser_name}</dd>
+          </div>
+          <div>
+            <dt>IP</dt>
+            <dd className="mono">{req.ip}</dd>
+          </div>
+          <div>
+            <dt>Requested</dt>
+            <dd>
+              <Ago ts={req.created_at} />
+            </dd>
+          </div>
+          <div>
+            <dt>Expires</dt>
+            <dd>
+              <Until ts={req.expires_at} />
+            </dd>
+          </div>
+        </dl>
+        <p className="solo-meta">
+          Once linked, the app can only use dictation: it sends what you say to BeeDazzle to turn into text. It can't see or control your browsers, mods or agents.
+        </p>
+        <div className="solo-actions">
+          <button className="btn btn-primary" onClick={() => void act('approve', req)} disabled={Boolean(busy)}>
+            {busy === 'approve' ? 'Linking…' : 'Approve'}
+          </button>
+          <button className="btn" onClick={() => void act('deny', req)} disabled={Boolean(busy)}>
+            {busy === 'deny' ? 'Denying…' : 'Deny'}
+          </button>
+        </div>
+        {actionError ? (
+          <p className="error-text" role="alert">
+            {actionError}
+          </p>
+        ) : null}
+      </Solo>
+    )
+  }
   return (
     <Solo foot={foot}>
       <h1 className="solo-title">Link this browser?</h1>
@@ -236,7 +314,7 @@ function CodeForm({ onCode, foot }: { onCode: (code: string) => void; foot: Reac
   return (
     <Solo foot={foot}>
       <h1 className="solo-title">Link a browser</h1>
-      <p className="solo-body">Enter the code shown in the BeeDazzle extension's side panel.</p>
+      <p className="solo-body">Enter the code shown in the extension's side panel or the BeeDazzle app.</p>
       <form className="solo-form" onSubmit={submit}>
         <div className="field-group">
           <label className="label" htmlFor="link-code">

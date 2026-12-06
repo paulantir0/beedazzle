@@ -48,6 +48,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22.13.1'
+      - run: npm ci # test:quickstart includes the Windows release test, which needs resedit
       - run: npm run test:quickstart
       - uses: actions/setup-java@v4
         with:
@@ -91,7 +92,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '22.13.1'
+          node-version: '24' # the Node inside Electron 45.6.1
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb libgtk-3-0 libnss3 libasound2 libgbm1
+      - run: npm ci
       - run: npm run test:quickstart
       - run: node scripts/build-linux.mjs
         env:
@@ -105,7 +108,9 @@ jobs:
           set -euo pipefail
           v="$(node scripts/companion-version.mjs)"
           bash web/public/install-linux.sh --archive "web/public/download/BeeDazzle-linux-$v-x64.tar.gz" --manifest web/public/download/linux-release.json --destination "$RUNNER_TEMP/opt" --no-open
-          node scripts/smoke-desktop.mjs "$RUNNER_TEMP/opt/BeeDazzle/node" "$RUNNER_TEMP/opt/BeeDazzle/desktop/host/host.mjs"
+          [ "$(ELECTRON_RUN_AS_NODE=1 "$RUNNER_TEMP/opt/BeeDazzle/beedazzle" -p process.versions.electron)" = 45.6.1 ]
+          # Through the launcher, on a virtual display (Electron needs one even without a window).
+          xvfb-run -a node scripts/smoke-desktop.mjs "$RUNNER_TEMP/opt/BeeDazzle/BeeDazzle"
       - uses: actions/upload-artifact@v4
         with:
           name: BeeDazzle-linux-download
@@ -125,7 +130,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '22.13.1'
+          node-version: '24' # the Node inside Electron 45.6.1
+      - run: npm ci
       - run: node --test test/windows-core.test.mjs test/windows-adapter.test.mjs test/windows-release.test.mjs
       - run: node scripts/build-windows.mjs
         env:
@@ -142,7 +148,7 @@ jobs:
           $dest = Join-Path $env:RUNNER_TEMP 'opt'
           powershell -NoProfile -ExecutionPolicy Bypass -File web\public\install-windows.ps1 -Archive "web\public\download\BeeDazzle-windows-$v-x64.zip" -Manifest web\public\download\windows-release.json -Destination $dest -NoOpen
           if ($LASTEXITCODE) { throw 'install failed' }
-          node scripts/smoke-desktop.mjs "$dest\BeeDazzle\node.exe" "$dest\BeeDazzle\desktop\host\host.mjs"
+          node scripts/smoke-desktop.mjs "$dest\BeeDazzle\BeeDazzle.exe"
           if ($LASTEXITCODE) { throw 'smoke test failed' }
       - uses: actions/upload-artifact@v4
         with:

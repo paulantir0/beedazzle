@@ -28,10 +28,10 @@ export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
 
         <p>
           BeeDazzle is a Chrome extension and a hosted service (beedazzle.app and api.beedazzle.app) that let an AI agent you choose read, operate and permanently
-          change the web pages you use. This policy explains what the extension and the service handle, what we keep, and what we never do.
+          change the web pages you use.
         </p>
 
-        <h2>The short version</h2>
+        <h2>Summary</h2>
         <ul>
           <li>Page content, screenshots, network and console logs pass through our servers only on their way to an agent you connected, and are not stored.</li>
           <li>We store your email address, the mods you save, your linked browsers and tokens, and an activity log of what agents did and from which IP address.</li>
@@ -41,10 +41,9 @@ export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
 
         <h2>What the extension does in your browser</h2>
         <p>
-          The extension can read and change pages on any site, because changing the sites you choose is its purpose. It acts only when you or an agent you connected
-          asks it to: it reads a page, clicks or types, takes a screenshot, reads the page's network requests and console messages, reads cookies for a site, or saves a
-          mod. Mods are small CSS and JavaScript changes stored in Chrome's extension storage and run by Chrome's user scripts feature on the sites they name, until you
-          switch them off or delete them.
+          The extension can read and change pages on any site. It acts only when you or an agent you connected asks it to: it reads a page, clicks or types, takes a
+          screenshot, reads the page's network requests and console messages, reads cookies for a site, or saves a mod. Mods are CSS and JavaScript changes stored in
+          Chrome's extension storage and run by Chrome's user scripts feature on the sites they name, until you switch them off or delete them.
         </p>
         <p>
           The extension attaches Chrome's debugger to a tab only when an agent's request needs it (real input events, screenshots of background tabs, network and
@@ -52,7 +51,7 @@ export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
         </p>
 
         <h2>Where page data goes</h2>
-        <p>The extension sends data out of your browser only in these three ways, and only the one you set up in its Settings is used:</p>
+        <p>The extension sends data out of your browser in only three ways, and uses only the one you set up in its Settings:</p>
         <ul>
           <li>
             <strong>BeeDazzle Cloud</strong> (the default). Results of agent requests, such as page text, screenshots and logs, go over an encrypted WebSocket to
@@ -63,7 +62,7 @@ export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
             <strong>A model with your own API key.</strong> The side panel and the menu send your conversation and the page content needed for it straight to the
             provider you picked, with the key you entered: Anthropic (api.anthropic.com), OpenAI (api.openai.com), Google (generativelanguage.googleapis.com) or
             OpenRouter (openrouter.ai, which passes it on to the model you chose). Your keys stay in the extension's local storage, and each is sent only to its own
-            provider. That provider's own terms and privacy policy apply to that data.
+            provider. That provider's terms and privacy policy apply to that data.
           </li>
           <li>
             <strong>Local bridge.</strong> For development, the extension talks to a program on your own computer (127.0.0.1) and nothing leaves your machine through
@@ -104,8 +103,8 @@ export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
         <h2>How we use it</h2>
         <p>
           Only to run BeeDazzle: to sign you in, relay requests between your agents and your browsers, show your dashboard, send sign-in codes and security alerts,
-          and protect your account (for example, alerting you when a token is used from a new address). We don't use your data for advertising, don't sell or rent it,
-          don't use it to train AI models, and don't use it to decide creditworthiness or for lending.
+          and protect your account. We don't use your data for advertising, don't sell or rent it, don't use it to train AI models, and don't use it to decide
+          creditworthiness or for lending.
         </p>
 
         <h2>Who processes it</h2>
@@ -118,13 +117,13 @@ export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
           this policy will continue to apply to data collected under it.
         </p>
 
-        <h2>Keeping it safe</h2>
+        <h2>Security</h2>
         <p>
           Connections use HTTPS and secure WebSockets. Agents get in only with a token or OAuth connector you approved, each limited to the permissions you chose, and
           every call is logged. You can revoke any session, browser, token or connector, or all of them at once, from the dashboard.
         </p>
 
-        <h2>Your choices and deleting your data</h2>
+        <h2>Deleting your data</h2>
         <ul>
           <li>Delete a mod from the extension or ask your agent to; it disappears from the dashboard too.</li>
           <li>Unlink a browser or revoke a token or connector in the dashboard.</li>
@@ -135,7 +134,7 @@ export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
           <li>Removing the extension from Chrome deletes the mods, settings and API key it kept in your browser.</li>
         </ul>
         <p>
-          You can also email <a href={`mailto:${CONTACT}`}>{CONTACT}</a> to ask for a copy of your data, to correct it, or to have it deleted.
+          Email <a href={`mailto:${CONTACT}`}>{CONTACT}</a> to get a copy of your data, correct it or have it deleted.
         </p>
 
         <h2>Children</h2>

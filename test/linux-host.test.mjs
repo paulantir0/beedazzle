@@ -8,7 +8,8 @@ import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { createAdapter, desktopExec, pngSize } from '../desktop/host/linux.mjs';
-import { Shell, initialState, uploadName } from '../desktop/host/shell.mjs';
+import { Shell, initialState, uploadName, codexModels } from '../desktop/host/shell.mjs';
+import { launchSpec } from '../desktop/agents.mjs';
 import { createUiServer } from '../desktop/host/ui-server.mjs';
 import { parseListeners, verifyProcListeners, decodeAddress, parsePeerUid, procPeerUid } from '../desktop/listeners.mjs';
 import { defaultDataDir } from '../desktop/paths.mjs';
@@ -173,10 +174,10 @@ function fakeCompanion() {
 }
 const tick = () => new Promise(r => setTimeout(r, 20));
 
-async function shellFixture() {
-  const dataDir = await tmp(), calls = [], companion = fakeCompanion();
+async function shellFixture(extra = {}, dir = null, env = {}) {
+  const dataDir = dir || await tmp(), calls = [], companion = fakeCompanion();
   let spawnArgs;
-  const shell = new Shell({ adapter: fakeAdapter(calls), desktopDir: '/b/desktop', bundleDir: '/b', dataDir, env: { PATH: '/usr/bin' }, launcher: { command: '/b/BeeDazzle', args: ['--background'] },
+  const shell = new Shell({ adapter: { ...fakeAdapter(calls), ...extra }, desktopDir: '/b/desktop', bundleDir: '/b', dataDir, env: { PATH: '/usr/bin', ...env }, launcher: { command: '/b/BeeDazzle', args: ['--background'] },
     spawn: (...a) => { spawnArgs = a; return companion.child; }, onQuit: async () => calls.push(['quit']) });
   await shell.start();
   return { shell, calls, companion, dataDir, spawnArgs: () => spawnArgs };
@@ -207,14 +208,18 @@ test('the shell starts the companion with agent folders on PATH and answers host
 test('the shell validates everything the window asks for', async () => {
   const { shell, calls, companion, dataDir } = await shellFixture();
   try {
-    await assert.rejects(shell.command({ type: 'enable-app', app: 'mac:com.apple.Notes' }), /Discord or Notion/);
-    await assert.rejects(shell.command({ type: 'undo', target: 'discord:demo' }), /Discord or Notion/);
+    await assert.rejects(shell.command({ type: 'enable-app', app: 'mac:com.apple.Notes' }), /Choose an app/);
+    await assert.rejects(shell.command({ type: 'enable-app', app: 'app:never-listed' }), /Choose an app/);
+    await assert.rejects(shell.command({ type: 'undo', app: 'discord:demo' }), /Choose an app/);
     await assert.rejects(shell.command({ type: 'select-agent', name: 'gpt' }), /Unknown agent/);
+    await assert.rejects(shell.command({ type: 'select-agent', name: 'claude', model: 'gpt-4o' }), /Unknown model/);
+    await assert.rejects(shell.command({ type: 'ask', app: 'mac:com.apple.Notes', text: 'x' }), /Choose an app/);
+    await assert.rejects(shell.command({ type: 'dictation-start' }), /Sign in/);
     await assert.rejects(shell.command({ type: 'approve-pair', id: 'p1' }), /ended/);
     await assert.rejects(shell.command({ type: 'open-link', link: 'https://evil.example' }), /Unknown link/);
     await assert.rejects(shell.command({ type: 'create-connection', name: ' ' }), /Name the agent/);
     await assert.rejects(shell.command({ type: 'export-connection', id: '../x' }), /Unknown item/);
-    await assert.rejects(shell.command({ type: 'ask', target: 'discord:installed', text: 'x', uploads: ['missing'] }), /Attach the file again/);
+    await assert.rejects(shell.command({ type: 'ask', app: 'discord', text: 'x', uploads: ['missing'] }), /Attach the file again/);
     await assert.rejects(shell.command({ type: 'shell', cmd: 'rm' }), /Unknown command/);
     companion.emit({ type: 'pair', id: 'p1', code: '123456', origin: 'chrome-extension://abc' }); await tick();
     await shell.command({ type: 'approve-pair', id: 'p1' });
@@ -224,6 +229,7 @@ test('the shell validates everything the window asks for', async () => {
     assert.equal(shell.state.autostart, true);
     assert.deepEqual(companion.sent.filter(m => m.type !== 'host-result').map(m => m.type), ['approve-pair', 'create-connection']);
     assert.equal(companion.sent.find(m => m.type === 'create-connection').macos, false);
+    assert.equal(companion.sent.find(m => m.type === 'create-connection').apps, true);
     assert.deepEqual(calls.find(c => c[0] === 'openExternal'), ['openExternal', 'https://discord.com/download']);
     assert.deepEqual(calls.find(c => c[0] === 'autostart'), ['autostart', true, { command: '/b/BeeDazzle', args: ['--background'] }]);
   } finally { await fs.rm(dataDir, { recursive: true, force: true }); }
@@ -234,7 +240,7 @@ test('requests carry uploaded files by path and the files are removed once the c
   try {
     const file = await shell.upload('../../secret.png', Buffer.from('png'));
     assert.equal(file.name, 'secret.png');
-    const pending = shell.command({ type: 'ask', target: 'discord:installed', text: 'Make it blue', uploads: [file.id] });
+    const pending = shell.command({ type: 'ask', app: 'discord', text: 'Make it blue', uploads: [file.id] });
     await tick();
     const ask = companion.sent.find(m => m.type === 'ask');
     assert.equal(ask.target, 'discord:installed'); assert.equal(ask.text, 'Make it blue');
@@ -242,9 +248,14 @@ test('requests carry uploaded files by path and the files are removed once the c
     assert.equal(await fs.readFile(ask.files[0], 'utf8'), 'png');
     companion.emit({ type: 'request-result', id: ask.requestID }); await pending;
     await assert.rejects(fs.access(ask.files[0]));
-    const failing = shell.command({ type: 'ask', target: 'discord:installed', text: 'again' }); await tick();
+    assert.deepEqual(shell.chats.discord.at(-1).files, ['secret.png']);
+    companion.emit({ type: 'reply', target: 'discord:installed', text: 'Blue now.' }); await tick();
+    // A refusal after the request shows in the conversation, where it was asked.
+    const failing = shell.command({ type: 'ask', app: 'discord', text: 'again' }); await tick();
     companion.emit({ type: 'request-result', id: companion.sent.filter(m => m.type === 'ask')[1].requestID, error: 'Sign in to Claude Code or Codex' });
-    await assert.rejects(failing, /Sign in/);
+    await failing;
+    assert.deepEqual(shell.chats.discord.slice(-2).map(m => [m.role, m.text]), [['you', 'again'], ['error', 'Sign in to Claude Code or Codex']]);
+    assert.equal(shell.view().busy, null);
     await assert.rejects(shell.upload('big', Buffer.alloc(10 * 1024 * 1024 + 1)), /10 MB/);
   } finally { await fs.rm(dataDir, { recursive: true, force: true }); }
 });
@@ -283,16 +294,16 @@ test('attached files are freed when removed, when a request is refused, and neve
     assert.equal(shell.uploads.size, 0);
     // A refused request (the window clears its chips) frees its files too.
     const b = await shell.upload('b.txt', Buffer.from('b'));
-    await assert.rejects(shell.command({ type: 'ask', target: 'discord:installed', text: '   ', uploads: [b.id] }), /Write a request/);
+    await assert.rejects(shell.command({ type: 'ask', app: 'discord', text: '   ', uploads: [b.id] }), /Write a request/);
     const c = await shell.upload('c.txt', Buffer.from('c'));
-    await assert.rejects(shell.command({ type: 'ask', target: 'mac:com.example', text: 'x', uploads: [c.id] }), /Choose Discord or Notion/);
+    await assert.rejects(shell.command({ type: 'ask', app: 'mac:com.example', text: 'x', uploads: [c.id] }), /Choose an app/);
     assert.equal(shell.uploads.size, 0);
     // While a request is being sent, neither a second ask with the same file nor a removal frees it.
     const d = await shell.upload('d.txt', Buffer.from('d'));
     const dPath = shell.uploads.get(d.id).path;
-    const pending = shell.command({ type: 'ask', target: 'notion:installed', text: 'first', uploads: [d.id] });
+    const pending = shell.command({ type: 'ask', app: 'notion', text: 'first', uploads: [d.id] });
     await tick();
-    await assert.rejects(shell.command({ type: 'ask', target: 'notion:installed', text: 'twice', uploads: [d.id] }), /still being sent/);
+    await assert.rejects(shell.command({ type: 'ask', app: 'notion', text: 'twice', uploads: [d.id] }), /Finish or stop/);
     await shell.command({ type: 'drop-upload', id: d.id });
     assert.equal(await exists(dPath), true, 'the companion can still read it');
     const ask = companion.sent.find(m => m.type === 'ask' && m.text === 'first');
@@ -307,7 +318,7 @@ test('a window page that is gone (closed or reloaded) frees the files it attache
     const mine = await shell.upload('a.txt', Buffer.from('a'), 'page-1');
     const other = await shell.upload('b.txt', Buffer.from('b'), 'page-2');
     const sending = await shell.upload('c.txt', Buffer.from('c'), 'page-1');
-    const pending = shell.command({ type: 'ask', target: 'discord:installed', text: 'go', uploads: [sending.id] });
+    const pending = shell.command({ type: 'ask', app: 'discord', text: 'go', uploads: [sending.id] });
     await tick();
     await shell.releaseUploads('page-1');
     assert.deepEqual([...shell.uploads.keys()].sort(), [other.id, sending.id].sort(), 'only page-1, and not what it is sending');
@@ -352,13 +363,109 @@ test('companion state reaches the window without secrets it should not show', as
     companion.emit({ type: 'status', agents: [{ name: 'claude', binary: '/home/a/.local/bin/claude', launcher: ['x'], installed: true, ready: true }], selectedAgent: 'claude', busy: false, browserConnected: true });
     companion.emit({ type: 'installed-status', apps: [{ app: 'discord', status: 'ready', message: 'Connected', installed: true, enabled: true, changes: 2 }, { app: 'mac:com.apple.Notes', status: 'ready' }] });
     companion.emit({ type: 'reply', target: 'discord:installed', text: '<img src=x onerror=alert(1)>' });
+    companion.emit({ type: 'pair', id: 'p1', code: '123456', origin: 'chrome-extension://abc' });
     await tick();
     const last = lines.at(-1);
-    assert.deepEqual(last.agents, [{ name: 'claude', installed: true, ready: true }]);
-    assert.equal(last.status, 'Your agent is ready');
-    assert.deepEqual(last.installedApps.map(a => a.app), ['discord']);
-    assert.equal(last.replies['discord:installed'].text, '<img src=x onerror=alert(1)>');
+    assert.deepEqual(last.agents.map(({ models, ...a }) => a), [{ name: 'claude', installed: true, ready: true, label: 'Claude Code' }]);
+    assert.deepEqual(last.agents[0].models.map(m => m.id), ['', 'opus', 'sonnet', 'haiku']);
+    assert.deepEqual(last.apps.filter(a => a.group === 'ready').map(a => [a.id, a.state, a.changes]), [['discord', 'ready', 2]]);
+    assert.ok(!last.apps.some(a => a.id.startsWith('mac:')));
+    assert.deepEqual(last.chats.discord.map(m => [m.role, m.text]), [['note', '<img src=x onerror=alert(1)>']]);
+    assert.deepEqual(last.pairing, { id: 'p1', code: '123456' });
     assert.ok(!JSON.stringify(last).includes('.local/bin/claude'));
+  } finally { await fs.rm(dataDir, { recursive: true, force: true }); }
+});
+
+const LISTED = [
+  { id: 'discord', name: 'Discord', icon: 'data:image/png;base64,AAAA', engine: 'electron', path: '/d', running: true },
+  { id: 'app:slack', name: 'Slack', icon: 'javascript:alert(1)', engine: 'electron', path: '/s', running: false },
+  { id: 'app:gimp', name: 'GIMP', icon: null, engine: null, path: '/g', running: false },
+  { id: 'app:google-chrome', name: 'Google Chrome', icon: null, engine: 'chromium', path: '/c', running: true },
+  { id: 'not an id', name: 'Bad' },
+];
+test('every app on the computer is listed: web-built ones can be changed, browsers go through the extension', async () => {
+  const { shell, companion, dataDir } = await shellFixture({ listApps: async () => LISTED });
+  try {
+    companion.emit({ type: 'status', agents: [], busy: false, browserConnected: false });
+    companion.emit({ type: 'installed-status', apps: [{ app: 'discord', status: 'ready', installed: true, enabled: true, changes: 1, mods: [] }, { app: 'app:old', name: 'Old App', status: 'missing', enabled: true, changes: 3, mods: [] }] });
+    await tick();
+    const apps = shell.view().apps;
+    assert.deepEqual(apps.map(a => [a.id, a.group, a.state]), [
+      ['discord', 'ready', 'ready'], ['app:old', 'ready', 'missing'], ['app:slack', 'ready', 'enable'], ['web', 'web', 'enable'],
+      ['app:gimp', 'other', 'unsupported'], ['app:google-chrome', 'other', 'unsupported']]);
+    assert.equal(apps[0].icon, 'data:image/png;base64,AAAA');
+    assert.equal(apps.find(a => a.id === 'app:slack').icon, null, 'only image data URLs are passed on');
+    assert.equal(apps.find(a => a.id === 'app:google-chrome').note, 'Use Websites in Chrome');
+    await shell.command({ type: 'enable-app', app: 'app:slack' });
+    assert.deepEqual(companion.sent.find(m => m.type === 'enable-app'), { type: 'enable-app', app: 'app:slack', name: 'Slack' });
+  } finally { await fs.rm(dataDir, { recursive: true, force: true }); }
+});
+
+test('a request: the chosen model goes along, progress shows as working, the answer and its changes join the conversation', async () => {
+  const { shell, companion, dataDir } = await shellFixture({ listApps: async () => LISTED });
+  try {
+    companion.emit({ type: 'status', agents: [{ name: 'claude', installed: true, ready: true }], selectedAgent: 'claude', busy: false });
+    companion.emit({ type: 'installed-status', apps: [{ app: 'app:slack', status: 'ready', enabled: true, changes: 0, mods: [{ id: 'm0', name: 'Old', updatedAt: 1 }] }] });
+    await tick();
+    await shell.command({ type: 'select-agent', name: 'claude', model: 'opus' });
+    assert.equal(shell.view().selectedModel.claude, 'opus');
+    const pending = shell.command({ type: 'ask', app: 'app:slack', text: 'Hide huddles' }); await tick();
+    const ask = companion.sent.find(m => m.type === 'ask');
+    // Thinking defaults to High when nothing was picked.
+    assert.deepEqual([ask.target, ask.agent, ask.model, ask.effort], ['app:slack', 'claude', 'opus', 'high']);
+    assert.equal(shell.view().busy.app, 'app:slack');
+    assert.deepEqual(shell.view().busy.handoff, { agent: 'Claude Code', model: 'Opus 5.5', effort: 'High' });
+    companion.emit({ type: 'request-result', id: ask.requestID }); await pending;
+    // The companion's own clock is dropped from the text; its steps come through, kept to plain fields.
+    const step = { what: 'Looked for parts of the screen', detail: '.huddle', ok: true, ms: 40, secret: 'x' };
+    companion.emit({ type: 'status', agents: [{ name: 'claude', installed: true, ready: true }], selectedAgent: 'claude', busy: true, progress: { target: 'app:slack', text: 'Reading the page · 2s', elapsed_seconds: 2, steps: [step, { what: 'Ran code in the app', ok: null, ms: 0 }] } });
+    await tick();
+    assert.deepEqual([shell.view().busy.app, shell.view().busy.text], ['app:slack', 'Reading the page']);
+    assert.deepEqual(shell.view().busy.steps, [{ what: 'Looked for parts of the screen', detail: '.huddle', ok: true, ms: 40 }, { what: 'Ran code in the app', ok: null, ms: 0 }]);
+    // The saved change can land before the answer; it still shows after it.
+    companion.emit({ type: 'installed-status', apps: [{ app: 'app:slack', status: 'ready', enabled: true, changes: 1, mods: [{ id: 'm0', name: 'Old', updatedAt: 1 }, { id: 'm1', name: 'Hide Huddles', description: 'The headphones button', updatedAt: 5 }] }] });
+    companion.emit({ type: 'reply', target: 'app:slack', text: 'Hidden.', steps: [step, { what: 'Ran code in the app', ok: false, error: 'Window reloading', ms: 9 }] });
+    companion.emit({ type: 'status', agents: [{ name: 'claude', installed: true, ready: true }], selectedAgent: 'claude', busy: false });
+    await tick();
+    // What the agent did is kept above its answer.
+    assert.deepEqual(shell.chats['app:slack'].map(m => [m.role, m.text || m.title]), [['you', 'Hide huddles'], ['work', undefined], ['bee', 'Hidden.'], ['change', 'Hide Huddles']]);
+    const work = shell.chats['app:slack'][1];
+    assert.deepEqual([work.handoff.agent, work.steps.map(s => [s.what, s.ok, s.error])], ['Claude Code', [['Looked for parts of the screen', true, undefined], ['Ran code in the app', false, 'Window reloading']]]);
+    assert.equal(shell.view().busy, null);
+    // Undo marks the newest card undone, and the companion's reply is a note.
+    await shell.command({ type: 'undo', app: 'app:slack' });
+    assert.deepEqual(companion.sent.at(-1), { type: 'undo', target: 'app:slack' });
+    companion.emit({ type: 'installed-status', apps: [{ app: 'app:slack', status: 'ready', enabled: true, changes: 0, mods: [{ id: 'm0', name: 'Old', updatedAt: 1 }] }] });
+    companion.emit({ type: 'reply', target: 'app:slack', text: 'Undid the last change.' });
+    await tick();
+    assert.deepEqual(shell.chats['app:slack'].slice(-2).map(m => [m.role, m.undone || m.text]), [['change', true], ['note', 'Undid the last change.']]);
+    // Conversations and the model choice survive a restart.
+    await shell.quit();
+    const again = await shellFixture({ listApps: async () => LISTED }, dataDir);
+    assert.equal(again.shell.chats['app:slack'].length, 5);
+    assert.equal(again.shell.view().selectedModel.claude, 'opus');
+    await again.shell.quit();
+  } finally { await fs.rm(dataDir, { recursive: true, force: true }); }
+});
+
+test('Another app: a request naming an app goes to it, and one naming no app gets an answer', async () => {
+  const { shell, companion, dataDir } = await shellFixture({ listApps: async () => LISTED });
+  try {
+    companion.emit({ type: 'status', agents: [{ name: 'codex', installed: true, ready: true }], selectedAgent: 'codex', busy: false });
+    companion.emit({ type: 'installed-status', apps: [{ app: 'discord', status: 'ready', enabled: true, mods: [] }] });
+    await tick();
+    await shell.command({ type: 'ask', app: '__another', text: 'In my Photoshop make the panels darker' });
+    assert.match(shell.chats.__another.at(-1).text, /couldn’t find/);
+    await shell.command({ type: 'ask', app: '__another', text: 'gimp: bigger icons' });
+    assert.match(shell.chats.__another.at(-1).text, /isn’t built on web technology/);
+    await shell.command({ type: 'ask', app: '__another', text: 'Slack, hide the sidebar' });
+    assert.equal(shell.view().focus.app, 'app:slack');
+    assert.match(shell.chats['app:slack'].at(-1).text, /Click Restart Slack/);
+    const pending = shell.command({ type: 'ask', app: '__another', text: 'Make discord calmer' }); await tick();
+    assert.equal(shell.view().focus.app, 'discord');
+    const ask = companion.sent.find(m => m.type === 'ask');
+    assert.deepEqual([ask.target, ask.agent, 'model' in ask], ['discord:installed', 'codex', false]);
+    companion.emit({ type: 'request-result', id: ask.requestID }); await pending;
   } finally { await fs.rm(dataDir, { recursive: true, force: true }); }
 });
 
@@ -503,4 +610,59 @@ test('every platform adapter exposes the same members', async () => {
 
 test('initial state carries the adapter label and downloads', () => {
   assert.equal(initialState(fakeAdapter()).os, 'Linux');
+});
+
+test('thinking levels: Codex’s own model list, a level per agent that goes along with the request, dropped where the model has none', async () => {
+  const home = await tmp();
+  await fs.mkdir(path.join(home, '.codex'));
+  await fs.writeFile(path.join(home, '.codex/models_cache.json'), JSON.stringify({ models: [
+    { slug: 'gpt-example-fast', display_name: 'Example Fast', description: 'Quick everyday model.', visibility: 'list', priority: 2, default_reasoning_level: 'low', supported_reasoning_levels: [{ effort: 'low', description: 'Lighter' }, { effort: 'high', description: 'Deeper' }, { effort: 'bogus' }] },
+    { slug: 'gpt-example-large', display_name: 'Example Large', visibility: 'list', priority: 1, supported_reasoning_levels: [{ effort: 'medium' }, { effort: 'xhigh' }] },
+    { slug: 'hidden-model', visibility: 'hide', supported_reasoning_levels: [] },
+    { slug: '--yolo', visibility: 'list' },
+  ] }));
+  assert.deepEqual((await codexModels({ env: { HOME: home } })).map(m => [m.id, m.efforts]), [['gpt-example-large', ['medium', 'xhigh']], ['gpt-example-fast', ['low', 'high']]]);
+  assert.deepEqual(await codexModels({ env: {} }), []);
+  const { shell, companion, dataDir } = await shellFixture({ listApps: async () => LISTED }, null, { HOME: home });
+  try {
+    companion.emit({ type: 'status', agents: [{ name: 'claude', installed: true, ready: true }, { name: 'codex', installed: true, ready: true }], selectedAgent: 'claude', busy: false });
+    companion.emit({ type: 'installed-status', apps: [{ app: 'app:slack', status: 'ready', enabled: true, changes: 0, mods: [] }] });
+    await tick();
+    const codex = shell.view().agents.find(a => a.name === 'codex');
+    assert.deepEqual(codex.models.map(m => m.id), ['', 'gpt-example-large', 'gpt-example-fast']);
+    assert.deepEqual(codex.models[2].efforts, [{ id: 'low', label: 'Low', note: 'Lighter' }, { id: 'high', label: 'High', note: 'Deeper' }]);
+    assert.equal(codex.models[2].defaultEffort, 'low');
+    await assert.rejects(shell.command({ type: 'select-agent', name: 'claude', effort: 'turbo' }), /Unknown thinking level/);
+    await shell.command({ type: 'select-agent', name: 'claude', model: 'opus' });
+    await shell.command({ type: 'select-agent', name: 'claude', effort: 'max' });
+    assert.deepEqual([shell.view().selectedModel.claude, shell.view().selectedEffort.claude], ['opus', 'max']);
+    let pending = shell.command({ type: 'ask', app: 'app:slack', text: 'Hide huddles' }); await tick();
+    let ask = companion.sent.filter(m => m.type === 'ask').at(-1);
+    assert.deepEqual([ask.model, ask.effort], ['opus', 'max']);
+    companion.emit({ type: 'request-result', id: ask.requestID }); await pending;
+    companion.emit({ type: 'reply', target: 'app:slack', text: 'Done.' }); await tick();
+    // Haiku offers no levels: none is sent, and the choice comes back with a model that has it.
+    await shell.command({ type: 'select-agent', name: 'claude', model: 'haiku' });
+    assert.equal(shell.view().selectedEffort.claude, '');
+    pending = shell.command({ type: 'ask', app: 'app:slack', text: 'Smaller icons' }); await tick();
+    ask = companion.sent.filter(m => m.type === 'ask').at(-1);
+    assert.deepEqual([ask.model, 'effort' in ask], ['haiku', false]);
+    companion.emit({ type: 'request-result', id: ask.requestID }); await pending;
+    await shell.command({ type: 'select-agent', name: 'claude', model: 'sonnet' });
+    assert.equal(shell.view().selectedEffort.claude, 'max');
+    const saved = JSON.parse(await fs.readFile(path.join(dataDir, 'window.json'), 'utf8'));
+    assert.deepEqual([saved.models.claude, saved.efforts.claude], ['sonnet', 'max']);
+  } finally { await shell.quit().catch(() => {}); await fs.rm(dataDir, { recursive: true, force: true }); await fs.rm(home, { recursive: true, force: true }); }
+});
+
+test('the agent CLIs get the thinking level their own way, and nothing for a level they don’t know', () => {
+  const config = { url: 'http://127.0.0.1:8798/mcp', token: 'a'.repeat(64), dir: '/tmp/job', prompt: 'p' };
+  const claude = launchSpec({ name: 'claude', binary: '/bin/claude' }, { ...config, effort: 'xhigh' }).args;
+  assert.deepEqual(claude.slice(claude.indexOf('--effort'), claude.indexOf('--effort') + 2), ['--effort', 'xhigh']);
+  const codex = launchSpec({ name: 'codex', binary: '/bin/codex' }, { ...config, effort: 'high' }).args;
+  assert.ok(codex.includes('model_reasoning_effort="high"'));
+  for (const effort of ['turbo', '--yolo', '', undefined]) {
+    assert.ok(!launchSpec({ name: 'claude', binary: '/bin/claude' }, { ...config, effort }).args.includes('--effort'));
+    assert.ok(!launchSpec({ name: 'codex', binary: '/bin/codex' }, { ...config, effort }).args.some(a => String(a).startsWith('model_reasoning_effort')));
+  }
 });

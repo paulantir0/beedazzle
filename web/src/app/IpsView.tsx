@@ -58,13 +58,13 @@ export function IpsView() {
             }
           />
         ) : !list?.length ? (
-          <Empty title="No IPs yet." hint="Every address that signs in, links a browser or runs an agent shows up here." />
+          <Empty title="No IPs yet." />
         ) : (
           <>
             <p className="list-note">
               {unknown
-                ? 'Unknown IPs send you an email alert the first time they act. Mark the ones you recognize as known.'
-                : 'Every IP here is marked as known. A new one sends you an email alert the first time it acts.'}
+                ? 'Unknown IPs trigger an email alert the first time they act. Trust the ones you recognize.'
+                : 'All IPs here are known. A new one triggers an email alert the first time it acts.'}
             </p>
             <table className="data-table ip-table">
               <thead>
