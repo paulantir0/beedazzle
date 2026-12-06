@@ -138,8 +138,7 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
         // Passive side tabs can remain nonactivating over the selected app.
         let style: NSWindow.StyleMask = acceptsTyping ? [.borderless] : [.borderless, .nonactivatingPanel]
         let panel = FloatingPanel(contentRect: CGRect(origin: .zero, size: size), styleMask: style, backing: .buffered, defer: false)
-        panel.level = DesktopGeometry.requestPanelLevel; panel.isFloatingPanel = true; panel.hidesOnDeactivate = false
-        panel.collectionBehavior = [.canJoinAllSpaces, .canJoinAllApplications, .fullScreenAuxiliary, .ignoresCycle]
+        DesktopGeometry.configureRequestPanel(panel)
         panel.isOpaque = false; panel.backgroundColor = .clear; panel.hasShadow = true
         panel.isReleasedWhenClosed = false
         return panel

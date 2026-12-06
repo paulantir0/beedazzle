@@ -14,7 +14,7 @@ try {
 execFileSync('ditto', ['-x', '-k', source, unpacked]);
 const app = path.join(unpacked, 'BeeDazzle.app');
 const version = execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Print :CFBundleShortVersionString', path.join(app, 'Contents/Info.plist')], { encoding: 'utf8' }).trim();
-if (version !== '0.15.5' || process.arch !== 'arm64') throw Error('The website download requires the fixed 0.15.5 Apple Silicon build.');
+if (version !== '0.15.6' || process.arch !== 'arm64') throw Error('The website download requires the fixed 0.15.6 Apple Silicon build.');
 execFileSync('codesign', ['--verify', '--deep', '--strict', app]);
 execFileSync(path.join(app, 'Contents/MacOS/node'), ['-e', 'let n=0; for(let i=0;i<100000;i++)n+=i; if(n!==4999950000)process.exit(1)']);
 const stapled = spawnSync('xcrun', ['stapler', 'validate', app], { encoding: 'utf8' }).status === 0;
