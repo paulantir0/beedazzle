@@ -46,3 +46,13 @@ body:has(.beedazzle){background:var(--color-canvas)}
 .beedazzle .steps{border-top:0}.beedazzle .steps>li{display:block;min-height:0;padding:0;border-bottom:0;font-size:inherit}
 /* The example rows load after the first paint (components/Examples.tsx); this holds their space so nothing below them moves when they arrive. */
 .beedazzle .ex-holder{min-height:1000px}@media(max-width:560px){.beedazzle .ex-holder{min-height:800px}}
+
+/* Two short setup paths share the same three-step layout. */
+.beedazzle .use-cases{scroll-margin-top:110px}
+.beedazzle .setup-choice{display:inline-flex;flex-wrap:wrap;gap:6px;margin-top:28px;padding:4px;border:1px solid var(--line);border-radius:5px}
+.beedazzle .setup-choice button{padding:9px 16px;border-radius:3px;font-size:15px}
+.beedazzle .setup-choice button[aria-pressed=true]{background:var(--yellow);color:#000}
+.beedazzle .setup-choice button:hover{background:var(--yellow-wash)}
+.beedazzle .setup-choice button[aria-pressed=true]:hover{background:var(--yellow-hover)}
+.beedazzle .setup-note{font-size:14px;margin-bottom:22px;max-width:760px}
+@media(max-width:760px){.beedazzle .how .steps>li{padding-left:49px}.beedazzle .setup-choice button{font-size:14px;padding:8px 12px}}

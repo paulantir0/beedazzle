@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { Agents } from '../components/Agents'
+import { Examples } from '../components/Examples'
 import { BeeSky } from '../components/BeeSky'
 import type { BeeController } from '../components/bees/scene'
 import { ThemeToggle } from '../components/ThemeToggle'
@@ -11,16 +12,15 @@ import '../styles/beedazzle.css'
 
 const REPO = 'https://github.com/paulantir0/beedazzle'
 const TOPICS = DOC_TOC.filter((topic) => !topic.sub)
-const STEPS = [
-  ['Open the BeeDazzle app', 'BeeDazzle detects your signed-in Claude Code or Codex.'],
-  ['Connect the extension', 'Load the extension in Chrome, choose Connect to my agent, and approve the matching code in BeeDazzle.'],
-  ['Ask for a change', 'Press Ctrl Shift K on any page, or tell your agent. Each change is saved as a mod that runs every time you visit.'],
+const APP_STEPS = [
+  ['Download the app', 'Choose BeeDazzle for macOS, Windows or Linux.'],
+  ['Unzip & open', 'Extract the download and open BeeDazzle. On Mac, move it to Applications first.'],
+  ['Get started', 'Use your signed-in Claude Code or Codex. Choose an open app, enable its bee panel, and ask for a change.'],
 ]
-const CAN = [
-  ['Read and see', 'The page you are on, any tab in any window, screenshots of the visible part, the full page or one element.'],
-  ['Act', 'Click, type, fill forms, pick options and scroll with real input events, in your signed-in browser.'],
-  ['Change for good', 'Small CSS and JavaScript mods per site, with a name and a description, switched on and off from the menu.'],
-  ['Debug', 'Network requests, console errors and any DevTools protocol command, so “why is this button dead” has an answer.'],
+const EXTENSION_STEPS = [
+  ['Get the extension', 'Download the Chrome extension and unzip it. Keep the folder somewhere permanent.'],
+  ['Enable it in Chrome', 'Open chrome://extensions, turn on Developer mode, choose Load unpacked, and select the unzipped folder.'],
+  ['Connect & get started', 'Keep BeeDazzle open. In the extension, choose Connect to my agent and approve the matching code in the app.'],
 ]
 
 export function More() {
@@ -29,6 +29,7 @@ export function More() {
   const location = useLocation()
   const navigate = useNavigate()
   const [menuOpen, setMenuOpen] = useState(false)
+  const [setupPath, setSetupPath] = useState<'app' | 'extension'>('app')
   const [activeDoc, setActiveDoc] = useState('install')
   const [scrollTarget, setScrollTarget] = useState<{ id: string } | null>(null)
   const [paused, setPaused] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches)
@@ -113,12 +114,12 @@ export function More() {
 
   return (
     <div className="beedazzle" ref={root} onClick={followAnchor} onKeyDown={(event) => { if (event.key === 'Escape') setMenuOpen(false) }}>
-      <a className="skip-link" href="#agents">Skip to content</a>
+      <a className="skip-link" href="#use-cases">Skip to content</a>
       <header className="site-header">
         <nav className="nav-bar" aria-label="Main navigation">
           <button className="mobile-menu" aria-expanded={menuOpen} aria-controls="nav-links" onClick={() => setMenuOpen(!menuOpen)}>Explore <span aria-hidden="true">{menuOpen ? '−' : '＋'}</span></button>
           <div className={`nav-links ${menuOpen ? 'open' : ''}`} id="nav-links">
-            <Link to="/">Home</Link><a href="#agents">Agents</a><a href="#how-it-works">How it works</a><a href="#install">Setup</a><a href="#docs">Docs</a>
+            <Link to="/">Home</Link><a href="#use-cases">Use cases</a><a href="#agents">Agents</a><a href="#how-it-works">How it works</a><a href="#install">Setup</a><a href="#docs">Docs</a>
             <a href={REPO} target="_blank" rel="noreferrer">GitHub</a>
           </div>
           <ThemeToggle className="nav-theme" />
@@ -128,14 +129,26 @@ export function More() {
       <BeeSky paused={paused} onReady={onBeesReady} />
       <main>
         <section className="hero" aria-labelledby="hero-title"><h1 id="hero-title">BeeDazzle</h1><p className="hero-subtitle">Bee the change you want to see</p></section>
+        <section className="use-cases" id="use-cases" aria-labelledby="examples-title">
+          <div className="section-wrap carousel-heading"><h2 id="examples-title">What do you want to change?</h2><p>Drag or swipe to explore.</p></div>
+          <Examples />
+        </section>
         <section className="agents section-wrap" id="agents" aria-labelledby="agents-title">
           <h2 id="agents-title">Works with the agent you already use</h2><Agents />
           <p className="works-foot"><a href="#connect">How to connect each one</a><span>Names and marks belong to their owners.</span></p>
         </section>
         <section className="how section-wrap" id="how-it-works" aria-labelledby="how-title">
-          <h2 id="how-title">Set up in three steps</h2><ol className="steps">{STEPS.map(([title, text], i) => <li key={title}><span className="step-number" aria-hidden="true">0{i + 1}</span><h3>{title}</h3><p>{text}</p></li>)}</ol><a className="understated-link" href="#install">Read the full setup guide</a>
+          <h2 id="how-title">Set up in three steps</h2>
+          <div className="setup-choice" role="group" aria-label="Choose a setup guide">
+            <button aria-pressed={setupPath === 'app'} aria-controls="setup-steps" onClick={() => setSetupPath('app')}>Desktop app</button>
+            <button aria-pressed={setupPath === 'extension'} aria-controls="setup-steps" onClick={() => setSetupPath('extension')}>Browser extension</button>
+          </div>
+          <div id="setup-steps" role="region" aria-label={setupPath === 'app' ? 'Desktop app setup' : 'Chrome extension setup'} aria-live="polite">
+            <ol className="steps">{(setupPath === 'app' ? APP_STEPS : EXTENSION_STEPS).map(([title, text], i) => <li key={title}><span className="step-number" aria-hidden="true">0{i + 1}</span><h3>{title}</h3><p>{text}</p></li>)}</ol>
+            {setupPath === 'extension' && <p className="setup-note">For JavaScript changes, also enable <strong>Allow User Scripts</strong> in the extension’s Details. The Safari extension is not available yet.</p>}
+          </div>
+          <a className="understated-link" href={setupPath === 'app' ? '#install' : '#extension'}>{setupPath === 'app' ? 'Get the app & see the full guide' : 'Get the extension & see the full guide'}</a>
         </section>
-        <section className="capabilities section-wrap" aria-labelledby="can-title"><h2 id="can-title">What your agent can do</h2><ul>{CAN.map(([title, text]) => <li key={title}><h3>{title}</h3><p>{text}</p></li>)}</ul></section>
         <section className="source-docs section-wrap" id="docs" aria-labelledby="docs-title">
           <div className="docs-intro"><span className="eyebrow">Docs</span><h2 id="docs-title">Get set up</h2><p>BeeDazzle connects your signed-in Claude Code or Codex to supported desktop apps and, with the Chrome extension, the websites you use. By the end of this page the extension is in Chrome, your agent is connected to it, and you can change a page by asking.</p></div>
           <div className="docs-layout"><div className="docs-tabs" role="tablist" aria-label="Documentation topics" aria-orientation="vertical">{TOPICS.map((topic, i) => <button key={topic.id} role="tab" id={`tab-${topic.id}`} aria-controls={topic.id} aria-selected={activeDoc === topic.id} tabIndex={activeDoc === topic.id ? 0 : -1} onClick={() => setActiveDoc(topic.id)} onKeyDown={(event) => tabKey(event, i)}>{topic.label}</button>)}</div><div className="docs-panels"><DocsContent activeSection={activeDoc} /></div></div>
@@ -146,7 +159,7 @@ export function More() {
         <div className="footer-links"><a href="#docs">Docs</a><Link to={next}>Dashboard</Link><a href={REPO} target="_blank" rel="noreferrer">GitHub</a><button onClick={() => privacyDialog.current?.showModal()}>Privacy</button><button aria-pressed={paused} onClick={() => setPaused(!paused)}>{paused ? 'Let the bee-cats buzz' : 'Pause the bee-cats'}</button><button onClick={() => controller.current?.reset()}>Reset the bee-cats</button><button onClick={() => creditsDialog.current?.showModal()}>Credits</button></div>
       </footer>
       <dialog ref={installDialog} aria-labelledby="install-dialog-title" onClick={closeBackdrop}>
-        <button className="dialog-close" onClick={() => installDialog.current?.close()} aria-label="Close installation dialog">×</button><p className="eyebrow">Free and open source, for Chrome</p><h2 id="install-dialog-title">Change any website by asking</h2><p>Tell your AI agent what bugs you about a page. It fixes it in your own Chrome, and the fix sticks on every visit.</p><Link className="button button-yellow" to="/#install" onClick={() => installDialog.current?.close()}>Get BeeDazzle</Link><button className="dialog-guide" onClick={() => { installDialog.current?.close(); reveal('install') }}>Read the setup guide</button><p className="dialog-note">Use your signed-in Claude Code or Codex. No BeeDazzle account needed.</p>
+        <button className="dialog-close" onClick={() => installDialog.current?.close()} aria-label="Close installation dialog">×</button><p className="eyebrow">Free and open source</p><h2 id="install-dialog-title">Make it yours</h2><p>Download and open the BeeDazzle app to get started. Add the Chrome extension to change websites too.</p><Link className="button button-yellow" to="/#install" onClick={() => installDialog.current?.close()}>Get the app</Link><button className="dialog-guide" onClick={() => { installDialog.current?.close(); reveal('extension') }}>Get & enable the extension</button><p className="dialog-note">Use your signed-in Claude Code or Codex. No BeeDazzle account needed.</p>
       </dialog>
       <dialog ref={privacyDialog} className="privacy-dialog" aria-labelledby="privacy-title" onClick={closeBackdrop}><button className="dialog-close" onClick={() => privacyDialog.current?.close()} aria-label="Close privacy policy">×</button><PrivacyContent embedded /></dialog>
       <dialog ref={creditsDialog} aria-labelledby="credits-title" onClick={closeBackdrop}>
