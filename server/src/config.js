@@ -19,12 +19,22 @@ export const config = {
   // SIGNUPS=closed: only existing accounts can sign in (the site says "coming soon"). Unknown emails
   // get the same answer as known ones and no email, so the sign-in form doesn't reveal who has an account.
   signupsOpen: env.SIGNUPS !== 'closed',
+  // "Continue with Google" (google.js): on once both are set. The client is "BeeDazzle web sign-in" in
+  // Google Cloud project beedazzle-516920; ops/google/setup-google-signin.sh puts it on the server.
+  google: {
+    clientId: env.GOOGLE_CLIENT_ID || '',
+    clientSecret: env.GOOGLE_CLIENT_SECRET || '',
+    // Only development and tests may point these at a stand-in for Google.
+    authUrl: (dev && env.GOOGLE_AUTH_URL) || 'https://accounts.google.com/o/oauth2/v2/auth',
+    tokenUrl: (dev && env.GOOGLE_TOKEN_URL) || 'https://oauth2.googleapis.com/token',
+  },
 };
 
 export const LIMITS = {
   sessionDays: 30,
   loginMinutes: 15,
   loginAttempts: 5,
+  googleMinutes: 10,
   deviceMinutes: 15,
   oauthAccessSeconds: 3600,
   oauthRefreshDays: 30,

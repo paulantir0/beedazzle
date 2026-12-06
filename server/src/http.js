@@ -26,8 +26,9 @@ export function sendJson(res, status, body, headers = {}) {
   res.end(JSON.stringify(body));
 }
 
-export function sendRedirect(res, location) {
-  res.writeHead(302, { location, ...SECURITY_HEADERS });
+export function sendRedirect(res, location, headers = {}) {
+  if (res.headersSent) return;
+  res.writeHead(302, { location, ...SECURITY_HEADERS, ...headers });
   res.end();
 }
 
@@ -66,8 +67,8 @@ export function parseCookies(req) {
   return out;
 }
 
-export function cookie(name, value, { maxAge, secure }) {
-  const bits = [`${name}=${encodeURIComponent(value)}`, 'Path=/', 'HttpOnly', 'SameSite=Lax', `Max-Age=${maxAge}`];
+export function cookie(name, value, { maxAge, secure, path = '/' }) {
+  const bits = [`${name}=${encodeURIComponent(value)}`, `Path=${path}`, 'HttpOnly', 'SameSite=Lax', `Max-Age=${maxAge}`];
   if (secure) bits.push('Secure');
   return bits.join('; ');
 }

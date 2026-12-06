@@ -4,7 +4,7 @@ import { Wordmark } from '../components/Brand'
 import { setTitle } from '../lib/title'
 import '../styles/doc.css'
 
-const UPDATED = '3 December 2026'
+const UPDATED = '6 December 2026'
 const CONTACT = 'support@beedazzle.app'
 
 /** The privacy policy. Linked from the Chrome Web Store listing, the site footer and Settings. */
@@ -78,7 +78,8 @@ export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
         <h2>What we store</h2>
         <ul>
           <li>
-            <strong>Account:</strong> your email address and when you signed up and last signed in. Sign-in codes are stored hashed and expire after 15 minutes.
+            <strong>Account:</strong> your email address and when you signed up and last signed in. Sign-in codes are stored hashed and expire after 15 minutes. If
+            you continue with Google, Google tells us your email address and that it has verified it; we keep only the address.
           </li>
           <li>
             <strong>Sessions, browsers, tokens and connectors:</strong> names you gave them, permissions, when and from which IP address and client (user agent) each
@@ -112,6 +113,10 @@ export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
         <ul>
           <li>Amazon Web Services (Lightsail, United States) hosts the server and database.</li>
           <li>Resend sends our email (sign-in codes and security alerts) and sees your email address and the message.</li>
+          <li>
+            Google, only if you choose Continue with Google: it confirms your email address to us. We ask for nothing else and get no access to your Google
+            account.
+          </li>
         </ul>
         <p>
           We share data with no one else, except when required by law or to protect the security of the service and its users. If BeeDazzle is ever sold or merged,

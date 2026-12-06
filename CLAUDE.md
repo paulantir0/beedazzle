@@ -25,7 +25,8 @@ docs/API.md is the contract between the parts; docs/SECURITY.md is the security 
   and follow the system light/dark setting; the menu's glow is honey. store/art.html (the Chrome Web Store images,
   `bash store/render.sh`, which also screenshots the extension via store/capture.mjs) follows the same look.
 - `server/`: Node 24, no framework, SQLite through `node:sqlite`. main.js wires auth.js (email
-  sign-in, sessions), tokens.js (agent/browser tokens, scopes), oauth.js (OAuth 2.1 for connectors),
+  sign-in, sessions), google.js ("Continue with Google", run on the server; client in Google Cloud project
+  beedazzle-516920, set up by ops/google/setup-google-signin.sh), tokens.js (agent/browser tokens, scopes), oauth.js (OAuth 2.1 for connectors),
   device.js (browser linking), relay.js (browser WebSockets), mcp.js + tools.js (the MCP endpoint
   and tool list), dashboard.js (website API), security.js (audit log, IP tracking, alert emails).
 - `web/`: Vite + React 19 site and dashboard in BeeDazzle's look, designed by Paul's girlfriend (GitHub di4rm4d4):
