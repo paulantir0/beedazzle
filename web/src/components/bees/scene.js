@@ -1,27 +1,35 @@
-/* The selected bee-cat artwork floats on native image elements; no WebGL is required. */
+/* The selected bee-cat artwork floats on native image elements; no WebGL is required.
+   The float is CSS animations (styles/beedazzle.css: bee-x, bee-y, bee-r), so the compositor runs it
+   and nothing here runs per frame: script only places a bee on load, resize, drag and keys. */
 export function mountBees(layer, imageUrl, initiallyPaused = false) {
   const events = new AbortController();
   const listen = (target, event, handler) => target.addEventListener(event, handler, { signal: events.signal });
-  let paused = initiallyPaused, clock = 0, last = performance.now(), raf = 0;
+  let paused = initiallyPaused, raf = 0;
   let width = innerWidth, height = innerHeight, activeDrag = null, disposed = false;
   const bees = [{ id: 0, tilt: -6 }, { id: 1, tilt: 7 }, { id: 2, tilt: -3 }];
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
-  function schedule() {
-    if (!disposed && !document.hidden && !raf) raf = requestAnimationFrame(render);
-  }
   function bounds(bee, x, y) {
     const edge = bee.size * .6;
     const ex = Math.min(edge, width / 2), ey = Math.min(edge, height / 2);
     return [clamp(x, ex, width - ex), clamp(y, ey, height - ey)];
+  }
+  function draw(bee) {
+    const { button, size } = bee;
+    button.style.width = `${size}px`;
+    button.style.height = `${size}px`;
+    button.style.transform = `translate3d(${bee.x - size / 2}px,${bee.y - size / 2}px,0)`;
+    // Where it was dropped it only bobs a little; at home it drifts wider.
+    const [fx, fy] = bee.placed ? [3, 4] : bee.drift;
+    button.style.setProperty('--fx', `${fx}px`);
+    button.style.setProperty('--fy', `${fy}px`);
   }
   function place(bee, x, y) {
     [bee.x, bee.y] = bounds(bee, x, y);
     bee.u = bee.x / width;
     bee.v = bee.y / height;
     bee.placed = true;
-    bee.placedAt = clock;
-    schedule();
+    draw(bee);
   }
   function endDrag() {
     if (!activeDrag) return;
@@ -34,7 +42,7 @@ export function mountBees(layer, imageUrl, initiallyPaused = false) {
   function resetBee(bee) {
     if (activeDrag?.bee === bee) endDrag();
     bee.placed = false;
-    schedule();
+    positionBees();
   }
 
   bees.forEach(bee => {
@@ -43,6 +51,13 @@ export function mountBees(layer, imageUrl, initiallyPaused = false) {
     button.className = 'bee-grab';
     button.setAttribute('aria-label', `Bee-cat ${bee.id + 1}. Drag to move, or use arrow keys. Press Home to reset.`);
     button.title = 'Grab me and move me';
+    // Each bee drifts at its own pace and starts at its own point in the cycle.
+    button.style.setProperty('--tilt', `${bee.tilt}deg`);
+    button.style.setProperty('--tx', `${7 + bee.id * 1.3}s`);
+    button.style.setProperty('--ty', `${5 + bee.id * .8}s`);
+    button.style.setProperty('--d', `${-bee.id * 2.1}s`);
+    const float = document.createElement('span');
+    float.className = 'bee-float';
     const image = document.createElement('img');
     image.className = 'bee-cat';
     image.alt = '';
@@ -62,7 +77,8 @@ export function mountBees(layer, imageUrl, initiallyPaused = false) {
     hint.className = 'bee-grab-hint';
     hint.setAttribute('aria-hidden', 'true');
     hint.textContent = 'Drag me';
-    button.appendChild(image);
+    float.appendChild(image);
+    button.appendChild(float);
     button.appendChild(hint);
     bee.button = button;
     bee.image = image;
@@ -108,60 +124,52 @@ export function mountBees(layer, imageUrl, initiallyPaused = false) {
     });
   });
 
+  // Home spots and drift sizes, [x, y, size, driftX, driftY], for a narrow and a wide window.
   function positionBees() {
-    const narrow = width < 640;
-    const defaults = narrow ? [
-      [width * .11 + Math.sin(clock * .42) * 15, 110 + Math.cos(clock * .53) * 13, 80],
-      [width * .87 + Math.sin(clock * .32 + 2) * 13, 290 + Math.cos(clock * .47) * 18, 74],
-    ] : [
-      [width * .10 + Math.sin(clock * .40) * Math.min(35, width * .025), 225 + Math.cos(clock * .57) * 32, 135],
-      [width * .88 + Math.sin(clock * .31 + 2) * 40, 185 + Math.cos(clock * .44 + 1) * 25, 118],
-      [width * .91 + Math.sin(clock * .37 + 4) * 25, height * .80 + Math.cos(clock * .52 + 2) * 28, 92],
-    ];
-    for (const bee of bees) {
-      bee.visible = !!defaults[bee.id] && !bee.failed;
-      bee.button.hidden = !bee.visible;
-      if (!bee.visible) { if (activeDrag?.bee === bee) endDrag(); continue; }
-      const [dx, dy, size] = defaults[bee.id];
-      bee.size = size;
-      if (activeDrag?.bee === bee) [bee.x, bee.y] = bounds(bee, bee.x, bee.y);
-      else if (bee.placed) {
-        const t = clock - bee.placedAt;
-        [bee.x, bee.y] = bounds(bee, bee.u * width + Math.sin(t * 1.1) * 3, bee.v * height + Math.sin(t * 1.6) * 4);
-      } else [bee.x, bee.y] = bounds(bee, dx, dy);
-      bee.button.style.width = `${size}px`;
-      bee.button.style.height = `${size}px`;
-      bee.button.style.transform = `translate3d(${bee.x - size / 2}px,${bee.y - size / 2}px,0)`;
-      bee.image.style.transform = `rotate(${bee.tilt + Math.sin(clock * .85 + bee.id * 2) * 4}deg)`;
-    }
-  }
-  function render(now) {
     raf = 0;
-    const dt = Math.min((now - last) / 1000, .05);
-    last = now;
-    if (!paused) clock += dt;
     width = innerWidth;
     height = innerHeight;
-    positionBees();
-    if (!paused) schedule();
+    const narrow = width < 640;
+    const homes = narrow ? [
+      [width * .11, 110, 80, 15, 13],
+      [width * .87, 290, 74, 13, 18],
+    ] : [
+      [width * .10, 225, 135, Math.min(35, width * .025), 32],
+      [width * .88, 185, 118, 40, 25],
+      [width * .91, height * .80, 92, 25, 28],
+    ];
+    for (const bee of bees) {
+      bee.visible = !!homes[bee.id] && !bee.failed;
+      bee.button.hidden = !bee.visible;
+      if (!bee.visible) { if (activeDrag?.bee === bee) endDrag(); continue; }
+      const [hx, hy, size, fx, fy] = homes[bee.id];
+      bee.size = size;
+      bee.drift = [fx, fy];
+      if (activeDrag?.bee === bee) [bee.x, bee.y] = bounds(bee, bee.x, bee.y);
+      else if (bee.placed) [bee.x, bee.y] = bounds(bee, bee.u * width, bee.v * height);
+      else [bee.x, bee.y] = bounds(bee, hx, hy);
+      draw(bee);
+    }
   }
-  listen(window, 'resize', schedule);
-  listen(document, 'visibilitychange', () => {
-    if (document.hidden) { cancelAnimationFrame(raf); raf = 0; endDrag(); }
-    else { last = performance.now(); schedule(); }
-  });
+  function setPaused(value) {
+    paused = !!value;
+    layer.classList.toggle('bees-paused', paused);
+  }
+  listen(window, 'resize', () => { if (!disposed && !raf) raf = requestAnimationFrame(positionBees); });
+  setPaused(paused);
   positionBees();
-  schedule();
   return {
     get paused() { return paused; },
-    set paused(value) { paused = !!value; last = performance.now(); schedule(); },
-    reset() { endDrag(); for (const bee of bees) resetBee(bee); },
+    set paused(value) { setPaused(value); },
+    reset() { endDrag(); for (const bee of bees) bee.placed = false; positionBees(); },
     get positions() { return bees.map(bee => ({ x: bee.x, y: bee.y, placed: !!bee.placed, visible: bee.visible })); },
     dispose() {
       disposed = true;
       events.abort();
       cancelAnimationFrame(raf);
+      raf = 0;
       endDrag();
+      layer.classList.remove('bees-paused');
       for (const bee of bees) bee.button.remove();
     },
   };

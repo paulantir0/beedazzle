@@ -79,17 +79,19 @@ function Row({ items, reverse, offset, drawn, drawnCopy, live }: { items: typeof
 
   useEffect(() => {
     liveRef.current = live
-    if (live) kick.current()
+    kick.current()
   }, [live])
 
-  // The drift and the dragging. One transform per frame on the track, only while the rows are on
-  // screen or still moving from a fling. x stays within one copy's width, so the loop has no seam.
+  // The drift and the dragging. The drift is one Web Animation on the track, so the compositor runs
+  // it and the main thread (and page scrolling) never waits on it; dragging, flinging and the keys
+  // move it by setting its time. It plays only while the rows are on screen and nobody holds them.
+  // x stays within one copy's width, so the loop has no seam.
   useEffect(() => {
     const row = rowRef.current
     const track = trackRef.current
     if (!row || !track || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const D = DRIFT * 1000
     let half = track.scrollWidth / 2
-    let x = reverse ? -half * 0.4 : 0
     let v = 0
     let raf = 0
     let last = 0
@@ -97,37 +99,45 @@ function Row({ items, reverse, offset, drawn, drawnCopy, live }: { items: typeof
     let focused = false
     let drag: { id: number; x: number; t: number; v: number } | null = null
 
-    const place = () => {
-      if (half > 0) x = (((x % half) + half) % half) - half
-      track.style.transform = `translate3d(${x.toFixed(1)}px, 0, 0)`
+    const keyframes = () => {
+      const ends = ['translate3d(0, 0, 0)', `translate3d(${-half}px, 0, 0)`]
+      return (reverse ? ends.reverse() : ends).map((transform) => ({ transform }))
     }
-    const frame = (now: number) => {
+    const anim = track.animate(keyframes(), { duration: D, iterations: Infinity, easing: 'linear' })
+    // Where the drift is, as a fraction of one loop, and the x that matches it.
+    const progress = () => ((((Number(anim.currentTime) || 0) % D) + D) % D) / D
+    const getX = () => (reverse ? -half * (1 - progress()) : -half * progress())
+    const setX = (x: number) => {
+      if (half <= 0) return
+      x = (((x % half) + half) % half) - half
+      anim.currentTime = (reverse ? 1 + x / half : -x / half) * D
+    }
+    const update = () => {
+      if (liveRef.current && !hover && !focused && !drag && !v) anim.play()
+      else anim.pause()
+    }
+    kick.current = update
+    if (reverse) anim.currentTime = 0.6 * D
+    update()
+
+    // A fling slows to a stop over about half a second, then the drift picks up again.
+    const fling = (now: number) => {
       raf = 0
       const dt = last ? Math.min(64, now - last) : 0
       last = now
-      if (!drag) {
-        if (!hover && !focused) x += ((reverse ? 1 : -1) * half * dt) / (DRIFT * 1000)
-        // A fling slows to a stop over about half a second.
-        x += v * dt
-        v *= 0.994 ** dt
-        if (Math.abs(v) < 0.005) v = 0
+      setX(getX() + v * dt)
+      v *= 0.994 ** dt
+      if (Math.abs(v) < 0.005) v = 0
+      if (v && !drag) raf = requestAnimationFrame(fling)
+      else {
+        last = 0
+        update()
       }
-      place()
-      if (liveRef.current || drag || v) raf = requestAnimationFrame(frame)
-      else last = 0
     }
-    const go = () => {
-      if (!raf) raf = requestAnimationFrame(frame)
-    }
-    kick.current = go
-    place()
-    if (liveRef.current) go()
 
     const sized = new ResizeObserver(() => {
-      const was = half
       half = track.scrollWidth / 2
-      if (was > 0) x = (x / was) * half
-      place()
+      ;(anim.effect as KeyframeEffect).setKeyframes(keyframes())
     })
     sized.observe(track)
 
@@ -137,7 +147,7 @@ function Row({ items, reverse, offset, drawn, drawnCopy, live }: { items: typeof
       v = 0
       row.setPointerCapture(e.pointerId)
       row.classList.add('grabbing')
-      go()
+      update()
     }
     const moveTo = (e: PointerEvent) => {
       if (!drag || e.pointerId !== drag.id) return
@@ -146,8 +156,7 @@ function Row({ items, reverse, offset, drawn, drawnCopy, live }: { items: typeof
       if (dt > 0) drag.v = 0.7 * (dx / dt) + 0.3 * drag.v
       drag.x = e.clientX
       drag.t = e.timeStamp
-      x += dx
-      place()
+      setX(getX() + dx)
     }
     const up = (e: PointerEvent) => {
       if (!drag || e.pointerId !== drag.id) return
@@ -155,28 +164,35 @@ function Row({ items, reverse, offset, drawn, drawnCopy, live }: { items: typeof
       v = e.type === 'pointerup' && e.timeStamp - drag.t < 90 ? Math.max(-4, Math.min(4, drag.v)) : 0
       drag = null
       row.classList.remove('grabbing')
-      go()
+      if (v && !raf) raf = requestAnimationFrame(fling)
+      else update()
     }
     const over = (e: PointerEvent) => {
-      if (e.pointerType === 'mouse') hover = e.type === 'pointerenter'
+      if (e.pointerType !== 'mouse') return
+      hover = e.type === 'pointerenter'
+      update()
     }
     // Sideways trackpad scrolling moves the row; up and down still scroll the page.
     const wheel = (e: WheelEvent) => {
       if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return
       e.preventDefault()
-      x -= e.deltaX
-      place()
+      setX(getX() - e.deltaX)
     }
-    const focus = () => { focused = true }
-    const blur = () => { focused = false }
+    const focus = () => {
+      focused = true
+      update()
+    }
+    const blur = () => {
+      focused = false
+      update()
+    }
     const key = (e: KeyboardEvent) => {
       if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return
       e.preventDefault()
       v = 0
-      if (e.key === 'Home') x = 0
-      else if (e.key === 'End') x = -half + row.clientWidth
-      else x += (e.key === 'ArrowLeft' ? 1 : -1) * 544
-      place()
+      if (e.key === 'Home') setX(0)
+      else if (e.key === 'End') setX(-half + row.clientWidth)
+      else setX(getX() + (e.key === 'ArrowLeft' ? 1 : -1) * 544)
     }
     row.addEventListener('focus', focus)
     row.addEventListener('blur', blur)
@@ -191,6 +207,7 @@ function Row({ items, reverse, offset, drawn, drawnCopy, live }: { items: typeof
     return () => {
       if (raf) cancelAnimationFrame(raf)
       kick.current = () => {}
+      anim.cancel()
       sized.disconnect()
       row.removeEventListener('focus', focus)
       row.removeEventListener('blur', blur)
@@ -262,10 +279,20 @@ export default function Rows() {
     const seen = new IntersectionObserver(([e]) => setLive(!!e?.isIntersecting))
     near.observe(el)
     seen.observe(el)
+    // The wipes hold still while the page scrolls, so every scrolled frame doesn't restyle them.
+    let still = 0
+    const scrolling = () => {
+      el.classList.add('scrolling')
+      window.clearTimeout(still)
+      still = window.setTimeout(() => el.classList.remove('scrolling'), 200)
+    }
+    window.addEventListener('scroll', scrolling, { passive: true })
     return () => {
       cancel()
       near.disconnect()
       seen.disconnect()
+      window.clearTimeout(still)
+      window.removeEventListener('scroll', scrolling)
     }
   }, [])
 

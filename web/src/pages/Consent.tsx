@@ -150,7 +150,7 @@ export function Consent() {
           <dd className="mono">{req.client.id}</dd>
         </div>
       </dl>
-      <p className="solo-meta">You can disconnect it any time in Security.</p>
+      <p className="solo-meta">Disconnect it any time in Security.</p>
       <div className="solo-actions">
         <button className="btn btn-primary" onClick={() => void decide(true, req)} disabled={Boolean(busy)}>
           {busy === 'allow' ? 'Allowing…' : 'Allow'}

@@ -6,7 +6,7 @@ import { useShell } from './context'
 import { ViewHeader } from './ViewHeader'
 
 const ALERTS: { key: keyof Settings; label: string; help: string }[] = [
-  { key: 'alert_new_ip', label: 'Email me when a new IP uses my account', help: 'The first sign-in, agent call or browser connection from an address you have not marked as known.' },
+  { key: 'alert_new_ip', label: 'Email me when a new IP uses my account', help: 'First sign-in, agent call or browser connection from an IP not marked as known.' },
   { key: 'alert_new_browser', label: 'Email me when a browser is linked', help: 'Each time a Chrome profile is linked to this account.' },
 ]
 
@@ -123,8 +123,8 @@ function DeleteAccount({ email }: { email: string }) {
       <div className="danger-row">
         <div className="danger-text">
           <p className="section-lede">
-            Deletes your account, linked browsers, agent tokens, connectors, synced mods and activity log from our servers, and disconnects every browser. Mods saved in
-            Chrome stay there until you remove the extension. See the <Link to="/privacy">privacy policy</Link>.
+            Deletes your account, linked browsers, agent tokens, connectors, synced mods and activity log from our servers. Mods saved in Chrome stay until you
+            remove the extension. See the <Link to="/privacy">privacy policy</Link>.
           </p>
         </div>
         {open ? null : (

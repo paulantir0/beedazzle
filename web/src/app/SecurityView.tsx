@@ -109,7 +109,6 @@ function SessionsSection({ sessions }: { sessions: Poll<Session[]> }) {
       id="sessions-title"
       title="Sessions"
       count={sessions.data?.length}
-      lede="Places you're signed in to this dashboard."
       action={
         others ? (
           <ConfirmButton
@@ -210,7 +209,7 @@ function SessionsSection({ sessions }: { sessions: Poll<Session[]> }) {
 function BrowsersSection({ browsers }: { browsers: Poll<LinkedBrowser[]> }) {
   const row = useRowAction()
   return (
-    <Section id="browsers-title" title="Browsers" count={browsers.data?.length} lede="Chrome profiles running the BeeDazzle extension. Agents act through these.">
+    <Section id="browsers-title" title="Browsers" count={browsers.data?.length} lede="Chrome profiles with the extension linked. Agents act through these.">
       <LoadState
         poll={browsers}
         label="Loading browsers…"
@@ -259,7 +258,7 @@ function BrowsersSection({ browsers }: { browsers: Poll<LinkedBrowser[]> }) {
                   {row.asking === b.id ? (
                     <td className="cell-act cell-confirm" colSpan={4}>
                       <Confirm
-                        question="Unlink? Its mods stop syncing and agents lose it."
+                        question="Unlink? Its mods stop syncing and agents can't use it."
                         confirmLabel="Unlink"
                         danger
                         onCancel={() => row.setAsking(null)}
@@ -326,7 +325,7 @@ function TokensSection({ tokens }: { tokens: Poll<Token[]> }) {
       id="tokens-title"
       title="Agent tokens"
       count={tokens.data?.length}
-      lede="Tokens you made for CLI agents, and connectors you allowed with OAuth."
+      lede="Tokens for CLI agents, and connectors you allowed with OAuth."
     >
       <LoadState
         poll={tokens}
@@ -453,7 +452,7 @@ function DangerZone({ onDone }: { onDone: () => Promise<void> }) {
         </div>
         <div className="danger-action">
           {asking ? (
-            <Confirm question="Disconnect all agents and browsers?" confirmLabel="Disconnect" danger busy={busy} onCancel={() => setAsking(false)} onConfirm={() => void panic()} />
+            <Confirm question="Disconnect everything?" confirmLabel="Disconnect" danger busy={busy} onCancel={() => setAsking(false)} onConfirm={() => void panic()} />
           ) : (
             <button className="btn btn-sm btn-danger" onClick={() => setAsking(true)}>
               Disconnect everything

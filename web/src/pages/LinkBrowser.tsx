@@ -119,7 +119,7 @@ export function LinkBrowser() {
         <Clawd sheet="captain" anim="cheer" size={64} className="solo-clawd" />
         <h1 className="solo-title">Browser linked</h1>
         <p className="solo-body">
-          <strong>{state.name}</strong> is connected to your account. Next, turn on Allow User Scripts and connect your agent: setup walks you through both.
+          <strong>{state.name}</strong> is connected to your account. Next, turn on Allow User Scripts and connect your agent.
         </p>
         <div className="solo-actions">
           <Link className="btn btn-primary" to="/dashboard/setup">
@@ -134,7 +134,7 @@ export function LinkBrowser() {
     return (
       <Solo foot={foot}>
         <h1 className="solo-title">Link request denied</h1>
-        <p className="solo-body">That browser was not linked. If you didn't start this yourself, nothing else is needed: the code can't be used again.</p>
+        <p className="solo-body">That browser was not linked. If you didn't start this, nothing else is needed: the code can't be used again.</p>
         <div className="solo-actions">
           <Link className="btn" to="/dashboard/activity">
             See activity
@@ -147,11 +147,11 @@ export function LinkBrowser() {
   if (state.kind === 'gone' || state.kind === 'error') {
     return (
       <Solo foot={foot}>
-        <h1 className="solo-title">{state.kind === 'gone' ? 'This link code has expired or was already used' : 'Could not load this request'}</h1>
+        <h1 className="solo-title">{state.kind === 'gone' ? 'Code expired or already used' : 'Could not load this request'}</h1>
         <p className="solo-body">
           {state.kind === 'gone' ? (
             <>
-              Codes last 15 minutes and work once. Open the extension and choose <strong>Link this browser</strong> again.
+              Get a new code: choose <strong>Link this browser</strong> in the extension.
             </>
           ) : (
             state.message
