@@ -2,6 +2,7 @@
 @media(max-width:760px){.install-mac{grid-template-columns:1fr;gap:24px;padding:42px 0}.install-steps{grid-template-columns:1fr;gap:20px}.install-browser-heading{align-items:flex-start;flex-direction:column;gap:10px}.installation .install-browser{padding:38px 0 56px}.beedazzle .simple-header{padding:20px 24px}.beedazzle.simple-home .section-wrap{width:calc(100% - 48px)}.beedazzle.simple-home .use-cases{padding-top:22px}.browser-choice{align-self:flex-start}}
 @media(prefers-reduced-motion:reduce){.installation *{scroll-behavior:auto}}
 .install-mac-approval{grid-column:1/-1;padding:24px;border:1px solid var(--line,var(--color-border));border-radius:6px;scroll-margin-top:100px}.install-mac-approval ol{padding-left:22px;margin:20px 0}.install-mac-approval li+li{margin-top:12px}.install-mac-approval>a{display:inline-block;margin-top:16px}
+.install-mac-approval p+p{margin-top:12px}
 
 .install-terminal{grid-column:1/-1;padding:20px 24px;border:1px solid var(--line,var(--color-border));border-radius:6px}.install-terminal summary{cursor:pointer;font-weight:500}.install-terminal p{margin-top:16px}.install-terminal pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--color-surface,#f6f6f3);padding:16px;border-radius:4px;font-size:.85rem;line-height:1.65}.install-terminal summary:focus-visible{outline:2px solid currentColor;outline-offset:4px}
 

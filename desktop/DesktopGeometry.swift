@@ -4,6 +4,14 @@ enum DesktopGeometry {
     // GLFW full-screen windows use mainMenu + 1 (the status-bar level).
     // Keep the composer above them, but below native popup menus.
     static let requestPanelLevel = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
+    static func configureRequestPanel(_ panel: NSPanel) {
+        // AppKit resets level to .floating when this flag changes. Set our
+        // game-overlay level last so it survives the panel configuration.
+        panel.isFloatingPanel = true
+        panel.hidesOnDeactivate = false
+        panel.collectionBehavior = [.canJoinAllSpaces, .canJoinAllApplications, .fullScreenAuxiliary, .ignoresCycle]
+        panel.level = requestPanelLevel
+    }
     static func screenRect(_ quartz: CGRect, primaryHeight: CGFloat) -> CGRect {
         CGRect(x: quartz.minX, y: primaryHeight - quartz.maxY, width: quartz.width, height: quartz.height)
     }

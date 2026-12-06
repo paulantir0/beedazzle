@@ -17,6 +17,19 @@ struct GeometryTests {
         let gameLevel = NSWindow.Level.mainMenu.rawValue + 1
         precondition(DesktopGeometry.requestPanelLevel.rawValue > gameLevel)
         precondition(DesktopGeometry.requestPanelLevel.rawValue < NSWindow.Level.popUpMenu.rawValue)
+        // Verify the actual configured AppKit objects: isFloatingPanel can
+        // silently reset an explicitly assigned window level to .floating.
+        _ = NSApplication.shared
+        for style: NSWindow.StyleMask in [[.borderless], [.borderless, .nonactivatingPanel]] {
+            let panel = NSPanel(contentRect: composer, styleMask: style, backing: .buffered, defer: false)
+            DesktopGeometry.configureRequestPanel(panel)
+            precondition(panel.level.rawValue > gameLevel, "Configured panel must stay above the full-screen game")
+            precondition(panel.level.rawValue < NSWindow.Level.popUpMenu.rawValue)
+            precondition(panel.isFloatingPanel && !panel.hidesOnDeactivate)
+            precondition(panel.collectionBehavior.contains(.canJoinAllApplications))
+            precondition(panel.styleMask.contains(.nonactivatingPanel) == style.contains(.nonactivatingPanel))
+        }
+        print("Actual AppKit panels stay above full-screen game windows after configuration.")
         func windowInfo(_ rect: CGRect, layer: Int, alpha: Double = 1) -> [String: Any] {
             [kCGWindowBounds as String: rect.dictionaryRepresentation, kCGWindowLayer as String: layer, kCGWindowAlpha as String: alpha]
         }

@@ -152,9 +152,9 @@ header {
 .empty > * { position: relative; }
 .empty p { margin: 0 auto 14px; max-width: 280px; }
 .empty .lede { margin-bottom: 4px; font: 500 19px/24px var(--serif); letter-spacing: -0.015em; color: var(--text); }
-/* A bee from the crew (crew/, original art from scripts/bees/) bobbing to its headphones. */
-.empty .clawd { display: block; width: 56px; height: 56px; margin: 0 auto 8px; background: url(crew/headphones.webp) no-repeat 0 -168px / 672px 336px; animation: clawd-play 1s steps(12) infinite; }
-@keyframes clawd-play { to { background-position-x: -672px; } }
+/* The shared cat-bee artwork, with a small idle bob. */
+.empty .clawd { display: block; width: 56px; height: 56px; margin: 0 auto 8px; background: url(icons/cat-bee.png) no-repeat center / contain; animation: clawd-play 1.6s ease-in-out infinite; }
+@keyframes clawd-play { 50% { transform: translateY(-3px); } }
 @media (prefers-reduced-motion: reduce) { .empty .clawd { animation: none; } }
 .chips { display: flex; flex-direction: column; gap: 6px; align-items: center; }
 .chip { height: 28px; padding: 0 12px; border-radius: 999px; font-size: 12px; color: var(--text); border-color: var(--border-strong); }

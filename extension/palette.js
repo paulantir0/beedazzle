@@ -102,9 +102,9 @@
   .foot .close:hover { color: var(--label); }
   :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
   .reply.crew { display: flex; align-items: center; gap: 8px; padding-top: 4px; padding-bottom: 4px; }
-  .clawd { width: 32px; height: 32px; flex: none; background-repeat: no-repeat; background-size: 384px 192px; background-position: 0 calc(-32px * var(--row)); animation: play 1s steps(12) infinite; }
+  .clawd { width: 32px; height: 32px; flex: none; background-repeat: no-repeat; background-size: contain; background-position: center; animation: play 1.6s ease-in-out infinite; }
   .clawd.once { animation-iteration-count: 2; }
-  @keyframes play { from { background-position-x: 0; } to { background-position-x: -384px; } }
+  @keyframes play { 50% { transform: translateY(-2px); } }
   @media (prefers-reduced-motion: reduce) {
     .wrap { animation: none; }
     .sheet { animation: fade 200ms ease; }
@@ -121,7 +121,7 @@
   <div class="aura rim" aria-hidden="true"><i></i></div>
   <div class="sheet">
     <form class="ask">
-      <svg class="mark" viewBox="3 3 34 34" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="9" fill="#ffd739"/><path fill="#000" d="M12 10h9c7 0 9 8 3 10 8 2 6 11-2 11H12zm6 4v5h3c3 0 3-5 0-5zm0 9v5h4c3 0 3-5 0-5z"/></svg>
+      <img class="mark" src="${chrome.runtime.getURL('icons/cat-bee.png')}" alt="">
       <input class="q" type="text" autocomplete="off" spellcheck="false" placeholder="Ask your agent to change this page" aria-label="Ask your agent to change this page" maxlength="4000">
       <button class="send" type="submit" aria-label="Ask" title="Ask" disabled><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V3.5M3.75 7.5L8 3.25l4.25 4.25" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     </form>
@@ -179,7 +179,7 @@
   }
   function setClawd(el, who, row, once) {
     el.className = `clawd${once ? ' once' : ''}`;
-    el.style.backgroundImage = `url("${chrome.runtime.getURL(`crew/${who}.webp`)}")`;
+    el.style.backgroundImage = `url("${chrome.runtime.getURL('icons/cat-bee.png')}")`;
     el.style.setProperty('--row', row);
   }
   let waiting = null;
