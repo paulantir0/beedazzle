@@ -19,8 +19,19 @@ struct RequestFile: Identifiable, Equatable {
     }
 }
 
-private final class FileDropTextView: NSTextView {
+final class FileDropTextView: NSTextView {
     var receiveFiles: ([URL]) -> Void = { _ in }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    func focusForTyping() {
+        guard let window, window.isVisible, isEditable else { return }
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        window.makeFirstResponder(self)
+    }
+    override func mouseDown(with event: NSEvent) {
+        focusForTyping()
+        super.mouseDown(with: event)
+    }
     private func urls(_ pasteboard: NSPasteboard) -> [URL] {
         (pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []
     }
@@ -68,6 +79,17 @@ private struct RequestTextEditor: NSViewRepresentable {
 }
 
 struct RequestComposer: View {
+    @MainActor
+    static func focus(in window: NSWindow) {
+        func editor(in view: NSView) -> FileDropTextView? {
+            if let text = view as? FileDropTextView { return text }
+            for child in view.subviews { if let text = editor(in: child) { return text } }
+            return nil
+        }
+        guard let content = window.contentView else { return }
+        content.layoutSubtreeIfNeeded()
+        editor(in: content)?.focusForTyping()
+    }
     @Binding var text: String
     @Binding var files: [RequestFile]
     var onPickerChanged: (Bool) -> Void = { _ in }

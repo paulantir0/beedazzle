@@ -9,7 +9,7 @@ import { TOOLS, PORT, secret, equalSecret, allowedOrigin, validHost, Pairing, Re
 import { detectAgents, runAgent } from './agents.mjs';
 import { reconstructionPreset } from './presets.mjs';
 import { InstalledApps } from './installed.mjs';
-import { AgentConnections, connectedRequest, PINNED_TOOLS, MAC_PINNED_TOOLS, CONNECTED_INSTRUCTIONS } from './connected.mjs';
+import { AgentConnections, connectedRequest, PINNED_TOOLS, pinnedMacTools, CONNECTED_INSTRUCTIONS } from './connected.mjs';
 import { MacApps, AgentRequests, isMacApp, SAMPLE_PANEL } from './mac-apps.mjs';
 import { SharedEngines } from './engines.mjs';
 import { MAPPING_TOOLS } from './mappings.mjs';
@@ -115,7 +115,10 @@ async function ask(target, text, agentName, files = []) {
   const current = { token, target, controller, progress: new RunProgress({ target: target.displayKey || target.key, notify: emitStatus }) }; job = current; emitStatus();
   try {
     current.progress.stage('Checking app access');
-    current.nativeContext = await nativeRequestContext(target, app => engines.discover(app));
+    current.nativeContext = await nativeRequestContext(target, app => engines.discover(app), async app => {
+      current.progress.stage('Connecting to the Java runtime');
+      return injection.attach(app);
+    });
     if (controller.signal.aborted) throw new Error('Request cancelled.');
     current.attachmentBatch = await attachments.capture(files);
   }
@@ -143,7 +146,7 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'none'" });
       return res.end(await fs.readFile(path.join(root, 'web/browser-demo.html')));
     }
-    if (url.pathname === '/health' && req.method === 'GET') return json(res, 200, { name: 'BeeDazzle', version: '0.15.2' });
+    if (url.pathname === '/health' && req.method === 'GET') return json(res, 200, { name: 'BeeDazzle', version: '0.15.4' });
     if (url.pathname === '/agent/mcp') {
       const response = await connectedRequest({ method: req.method, host: req.headers.host, origin, authorization: req.headers.authorization, protocol: req.headers['mcp-protocol-version'], message: req.method === 'POST' ? await readJSON(req) : undefined }, connections, async (name, args, connection) => {
         const result = await connectedCall(name, args, connection);
@@ -171,7 +174,7 @@ const server = http.createServer(async (req, res) => {
         if (ATTACHMENT_TOOLS.some(t => t.name === name)) return attachments.invoke(active.attachmentBatch, name, args);
         if (name === IMAGE_BACKGROUND_TOOL.name) return saveAttachedBackground(active.target, args, active.attachmentBatch);
         return scopedCall(active.target, name, args);
-      }), isMacApp(active.target.key) ? { tools: MAC_PINNED_TOOLS, instructions: CONNECTED_INSTRUCTIONS } : active.target.key.endsWith(':installed') ? { tools: PINNED_TOOLS, instructions: CONNECTED_INSTRUCTIONS } : { tools: [...TOOLS, ...ATTACHMENT_TOOLS, ...(active.target.kind === 'browser' ? [] : [IMAGE_BACKGROUND_TOOL])], instructions: ATTACHMENT_INSTRUCTIONS });
+      }), isMacApp(active.target.key) ? { tools: pinnedMacTools(active.nativeContext?.runtime), instructions: active.nativeContext?.runtime === 'jvm' ? active.nativeContext.instructions + ' ' + ATTACHMENT_INSTRUCTIONS : CONNECTED_INSTRUCTIONS } : active.target.key.endsWith(':installed') ? { tools: PINNED_TOOLS, instructions: CONNECTED_INSTRUCTIONS } : { tools: [...TOOLS, ...ATTACHMENT_TOOLS, ...(active.target.kind === 'browser' ? [] : [IMAGE_BACKGROUND_TOOL])], instructions: ATTACHMENT_INSTRUCTIONS });
       return json(res, result ? 200 : 202, result);
     }
     if (!extensionOrigin || extensionOrigin !== state.browser?.origin || !equalSecret(req.headers.authorization, `Bearer ${state.browser?.token}`)) return json(res, 401, { error: 'Pair the extension with BeeDazzle.' });
@@ -226,7 +229,7 @@ lines.on('line', async line => {
       requireBrowserExtension(m.target, { allowChrome: true });
       const browserTarget = m.target === CHROME_APP ? await browser.resolve(m.target) : null;
       if (!browserTarget) assertTarget(m.target);
-      await nativeRequestContext(browserTarget || { kind: 'native', key: m.target }, app => engines.discover(app));
+      await nativeRequestContext(browserTarget || { kind: 'native', key: m.target }, app => engines.discover(app), app => injection.attach(app));
       const batch = await attachments.capture(m.files);
       try { if (!browserTarget) assertTarget(m.target); requests.enqueue(m.connection, isMacApp(m.target) ? m.target : m.target.split(':')[0], m.text, m.target, attachments.list(batch), batch, browserTarget); }
       catch (e) { attachments.release(batch); throw e; }

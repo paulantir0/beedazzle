@@ -76,7 +76,7 @@ jobs:
         with:
           name: BeeDazzle-macOS-download
           path: |
-            web/public/download/BeeDazzle-macOS-0.15.2-arm64.zip
+            web/public/download/BeeDazzle-macOS-0.15.4-arm64.zip
             web/public/download/macos-release.json
           if-no-files-found: error
           retention-days: 14
@@ -183,8 +183,8 @@ jobs:
           curl -fsS -o /dev/null --retry 3 https://beedazzle.app/more
           curl -fsS --retry 3 https://beedazzle.app/download/macos-release.json -o "$RUNNER_TEMP/live-macos-release.json"
           cmp web/public/download/macos-release.json "$RUNNER_TEMP/live-macos-release.json"
-          curl -fsS --retry 3 https://beedazzle.app/download/BeeDazzle-macOS-0.15.2-arm64.zip -o "$RUNNER_TEMP/live-macos.zip"
-          cmp web/public/download/BeeDazzle-macOS-0.15.2-arm64.zip "$RUNNER_TEMP/live-macos.zip"
+          curl -fsS --retry 3 https://beedazzle.app/download/BeeDazzle-macOS-0.15.4-arm64.zip -o "$RUNNER_TEMP/live-macos.zip"
+          cmp web/public/download/BeeDazzle-macOS-0.15.4-arm64.zip "$RUNNER_TEMP/live-macos.zip"
           curl -fsS --retry 3 https://beedazzle.app/download/beedazzle-extension.zip -o "$RUNNER_TEMP/live-extension.zip"
           cmp web/dist/download/beedazzle-extension.zip "$RUNNER_TEMP/live-extension.zip"
           curl -fsS --retry 3 https://beedazzle.app/install-macos.sh -o "$RUNNER_TEMP/live-install-macos.sh"

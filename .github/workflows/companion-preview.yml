@@ -70,7 +70,7 @@ jobs:
         with:
           name: BeeDazzle-macOS-download
           path: |
-            web/public/download/BeeDazzle-macOS-0.15.2-arm64.zip
+            web/public/download/BeeDazzle-macOS-0.15.4-arm64.zip
             web/public/download/macos-release.json
           retention-days: 14
       - uses: actions/upload-artifact@v4
