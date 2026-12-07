@@ -220,7 +220,7 @@ const server = http.createServer(async (req, res) => {
         const earlier = body.earlier.filter(p => typeof p?.request === 'string' && typeof p?.reply === 'string').slice(-4).map(p => ({ request: p.request.slice(0, 2000), reply: p.reply.slice(0, 4000) }));
         if (earlier.length) conversations.set(`chat:${chat}`, earlier);
       }
-      await ask({ kind: 'browser', key: `browser:${body.tab_id}:${origin}`, tabId: body.tab_id, origin, title: String(body.title || '').slice(0, 200), ...(chat ? { memory: `chat:${chat}` } : {}) }, body.text, agent?.name, [], choice.model, choice.effort);
+      await ask({ kind: 'browser', key: `browser:${body.tab_id}:${origin}`, displayKey: CHROME_APP, tabId: body.tab_id, origin, title: String(body.title || '').slice(0, 200), ...(chat ? { memory: `chat:${chat}` } : {}) }, body.text, agent?.name, [], choice.model, choice.effort);
       return json(res, 200, { ok: true });
     }
     // The extension's agent picker: the agent is the same choice as the app's own; the model and thinking
