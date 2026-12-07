@@ -144,7 +144,11 @@ async function ask(target, text, agentName, files = [], model, effort) {
   const prompt = `Target: ${JSON.stringify({ ...target, memory: undefined })}\nRecent requests and replies: ${JSON.stringify(history)}\n${target.kind === 'browser' ? BROWSER_INSTRUCTIONS : ''}\n${current.nativeContext ? JSON.stringify(current.nativeContext) : ''}\nUser request: ${text}\nAttached files: ${JSON.stringify(attachments.list(current.attachmentBatch))}`;
   runAgent(agent, { url: `http://127.0.0.1:${PORT}/mcp`, token, prompt, jobsDir: path.join(dataDir, 'jobs'), signal: controller.signal, ...(validModel(model) ? { model } : {}), ...(validEffort(effort) ? { effort } : {}), onProgress: phase => { if (job === current) current.progress.stage(phase); } }).then(reply => {
     conversations.set(memory, [...history, { request: text, reply }].slice(-4)); publish(target, reply, false, current.progress.steps());
-  }, e => publish(target, e.message, true, current.progress.steps())).finally(() => { attachments.release(current.attachmentBatch); if (job === current) job = null; emitStatus(); });
+  }, e => {
+    // A request the user stopped (to send another, say) stays in the chat's memory as stopped.
+    if (controller.signal.aborted) conversations.set(memory, [...history, { request: text, reply: '(Stopped by the user before it finished. Changes made until then stay.)' }].slice(-4));
+    publish(target, e.message, true, current.progress.steps());
+  }).finally(() => { attachments.release(current.attachmentBatch); if (job === current) job = null; emitStatus(); });
 }
 
 async function readJSON(req) {
@@ -191,7 +195,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (!extensionOrigin || extensionOrigin !== state.browser?.origin || !equalSecret(req.headers.authorization, `Bearer ${state.browser?.token}`)) return json(res, 401, { error: 'Pair the extension with BeeDazzle.' });
     browserSeen = Date.now();
-    if (url.pathname === '/ext/poll' && req.method === 'GET') { await loadCatalog(); return json(res, 200, { commands: relay.poll(), busy: !!job, agentReady: agents.some(a => a.ready), agent: state.agent, agents: extAgents() }); }
+    if (url.pathname === '/ext/poll' && req.method === 'GET') { await loadCatalog(); return json(res, 200, { commands: relay.poll(), busy: !!job, browserBusy: job?.target.kind === 'browser', agentReady: agents.some(a => a.ready), agent: state.agent, agents: extAgents() }); }
     if (req.method !== 'POST') return json(res, 405, { error: 'POST required.' });
     const body = await readJSON(req);
     if (url.pathname === '/ext/result') { relay.result(body.id, body.result); return json(res, 200, { ok: true }); }

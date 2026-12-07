@@ -277,7 +277,8 @@ process.stdin.on('end', () => { fs.appendFileSync(process.env.FAKE_AGENT_LOG, JS
     assert.deepEqual(await ext('/ext/agent', { name: 'claude', effort: 'max' }), { status: 200, ok: true, agent: 'claude', model: 'opus', effort: 'max' });
     agents = await agentsOf();
     assert.deepEqual([agents.claude.model, agents.claude.effort, agents.codex.model, agents.codex.effort], ['opus', 'max', 'gpt-test-large', 'xhigh']);
-    assert.equal((await ext('/ext/poll')).agent, 'claude');
+    const idle = await ext('/ext/poll');
+    assert.deepEqual([idle.agent, idle.busy, idle.browserBusy], ['claude', false, false]);
 
     // A request from the extension runs the picked agent with its model and level.
     let launch = await chat(1);

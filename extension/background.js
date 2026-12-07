@@ -2,11 +2,11 @@
 // the side panel and the keybind menu, and carries out what agents ask for. Agents reach it
 // through BeeDazzle Cloud (a WebSocket to api.beedazzle.app, the default) or the local MCP
 // bridge (development). It runs here so it keeps working with the panel closed.
-import { registerAll, editLog, getMods, userScriptsOn } from './shared.js';
+import { registerAll, editLog, getMods, userScriptsOn, siteOf, startRun } from './shared.js';
 import { activeTab, editable, execTool, browserTool, describeTool, describeResult, modSummary, modsFor, readPage } from './actions.js';
 import { PROVIDERS, API_SETTING_KEYS, apiSettings, runChat, providerErrorText } from './providers.js';
 import Anthropic from './lib/anthropic.mjs';
-import { companionLoop, companionChat } from './companion.js';
+import { companionLoop, companionChat, companionFetch } from './companion.js';
 
 const VERSION = chrome.runtime.getManifest().version;
 const LOCAL_BRIDGE = 'http://127.0.0.1:8799';
@@ -86,8 +86,9 @@ async function handleCall(id, name, input = {}) {
 
 // Replies go to the panel's log and to the keybind menu, if it's open where the question came from.
 let lastAskTab = null;
-async function showReply(text) {
-  await editLog((log) => log.push({ id: `reply-${Date.now()}`, type: 'reply', text }));
+// An error (a stopped request, say) is a quiet note rather than a reply.
+async function showReply(text, error = false) {
+  await editLog((log) => log.push({ id: `reply-${Date.now()}`, type: error ? 'notice' : 'reply', text: error && text === 'Request cancelled.' ? 'Stopped.' : text }));
   if (lastAskTab != null) chrome.tabs.sendMessage(lastAskTab, { type: 'beedazzle-reply', text }).catch(() => {});
 }
 
@@ -307,15 +308,18 @@ async function localLoop() {
 
 // ---------- messages typed by the user (panel or keybind menu) ----------
 
-async function sendChat(text, tab) {
+// `interrupt`: the panel sent this while the agent works on its chat's request, which stops first.
+async function sendChat(text, tab, interrupt = false) {
   const mods = (await modsFor(tab)).map(modSummary);
   const { pageErrors = [] } = await chrome.storage.session.get('pageErrors');
   await chrome.storage.session.set({ pageErrors: [] });
   const errors = pageErrors.map((e) => `${e.modName} on ${e.url}: ${e.message}`);
-  const host = /^https?:/.test(tab.url || '') ? new URL(tab.url).hostname.replace(/^www\./, '') : '';
+  const host = siteOf(tab.url);
+  const s = await settings();
+  if (interrupt && s.mode === 'companion' && status.busy) await stopRun();
+  await startRun(host);
   await editLog((log) => log.push({ id: `user-${Date.now()}`, type: 'user', text, ...(host ? { host } : {}) }));
   lastAskTab = tab.id;
-  const s = await settings();
   if (s.mode === 'companion') return companionChat(text, tab);
   if (s.mode === 'cloud') {
     if (!ws || ws.readyState !== 1) throw new Error(status.linked ? 'Not connected to BeeDazzle right now. It reconnects on its own; try again in a moment.' : 'Link this browser to your BeeDazzle account first (panel → settings).');
@@ -329,6 +333,14 @@ async function sendChat(text, tab) {
   }
   apiAsk(text, tab).catch((e) => showReply(providerErrorText(e) ?? `API error: ${e?.message || e}`));
   return { ok: true, agentListening: true };
+}
+
+// Stops the request the agent is working on and waits until it has: the note that it stopped lands
+// in its chat before the next message does.
+async function stopRun() {
+  await companionFetch('/ext/cancel', {});
+  for (let i = 0; i < 75 && status.busy; i++) await new Promise((r) => setTimeout(r, 200));
+  await new Promise((r) => setTimeout(r, 300));
 }
 
 // API mode from the keybind menu: one self-contained turn with the chosen provider.
@@ -393,7 +405,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     case 'beedazzle-account-signout':
       return answer(accountSignOut());
     case 'beedazzle-chat':
-      return answer(tabFor().then((tab) => sendChat(String(msg.text ?? '').slice(0, 8000), tab)));
+      return answer(tabFor().then((tab) => sendChat(String(msg.text ?? '').slice(0, 8000), tab, msg.interrupt === true)));
     case 'beedazzle-palette-state':
       return answer((async () => {
         const tab = await tabFor();

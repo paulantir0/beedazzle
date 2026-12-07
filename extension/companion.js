@@ -52,7 +52,7 @@ export async function companionLoop({ status, reply, tool }) {
         const data = await companionFetch('/ext/poll');
         await status({ mode: 'companion', linked: true, connected: true, agentListening: data.agentReady, busy: data.busy, agent: data.agent, agents: data.agents || [], notice: data.agentReady ? null : 'Sign in to Claude Code or Codex, then refresh agents in BeeDazzle.' });
         for (const c of data.commands || []) {
-          if (c.kind === 'reply') { await reply(c.text); continue; }
+          if (c.kind === 'reply') { await reply(c.text, !!c.error); continue; }
           let result;
           try { result = await (c.name === '__current_tab' ? currentBrowserTarget() : scopedBrowserCall(c)); } catch (e) { result = { content: e.message, isError: true }; }
           if (c.name !== '__current_tab') await tool(c, result);
@@ -77,7 +77,7 @@ export async function companionChat(text, tab) {
   if (!editable(tab)) throw new Error('Open a website first.');
   // The chat's id and its earlier requests and replies: the app remembers each chat apart, and a chat
   // opened again after the app restarted still has what was said.
-  const { chatId, agentLog = [] } = await chrome.storage.session.get(['chatId', 'agentLog']);
-  await companionFetch('/ext/chat', { text, tab_id: tab.id, url: tab.url, title: tab.title, ...(chatId ? { chat: chatId, earlier: earlier(agentLog) } : {}) });
+  const { runChat, agentLog = [] } = await chrome.storage.session.get(['runChat', 'agentLog']);
+  await companionFetch('/ext/chat', { text, tab_id: tab.id, url: tab.url, title: tab.title, ...(runChat ? { chat: runChat, earlier: earlier(agentLog) } : {}) });
   return { ok: true, agentListening: true };
 }

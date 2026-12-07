@@ -6,7 +6,7 @@
 import Anthropic from './lib/anthropic.mjs';
 import { MODELS as CLAUDE_MODELS } from './agent.js';
 import { PROVIDERS, API_SETTING_KEYS, apiSettings, listModels, pickModel, runChat, providerErrorText } from './providers.js';
-import { getMods, userScriptsOn, registerAll, editLog, openChat } from './shared.js';
+import { getMods, userScriptsOn, registerAll, editLog, openChat, siteOf } from './shared.js';
 import { activeTab, editable, modsFor, modSummary, execTool, deleteMod, setEnabled, readPage, describeTool, describeResult } from './actions.js';
 
 const $ = (id) => document.getElementById(id);
@@ -273,7 +273,8 @@ async function newChat() {
   state.outlined.clear();
   state.pageErrors = [];
   state.rendered.clear();
-  await openChat();
+  await openChat(siteOf((await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0]?.url));
+  await chrome.storage.session.set({ agentLog: [] });
   $('log').replaceChildren(emptyState);
 }
 

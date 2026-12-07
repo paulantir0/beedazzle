@@ -22,12 +22,17 @@ let current = null; // the active tab
 let status = {}; // the background's connection status
 let account = {}; // sign-in in progress, from the background
 let signedIn = false;
-let log = [];
+let log = []; // the shown chat's entries
 let chats = []; // kept chats, newest first (shared.js)
-let chatId = ''; // the open one
-const ui = { open: new Set(), busySince: 0, pairCode: null, connecting: false, dictation: null, waitingForMic: false, drawn: '', jump: false, scripts: userScriptsOn(), openedScripts: false };
+let chatId = ''; // the chat this site shows
+let run = { chat: '', started: 0 }; // the chat the last request was sent from, and when
+const ui = { open: new Set(), busySince: 0, pairCode: null, connecting: false, dictation: null, waitingForMic: false, drawn: '', jump: false, sending: false, scripts: userScriptsOn(), openedScripts: false };
 
 const hostOf = (tab) => (editable(tab) && /^https?:/.test(tab?.url) ? new URL(tab.url).hostname.replace(/^www\./, '') : null);
+const site = () => hostOf(current) || '';
+// The agent works on a request from the chat this site shows (an older app doesn't say whether its
+// request came from the browser).
+const workingHere = () => !!status.busy && status.browserBusy !== false && !!run.chat && run.chat === chatId;
 const showError = (e) => { $('error').textContent = e ? String(e.message || e) : ''; };
 const el = (tag, cls, text) => {
   const node = document.createElement(tag);
@@ -39,13 +44,14 @@ const el = (tag, cls, text) => {
 async function refresh() {
   current = await activeTab();
   const [session, local] = await Promise.all([
-    chrome.storage.session.get(['bridgeStatus', 'agentLog', 'account', 'chatId']),
-    chrome.storage.local.get(['accountToken', 'chats']),
+    chrome.storage.session.get(['bridgeStatus', 'account', 'runChat', 'runStarted']),
+    chrome.storage.local.get(['accountToken', 'chats', 'siteChats']),
   ]);
   status = session.bridgeStatus || {};
-  log = session.agentLog || [];
-  chatId = session.chatId || '';
   chats = Array.isArray(local.chats) ? local.chats : [];
+  chatId = local.siteChats?.[site()] || '';
+  log = chats.find((c) => c.id === chatId)?.log || [];
+  run = { chat: session.runChat || '', started: session.runStarted || 0 };
   account = session.account || {};
   signedIn = !!local.accountToken;
   if (status.busy && !ui.busySince) ui.busySince = Date.now();
@@ -138,7 +144,7 @@ function toolGroup(g) {
 }
 
 function renderThread(force = false) {
-  const key = JSON.stringify([log, [...ui.open]]);
+  const key = JSON.stringify([chatId, log, [...ui.open]]);
   const thread = $('thread');
   if (!force && key === ui.drawn) return renderWorking();
   ui.drawn = key;
@@ -152,7 +158,6 @@ function renderThread(force = false) {
     nodes.push(msg);
   }
   $('log').replaceChildren(...nodes);
-  $('empty').hidden = nodes.length > 0 || !!status.busy;
   renderWorking();
   if ((atBottom && !force) || ui.jump) thread.scrollTop = thread.scrollHeight;
   ui.jump = false;
@@ -173,16 +178,13 @@ function chatRow(chat, removable) {
   const row = el('div', `chat${chat.id === chatId ? ' on' : ''}`);
   const open = el('button', 'open');
   open.type = 'button';
-  // A reply lands in the open chat, so chats don't switch while the agent works.
-  open.disabled = !!status.busy;
-  if (status.busy) open.title = 'Wait for the agent to finish';
   open.append(el('span', 'title', chat.title), el('span', 'meta', [chat.host, ago(chat.at)].filter(Boolean).join(' · ')));
   open.addEventListener('click', () => {
     closeMenus();
     showError('');
     ui.open.clear();
     ui.jump = true;
-    openChat(chat.id).catch(showError);
+    openChat(site(), chat.id).catch(showError);
   });
   row.append(open);
   if (removable) {
@@ -199,15 +201,18 @@ function chatRow(chat, removable) {
 
 function renderChats() {
   $('history-menu').replaceChildren(el('p', 'menu-title', 'Chats'), ...(chats.length ? chats.map((c) => chatRow(c, true)) : [el('p', 'none', 'No chats yet.')]));
-  const recent = chats.filter((c) => c.id !== chatId).slice(0, 4);
+  const others = chats.filter((c) => c.id !== chatId), host = site();
+  const recent = [...others.filter((c) => c.host === host), ...others.filter((c) => c.host !== host)].slice(0, 4);
   $('recent').hidden = !recent.length;
   $('recent-list').replaceChildren(...recent.map((c) => chatRow(c, false)));
 }
 
+// The clock counts from when the request was sent, so closing and reopening the panel keeps it.
 function renderWorking() {
-  $('working').hidden = !status.busy;
-  if (status.busy) $('elapsed').textContent = `${Math.max(0, Math.round((Date.now() - ui.busySince) / 1000))}s`;
-  $('empty').hidden = $('log').childElementCount > 0 || !!status.busy;
+  const here = workingHere();
+  $('working').hidden = !here;
+  if (here) $('elapsed').textContent = `${Math.max(0, Math.round((Date.now() - (run.started || ui.busySince)) / 1000))}s`;
+  $('empty').hidden = $('log').childElementCount > 0 || here;
 }
 setInterval(() => { if (status.busy) renderWorking(); }, 1000);
 
@@ -231,16 +236,22 @@ function renderDock() {
   $('scripts-label').textContent = ui.scripts ? 'User Scripts allowed' : ui.openedScripts ? 'Turn on Allow User Scripts in the tab that opened' : 'Allow User Scripts';
   $('scripts').textContent = ui.openedScripts ? 'Reopen' : 'Turn on';
 
-  const hint = account.notice || (app && !status.agentListening ? status.notice || 'Sign in to Claude Code or Codex on this computer.' : '');
+  // While the agent works on another chat's request (or another app's), this chat waits for it.
+  const here = workingHere(), elsewhere = !!status.busy && !here;
+  const runHost = chats.find((c) => c.id === run.chat)?.host;
+  const away = !elsewhere ? '' : status.browserBusy === false ? 'BeeDazzle is working on another app. Send this when it’s done.' : `Working on ${runHost || 'another chat'}. Send this when it’s done.`;
+  const hint = account.notice || (app && !status.agentListening ? status.notice || 'Sign in to Claude Code or Codex on this computer.' : '') || away;
   $('hint').textContent = hint;
   $('hint').hidden = !hint;
 
   $('prompt').placeholder = host ? `What do you want to change on ${host}?` : 'Open a website to change it';
-  const busy = !!status.busy;
-  $('send').classList.toggle('busy', busy);
-  $('send').title = busy ? 'Stop' : 'Send';
-  $('send').setAttribute('aria-label', busy ? 'Stop' : 'Send');
-  $('send').disabled = !busy && (!host || !app || !status.agentListening || !$('prompt').value.trim());
+  // Working here: with nothing typed the button stops the agent; with a message it stops the agent
+  // and sends the message instead.
+  const typed = !!$('prompt').value.trim(), stop = here && !typed;
+  $('send').classList.toggle('busy', stop);
+  $('send').title = stop ? 'Stop' : here ? 'Stop and send' : 'Send';
+  $('send').setAttribute('aria-label', $('send').title);
+  $('send').disabled = !stop && (elsewhere || ui.sending || !host || !app || !status.agentListening || !typed);
 
   const picker = status.mode === 'companion' && app;
   $('agent').hidden = !picker;
@@ -494,31 +505,41 @@ setInterval(() => { if (userScriptsOn() !== ui.scripts) renderDock(); }, 2000);
 $('new-chat').addEventListener('click', () => {
   showError('');
   ui.open.clear();
-  openChat().catch(showError);
+  openChat(site()).catch(showError);
 });
 
 $('undo').addEventListener('click', () => undoLatest(current).then((r) => { if (r.isError) throw new Error(r.content); return refresh(); }).catch(showError));
 
+// Sent while the agent works on this chat: it stops, then gets this message.
 async function send() {
   const text = $('prompt').value.trim();
-  if (!text) return;
+  if (!text || ui.sending) return;
   if (ui.dictation) { ui.dictation.h.onText = null; ui.dictation.stop(); }
   showError('');
-  const r = await chrome.runtime.sendMessage({ type: 'beedazzle-chat', text, tabId: current.id });
-  if (!r?.ok) throw new Error(r?.error || 'The request didn’t start.');
+  ui.sending = true;
   $('prompt').value = '';
   grow();
   renderDock();
+  try {
+    const r = await chrome.runtime.sendMessage({ type: 'beedazzle-chat', text, tabId: current.id, interrupt: workingHere() });
+    if (!r?.ok) throw new Error(r?.error || 'The request didn’t start.');
+  } catch (e) {
+    if (!$('prompt').value.trim()) { $('prompt').value = text; grow(); }
+    throw e;
+  } finally {
+    ui.sending = false;
+    renderDock();
+  }
 }
 $('composer').addEventListener('submit', (e) => {
   e.preventDefault();
-  if (status.busy) companionFetch('/ext/cancel', {}).catch(showError);
+  if (workingHere() && !$('prompt').value.trim()) companionFetch('/ext/cancel', {}).catch(showError);
   else send().catch(showError);
 });
 $('prompt').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
     e.preventDefault();
-    if (!$('send').disabled && !status.busy) send().catch(showError);
+    if (!$('send').disabled && $('prompt').value.trim()) send().catch(showError);
   }
 });
 $('prompt').addEventListener('input', () => { grow(); renderDock(); });
