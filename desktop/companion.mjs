@@ -15,7 +15,7 @@ import { SharedEngines } from './engines.mjs';
 import { MAPPING_TOOLS } from './mappings.mjs';
 import { validateArguments } from './core.mjs';
 import { Attachments, ATTACHMENT_TOOLS, ATTACHMENT_INSTRUCTIONS } from './attachments.mjs';
-import { BrowserBridge, CHROME_APP, BROWSER_INSTRUCTIONS, requireBrowserExtension } from './browser.mjs';
+import { BrowserBridge, BROWSER_TOOLS, CHROME_APP, BROWSER_INSTRUCTIONS, requireBrowserExtension } from './browser.mjs';
 import { IMAGE_BACKGROUND_TOOL } from './image-background.mjs';
 import { RunProgress } from './progress.mjs';
 import { defaultDataDir } from './paths.mjs';
@@ -151,9 +151,9 @@ async function ask(target, text, agentName, files = [], model, effort) {
   }).finally(() => { attachments.release(current.attachmentBatch); if (job === current) job = null; emitStatus(); });
 }
 
-async function readJSON(req) {
+async function readJSON(req, limit = 2_000_000) {
   let data = '';
-  for await (const chunk of req) { data += chunk; if (data.length > 2_000_000) throw new Error('Request too large.'); }
+  for await (const chunk of req) { data += chunk; if (data.length > limit) throw new Error('Request too large.'); }
   return JSON.parse(data || '{}');
 }
 const json = (res, code, body) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(body == null ? '' : JSON.stringify(body)); };
@@ -190,14 +190,14 @@ const server = http.createServer(async (req, res) => {
         if (ATTACHMENT_TOOLS.some(t => t.name === name)) return attachments.invoke(active.attachmentBatch, name, args);
         if (name === IMAGE_BACKGROUND_TOOL.name) return saveAttachedBackground(active.target, args, active.attachmentBatch);
         return scopedCall(active.target, name, args);
-      }, args), isMacApp(active.target.key) ? { tools: pinnedMacTools(active.nativeContext?.runtime), instructions: active.nativeContext?.runtime === 'jvm' ? active.nativeContext.instructions + ' ' + ATTACHMENT_INSTRUCTIONS : CONNECTED_INSTRUCTIONS } : isGenericApp(active.target.key) || active.target.key.endsWith(':installed') ? { tools: PINNED_TOOLS, instructions: CONNECTED_INSTRUCTIONS } : { tools: [...TOOLS, ...ATTACHMENT_TOOLS, ...(active.target.kind === 'browser' ? [] : [IMAGE_BACKGROUND_TOOL])], instructions: ATTACHMENT_INSTRUCTIONS });
+      }, args), isMacApp(active.target.key) ? { tools: pinnedMacTools(active.nativeContext?.runtime), instructions: active.nativeContext?.runtime === 'jvm' ? active.nativeContext.instructions + ' ' + ATTACHMENT_INSTRUCTIONS : CONNECTED_INSTRUCTIONS } : isGenericApp(active.target.key) || active.target.key.endsWith(':installed') ? { tools: PINNED_TOOLS, instructions: CONNECTED_INSTRUCTIONS } : { tools: [...TOOLS, ...(active.target.kind === 'browser' ? BROWSER_TOOLS : []), ...ATTACHMENT_TOOLS, ...(active.target.kind === 'browser' ? [] : [IMAGE_BACKGROUND_TOOL])], instructions: ATTACHMENT_INSTRUCTIONS });
       return json(res, result ? 200 : 202, result);
     }
     if (!extensionOrigin || extensionOrigin !== state.browser?.origin || !equalSecret(req.headers.authorization, `Bearer ${state.browser?.token}`)) return json(res, 401, { error: 'Pair the extension with BeeDazzle.' });
     browserSeen = Date.now();
     if (url.pathname === '/ext/poll' && req.method === 'GET') { await loadCatalog(); return json(res, 200, { commands: relay.poll(), busy: !!job, browserBusy: job?.target.kind === 'browser', agentReady: agents.some(a => a.ready), agent: state.agent, agents: extAgents() }); }
     if (req.method !== 'POST') return json(res, 405, { error: 'POST required.' });
-    const body = await readJSON(req);
+    const body = await readJSON(req, url.pathname === '/ext/result' ? 24_000_000 : undefined); // a full-page screenshot
     if (url.pathname === '/ext/result') { relay.result(body.id, body.result); return json(res, 200, { ok: true }); }
     if (url.pathname === '/ext/chat') {
       if (!Number.isInteger(body.tab_id)) throw new Error('Choose a browser tab first.');

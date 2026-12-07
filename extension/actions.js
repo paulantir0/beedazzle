@@ -198,7 +198,7 @@ export async function readPage(tab, { mode = 'outline', selector, max_chars: max
 }
 
 // Waits for a tab to finish loading (or gives up after `ms`).
-function loaded(tabId, ms = 15000) {
+export function loaded(tabId, ms = 15000) {
   return new Promise((resolve) => {
     const done = () => {
       chrome.tabs.onUpdated.removeListener(listener);
