@@ -146,9 +146,16 @@ a { color: inherit; }
 .tools > button .text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tools .failed { color: var(--bad); }
 .tools ul { list-style: none; margin: 4px 0 0 10px; padding: 2px 0 2px 12px; border-left: 1px solid var(--line); display: flex; flex-direction: column; gap: 5px; }
-.tools li { display: flex; gap: 8px; align-items: flex-start; font-size: 12.5px; color: var(--muted); }
+.tools li { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--muted); }
+.tools .step { display: flex; gap: 8px; align-items: flex-start; width: 100%; padding: 0; text-align: left; color: inherit; font: inherit; }
+button.step { cursor: pointer; border-radius: 4px; }
+button.step:hover span { color: var(--ink); }
+.tools li.error button.step:hover span { color: var(--bad); }
 .tools li span { overflow-wrap: anywhere; }
-.tools li svg { width: 13px; height: 13px; margin-top: 3px; }
+.tools li svg { width: 13px; height: 13px; margin-top: 3px; flex: none; }
+/* What a step was given, and why it failed: shown when the step is opened. */
+.step-error { margin: 0 0 0 21px; color: var(--bad); white-space: pre-wrap; overflow-wrap: anywhere; }
+.step-detail { margin: 0 0 0 21px; padding: 6px 8px; max-height: 180px; overflow: auto; border-radius: 6px; background: var(--soft); box-shadow: inset 0 0 0 1px var(--line); font: 11.5px/1.5 var(--mono); color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
 .tools li.done svg { color: var(--ok); }
 .tools li.error, .tools li.error svg { color: var(--bad); }
 .spin { width: 11px; height: 11px; margin: 4px 1px 0; flex: none; border-radius: 50%; border: 1.5px solid var(--line); border-top-color: var(--ink); animation: spin .7s linear infinite; }

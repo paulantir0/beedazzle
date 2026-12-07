@@ -136,6 +136,11 @@ function appIcon(app, size = '') {
 }
 const agentOf = name => state.agents.find(a => a.name === name);
 const appById = id => state.apps.find(a => a.id === id);
+// Requests working now (one per app thread or Chrome panel chat, side by side). ownRun: the one sent
+// from this window, which its composer can stop; runFor: any, so the thread shows the work live.
+const runs = () => state.runs || [];
+const ownRun = id => runs().find(r => r.app === id && !r.panel);
+const runFor = id => ownRun(id) || runs().find(r => r.app === id);
 const fmtElapsed = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 // ---------- render ----------
@@ -163,7 +168,7 @@ function render(next) {
 let sideKey = '';
 function renderSide() {
   const q = $('find').value.trim().toLowerCase();
-  const key = JSON.stringify([q, current, view, otherOpen, state.browserConnected, state.apps.map(a => [a.id, a.name, a.state, a.changes, a.icon ? 1 : 0, a.group])]);
+  const key = JSON.stringify([q, current, view, otherOpen, state.browserConnected, state.apps.map(a => [a.id, a.name, a.state, a.changes, a.icon ? 1 : 0, a.group]), runs().map(r => [r.id, r.app, r.site])]);
   $('settings-dot').hidden = state.browserConnected && state.agents.some(a => a.ready);
   $('another').setAttribute('aria-current', String(view === 'chat' && current === ANOTHER));
   $('open-settings').setAttribute('aria-current', String(view === 'settings'));
@@ -175,11 +180,18 @@ function renderSide() {
     class: 'row' + (a.group === 'other' ? ' unsupported' : ''), type: 'button', 'data-id': a.id, 'aria-current': String(view === 'chat' && current === a.id),
     title: a.group === 'other' ? `${a.name} can’t be changed yet` : a.note || '',
     onclick: () => pick(a.id),
-  }, appIcon(a), el('span', { class: 'name', text: a.name }), a.changes ? el('span', { class: 'count', text: String(a.changes), 'aria-label': `${a.changes} saved changes` }) : null);
+  }, appIcon(a), el('span', { class: 'name', text: a.name }), runFor(a.id) ? el('span', { class: 'spin', 'aria-label': 'Working' }) : a.changes ? el('span', { class: 'count', text: String(a.changes), 'aria-label': `${a.changes} saved changes` }) : null);
+  // Working now: every request in flight, to watch or open.
+  const runRow = r => {
+    const a = appById(r.app), name = r.site ? `${r.site}${r.panel ? ' · Chrome panel' : ''}` : a?.name || 'An app';
+    return el('button', { class: 'row run', type: 'button', 'data-id': r.app, 'aria-current': 'false', title: `${name}: ${r.text}`, onclick: () => pick(r.app) },
+      a ? appIcon(a) : el('span', { class: 'row-icon' }), el('span', { class: 'name', text: name }), el('time', { class: 'run-time', 'data-since': String(r.since) }), el('span', { class: 'spin', 'aria-hidden': 'true' }));
+  };
   const ready = state.apps.filter(a => a.group === 'ready' && match(a));
   const web = state.apps.filter(a => a.group === 'web' && match(a));
   const other = state.apps.filter(a => a.group === 'other' && match(a));
   const groups = [];
+  if (runs().length && !q) groups.push(el('div', { class: 'group' }, el('div', { class: 'group-title', text: `Working now (${runs().length})` }), ...runs().map(runRow)));
   if (ready.length) groups.push(el('div', { class: 'group' }, el('div', { class: 'group-title', text: 'Apps you can change' }), ...ready.map(row)));
   if (web.length) groups.push(el('div', { class: 'group' }, el('div', { class: 'group-title', text: 'Websites' }), ...web.map(row)));
   if (other.length) {
@@ -239,10 +251,10 @@ function renderHeadActions(app) {
   glide(menu);
   if (app && app.group === 'ready') {
     const empty = !(state.chats[app.id] || []).length;
-    if (app.state === 'enable' && !empty) actions.push(el('button', { class: 'button small primary', type: 'button', text: `Restart ${app.name}`, disabled: !!state.busy, onclick: () => act('enable-app', { app: app.id }) }));
+    if (app.state === 'enable' && !empty) actions.push(el('button', { class: 'button small primary', type: 'button', text: `Restart ${app.name}`, disabled: !!runFor(app.id), onclick: () => act('enable-app', { app: app.id }) }));
     if (app.state === 'closed' && !empty) actions.push(el('button', { class: 'button small', type: 'button', text: `Open ${app.name}`, onclick: () => act('open-app', { app: app.id }) }));
     if (app.state === 'missing' && app.download) actions.push(el('button', { class: 'button small', type: 'button', text: `Get ${app.name}`, onclick: () => act('open-link', { link: app.id }) }));
-    if (app.changes) actions.push(el('button', { class: 'button small quiet', type: 'button', disabled: !!state.busy, onclick: () => act('undo', { app: app.id }) }, svg(ICONS.undo), document.createTextNode('Undo')));
+    if (app.changes) actions.push(el('button', { class: 'button small quiet', type: 'button', disabled: !!runFor(app.id), onclick: () => act('undo', { app: app.id }) }, svg(ICONS.undo), document.createTextNode('Undo')));
     if (['ready', 'closed', 'connecting'].includes(app.state)) {
       const item = (icon, text, onclick, extra = {}) => el('button', { class: 'menu-item', type: 'button', role: 'menuitem', ...extra, onclick: () => { menu.hidePopover(); onclick(); } }, svg(icon), document.createTextNode(text));
       fill(menu, ...[
@@ -315,7 +327,7 @@ function trace(key, { handoff, steps = [], seconds, live, appName }) {
 function renderThread(app, another) {
   const thread = $('thread');
   const chat = state.chats[current] || [];
-  const busyHere = state.busy && state.busy.app === current;
+  const run = runFor(current);
   const key = JSON.stringify([current, app?.state, app?.changes, state.browserConnected, chat.map(m => [m.id, m.undone])]);
   if (key !== threadKey) {
     const fresh = !threadKey.startsWith(JSON.stringify([current]).slice(0, -1) + ',');
@@ -327,10 +339,10 @@ function renderThread(app, another) {
     if (near || fresh || !chat.length) thread.scrollTop = thread.scrollHeight;
   }
   const working = $('working');
-  working.hidden = !busyHere;
-  if (!busyHere) { working.replaceChildren(); return; }
+  working.hidden = !run;
+  if (!run) { working.replaceChildren(); return; }
   // While it works: the steps so far (open unless closed), then the bee with what it's doing now.
-  const { text = '', steps = [], handoff } = state.busy;
+  const { text = '', steps = [], handoff } = run;
   const running = steps.find(st => st.ok === null);
   const connected = steps.length || /^(Agent connected|Waiting for the agent|Change saved|Agent is handling)/.test(text);
   const live = running ? running.what : connected ? 'Thinking' : handoff ? `Starting ${handoff.agent}` : 'Starting';
@@ -339,15 +351,16 @@ function renderThread(app, another) {
     const atBottom = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 120 || !working.dataset.key;
     working.dataset.key = stepsKey;
     working.replaceChildren(
-      trace(`live:${state.busy.since}`, { handoff, steps: steps.filter(st => st.ok !== null), live: true, appName: app?.name }),
+      trace(`live:${run.since}`, { handoff, steps: steps.filter(st => st.ok !== null), live: true, appName: app?.name }),
       el('div', { class: 'top', role: 'status' }, el('div', { class: 'crew', role: 'img', 'aria-label': 'Working' }), el('span', { class: 'shimmer', text: live }), el('time')));
     if (atBottom) thread.scrollTop = thread.scrollHeight;
   }
   tick();
 }
 function tick() {
-  const t = document.querySelector('#working time');
-  if (t && state.busy?.since) t.textContent = fmtElapsed(Math.max(0, Math.round((Date.now() - state.busy.since) / 1000)));
+  const t = document.querySelector('#working time'), run = state && runFor(current);
+  if (t && run?.since) t.textContent = fmtElapsed(Math.max(0, Math.round((Date.now() - run.since) / 1000)));
+  for (const r of document.querySelectorAll('#apps time[data-since]')) r.textContent = fmtElapsed(Math.max(0, Math.round((Date.now() - Number(r.dataset.since)) / 1000)));
 }
 setInterval(tick, 1000);
 
@@ -380,7 +393,7 @@ function message(m, app, undoable) {
   if (m.role === 'change') return el('div', { class: 'change' + (m.undone ? ' undone' : '') },
     el('span', { class: 'tile' }, svg(ICONS.check)),
     el('div', { class: 'what' }, el('strong', { text: m.title }), m.undone ? el('small', { text: 'Undone' }) : m.detail ? el('small', { text: m.detail }) : null),
-    undoable && app ? el('button', { class: 'button small quiet', type: 'button', disabled: !!state.busy, onclick: () => act('undo', { app: app.id }) }, svg(ICONS.undo), document.createTextNode('Undo')) : null);
+    undoable && app ? el('button', { class: 'button small quiet', type: 'button', disabled: !!runFor(app.id), onclick: () => act('undo', { app: app.id }) }, svg(ICONS.undo), document.createTextNode('Undo')) : null);
   return el('p', { class: 'msg note', text: m.text });
 }
 
@@ -406,7 +419,7 @@ function welcome(app, another) {
   const canAsk = app.state === 'ready';
   const ideas = canAsk ? (state.suggestions?.[app.id] || []) : [];
   const next = app.group !== 'ready' ? null
-    : app.state === 'enable' ? el('button', { class: 'button primary', type: 'button', text: `Restart ${app.name}`, disabled: !!state.busy, onclick: () => act('enable-app', { app: app.id }) })
+    : app.state === 'enable' ? el('button', { class: 'button primary', type: 'button', text: `Restart ${app.name}`, disabled: !!runFor(app.id), onclick: () => act('enable-app', { app: app.id }) })
     : app.state === 'closed' ? el('button', { class: 'button', type: 'button', text: `Open ${app.name}`, onclick: () => act('open-app', { app: app.id }) })
     : null;
   return el('div', { class: 'welcome' }, appIcon(app, 'huge'),
@@ -421,15 +434,14 @@ function renderComposer(app, another) {
   const agent = agentOf(state.selectedAgent), anyReady = state.agents.some(a => a.ready);
   const usable = another || (app.group === 'ready' && app.state === 'ready') || (app.group === 'web' && state.browserConnected);
   $('composer').hidden = !another && app.group === 'other';
-  const busyHere = state.busy && state.busy.app === current;
+  const busyHere = !!ownRun(current);
   let note = '';
   if (!anyReady) note = 'Sign in to Claude Code or Codex first (Settings)';
   else if (!agent?.ready) note = `${agent?.label || 'This agent'} isn’t signed in`;
-  else if (state.busy && !busyHere) note = `Working on ${appById(state.busy.app)?.name || 'another app'}…`;
   else if (!usable && app?.state === 'enable') note = `Enable ${app.name} first`;
   else if (!usable && app?.state === 'closed') note = `Open ${app.name} first`;
   $('composer-note').textContent = dict.on ? '' : note;
-  const blocked = !anyReady || !agent?.ready || !usable || (state.busy && !busyHere);
+  const blocked = !anyReady || !agent?.ready || !usable;
   $('prompt').disabled = !usable;
   $('file-input').disabled = !usable;
   $('dictate').disabled = !usable && !dict.on;
@@ -818,7 +830,7 @@ composer.addEventListener('dragover', e => { if ($('file-input').disabled) retur
 composer.addEventListener('dragleave', () => composer.classList.remove('drop'));
 composer.addEventListener('drop', e => { e.preventDefault(); composer.classList.remove('drop'); if (!$('file-input').disabled) attach([...e.dataTransfer.files]); });
 $('dictate').addEventListener('click', () => dict.on ? stopDictation() : startDictation());
-$('stop').addEventListener('click', () => act('cancel'));
+$('stop').addEventListener('click', () => act('cancel', { app: current }));
 $('agents-refresh').addEventListener('click', () => act('agents'));
 $('pair-allow').addEventListener('click', () => act('approve-pair', { id: state.pairing.id }));
 $('pair-deny').addEventListener('click', () => act('deny-pair'));

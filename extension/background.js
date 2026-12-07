@@ -2,7 +2,7 @@
 // the side panel and the keybind menu, and carries out what agents ask for. Agents reach it
 // through BeeDazzle Cloud (a WebSocket to api.beedazzle.app, the default) or the local MCP
 // bridge (development). It runs here so it keeps working with the panel closed.
-import { registerAll, editLog, getMods, userScriptsOn, siteOf, startRun } from './shared.js';
+import { registerAll, editLog, getMods, userScriptsOn, siteOf, startRun, chatFor } from './shared.js';
 import { activeTab, editable, execTool, browserTool, describeTool, describeResult, modSummary, modsFor, readPage } from './actions.js';
 import { PROVIDERS, API_SETTING_KEYS, apiSettings, runChat, providerErrorText } from './providers.js';
 import Anthropic from './lib/anthropic.mjs';
@@ -87,8 +87,8 @@ async function handleCall(id, name, input = {}) {
 // Replies go to the panel's log and to the keybind menu, if it's open where the question came from.
 let lastAskTab = null;
 // An error (a stopped request, say) is a quiet note rather than a reply.
-async function showReply(text, error = false) {
-  await editLog((log) => log.push({ id: `reply-${Date.now()}`, type: error ? 'notice' : 'reply', text: error && text === 'Request cancelled.' ? 'Stopped.' : text }));
+async function showReply(text, error = false, chat) {
+  await editLog((log) => log.push({ id: `reply-${Date.now()}`, type: error ? 'notice' : 'reply', text: error && text === 'Request cancelled.' ? 'Stopped.' : text }), chat);
   if (lastAskTab != null) chrome.tabs.sendMessage(lastAskTab, { type: 'beedazzle-reply', text }).catch(() => {});
 }
 
@@ -316,11 +316,18 @@ async function sendChat(text, tab, interrupt = false) {
   const errors = pageErrors.map((e) => `${e.modName} on ${e.url}: ${e.message}`);
   const host = siteOf(tab.url);
   const s = await settings();
-  if (interrupt && s.mode === 'companion' && status.busy) await stopRun();
+  // With the app, each site's chat runs on its own, beside the others; a message sent into a chat that
+  // is working stops it first.
+  if (s.mode === 'companion') {
+    const chat = await chatFor(host);
+    if (interrupt && (status.runs || []).some((r) => r.chat === chat)) await stopRun(chat);
+    await editLog((log) => log.push({ id: `user-${Date.now()}`, type: 'user', text, ...(host ? { host } : {}) }), chat);
+    lastAskTab = tab.id;
+    return companionChat(text, tab, chat);
+  }
   await startRun(host);
   await editLog((log) => log.push({ id: `user-${Date.now()}`, type: 'user', text, ...(host ? { host } : {}) }));
   lastAskTab = tab.id;
-  if (s.mode === 'companion') return companionChat(text, tab);
   if (s.mode === 'cloud') {
     if (!ws || ws.readyState !== 1) throw new Error(status.linked ? 'Not connected to BeeDazzle right now. It reconnects on its own; try again in a moment.' : 'Link this browser to your BeeDazzle account first (panel → settings).');
     ws.send(JSON.stringify({ type: 'chat', text, url: tab.url, title: tab.title, mods, errors }));
@@ -335,11 +342,17 @@ async function sendChat(text, tab, interrupt = false) {
   return { ok: true, agentListening: true };
 }
 
+// What a tool call was given, in a few lines: its code, selector, text, address or steps.
+function toolDetail(input = {}) {
+  const steps = Array.isArray(input.steps) ? input.steps.map((st) => [st?.action, st?.selector || st?.text || st?.key].filter(Boolean).join(' ')).join('\n') : '';
+  return String([input.css, input.js].filter(Boolean).join('\n\n') || input.code || input.selector || input.text || input.url || steps || '').slice(0, 800);
+}
+
 // Stops the request the agent is working on and waits until it has: the note that it stopped lands
 // in its chat before the next message does.
-async function stopRun() {
-  await companionFetch('/ext/cancel', {});
-  for (let i = 0; i < 75 && status.busy; i++) await new Promise((r) => setTimeout(r, 200));
+async function stopRun(chat) {
+  await companionFetch('/ext/cancel', { chat });
+  for (let i = 0; i < 75 && (status.runs || []).some((r) => r.chat === chat); i++) await new Promise((r) => setTimeout(r, 200));
   await new Promise((r) => setTimeout(r, 300));
 }
 
@@ -437,7 +450,11 @@ chrome.storage.onChanged.addListener((changes, area) => {
 });
 
 function startCompanion() {
-  return companionLoop({ status: setStatus, reply: showReply, tool: (c, r) => editLog(log => log.push({ id: c.id, type: 'tool', text: describeTool(c.name, c.input), state: r.isError ? 'error' : 'done' })) });
+  // Each tool call goes to its request's chat, with what it was given and, if it failed, why.
+  return companionLoop({ status: setStatus, reply: showReply, tool: (c, r) => editLog((log) => log.push({
+    id: c.id, type: 'tool', text: describeTool(c.name, c.input), state: r.isError ? 'error' : 'done',
+    ...(toolDetail(c.input) ? { detail: toolDetail(c.input) } : {}), ...(r.isError ? { error: String(r.content ?? '').slice(0, 400) } : {}),
+  }), String(c.target?.memory || '').replace(/^chat:/, '') || undefined) });
 }
 
 async function start() {
