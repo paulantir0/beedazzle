@@ -65,6 +65,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.13.1'
+      - run: npm ci # test:quickstart includes the Windows release test, which needs resedit
       - run: npm run test:quickstart
       - uses: actions/setup-java@v4
         with:
@@ -91,15 +92,18 @@ jobs:
             dist/BeeDazzle-macOS-*.zip
             dist/beedazzle-extension.zip
           retention-days: 14
-  # BeeDazzle for Linux: the same companion in the Node shell (desktop/host). Built on the oldest
-  # supported Ubuntu runner, installed with the real installer, then started and quit for real.
+  # BeeDazzle for Linux: the same companion in the Electron shell (desktop/host). Built on the oldest
+  # supported Ubuntu runner, installed with the real installer, then started and quit for real on a
+  # virtual display (Electron needs one even without a window).
   linux-preview:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '22.13.1'
+          node-version: '24' # the Node inside Electron 45.6.1
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb libgtk-3-0 libnss3 libasound2 libgbm1
+      - run: npm ci
       - run: npm run test:quickstart
       - run: node scripts/build-linux.mjs
         env:
@@ -115,10 +119,20 @@ jobs:
           dest="$RUNNER_TEMP/Pro grams"
           bash web/public/install-linux.sh --archive "web/public/download/BeeDazzle-linux-$v-x64.tar.gz" --manifest web/public/download/linux-release.json --destination "$dest" --no-open
           app="$dest/BeeDazzle"
-          [ "$("$app/node" -p process.version)" = v22.13.1 ]
+          [ "$(ELECTRON_RUN_AS_NODE=1 "$app/beedazzle" -p process.versions.electron)" = 45.6.1 ]
+          [ ! -e "$app/node" ] && [ ! -u "$app/chrome-sandbox" ]
           grep -qx "Exec=\"$app/BeeDazzle\"" ~/.local/share/applications/beedazzle.desktop
+          grep -qx 'StartupWMClass=beedazzle' ~/.local/share/applications/beedazzle.desktop
           [ "$(readlink ~/.local/bin/beedazzle)" = "$app/BeeDazzle" ]
-          node scripts/smoke-desktop.mjs "$app/node" "$app/desktop/host/host.mjs"
+          # Through the launcher, as the menu entry starts it (it adds --no-sandbox where Chromium's sandbox can't start).
+          xvfb-run -a node scripts/smoke-desktop.mjs "$app/BeeDazzle"
+          # A display that outlives the commands below, for the copy started in the background
+          # (:90, below the numbers xvfb-run -a picks from).
+          Xvfb :90 -screen 0 1280x800x24 -nolisten tcp >/dev/null 2>&1 &
+          xvfb=$!
+          trap 'kill "$xvfb" 2>/dev/null || true' EXIT
+          export DISPLAY=:90
+          for i in $(seq 1 20); do [ -S /tmp/.X11-unix/X90 ] && break; sleep 0.5; done
           # Started from a terminal it returns at once and keeps running in its own session.
           export BEEDAZZLE_DATA_DIR="$RUNNER_TEMP/bee-data"
           script -qec "\"$HOME/.local/bin/beedazzle\" --background" /dev/null
@@ -141,7 +155,7 @@ jobs:
           retention-days: 14
   # BeeDazzle for Windows, built on Windows and checked against real Windows: the adapter's
   # process, quit, shortcut and preview code, the installer under Windows PowerShell 5.1 and 7,
-  # and the installed copy started and quit for real.
+  # and the installed copy (BeeDazzle.exe, Electron) started and quit for real.
   windows-preview:
     runs-on: windows-2022
     defaults:
@@ -151,7 +165,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '22.13.1'
+          node-version: '24' # the Node inside Electron 45.6.1
+      - run: npm ci
       - run: node --test test/windows-core.test.mjs test/windows-adapter.test.mjs test/windows-release.test.mjs
       - run: node --test test/windows-live.test.mjs
         env:
@@ -174,32 +189,40 @@ jobs:
           if ($LASTEXITCODE) { throw 'install failed' }
           $app = Join-Path $dest 'BeeDazzle'
           if ((Get-Content -Raw "$app\VERSION").Trim() -ne $v) { throw 'VERSION' }
-          if ((& "$app\node.exe" -p process.version) -ne 'v22.13.1') { throw 'node version' }
-          $sig = Get-AuthenticodeSignature "$app\node.exe"
-          if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'OpenJS Foundation') { throw "node.exe signature: $($sig.Status) $($sig.SignerCertificate.Subject)" }
+          # BeeDazzle.exe is Electron (run here as plain Node) with BeeDazzle's version information, unsigned.
+          $env:ELECTRON_RUN_AS_NODE = '1'
+          $electron = (& "$app\BeeDazzle.exe" -p process.versions.electron | Out-String).Trim()
+          Remove-Item Env:\ELECTRON_RUN_AS_NODE
+          if ($electron -ne '45.6.1') { throw "Electron version: $electron" }
+          $info = (Get-Item "$app\BeeDazzle.exe").VersionInfo
+          if ($info.ProductName -ne 'BeeDazzle' -or $info.FileDescription -ne 'BeeDazzle' -or $info.CompanyName -ne 'BeeDazzle' -or $info.OriginalFilename -ne 'BeeDazzle.exe' -or $info.ProductVersion -ne $v) { throw "version information: $($info | Out-String)" }
+          if ((Get-AuthenticodeSignature "$app\BeeDazzle.exe").Status -ne 'NotSigned') { throw 'BeeDazzle.exe is not the unsigned preview' }
+          if ((Test-Path "$app\node.exe") -or (Test-Path "$app\BeeDazzle.cmd")) { throw 'files of the Node build' }
           if (Get-ChildItem -Recurse $app -Include *.swift,*.plist) { throw 'mac files' }
           $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut([IO.Path]::Combine([Environment]::GetFolderPath('Programs'), 'BeeDazzle.lnk'))
-          if ($lnk.TargetPath -ne "$app\node.exe" -or $lnk.Arguments -ne "`"$app\desktop\host\host.mjs`"" -or $lnk.WindowStyle -ne 7 -or $lnk.WorkingDirectory -ne $app -or $lnk.IconLocation -ne "$app\beedazzle.ico,0") { throw 'shortcut' }
-          node scripts/smoke-desktop.mjs "$app\node.exe" "$app\desktop\host\host.mjs"
+          if ($lnk.TargetPath -ne "$app\BeeDazzle.exe" -or $lnk.Arguments -ne '' -or $lnk.WindowStyle -ne 1 -or $lnk.WorkingDirectory -ne $app -or $lnk.IconLocation -ne "$app\BeeDazzle.exe,0") { throw 'shortcut' }
+          node scripts/smoke-desktop.mjs "$app\BeeDazzle.exe"
           if ($LASTEXITCODE) { throw 'smoke test failed' }
-          # Started through BeeDazzle.cmd from another folder: it detaches and keeps running.
+          # Started from another folder: it detaches and keeps running.
           $env:BEEDAZZLE_DATA_DIR = Join-Path $env:RUNNER_TEMP 'bee-data'
-          Push-Location $env:SystemRoot; cmd /c "`"$app\BeeDazzle.cmd`" --background"; Pop-Location
+          Push-Location $env:SystemRoot; Start-Process -FilePath "$app\BeeDazzle.exe" -ArgumentList '--background'; Pop-Location
           $ok = $false; for ($i = 0; $i -lt 30 -and -not $ok; $i++) { try { $ok = (Invoke-RestMethod http://127.0.0.1:8798/health).name -eq 'BeeDazzle' } catch { Start-Sleep 1 } }
           if (-not $ok) { throw 'companion did not answer' }
           powershell -NoProfile -ExecutionPolicy Bypass -File web\public\install-windows.ps1 -Archive $zip -Manifest $man -Destination $dest -NoOpen
           if ($LASTEXITCODE) { throw 'reinstall failed' }
           if (@(Get-ChildItem $dest -Filter 'BeeDazzle-backup-*').Count -ne 1) { throw 'backup' }
           if (@(Get-ChildItem $dest -Force -Filter '.beedazzle-install-*').Count) { throw 'stage left behind' }
-          if (Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object ExecutablePath -eq "$app\node.exe") { throw 'still running' }
+          if (Get-CimInstance Win32_Process -Filter "Name='BeeDazzle.exe'" | Where-Object ExecutablePath -eq "$app\BeeDazzle.exe") { throw 'still running' }
           $before = (Get-FileHash "$app\desktop\companion.mjs").Hash
           Set-Content "$env:RUNNER_TEMP\bad.zip" 'not the release'
           $out = powershell -NoProfile -ExecutionPolicy Bypass -File web\public\install-windows.ps1 -Archive "$env:RUNNER_TEMP\bad.zip" -Manifest $man -Destination $dest -NoOpen *>&1 | Out-String
           if ($LASTEXITCODE -ne 1 -or $out -notmatch 'checksum is wrong') { throw "corrupt archive: $out" }
           if ((Get-FileHash "$app\desktop\companion.mjs").Hash -ne $before) { throw 'install changed' }
-          # An agent app's MCP proxy (a stand-in with the same command line) keeps node.exe open:
-          # the installer says so and changes nothing.
-          $proxy = Start-Process -FilePath "$app\node.exe" -ArgumentList @('-e', 'setInterval(Date.now,1000)', "`"$app\desktop\mcp-stdio.mjs`"") -WindowStyle Hidden -PassThru
+          # An agent app's MCP proxy (a stand-in with the same command line: BeeDazzle.exe run as plain
+          # Node) keeps BeeDazzle.exe open: the installer says so and changes nothing.
+          $env:ELECTRON_RUN_AS_NODE = '1'
+          $proxy = Start-Process -FilePath "$app\BeeDazzle.exe" -ArgumentList @('-e', 'setInterval(Date.now,1000)', "`"$app\desktop\mcp-stdio.mjs`"") -WindowStyle Hidden -PassThru
+          Remove-Item Env:\ELECTRON_RUN_AS_NODE
           Start-Sleep 1
           $out = powershell -NoProfile -ExecutionPolicy Bypass -File web\public\install-windows.ps1 -Archive $zip -Manifest $man -Destination $dest -NoOpen *>&1 | Out-String
           $proxy.Kill(); [void]$proxy.WaitForExit(10000)
@@ -217,7 +240,7 @@ jobs:
           powershell -NoProfile -ExecutionPolicy Bypass -c "Get-Content -Raw web\public\install-windows.ps1 | iex"
           pwsh -NoProfile -c "Get-Content -Raw web\public\install-windows.ps1 | iex"
           pwsh -NoProfile -c "& ([scriptblock]::Create((Get-Content -Raw web\public\install-windows.ps1))) -NoOpen"
-          if (-not (Test-Path "$env:BEEDAZZLE_DESTINATION\BeeDazzle\node.exe")) { throw 'iex install' }
+          if (-not (Test-Path "$env:BEEDAZZLE_DESTINATION\BeeDazzle\BeeDazzle.exe")) { throw 'iex install' }
           if (@(Get-ChildItem "$env:BEEDAZZLE_DESTINATION" -Filter 'BeeDazzle-backup-*').Count -ne 2) { throw 'backups' }
       - uses: actions/upload-artifact@v4
         with:

@@ -1,43 +1,52 @@
 #!/usr/bin/env node
-// Builds dist/BeeDazzle-windows-x64.zip: one folder BeeDazzle\ with the official Node.js
-// 22.13.1 win-x64 node.exe, desktop\ (the Node shell and companion; no Swift sources or plists),
-// extension\, beedazzle.ico, VERSION, THIRD_PARTY_LICENSES.txt and BeeDazzle.cmd.
+// Builds dist/BeeDazzle-windows-x64.zip: one folder BeeDazzle\ with Electron 45.6.1 for win32-x64
+// (its electron.exe as BeeDazzle.exe, carrying BeeDazzle's icon and version information, and its
+// other runtime files unchanged), resources\app (the entry that loads desktop\host\host.mjs),
+// desktop\ (the shell and companion; no Swift sources or plists), extension\, beedazzle.ico,
+// VERSION and THIRD_PARTY_LICENSES.txt.
 //   node scripts/build-windows.mjs [outDir]
-// Runs on Linux and Windows alike: Node itself reads the official zip and writes ours, so the
-// build needs no unzip, 7-Zip or image tools.
-// BEEDAZZLE_NODE_ZIP=<path> uses a local copy of the official zip; it is verified just the same.
-// The SHA-256 values below are the trust anchor: they were copied from
-// https://nodejs.org/dist/v22.13.1/SHASUMS256.txt, so a changed download (or mirror) is refused
-// without needing to check the release key's signature on that file at build time.
+// Runs on Linux and Windows alike: Node itself reads the official zip, edits the exe's resources
+// (with resedit, plain JavaScript) and writes ours, so the build needs no unzip, rcedit, Wine or
+// image tools, and the same inputs give the same bytes.
+// BEEDAZZLE_ELECTRON_ZIP=<path> uses a local copy of the official zip; it is verified just the same.
+// The zips' SHA-256 values are the trust anchor: they were copied from
+// https://github.com/electron/electron/releases/download/v45.6.1/SHASUMS256.txt, so a changed
+// download (or mirror) is refused. The binaries' values were taken from inside those verified zips.
+// This file also holds what the Linux build (scripts/build-linux.mjs) shares.
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { companionVersion, runDirectly } from './companion-version.mjs';
 
-export const NODE_VERSION = '22.13.1';
-export const NODE_ZIP_NAME = `node-v${NODE_VERSION}-win-x64.zip`;
-export const NODE_ZIP_URL = `https://nodejs.org/dist/v${NODE_VERSION}/${NODE_ZIP_NAME}`;
-const NODE_ZIP_SHA256 = '398a61e250a5584a62a5959e2f69f5d597fc83f1a5ebe3ed8fff29ba39d55f14';
-// win-x64/node.exe in the same SHASUMS256.txt; the staging step checks the bundled binary with it.
-const NODE_EXE_SHA256 = '8f6945c55a51c893691534e7163372e4cedb62c8ad80a2a975df3f14a19fba16';
+export const ELECTRON_VERSION = '45.6.1';
+export const electronUrl = (name) => `https://github.com/electron/electron/releases/download/v${ELECTRON_VERSION}/${name}`;
+export const ELECTRON_ZIP_NAME = `electron-v${ELECTRON_VERSION}-win32-x64.zip`;
+const ELECTRON_ZIP_SHA256 = 'e7677a96d51a3c6f4eb6b3d9fc68600f50720e31b9d9ce2f5afab1bbe091348d';
+// electron.exe inside that zip, before BeeDazzle's icon and version information go in.
+const ELECTRON_EXE_SHA256 = '31ad458e4d8d04164652574f4cbf9cf05e3e661975110e58585bbdcd1b035f32';
 export const BUNDLE = 'BeeDazzle';
 export const ARCHIVE_NAME = 'BeeDazzle-windows-x64.zip';
 
 export const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
-// The tests build with a tiny fake Node zip. The override names say what they are for, and a
+// The tests build with tiny fake Electron zips. The override names say what they are for, and a
 // release build in CI refuses them so a real download can never carry a test binary.
-export function nodePins(env = process.env) {
-  const zip = env.BEEDAZZLE_TEST_NODE_ZIP_SHA256;
-  const exe = env.BEEDAZZLE_TEST_NODE_EXE_SHA256;
-  if ((zip || exe) && env.CI === 'true' && env.BEEDAZZLE_RELEASE === '1') {
-    throw new Error('BEEDAZZLE_TEST_NODE_*_SHA256 are for tests only; a release build uses the pinned Node.js hashes.');
+// pins: { key: [override variable, pinned SHA-256] }.
+export function pinsFrom(env, pins) {
+  const over = Object.fromEntries(Object.entries(pins).map(([key, [name]]) => [key, env[name]]));
+  const test = Object.values(over).some(Boolean);
+  if (test && env.CI === 'true' && env.BEEDAZZLE_RELEASE === '1') {
+    throw new Error('BEEDAZZLE_TEST_ELECTRON_*_SHA256 are for tests only; a release build uses the pinned Electron hashes.');
   }
-  for (const v of [zip, exe]) if (v && !/^[a-f0-9]{64}$/.test(v)) throw new Error('A test Node.js hash must be 64 lowercase hex characters.');
-  if (zip || exe) console.warn('Warning: using test Node.js hashes. Do not publish this build.');
-  return { zip: zip || NODE_ZIP_SHA256, exe: exe || NODE_EXE_SHA256, test: Boolean(zip || exe) };
+  for (const v of Object.values(over)) if (v && !/^[a-f0-9]{64}$/.test(v)) throw new Error('A test Electron hash must be 64 lowercase hex characters.');
+  if (test) console.warn('Warning: using test Electron hashes. Do not publish this build.');
+  return { ...Object.fromEntries(Object.entries(pins).map(([key, [, pin]]) => [key, over[key] || pin])), test };
 }
+export const electronPins = (env = process.env) => pinsFrom(env, {
+  zip: ['BEEDAZZLE_TEST_ELECTRON_ZIP_SHA256', ELECTRON_ZIP_SHA256],
+  exe: ['BEEDAZZLE_TEST_ELECTRON_EXE_SHA256', ELECTRON_EXE_SHA256],
+});
 
 // ---- zip reading -------------------------------------------------------------------------------
 
@@ -56,6 +65,7 @@ export function safeEntryName(raw) {
 // Parses the central directory of a zip held in memory. Every name is checked before anything is
 // returned, so a single bad entry rejects the whole archive. Symbolic links (Unix mode in the
 // external attributes), encryption and ZIP64 are refused: none of our inputs use them.
+// mode is the entry's Unix permission bits when a Unix zip tool wrote it, otherwise null.
 export function readZip(buf) {
   const min = Math.max(0, buf.length - 65557);
   let eocd = -1;
@@ -91,6 +101,7 @@ export function readZip(buf) {
     seen.add(key);
     entries.push({
       name, dir, size,
+      mode: madeBy === 3 ? (attrs >>> 16) & 0o7777 : null,
       read() {
         if (buf.readUInt32LE(local) !== 0x04034b50) throw new Error(`Corrupt zip entry: ${name}`);
         const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
@@ -122,11 +133,13 @@ export function extractZip(buf, dir) {
 const DOS_TIME = 0;
 const DOS_DATE = ((2026 - 1980) << 9) | (1 << 5) | 1;
 
+// files: [{ name, data, mode? }]; mode (Unix permission bits, default 0o644) matters only to
+// unzip tools that keep it. Entries up to 4 GiB each and in total: no ZIP64.
 export function writeZip(files) {
   const locals = [];
   const central = [];
   let offset = 0;
-  for (const { name: entryName, data } of files) {
+  for (const { name: entryName, data, mode = 0o644 } of files) {
     const name = Buffer.from(entryName);
     const packed = zlib.deflateRawSync(data, { level: 9 });
     const crc = zlib.crc32(data);
@@ -154,7 +167,7 @@ export function writeZip(files) {
     dir.writeUInt32LE(packed.length, 20);
     dir.writeUInt32LE(data.length, 24);
     dir.writeUInt16LE(name.length, 28);
-    dir.writeUInt32LE((0o100644 << 16) >>> 0, 38); // -rw-r--r--
+    dir.writeUInt32LE(((0o100000 | (mode & 0o777)) << 16) >>> 0, 38); // a regular file, -rw-r--r-- by default
     dir.writeUInt32LE(offset, 42);
     central.push(dir, name);
     offset += head.length + name.length + packed.length;
@@ -273,29 +286,134 @@ export function makeIco(png) {
   return Buffer.concat([head, ...images]);
 }
 
-// ---- bundle ------------------------------------------------------------------------------------
+// ---- Electron ----------------------------------------------------------------------------------
 
-async function nodeZip(root, pins) {
+// The official zip `name`, checked against its pinned SHA-256: BEEDAZZLE_ELECTRON_ZIP if set, else
+// the copy in dist/cache, else a fresh download (kept there for the next build and for staging).
+export async function electronZip(root, name, pin) {
   const check = (bytes, where) => {
-    if (sha256(bytes) !== pins.zip) throw new Error(`${where} is not the official ${NODE_ZIP_NAME} (SHA-256 mismatch).`);
+    if (sha256(bytes) !== pin) throw new Error(`${where} is not the official ${name} (SHA-256 mismatch).`);
     return bytes;
   };
-  if (process.env.BEEDAZZLE_NODE_ZIP) return check(fs.readFileSync(process.env.BEEDAZZLE_NODE_ZIP), process.env.BEEDAZZLE_NODE_ZIP);
-  const cache = path.join(root, 'dist/cache', NODE_ZIP_NAME);
+  if (process.env.BEEDAZZLE_ELECTRON_ZIP) return check(fs.readFileSync(process.env.BEEDAZZLE_ELECTRON_ZIP), process.env.BEEDAZZLE_ELECTRON_ZIP);
+  const cache = path.join(root, 'dist/cache', name);
   if (fs.existsSync(cache)) {
     const bytes = fs.readFileSync(cache);
-    if (sha256(bytes) === pins.zip) return bytes;
+    if (sha256(bytes) === pin) return bytes;
     fs.rmSync(cache); // a partial or replaced download: fetch it again
   }
-  console.log(`Downloading ${NODE_ZIP_URL}`);
-  const res = await fetch(NODE_ZIP_URL);
-  if (!res.ok) throw new Error(`Could not download Node.js (${res.status}).`);
-  const bytes = check(Buffer.from(await res.arrayBuffer()), NODE_ZIP_URL);
+  const url = electronUrl(name);
+  console.log(`Downloading ${url}`);
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Could not download Electron (${res.status}).`);
+  const bytes = check(Buffer.from(await res.arrayBuffer()), url);
   fs.mkdirSync(path.dirname(cache), { recursive: true });
   fs.writeFileSync(cache + '.part', bytes);
   fs.renameSync(cache + '.part', cache);
   return bytes;
 }
+
+// What BeeDazzle takes from a verified Electron zip: the program (`binaryName`, checked against its
+// own pin), Electron's LICENSE (its text goes into THIRD_PARTY_LICENSES.txt) and the runtime files
+// that must sit next to the program, unchanged and sorted by name. Left out: the default app
+// (resources/default_app.asar), the `version` file (it would collide with our VERSION on Windows,
+// whose file names ignore case) and every locale but en-US. A file the zip marks executable gets
+// 0o755, any other 0o644: never setuid (chrome-sandbox included), never writable by others.
+export function electronFiles(zipBytes, binaryName, binPin) {
+  let binary = null, license = null;
+  const files = [];
+  for (const e of readZip(zipBytes)) {
+    if (e.dir) continue;
+    if (e.name === binaryName) binary = e.read();
+    else if (e.name === 'LICENSE') license = e.read();
+    else if (e.name === 'version' || e.name === 'resources/default_app.asar' || (e.name.startsWith('locales/') && e.name !== 'locales/en-US.pak')) continue;
+    else files.push({ name: e.name, data: e.read(), mode: e.mode & 0o111 ? 0o755 : 0o644 });
+  }
+  if (!binary) throw new Error(`The Electron zip has no ${binaryName}.`);
+  if (sha256(binary) !== binPin) throw new Error(`${binaryName} inside the Electron zip does not match its pinned SHA-256.`);
+  for (const [what, ok] of [['LICENSE', license], ['locales/en-US.pak', files.some((f) => f.name === 'locales/en-US.pak')], ['LICENSES.chromium.html', files.some((f) => f.name === 'LICENSES.chromium.html')]]) {
+    if (!ok) throw new Error(`The Electron zip has no ${what}.`);
+  }
+  files.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  return { binary, license: license.toString('utf8'), files };
+}
+
+// resources/app, which Electron runs in place of its default app. main.mjs only loads the shell;
+// desktopName names the menu entry install-linux.sh writes.
+export function appFiles(version) {
+  const pkg = { name: 'beedazzle', productName: 'BeeDazzle', version, private: true, type: 'module', main: 'main.mjs', desktopName: 'beedazzle.desktop' };
+  return [
+    { name: 'resources/app/package.json', data: Buffer.from(JSON.stringify(pkg, null, 2) + '\n') },
+    { name: 'resources/app/main.mjs', data: Buffer.from("// BeeDazzle's Electron entry: the window and the companion start in desktop/host/host.mjs.\nimport '../../desktop/host/host.mjs';\n") },
+  ];
+}
+
+// No two bundle files with one name. On Windows, whose file names ignore case, names that differ
+// only in case would overwrite each other too (on Linux BeeDazzle and beedazzle are two files).
+export function checkUnique(files, { ignoreCase = false } = {}) {
+  const seen = new Set();
+  for (const { name } of files) {
+    const key = ignoreCase ? name.toLowerCase() : name;
+    if (seen.has(key)) throw new Error(`Two bundle files share the name ${name}.`);
+    seen.add(key);
+  }
+  return files;
+}
+
+// What BeeDazzle.exe says about itself. Task Manager and Windows' microphone privacy list show
+// FileDescription, so it reads BeeDazzle rather than Electron.
+export const exeStrings = (version) => ({
+  CompanyName: 'BeeDazzle',
+  FileDescription: 'BeeDazzle',
+  FileVersion: version,
+  InternalName: 'BeeDazzle',
+  LegalCopyright: `BeeDazzle. Built on Electron ${ELECTRON_VERSION}, Copyright (c) Electron contributors and GitHub Inc. (MIT license).`,
+  OriginalFilename: 'BeeDazzle.exe',
+  ProductName: 'BeeDazzle',
+  ProductVersion: version,
+});
+
+// The PE optional header's certificate table (Authenticode): [file offset, size].
+export function peCertificate(exe) {
+  const pe = exe.readUInt32LE(0x3c);
+  if (exe.readUInt32LE(pe) !== 0x4550) throw new Error('Not a Windows executable.');
+  const optional = pe + 24;
+  const dirs = optional + (exe.readUInt16LE(optional) === 0x20b ? 112 : 96);
+  return [exe.readUInt32LE(dirs + 4 * 8), exe.readUInt32LE(dirs + 4 * 8 + 4)];
+}
+
+// BeeDazzle.exe: the official electron.exe with BeeDazzle's icon (all sizes of beedazzle.ico) in
+// place of Electron's and the version information above. The code and every other resource stay
+// as they are. An Authenticode signature, which the edit would break, is dropped (electron.exe has
+// none today); the build stays unsigned. Same inputs, same bytes: staging re-derives the exe from
+// the verified zip with this function and compares.
+export async function brandExe(exe, { version, ico }) {
+  let resedit;
+  try { resedit = await import('resedit'); }
+  catch (err) { throw new Error(`The Windows build needs the resedit package: run npm ci in the repository root. (${err.message})`); }
+  const { NtExecutable, NtExecutableResource, Data, Resource } = resedit;
+  const pe = NtExecutable.from(exe, { ignoreCert: true });
+  const res = NtExecutableResource.from(pe);
+  const groups = Resource.IconGroupEntry.fromEntries(res.entries);
+  if (groups.length !== 1) throw new Error(`Expected one icon in electron.exe, found ${groups.length}.`);
+  Resource.IconGroupEntry.replaceIconsForResource(res.entries, groups[0].id, groups[0].lang, Data.IconFile.from(ico).icons.map((icon) => icon.data));
+  const infos = Resource.VersionInfo.fromEntries(res.entries);
+  if (infos.length !== 1) throw new Error(`Expected one version resource in electron.exe, found ${infos.length}.`);
+  const [info] = infos;
+  const [major, minor, patch] = version.split('.').map(Number);
+  const languages = info.getAvailableLanguages();
+  if (!languages.length) throw new Error('The version resource of electron.exe has no strings.');
+  info.setFileVersion(major, minor, patch, 0, languages[0].lang);
+  info.setProductVersion(major, minor, patch, 0, languages[0].lang);
+  for (const language of languages) info.setStringValues(language, exeStrings(version));
+  info.outputToResourceEntries(res.entries);
+  res.outputResource(pe);
+  const out = Buffer.from(pe.generate());
+  if (peCertificate(out)[1] !== 0) throw new Error('BeeDazzle.exe still carries a signature.');
+  return out;
+}
+
+// ---- bundle ------------------------------------------------------------------------------------
 
 // Repo files under dir, sorted by code unit so the archive does not depend on the locale.
 export function walk(dir, skip = () => false) {
@@ -318,41 +436,51 @@ export function repoFiles(root, base, skip) {
   return walk(path.join(root, base), skip).map((file) => ({ name: `${base}/${path.relative(path.join(root, base), file).split(path.sep).join('/')}`, file }));
 }
 
-export function bundleFiles(root, nodeZipBytes, pins) {
-  const top = `node-v${NODE_VERSION}-win-x64/`;
-  const entries = new Map(readZip(nodeZipBytes).map((e) => [e.name, e]));
-  const pick = (name) => {
-    const e = entries.get(top + name);
-    if (!e) throw new Error(`${NODE_ZIP_NAME} has no ${name}.`);
-    return e.read();
+// The app's artwork as beedazzle.ico, the icon of the shortcut and of BeeDazzle.exe.
+export const appIco = (root) => makeIco(fs.readFileSync(path.join(root, 'desktop/assets/BeeDazzle.png')));
+
+// The Electron files the bundle carries, as staging expects them: BeeDazzle.exe (made by
+// brandExe from the verified electron.exe) and the unchanged runtime files, with bundle names.
+export async function electronBundleFiles(zipBytes, pins, { version, ico }) {
+  const electron = electronFiles(zipBytes, 'electron.exe', pins.exe);
+  return {
+    license: electron.license,
+    files: [
+      { name: `${BUNDLE}/BeeDazzle.exe`, data: await brandExe(electron.binary, { version, ico }) },
+      ...electron.files.map((f) => ({ name: `${BUNDLE}/${f.name}`, data: f.data })),
+    ],
   };
-  const nodeExe = pick('node.exe');
-  if (sha256(nodeExe) !== pins.exe) throw new Error('node.exe inside the Node.js zip does not match its pinned SHA-256.');
+}
+
+export async function bundleFiles(root, zipBytes, pins) {
   const version = companionVersion(root);
   if (!fs.existsSync(path.join(root, 'desktop/host/host.mjs'))) throw new Error('desktop/host/host.mjs is missing; the Windows bundle has no entry point without it.');
-  const desktop = path.join(root, 'desktop');
+  const ico = appIco(root);
+  const electron = await electronBundleFiles(zipBytes, pins, { version, ico });
   const repo = (base, skip) => repoFiles(root, base, skip).map(({ name, file }) => ({ name: `${BUNDLE}/${name}`, data: fs.readFileSync(file) }));
   const crlf = (s) => Buffer.from(s.replace(/\r?\n/g, '\r\n'));
-  const licenses = `BeeDazzle for Windows includes Node.js ${NODE_VERSION} (node.exe), unmodified, from\n${NODE_ZIP_URL}\nIts license and the notices of the libraries built into it follow.\n\n` + pick('LICENSE').toString('utf8');
-  // %~dp0 is this file's folder with a trailing backslash; quoting it keeps spaces and & safe.
-  const cmd = '@echo off\nrem Starts BeeDazzle from this folder (--background: no window, --quit: stop it). It keeps running in the background.\n"%~dp0node.exe" "%~dp0desktop\\host\\host.mjs" %*\nexit /b %ERRORLEVEL%\n';
+  const licenses = `BeeDazzle for Windows includes Electron ${ELECTRON_VERSION} from\n${electronUrl(ELECTRON_ZIP_NAME)}\n`
+    + "BeeDazzle.exe is Electron's electron.exe with BeeDazzle's icon and version information; Electron's\n"
+    + 'other files are unmodified (its default app and the locales other than en-US are left out).\n'
+    + "Electron's MIT license follows. The notices of Chromium and the other libraries built into Electron\n"
+    + 'are in LICENSES.chromium.html in this folder.\n\n' + electron.license;
   const files = [
-    { name: `${BUNDLE}/BeeDazzle.cmd`, data: crlf(cmd) },
+    ...electron.files,
+    ...appFiles(version).map((f) => ({ name: `${BUNDLE}/${f.name}`, data: f.data })),
     { name: `${BUNDLE}/THIRD_PARTY_LICENSES.txt`, data: crlf(licenses) },
     { name: `${BUNDLE}/VERSION`, data: Buffer.from(version + '\r\n') },
-    { name: `${BUNDLE}/beedazzle.ico`, data: makeIco(fs.readFileSync(path.join(desktop, 'assets/BeeDazzle.png'))) },
+    { name: `${BUNDLE}/beedazzle.ico`, data: ico },
     ...repo('desktop', skipDesktop(root)),
     ...repo('extension'),
-    { name: `${BUNDLE}/node.exe`, data: nodeExe },
   ];
-  return { version, files };
+  return { version, files: checkUnique(files, { ignoreCase: true }) };
 }
 
 async function main() {
   const root = path.resolve(import.meta.dirname, '..');
   const out = path.resolve(process.argv[2] ?? path.join(root, 'dist'));
-  const pins = nodePins();
-  const { version, files } = bundleFiles(root, await nodeZip(root, pins), pins);
+  const pins = electronPins();
+  const { version, files } = await bundleFiles(root, await electronZip(root, ELECTRON_ZIP_NAME, pins.zip), pins);
   const zip = writeZip(files);
   fs.mkdirSync(out, { recursive: true });
   const target = path.join(out, ARCHIVE_NAME);

@@ -104,3 +104,16 @@ drops every browser and dictation sign-in).
   a minute of quiet.
 - Cookie values are returned only when an agent asks for them explicitly, and only with the
   `sensitive` permission.
+
+## Desktop apps (the BeeDazzle app on Linux and Windows)
+- BeeDazzle changes an app (Discord, Slack…) through Chromium's DevTools port, which it asks the
+  app to open on 127.0.0.1 only. Before using a port it checks that the app's own process owns
+  the listener and that nothing listens on it beyond loopback.
+- Linux: once you turn changes on for an app (Restart), BeeDazzle keeps its launchers: the app's
+  menu entry (a copy in ~/.local/share/applications that shadows the system one, or the user's own
+  entry changed in place) and its login entries in ~/.config/autostart open it with the same port.
+  So that port is open whenever the app runs, including while BeeDazzle is closed, and any program
+  running on this computer can reach it then, as it can while BeeDazzle has the app connected.
+  Every changed file is marked `X-BeeDazzle-App`; turning the app off in BeeDazzle puts each one
+  back (the originals are kept in BeeDazzle's data folder, `launchers/`).
+- BeeDazzle never force-quits an app. An app opened without its port waits until you click Restart.

@@ -1,68 +1,604 @@
-import { activeTab, editable, modsFor, saveMod, setEnabled, deleteMod, undoLatest } from './actions.js';
-import { companionFetch, COMPANION } from './companion.js';
-const $ = id => document.getElementById(id);
-let current, connecting = false;
-const error = e => { $('error').textContent = e?.message || String(e || ''); };
+// The side panel: one conversation with your agent about the site in the current tab, a composer with
+// an agent picker (agent, model and how long it thinks) and dictation, and the site's saved changes
+// behind the site name at the top.
+import { activeTab, editable, modsFor, setEnabled, deleteMod, undoLatest } from './actions.js';
+import { companionFetch } from './companion.js';
+import { userScriptsOn, openChat, forgetChat } from './shared.js';
+import { Dictation } from './dictate.js';
+import { renderMarkdown } from './markdown.js';
+
+const $ = (id) => document.getElementById(id);
+const DEFAULT_API = 'https://api.beedazzle.app';
+// The app sends each agent's models, the model picked for it and the thinking level (resolved there,
+// so High unless another was picked). An older app sends neither: each agent is then one row.
+const AGENT_LABELS = { claude: 'Claude Code', codex: 'Codex' };
+const ICON = {
+  check: '<svg viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7"/></svg>',
+  cross: '<svg viewBox="0 0 16 16"><path d="m4.5 4.5 7 7m0-7-7 7"/></svg>',
+  chev: '<svg class="chev" viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></svg>',
+};
+
+let current = null; // the active tab
+let status = {}; // the background's connection status
+let account = {}; // sign-in in progress, from the background
+let signedIn = false;
+let log = []; // the shown chat's entries
+let chats = []; // kept chats, newest first (shared.js)
+let chatId = ''; // the chat this site shows
+let run = { chat: '', started: 0 }; // the chat the last request was sent from, and when
+const ui = { open: new Set(), busySince: 0, pairCode: null, connecting: false, dictation: null, waitingForMic: false, drawn: '', jump: false, sending: false, scripts: userScriptsOn(), openedScripts: false };
+
+const hostOf = (tab) => (editable(tab) && /^https?:/.test(tab?.url) ? new URL(tab.url).hostname.replace(/^www\./, '') : null);
+const site = () => hostOf(current) || '';
+// The agent works on a request from the chat this site shows (an older app doesn't say whether its
+// request came from the browser).
+const workingHere = () => !!status.busy && status.browserBusy !== false && !!run.chat && run.chat === chatId;
+const showError = (e) => { $('error').textContent = e ? String(e.message || e) : ''; };
+const el = (tag, cls, text) => {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text != null) node.textContent = text;
+  return node;
+};
+
 async function refresh() {
   current = await activeTab();
-  $('site').textContent = editable(current) ? new URL(current.url).hostname : 'Open a website first';
-  const { bridgeStatus: s = {}, agentLog = [] } = await chrome.storage.session.get(['bridgeStatus', 'agentLog']);
-  const { brain } = await chrome.storage.local.get('brain');
-  $('setup').hidden = s.connected || (brain && brain !== 'companion');
-  $('status').textContent = s.busy ? 'Your agent is making the change…' : s.connected && s.agentListening ? `${s.agent || 'Your agent'} is ready` : s.notice || 'Open the BeeDazzle app on this computer to connect.';
-  $('dot').classList.toggle('ready', !!s.connected && !!s.agentListening);
-  $('send').disabled = !editable(current) || !!s.busy || !(s.connected && s.agentListening);
-  $('cancel').hidden = !s.busy;
-  const nodes = agentLog.slice(-16).map(e => { const el = document.createElement('article'); el.className = e.type; el.textContent = e.text; return el; });
-  $('log').replaceChildren(...nodes);
+  const [session, local] = await Promise.all([
+    chrome.storage.session.get(['bridgeStatus', 'account', 'runChat', 'runStarted']),
+    chrome.storage.local.get(['accountToken', 'chats', 'siteChats']),
+  ]);
+  status = session.bridgeStatus || {};
+  chats = Array.isArray(local.chats) ? local.chats : [];
+  chatId = local.siteChats?.[site()] || '';
+  log = chats.find((c) => c.id === chatId)?.log || [];
+  run = { chat: session.runChat || '', started: session.runStarted || 0 };
+  account = session.account || {};
+  signedIn = !!local.accountToken;
+  if (status.busy && !ui.busySince) ui.busySince = Date.now();
+  if (!status.busy) ui.busySince = 0;
+  if (status.connected) ui.pairCode = null;
+  renderHeader();
+  renderThread();
+  renderChats();
+  renderDock();
+  if (!$('site-menu').hidden) await renderMods();
+}
+
+// ---------- header ----------
+
+function renderHeader() {
+  const host = hostOf(current);
+  $('host').textContent = host || 'No website';
+  $('menu-host').textContent = host || 'this page';
+  const icon = host && current.favIconUrl;
+  $('favicon').hidden = !icon;
+  if (icon && $('favicon').src !== icon) $('favicon').src = icon;
+  $('me-state').textContent = signedIn ? 'Signed in to BeeDazzle' : 'Not signed in';
+  $('sign').textContent = signedIn ? 'Sign out' : 'Sign in';
+}
+
+async function renderMods() {
   const rows = [];
   for (const mod of editable(current) ? await modsFor(current) : []) {
-    const row = document.createElement('div'); row.className = 'mod';
-    const label = document.createElement('label'), toggle = document.createElement('input'); toggle.type = 'checkbox'; toggle.checked = mod.enabled !== false;
-    toggle.addEventListener('change', () => setEnabled(mod.id, toggle.checked, current).then(refresh).catch(error));
-    label.append(toggle, ` ${mod.name}`);
-    const remove = document.createElement('button'); remove.className = 'quiet'; remove.textContent = 'Remove'; remove.addEventListener('click', () => deleteMod(mod.id).then(refresh).catch(error));
-    row.append(label, remove); rows.push(row);
+    const row = el('div', 'mod');
+    const toggle = el('input', 'switch');
+    toggle.type = 'checkbox';
+    toggle.checked = mod.enabled !== false;
+    toggle.setAttribute('aria-label', `Turn “${mod.name}” on or off`);
+    toggle.addEventListener('change', () => setEnabled(mod.id, toggle.checked, current).then(refresh).catch(showError));
+    const remove = el('button', 'remove');
+    remove.type = 'button';
+    remove.title = 'Remove';
+    remove.setAttribute('aria-label', `Remove “${mod.name}”`);
+    remove.innerHTML = ICON.cross;
+    remove.addEventListener('click', () => deleteMod(mod.id).then(refresh).catch(showError));
+    row.append(toggle, el('span', 'name', mod.name), remove);
+    rows.push(row);
   }
-  if (!rows.length) { const p = document.createElement('p'); p.textContent = 'Your saved changes will appear here.'; rows.push(p); }
+  if (!rows.length) rows.push(el('p', 'none', 'No changes yet.'));
   $('mods').replaceChildren(...rows);
+  $('undo').disabled = !editable(current);
 }
-$('connect').onclick = async () => {
-  if (connecting) return; connecting = true; $('connect').disabled = true; error('');
+
+// ---------- the conversation ----------
+
+// Tool calls between two messages fold into one row, like a trace.
+function groups() {
+  const items = [];
+  for (const e of log) {
+    if (e.type === 'tool') {
+      const last = items.at(-1);
+      if (last?.type === 'tools') last.entries.push(e);
+      else items.push({ type: 'tools', id: e.id, entries: [e] });
+    } else items.push(e);
+  }
+  return items;
+}
+
+function toolGroup(g) {
+  const box = el('div', 'tools');
+  const running = g.entries.findLast((e) => e.state === 'working');
+  const failed = g.entries.filter((e) => e.state === 'error').length;
+  const open = ui.open.has(g.id);
+  const head = el('button');
+  head.type = 'button';
+  head.setAttribute('aria-expanded', String(open));
+  head.innerHTML = running ? '<span class="spin"></span>' : ICON.chev;
+  const n = g.entries.length;
+  head.append(el('span', 'text', running ? running.text : `${n} tool call${n === 1 ? '' : 's'}`));
+  if (failed) head.append(el('span', 'failed', `· ${failed} failed`));
+  head.addEventListener('click', () => { ui.open.has(g.id) ? ui.open.delete(g.id) : ui.open.add(g.id); renderThread(true); });
+  box.append(head);
+  if (open) {
+    const list = el('ul');
+    for (const e of g.entries) {
+      const li = el('li', e.state || 'done');
+      if (e.state === 'working') li.append(el('span', 'spin'));
+      else li.insertAdjacentHTML('beforeend', e.state === 'error' ? ICON.cross : ICON.check);
+      li.append(el('span', null, e.text));
+      list.append(li);
+    }
+    box.append(list);
+  }
+  return box;
+}
+
+function renderThread(force = false) {
+  const key = JSON.stringify([chatId, log, [...ui.open]]);
+  const thread = $('thread');
+  if (!force && key === ui.drawn) return renderWorking();
+  ui.drawn = key;
+  const atBottom = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 48;
+  const nodes = [];
+  for (const item of groups()) {
+    if (item.type === 'tools') { nodes.push(toolGroup(item)); continue; }
+    const kind = item.type === 'user' ? 'user' : item.type === 'reply' ? 'reply' : 'notice';
+    const msg = el('div', `msg ${kind}`, kind === 'reply' ? null : item.text);
+    if (kind === 'reply') msg.append(renderMarkdown(item.text));
+    nodes.push(msg);
+  }
+  $('log').replaceChildren(...nodes);
+  renderWorking();
+  if ((atBottom && !force) || ui.jump) thread.scrollTop = thread.scrollHeight;
+  ui.jump = false;
+}
+
+// ---------- kept chats ----------
+
+const ago = (t) => {
+  const s = (Date.now() - t) / 1000;
+  if (s < 60) return 'now';
+  if (s < 3600) return `${Math.floor(s / 60)}m`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h`;
+  if (s < 7 * 86400) return `${Math.floor(s / 86400)}d`;
+  return new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+};
+
+function chatRow(chat, removable) {
+  const row = el('div', `chat${chat.id === chatId ? ' on' : ''}`);
+  const open = el('button', 'open');
+  open.type = 'button';
+  open.append(el('span', 'title', chat.title), el('span', 'meta', [chat.host, ago(chat.at)].filter(Boolean).join(' · ')));
+  open.addEventListener('click', () => {
+    closeMenus();
+    showError('');
+    ui.open.clear();
+    ui.jump = true;
+    openChat(site(), chat.id).catch(showError);
+  });
+  row.append(open);
+  if (removable) {
+    const remove = el('button', 'remove');
+    remove.type = 'button';
+    remove.title = 'Delete';
+    remove.setAttribute('aria-label', `Delete “${chat.title}”`);
+    remove.innerHTML = ICON.cross;
+    remove.addEventListener('click', () => forgetChat(chat.id).catch(showError));
+    row.append(remove);
+  }
+  return row;
+}
+
+function renderChats() {
+  $('history-menu').replaceChildren(el('p', 'menu-title', 'Chats'), ...(chats.length ? chats.map((c) => chatRow(c, true)) : [el('p', 'none', 'No chats yet.')]));
+  const others = chats.filter((c) => c.id !== chatId), host = site();
+  const recent = [...others.filter((c) => c.host === host), ...others.filter((c) => c.host !== host)].slice(0, 4);
+  $('recent').hidden = !recent.length;
+  $('recent-list').replaceChildren(...recent.map((c) => chatRow(c, false)));
+}
+
+// The clock counts from when the request was sent, so closing and reopening the panel keeps it.
+function renderWorking() {
+  const here = workingHere();
+  $('working').hidden = !here;
+  if (here) $('elapsed').textContent = `${Math.max(0, Math.round((Date.now() - (run.started || ui.busySince)) / 1000))}s`;
+  $('empty').hidden = $('log').childElementCount > 0 || here;
+}
+setInterval(() => { if (status.busy) renderWorking(); }, 1000);
+
+// ---------- setup, notes and the composer ----------
+
+function renderDock() {
+  const host = hostOf(current);
+  const app = !!status.connected;
+  ui.scripts = userScriptsOn();
+  $('setup').hidden = signedIn && app && ui.scripts;
+  $('row-account').classList.toggle('done', signedIn);
+  $('account-label').textContent = signedIn ? 'Signed in' : account.linking ? `Approve ${account.linking.code} on beedazzle.app` : 'BeeDazzle account';
+  $('sign-in').textContent = account.linking ? 'Reopen' : 'Sign in';
+  $('row-app').classList.toggle('done', app);
+  const label = $('app-label');
+  label.firstChild.textContent = app ? 'BeeDazzle app connected ' : ui.pairCode ? `Approve ${ui.pairCode} in the BeeDazzle app ` : 'BeeDazzle app ';
+  label.querySelector('a').hidden = !!ui.pairCode;
+  $('connect').disabled = ui.connecting;
+  // Chrome runs a mod's JavaScript only with this switch on; CSS works without it.
+  $('row-scripts').classList.toggle('done', ui.scripts);
+  $('scripts-label').textContent = ui.scripts ? 'User Scripts allowed' : ui.openedScripts ? 'Turn on Allow User Scripts in the tab that opened' : 'Allow User Scripts';
+  $('scripts').textContent = ui.openedScripts ? 'Reopen' : 'Turn on';
+
+  // While the agent works on another chat's request (or another app's), this chat waits for it.
+  const here = workingHere(), elsewhere = !!status.busy && !here;
+  const runHost = chats.find((c) => c.id === run.chat)?.host;
+  const away = !elsewhere ? '' : status.browserBusy === false ? 'BeeDazzle is working on another app. Send this when it’s done.' : `Working on ${runHost || 'another chat'}. Send this when it’s done.`;
+  const hint = account.notice || (app && !status.agentListening ? status.notice || 'Sign in to Claude Code or Codex on this computer.' : '') || away;
+  $('hint').textContent = hint;
+  $('hint').hidden = !hint;
+
+  $('prompt').placeholder = host ? `What do you want to change on ${host}?` : 'Open a website to change it';
+  // Working here: with nothing typed the button stops the agent; with a message it stops the agent
+  // and sends the message instead.
+  const typed = !!$('prompt').value.trim(), stop = here && !typed;
+  $('send').classList.toggle('busy', stop);
+  $('send').title = stop ? 'Stop' : here ? 'Stop and send' : 'Send';
+  $('send').setAttribute('aria-label', $('send').title);
+  $('send').disabled = !stop && (elsewhere || ui.sending || !host || !app || !status.agentListening || !typed);
+
+  const picker = status.mode === 'companion' && app;
+  $('agent').hidden = !picker;
+  if (!picker && !$('agent-menu').hidden) closeMenus();
+  renderPicker();
+  if (picker && !$('agent-menu').hidden) renderAgents();
+}
+
+// ---------- the agent picker: agent, model and thinking ----------
+
+function agentList() {
+  const info = status.agents || [];
+  const names = [...new Set([...Object.keys(AGENT_LABELS), ...info.map((a) => a.name)])];
+  return names.map((name) => {
+    const a = info.find((x) => x.name === name) || { name };
+    return { ...a, label: a.label || AGENT_LABELS[name] || name };
+  });
+}
+const modelOf = (a) => a?.models?.find((m) => m.id === (a.model ?? '')) || a?.models?.[0];
+// The thinking levels the selected agent's model offers, and which one is picked.
+function thinking() {
+  const a = agentList().find((x) => x.name === status.agent);
+  const levels = (a?.ready && modelOf(a)?.efforts) || [];
+  return { a, levels, at: levels.findIndex((l) => l.id === a?.effort) };
+}
+// The button: the model and its thinking level in words ("Opus 5.5 · Extra high"), wrapping rather than cut off.
+function renderPicker() {
+  const { a, levels, at } = thinking();
+  const m = modelOf(a);
+  const parts = [el('span', 'model', m?.label || a?.label || 'Agent')];
+  if (at >= 0) parts.push(el('span', 'level', `·\u00a0${levels[at].label}`));
+  $('agent-name').replaceChildren(...parts);
+  const said = [a?.label, m?.label].filter(Boolean).join(', ');
+  $('agent').setAttribute('aria-label', `Model: ${said || 'none'}${at >= 0 ? `. Thinking: ${levels[at].label}` : ''}`);
+  $('agent').title = [a?.label, m?.label, at >= 0 && `${levels[at].label} thinking`].filter(Boolean).join(' · ');
+}
+
+// The menu: every agent's models under the agent's name, then the selected model's thinking levels as
+// a meter, each level named under its segment. One click picks a model or a level.
+let pickerDrawn = '';
+function renderAgents(force = false) {
+  const list = agentList();
+  const key = JSON.stringify([list, status.agent]);
+  if (!force && key === pickerDrawn) return;
+  pickerDrawn = key;
+  const menu = $('agent-menu');
+  const focused = menu.contains(document.activeElement) ? document.activeElement.dataset.key : null;
+
+  const models = el('div', 'models');
+  models.setAttribute('role', 'menu');
+  models.setAttribute('aria-label', 'Agent and model');
+  const rows = [];
+  for (const a of list) {
+    const head = el('p', 'group');
+    head.setAttribute('role', 'presentation');
+    head.append(el('span', null, a.label));
+    if (!a.ready) head.append(el('span', 'state', a.installed ? 'Not signed in' : 'Not installed'));
+    models.append(head);
+    for (const m of a.models?.length ? a.models : [null]) {
+      const checked = a.name === status.agent && (!m || m.id === modelOf(a)?.id);
+      const row = el('button', 'item model');
+      row.type = 'button';
+      row.disabled = !a.ready;
+      row.tabIndex = -1;
+      row.dataset.key = `model:${a.name}:${m?.id ?? ''}`;
+      row.setAttribute('role', 'menuitemradio');
+      row.setAttribute('aria-checked', String(checked));
+      row.append(el('span', 'name', m ? m.label : a.label));
+      row.insertAdjacentHTML('beforeend', ICON.check.replace('<svg', '<svg class="check" aria-hidden="true"'));
+      row.addEventListener('click', () => { closeMenus(); $('prompt').focus(); choose(a.name, m ? { model: m.id } : {}); });
+      models.append(row);
+      rows.push(row);
+    }
+  }
+  // One stop for Tab: the checked model, else the first one that can be picked.
+  const stop = rows.find((r) => r.getAttribute('aria-checked') === 'true' && !r.disabled) || rows.find((r) => !r.disabled);
+  if (stop) stop.tabIndex = 0;
+
+  const parts = [models];
+  const { a, levels, at } = thinking();
+  if (levels.length) {
+    const box = el('div', 'thinking');
+    const title = el('p', 'group', 'Thinking');
+    title.id = 'thinking-title';
+    const meter = el('div', 'meter');
+    meter.setAttribute('role', 'radiogroup');
+    meter.setAttribute('aria-labelledby', 'thinking-title');
+    meter.style.setProperty('--n', levels.length);
+    levels.forEach((l, i) => {
+      const seg = el('button', `seg${i <= at ? ' on' : ''}${i === at ? ' at' : ''}`);
+      seg.type = 'button';
+      seg.tabIndex = i === Math.max(0, at) ? 0 : -1;
+      seg.dataset.key = `level:${l.id}`;
+      seg.setAttribute('role', 'radio');
+      seg.setAttribute('aria-checked', String(i === at));
+      seg.append(el('i'), el('span', null, l.label));
+      seg.addEventListener('click', () => { closeMenus(); $('prompt').focus(); choose(a.name, { effort: l.id }); });
+      meter.append(seg);
+    });
+    box.append(title, meter);
+    parts.push(box);
+  }
+  menu.replaceChildren(...parts);
+  if (focused) menu.querySelector(`[data-key="${CSS.escape(focused)}"]`)?.focus();
+}
+
+// Shown at once; the app keeps the choice (and settles the level for the new model).
+async function choose(name, pick) {
+  showError('');
+  const apply = (patch) => {
+    status = { ...status, agent: name, agents: (status.agents || []).map((x) => (x.name === name ? { ...x, ...patch } : x)) };
+    renderDock();
+  };
+  apply(pick);
+  try {
+    const r = await companionFetch('/ext/agent', { name, ...pick });
+    if ('model' in r) apply({ model: r.model, effort: r.effort });
+  } catch (e) {
+    showError(e);
+    refresh().catch(() => {});
+  }
+}
+
+// Opens upward from the composer: as tall as the room above it allows, the list scrolling inside.
+function fitPicker() {
+  $('agent-menu').style.maxHeight = `${Math.max(160, Math.floor($('agent').getBoundingClientRect().top) - 14)}px`;
+}
+addEventListener('resize', () => { if (!$('agent-menu').hidden) fitPicker(); });
+
+$('agent').addEventListener('keydown', (e) => {
+  if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && $('agent-menu').hidden) { e.preventDefault(); $('agent').click(); }
+});
+$('agent-menu').addEventListener('keydown', (e) => {
+  const menu = $('agent-menu');
+  if (e.target.closest('.models')) {
+    const items = [...menu.querySelectorAll('.models .item:not(:disabled)')];
+    const i = items.indexOf(e.target);
+    const go = (n) => items[(n + items.length) % items.length]?.focus();
+    const moves = { ArrowDown: () => go(i + 1), ArrowUp: () => go(i - 1), Home: () => go(0), End: () => go(-1) };
+    if (moves[e.key]) { e.preventDefault(); moves[e.key](); }
+  } else if (e.target.closest('.meter')) {
+    // Arrows move the level at once, like any radio group, and keep the menu open.
+    const step = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const { a, levels, at } = thinking();
+    const next = levels[Math.min(levels.length - 1, Math.max(0, at + step))];
+    if (next && next.id !== levels[at]?.id) {
+      menu.querySelector(`[data-key="${CSS.escape(`level:${next.id}`)}"]`)?.focus();
+      choose(a.name, { effort: next.id });
+    }
+  }
+});
+
+function grow() {
+  const box = $('prompt');
+  box.style.height = 'auto';
+  box.style.height = `${Math.min(box.scrollHeight, 220)}px`;
+}
+
+// ---------- menus ----------
+
+const MENUS = [['site', 'site-menu'], ['history', 'history-menu'], ['me', 'me-menu'], ['agent', 'agent-menu']];
+function closeMenus(except) {
+  for (const [button, menu] of MENUS) {
+    if (button === except) continue;
+    $(menu).hidden = true;
+    $(button).setAttribute('aria-expanded', 'false');
+  }
+}
+for (const [button, menu] of MENUS) {
+  $(button).addEventListener('click', async (e) => {
+    e.stopPropagation();
+    const opening = $(menu).hidden;
+    closeMenus(button);
+    if (opening) {
+      if (menu === 'site-menu') await renderMods().catch(showError);
+      if (menu === 'agent-menu') renderAgents(true);
+    }
+    $(menu).hidden = !opening;
+    $(button).setAttribute('aria-expanded', String(opening));
+    if (opening && menu === 'agent-menu') {
+      fitPicker();
+      $(menu).querySelector('.models [tabindex="0"]')?.focus();
+    }
+  });
+  $(menu).addEventListener('click', (e) => e.stopPropagation());
+  // Tabbing out of a menu closes it.
+  $(menu).parentElement.addEventListener('focusout', (e) => {
+    if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget) && !$(menu).hidden) closeMenus();
+  });
+}
+document.addEventListener('click', () => closeMenus());
+// Escape closes the open menu, and puts the focus back on its button when it was in the menu.
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  const open = MENUS.find(([, menu]) => !$(menu).hidden);
+  if (!open) return;
+  const inside = $(open[1]).contains(document.activeElement);
+  closeMenus();
+  if (inside) $(open[0]).focus();
+});
+
+// ---------- actions ----------
+
+async function signInOrOut() {
+  showError('');
+  const r = await chrome.runtime.sendMessage({ type: signedIn ? 'beedazzle-account-signout' : 'beedazzle-account-link' });
+  if (r?.ok === false) throw new Error(r.error);
+}
+$('sign').addEventListener('click', () => { closeMenus(); signInOrOut().catch(showError); });
+$('sign-in').addEventListener('click', () => signInOrOut().catch(showError));
+
+$('connect').addEventListener('click', async () => {
+  if (ui.connecting) return;
+  ui.connecting = true;
+  showError('');
+  renderDock();
   try {
     const pair = await companionFetch('/pair/start', {});
-    $('pair-help').textContent = `In the BeeDazzle app, approve code ${pair.code}.`;
+    ui.pairCode = pair.code;
+    renderDock();
     const deadline = Date.now() + 120000;
     while (Date.now() < deadline) {
-      await new Promise(r => setTimeout(r, 1000));
+      await new Promise((r) => setTimeout(r, 1000));
       const result = await companionFetch('/pair/poll', { id: pair.id });
       if (!result.token) continue;
       await chrome.storage.local.set({ companionToken: result.token, brain: 'companion' });
-      await chrome.runtime.sendMessage({ type: 'beedazzle-kick' }); return;
+      await chrome.runtime.sendMessage({ type: 'beedazzle-kick' });
+      return;
     }
-    throw new Error('Pairing expired. Click Connect to try again.');
-  } catch (e) { error(e instanceof TypeError ? 'Open the BeeDazzle app first, then click Connect.' : e); }
-  finally { connecting = false; $('connect').disabled = false; }
-};
-$('ask').onsubmit = async e => {
-  e.preventDefault(); const text = $('prompt').value.trim(); if (!text) return; error('');
-  try { const r = await chrome.runtime.sendMessage({ type: 'beedazzle-chat', text, tabId: current.id }); if (!r?.ok) throw new Error(r?.error || 'The request did not start.'); $('prompt').value = ''; } catch (e) { error(e); }
-};
-$('undo').onclick = () => undoLatest(current).then(r => { if (r.isError) throw new Error(r.content); return refresh(); }).catch(error);
-$('cancel').onclick = () => companionFetch('/ext/cancel', {}).catch(error);
-$('demo').onclick = () => chrome.tabs.create({ url: COMPANION + '/demo' });
-for (const button of document.querySelectorAll('[data-preset]')) button.onclick = async () => {
-  error('');
+    throw new Error('The code expired. Click Connect to try again.');
+  } catch (e) {
+    showError(e instanceof TypeError ? 'Open the BeeDazzle app first, then click Connect.' : e);
+  } finally {
+    ui.connecting = false;
+    ui.pairCode = null;
+    renderDock();
+  }
+});
+
+// Opens BeeDazzle's Details page in chrome://extensions, where the switch is.
+$('scripts').addEventListener('click', () => {
+  ui.openedScripts = true;
+  chrome.tabs.create({ url: `chrome://extensions/?id=${chrome.runtime.id}` }).catch(showError);
+  renderDock();
+});
+// The switch has no event: look every couple of seconds while it's off.
+setInterval(() => { if (userScriptsOn() !== ui.scripts) renderDock(); }, 2000);
+
+$('new-chat').addEventListener('click', () => {
+  showError('');
+  ui.open.clear();
+  openChat(site()).catch(showError);
+});
+
+$('undo').addEventListener('click', () => undoLatest(current).then((r) => { if (r.isError) throw new Error(r.content); return refresh(); }).catch(showError));
+
+// Sent while the agent works on this chat: it stops, then gets this message.
+async function send() {
+  const text = $('prompt').value.trim();
+  if (!text || ui.sending) return;
+  if (ui.dictation) { ui.dictation.h.onText = null; ui.dictation.stop(); }
+  showError('');
+  ui.sending = true;
+  $('prompt').value = '';
+  grow();
+  renderDock();
   try {
-    current = await activeTab();
-    if (!editable(current) || !current.url.startsWith(COMPANION + '/demo')) throw new Error('Open the test page first. Presets are made for that page.');
-    const css = button.dataset.preset === 'focus' ? '.advert,.trending { display:none !important } main { grid-template-columns:1fr !important; max-width:780px !important }' : 'body { background:#faf7ed !important; color:#292e25 !important } .hero { background:#e5ecdc !important } button { background:#425d38 !important;color:white!important }';
-    const result = await saveMod({ name: button.textContent, matches: ['http://127.0.0.1/*'], css }, current);
-    if (result.isError) throw new Error(result.content); await refresh();
-  } catch (e) { error(e); }
-};
-chrome.storage.onChanged.addListener(() => refresh().catch(error));
-chrome.tabs.onActivated.addListener(() => refresh().catch(error));
-chrome.tabs.onUpdated.addListener((id, info) => { if (id === current?.id && (info.url || info.status === 'complete')) refresh().catch(error); });
-chrome.runtime.sendMessage({ type: 'beedazzle-kick' }).catch(error);
-refresh().catch(error);
+    const r = await chrome.runtime.sendMessage({ type: 'beedazzle-chat', text, tabId: current.id, interrupt: workingHere() });
+    if (!r?.ok) throw new Error(r?.error || 'The request didn’t start.');
+  } catch (e) {
+    if (!$('prompt').value.trim()) { $('prompt').value = text; grow(); }
+    throw e;
+  } finally {
+    ui.sending = false;
+    renderDock();
+  }
+}
+$('composer').addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (workingHere() && !$('prompt').value.trim()) companionFetch('/ext/cancel', {}).catch(showError);
+  else send().catch(showError);
+});
+$('prompt').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+    e.preventDefault();
+    if (!$('send').disabled && $('prompt').value.trim()) send().catch(showError);
+  }
+});
+$('prompt').addEventListener('input', () => { grow(); renderDock(); });
+
+// ---------- dictation ----------
+
+function setLevel(level) {
+  const bars = $('mic').querySelectorAll('.bars i');
+  [0.55, 1, 0.8, 0.45].forEach((k, i) => { bars[i].style.height = `${4 + Math.round(level * 12 * k * (0.8 + Math.random() * 0.4))}px`; });
+}
+
+async function toggleMic() {
+  if (ui.dictation) return ui.dictation.stop();
+  showError('');
+  if (!signedIn) return signInOrOut();
+  const permission = await navigator.permissions.query({ name: 'microphone' }).catch(() => null);
+  if (permission && permission.state !== 'granted') {
+    // The side panel can't show Chrome's prompt: a tab asks once, then dictation starts here.
+    ui.waitingForMic = true;
+    permission.onchange = () => {
+      if (permission.state !== 'granted' || !ui.waitingForMic) return;
+      ui.waitingForMic = false;
+      toggleMic().catch(showError);
+    };
+    await chrome.tabs.create({ url: chrome.runtime.getURL('mic.html') });
+    return;
+  }
+  const { accountToken, cloudApi } = await chrome.storage.local.get(['accountToken', 'cloudApi']);
+  const before = $('prompt').value.replace(/\s+$/, '');
+  const dictation = (ui.dictation = new Dictation({
+    onText: (words) => {
+      $('prompt').value = before + (before && words ? ' ' : '') + words;
+      grow();
+      renderDock();
+    },
+    onLevel: setLevel,
+    onError: showError,
+    onState: (state) => {
+      $('mic').dataset.state = state;
+      $('mic').title = state === 'idle' ? 'Dictate' : 'Stop dictating';
+      if (state === 'idle' && ui.dictation === dictation) {
+        ui.dictation = null;
+        $('prompt').focus();
+      }
+    },
+  }));
+  try {
+    await dictation.start((cloudApi || DEFAULT_API).replace(/\/$/, ''), accountToken);
+  } catch (e) {
+    if (e.code === 'unauthorized') await chrome.runtime.sendMessage({ type: 'beedazzle-account-signout' });
+    throw e;
+  }
+}
+$('mic').addEventListener('click', () => toggleMic().catch(showError));
+
+// ---------- wiring ----------
+
+chrome.storage.onChanged.addListener(() => refresh().catch(showError));
+chrome.tabs.onActivated.addListener(() => refresh().catch(showError));
+chrome.tabs.onUpdated.addListener((id, info) => { if (id === current?.id && (info.url || info.status === 'complete' || info.favIconUrl)) refresh().catch(showError); });
+chrome.runtime.sendMessage({ type: 'beedazzle-kick' }).catch(() => {});
+refresh().then(() => { $('thread').scrollTop = $('thread').scrollHeight; $('prompt').focus(); }).catch(showError);

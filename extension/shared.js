@@ -116,13 +116,74 @@ export function updateCSS(id, css) {
   return { ok: true };
 }
 
-// The local-agent chat, kept in session storage so the panel can show what happened while it
-// was closed. Entries: { id, type: 'user' | 'tool' | 'reply' | 'notice', text, state? }.
+// Chats are kept on this computer (local storage `chats`, newest first, up to 30), so a new chat or a
+// browser restart loses none: { id, title, host, at, log }. Log entries: { id, type: 'user' | 'tool' |
+// 'reply' | 'notice', text, state?, host? }. Each site shows its own chat (`siteChats`: host → chat id),
+// like the app keeps one per app. A request belongs to the chat it was sent from (session `runChat`,
+// started at `runStarted`): its tool calls and reply land there whichever site is open by then.
+// Session `agentLog` mirrors that chat's log for the older side panel.
+const CHATS_KEPT = 30;
+const LOG_KEPT = 200;
+export const newChatId = () => `chat-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+export const siteOf = (url) => { try { return /^https?:/.test(url || '') ? new URL(url).hostname.replace(/^www\./, '') : ''; } catch { return ''; } };
+const chatLock = (fn) => navigator.locks.request('beedazzle-log', fn);
+
 export async function editLog(fn) {
-  return navigator.locks.request('beedazzle-log', async () => {
-    const { agentLog = [] } = await chrome.storage.session.get('agentLog');
-    fn(agentLog);
-    await chrome.storage.session.set({ agentLog: agentLog.slice(-200) });
+  return chatLock(async () => {
+    const [{ runChat }, { chats = [] }] = await Promise.all([chrome.storage.session.get('runChat'), chrome.storage.local.get('chats')]);
+    const id = runChat || newChatId();
+    const log = [...(chats.find((c) => c.id === id)?.log || [])];
+    fn(log);
+    await chrome.storage.session.set({ agentLog: log.slice(-LOG_KEPT), runChat: id });
+    await keepChat(id, log, chats);
+  });
+}
+
+async function keepChat(id, log, chats) {
+  if (!log.length) return;
+  const first = log.find((e) => e.type === 'user') || log[0];
+  const chat = { id, title: String(first.text || '').slice(0, 160), host: log.find((e) => e.host)?.host || '', at: Date.now(), log: log.slice(-LOG_KEPT) };
+  let kept = [chat, ...chats.filter((c) => c.id !== id)].slice(0, CHATS_KEPT);
+  // Storage is full: drop the oldest chats until it fits.
+  for (;;) {
+    try { return await chrome.storage.local.set({ chats: kept }); } catch (e) {
+      if (kept.length <= 1) throw e;
+      kept = kept.slice(0, Math.ceil(kept.length / 2));
+    }
+  }
+}
+
+// The chat a site shows (a new one when it has none yet).
+export async function chatFor(host) {
+  return chatLock(async () => {
+    const { siteChats = {} } = await chrome.storage.local.get('siteChats');
+    if (siteChats[host]) return siteChats[host];
+    const id = newChatId();
+    await chrome.storage.local.set({ siteChats: { ...siteChats, [host]: id } });
+    return id;
+  });
+}
+
+// Shows a kept chat on a site, or a new one with no id.
+export async function openChat(host, id) {
+  return chatLock(async () => {
+    const { siteChats = {} } = await chrome.storage.local.get('siteChats');
+    await chrome.storage.local.set({ siteChats: { ...siteChats, [host]: id || newChatId() } });
+  });
+}
+
+// The chat a request from `host` goes to; its tool calls and reply follow it there.
+export async function startRun(host) {
+  const id = await chatFor(host);
+  await chrome.storage.session.set({ runChat: id, runStarted: Date.now() });
+  return id;
+}
+
+export async function forgetChat(id) {
+  return chatLock(async () => {
+    const { chats = [], siteChats = {} } = await chrome.storage.local.get(['chats', 'siteChats']);
+    const sites = Object.fromEntries(Object.entries(siteChats).filter(([, c]) => c !== id));
+    await chrome.storage.local.set({ chats: chats.filter((c) => c.id !== id), siteChats: sites });
   });
 }
 

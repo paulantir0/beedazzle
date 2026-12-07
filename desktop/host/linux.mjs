@@ -4,10 +4,15 @@ import path from 'node:path';
 import { execFile, spawn as spawnChild } from 'node:child_process';
 import { promisify } from 'node:util';
 import { defaultDataDir } from '../paths.mjs';
+import { procOwnsListener } from '../listeners.mjs';
+import { isAppId, assignIds, slug, byName, debugFlags, runtimeOf, notEngine, mapLimit } from './apps.mjs';
+import { createLinuxApps, parseDesktopEntry, rewriteEntry, execWithFlags } from './linux-apps.mjs';
 
 // The Linux adapter for desktop/host/host.mjs (contract: PLATFORMS.md). Discord ships official
 // Linux builds (deb, rpm, tar, Snap, Flatpak); Notion has no official Linux app, so it is reported
-// as not installed rather than guessed from unofficial wrappers.
+// as not installed rather than guessed from unofficial wrappers. Every other app the desktop's menu
+// shows is `app:<slug>` (listApps, linux-apps.mjs); those built on Electron or Chromium can be
+// relaunched with a DevTools port through their own launcher, the same way as Discord.
 
 const execFileP = promisify(execFile);
 const SIZE = 1536, PDF_PAGES = 200, PDF_CHARS = 200000;
@@ -37,6 +42,7 @@ export function createAdapter({
   env = process.env, home = os.homedir(), fs = fsp, run = (file, args, opts) => execFileP(file, args, opts),
   spawn = spawnChild, kill = (pid, signal) => process.kill(pid, signal), now = Date.now,
   sleep = ms => new Promise(r => setTimeout(r, ms)), proc = '/proc', tmp = os.tmpdir(), installs: findInstalls,
+  snapRoot = '/snap', flatpakRoots, snapdDesktop = '/var/lib/snapd/desktop', iconTheme,
 } = {}) {
   const exists = p => fs.access(p).then(() => true, () => false);
   const which = async name => {
@@ -46,29 +52,35 @@ export function createAdapter({
     }
     return null;
   };
-  const launchDetached = (file, args) => {
-    const child = spawn(file, args, { detached: true, stdio: 'ignore', env });
+  const launchDetached = (file, args, extra = {}) => {
+    const child = spawn(file, args, { detached: true, stdio: 'ignore', env, ...extra });
     child.on?.('error', () => {});
     child.unref?.();
     return child;
   };
+  // An app starts as it would from the desktop: without the Node/Electron variables BeeDazzle's
+  // own process may carry (ELECTRON_RUN_AS_NODE would turn an Electron app into plain Node).
+  const appEnv = () => { const e = { ...env }; delete e.ELECTRON_RUN_AS_NODE; delete e.NODE_OPTIONS; return e; };
+  const launchApp = (argv, cwd) => launchDetached(argv[0], argv.slice(1), { env: appEnv(), ...(cwd ? { cwd } : {}) });
 
   // Each supported install: `id` is the stable path installed.mjs compares, `command` starts it,
-  // `owns(exe, pid)` says whether a running executable belongs to it.
+  // `owns(exe, pid)` says whether a running executable belongs to it, `needle` is a string its
+  // command line always contains (a cheap first filter for the 2 s poll).
   async function discordInstalls() {
     const found = [];
+    const discord = { name: 'Discord', engine: 'electron', needle: 'Discord' };
     for (const dir of ['/usr/share/discord', '/opt/discord', '/opt/Discord', '/usr/lib/discord', path.join(home, '.local/share/discord'), path.join(home, 'Discord')]) {
       const exe = path.join(dir, 'Discord');
-      if (await exists(exe)) found.push({ kind: 'native', id: exe, command: [exe], resources: path.join(dir, 'resources'), owns: async p => p === exe });
+      if (await exists(exe)) found.push({ ...discord, kind: 'native', id: exe, command: [exe], resources: path.join(dir, 'resources'), owns: async p => p === exe });
     }
     if (await exists('/snap/bin/discord')) {
-      found.push({ kind: 'snap', id: '/snap/bin/discord', command: ['/snap/bin/discord'], resources: '/snap/discord/current/usr/share/discord/resources',
+      found.push({ ...discord, kind: 'snap', snap: 'discord', id: '/snap/bin/discord', command: ['/snap/bin/discord'], resources: '/snap/discord/current/usr/share/discord/resources',
         owns: async p => /^\/snap\/discord\/[^/]+\/usr\/share\/discord\/Discord$/.test(p) });
     }
     for (const base of [path.join(home, '.local/share/flatpak'), '/var/lib/flatpak']) {
       const app = path.join(base, 'app', FLATPAK_DISCORD);
       if (!await exists(app)) continue;
-      found.push({ kind: 'flatpak', id: app, command: ['flatpak', 'run', FLATPAK_DISCORD], resources: path.join(app, 'current/active/files/discord/resources'),
+      found.push({ ...discord, kind: 'flatpak', flatpak: FLATPAK_DISCORD, id: app, command: ['flatpak', 'run', FLATPAK_DISCORD], resources: path.join(app, 'current/active/files/discord/resources'),
         owns: async (p, pid) => p === '/app/discord/Discord' && (await fs.readFile(`${proc}/${pid}/root/.flatpak-info`, 'utf8').catch(() => '')).includes(`name=${FLATPAK_DISCORD}`) });
       break;
     }
@@ -77,13 +89,16 @@ export function createAdapter({
   // Tests (and only tests) pass `installs` to describe fake installs.
   const installs = findInstalls || (async app => app === 'discord' ? discordInstalls() : []);
 
-  // One pass over /proc: every Discord browser process (no --type= switch) with its real
-  // executable. Chromium rewrites its process title, so /proc/<pid>/cmdline is often one
-  // space-joined string rather than NUL-separated arguments: switches are matched on the joined
-  // text, and identity comes from the exe link, never from the command line. Called every 2 s,
-  // so it reads cmdline first and resolves exe only for the few candidates.
-  async function processes() {
+  // One pass over /proc: every browser process (no --type= switch) with its real executable,
+  // only those whose command line contains `needle` when one is given. Chromium rewrites its
+  // process title, so /proc/<pid>/cmdline is often one space-joined string rather than
+  // NUL-separated arguments: switches are matched on the joined text, and identity comes from the
+  // exe link, never from the command line. Called every 2 s, so it reads cmdline first and
+  // resolves exe only for the candidates.
+  let sandboxes = new Map();
+  async function processes(needle = 'Discord') {
     const out = [];
+    sandboxes = new Map();
     let entries = [];
     try { entries = await fs.readdir(proc); } catch { return out; }
     for (const name of entries) {
@@ -91,7 +106,7 @@ export function createAdapter({
       const pid = Number(name);
       let raw;
       try { raw = await fs.readFile(`${proc}/${pid}/cmdline`, 'utf8'); } catch { continue; }
-      if (!raw.includes('Discord')) continue;
+      if (!raw || (needle && !raw.includes(needle))) continue;
       const cmdline = raw.split('\0').filter(Boolean).join(' ');
       if (/(^|\s)--type=/.test(cmdline)) continue;
       const exe = await fs.readlink(`${proc}/${pid}/exe`).catch(() => '');
@@ -99,17 +114,89 @@ export function createAdapter({
     }
     return out;
   }
+  // The flatpak app a process runs in (its sandbox's /.flatpak-info), remembered for one pass.
+  function flatpakName(pid) {
+    if (!sandboxes.has(pid)) sandboxes.set(pid, fs.readFile(`${proc}/${pid}/root/.flatpak-info`, 'utf8').then(t => /^name=(.+)$/m.exec(t)?.[1]?.trim() || null, () => null));
+    return sandboxes.get(pid);
+  }
   const hasSwitch = (p, value) => new RegExp(`(^|\\s)${value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\s|$)`).test(p.cmdline);
-  async function mainProcess(install, filter = () => true) {
-    for (const p of await processes()) if (filter(p) && await install.owns(p.exe, p.pid)) return p;
+  async function parentPid(pid) {
+    try { const stat = await fs.readFile(`${proc}/${pid}/stat`, 'utf8'); return Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[1]) || 0; } catch { return 0; }
+  }
+  // The install's main process: of its processes without --type=, the one whose parent is not
+  // one of them (a launcher it forked from, a helper it started), then the oldest.
+  async function mainProcess(install, filter = () => true, list) {
+    const owned = [];
+    for (const p of list || await processes(install.needle ?? null)) if (filter(p) && await install.owns(p.exe, p.pid)) owned.push(p);
+    if (owned.length < 2) return owned[0] || null;
+    const pids = new Set(owned.map(p => p.pid));
+    const info = await Promise.all(owned.map(async p => ({ p, parent: await parentPid(p.pid), start: await startTime(p.pid) })));
+    const roots = info.filter(x => !pids.has(x.parent));
+    return (roots.length ? roots : info).sort((a, b) => a.start - b.start || a.p.pid - b.p.pid)[0].p;
+  }
+  // After a relaunch, when the command line no longer shows the port (a launcher that rewrote
+  // it): the app's process that owns the loopback listener on it. An exe that BeeDazzle did not
+  // expect but that started with exactly this port and listens on it is remembered as the app's.
+  async function listening(install, list, port) {
+    const owns = p => procOwnsListener(p.pid, port, { proc, readFile: fs.readFile, readdir: fs.readdir, readlink: fs.readlink });
+    for (const p of list) if (await install.owns(p.exe, p.pid) && await owns(p)) return p;
+    if (!install.learn) return null;
+    for (const p of list) if (hasSwitch(p, `--remote-debugging-port=${port}`) && await owns(p)) { install.learn(p.exe); return p; }
     return null;
   }
-  async function located(app) {
-    const list = await installs(app);
-    if (!list.length) return null;
+
+  // ---- every other app (app:<slug>) ----
+  const appList = createLinuxApps({ fs, env, home, which, run, tmp, snapRoot, flatpakRoots, snapdDesktop, theme: iconTheme, flatpakName });
+  const learned = new Map(), NONE = new Set();
+  let catalog = null, scanning = null;
+  // The scanned list: `generic` maps app:<slug> to its install record (linux-apps.mjs), `mapped`
+  // holds the desktop entries that turned out to be Discord or Notion. Kept until a refresh.
+  function catalogue(refresh = false) {
+    if (catalog && !refresh) return Promise.resolve(catalog);
+    scanning ||= (async () => {
+      const records = await appList.scan(r => learned.get(r.app) || NONE);
+      const knownInstalls = await Promise.all(['discord', 'notion'].map(async app => [app, await installs(app)]));
+      const mapped = new Map(), kept = [], seen = new Set();
+      for (const r of records) {
+        let app = null, matched = null;
+        for (const [k, list] of knownInstalls) for (const inst of list) {
+          if (app) break;
+          if ((r.kind === 'snap' && inst.snap && r.snap === inst.snap) || (r.kind === 'flatpak' && inst.flatpak && r.flatpak === inst.flatpak) || r.id === inst.id
+            || (r.binary && await inst.owns(r.binary, 0).catch(() => false))) { app = k; matched = inst.id; }
+        }
+        if (app) { if (!mapped.has(app)) mapped.set(app, Object.assign(r, { installId: matched })); continue; }
+        // BeeDazzle itself, and a second entry for the same app under the same name.
+        const key = r.name.toLowerCase() + '\0' + r.id;
+        if (r.name === 'BeeDazzle' || seen.has(key)) continue;
+        seen.add(key); kept.push(r);
+      }
+      assignIds(kept, r => slug(r.base));
+      for (const r of kept) Object.assign(r, { needle: null, learn: exe => { if (!learned.has(r.app)) learned.set(r.app, new Set()); learned.get(r.app).add(exe); } });
+      catalog = { generic: new Map(kept.map(r => [r.app, r])), mapped };
+      return catalog;
+    })().finally(() => { scanning = null; });
+    return scanning;
+  }
+  // Discord's menu entry, when it starts the same install: BeeDazzle starts the app with its command,
+  // so a wrapper the user put there (a script adding GPU flags, say) still runs, and the desktop
+  // tracks the window as that entry's app.
+  async function entryFor(app, install) {
+    if (isAppId(app)) return null;
+    const r = (await catalogue()).mapped.get(app);
+    return r && !r.shell && r.installId === install.id ? r : null;
+  }
+  async function installsOf(app) {
+    if (!isAppId(app)) return installs(app);
+    const r = (await catalogue()).generic.get(app);
+    return r && await exists(r.check) ? [r] : [];
+  }
+
+  async function located(app, list) {
+    const all = await installsOf(app);
+    if (!all.length) return null;
     // Prefer the copy that is running, then the first found in the order above.
-    for (const install of list) { const running = await mainProcess(install); if (running) return { install, running }; }
-    return { install: list[0], running: null };
+    for (const install of all) { const running = await mainProcess(install, undefined, list); if (running) return { install, running }; }
+    return { install: all[0], running: null };
   }
   async function startTime(pid) {
     try {
@@ -120,8 +207,90 @@ export function createAdapter({
     } catch { return 0; }
   }
   const alive = async (pid, started) => (await startTime(pid)) === started && started !== 0;
-  const name = app => app === 'discord' ? 'Discord' : 'Notion';
-  const known = app => app === 'discord' || app === 'notion';
+  const name = (app, install) => install?.name || (app === 'discord' ? 'Discord' : app === 'notion' ? 'Notion' : 'The app');
+  const known = app => app === 'discord' || app === 'notion' || isAppId(app);
+
+  // ---- kept launchers: the app's menu and login entries open it with its debugging port ----
+  // A system entry gets a copy in the user's applications folder (same desktop id, so it shadows
+  // the system one) that names it in X-BeeDazzle-From and is rebuilt from it each time; an entry
+  // already in the user's folders is changed in place and its original kept in BeeDazzle's data
+  // folder. Every changed file says which app and port in X-BeeDazzle-App and X-BeeDazzle-Port.
+  const xdgHome = (value, fallback) => path.resolve(value && path.isAbsolute(value) ? value : path.join(home, fallback));
+  const userApps = () => path.join(xdgHome(env.XDG_DATA_HOME, '.local/share'), 'applications');
+  const autostartDir = () => path.join(xdgHome(env.XDG_CONFIG_HOME, '.config'), 'autostart');
+  const backupOf = file => path.join(defaultDataDir({ platform: 'linux', env, home }), 'launchers', path.basename(path.dirname(file)) + '-' + path.basename(file));
+  async function readSmall(file) { try { const st = await fs.stat(file); return st.isFile() && st.size <= 256 * 1024 ? await fs.readFile(file, 'utf8') : null; } catch { return null; } }
+  async function writeFile(file, text) {
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file + '.beedazzle-tmp', text, { mode: 0o644 }); await fs.rename(file + '.beedazzle-tmp', file);
+  }
+  const marksOf = text => { const e = parseDesktopEntry(text || ''); return { app: e['X-BeeDazzle-App'] || null, port: Number(e['X-BeeDazzle-Port']) || 0, from: e['X-BeeDazzle-From'] || null }; };
+  // The files BeeDazzle changed for `app`, in the two folders it writes to.
+  async function keptFiles(app) {
+    const out = [];
+    for (const dir of [userApps(), autostartDir()]) {
+      for (const name of await fs.readdir(dir).catch(() => [])) {
+        if (!name.endsWith('.desktop')) continue;
+        const file = path.join(dir, name), text = await readSmall(file);
+        if (text?.includes('X-BeeDazzle-App=') && marksOf(text).app === app) out.push({ file, text });
+      }
+    }
+    return out;
+  }
+  // `file` (as the record `r` read it) rewritten at `target` with the flags after r.program.
+  async function keepEntry(app, r, file, target, port) {
+    const current = await readSmall(file);
+    if (current == null) return false;
+    const marks = marksOf(current);
+    let source = current, from = null;
+    if (marks.port && marks.from) { from = marks.from; source = await readSmall(from); }
+    else if (marks.port) source = await readSmall(backupOf(target));
+    else if (path.resolve(file) === target) await writeFile(backupOf(target), current); // the user's own entry: keep the original
+    else from = file;
+    if (source == null) { if (marks.port) await forgetEntry(target, current); return false; } // what it was made from is gone
+    const next = rewriteEntry(source, v => execWithFlags(v, r.program, debugFlags(port)), { App: app, Port: port, ...(from ? { From: from } : {}) });
+    if (next == null) return false;
+    if (next !== await readSmall(target)) await writeFile(target, next);
+    return true;
+  }
+  async function forgetEntry(file, text) {
+    const { from } = marksOf(text), backup = backupOf(file);
+    const original = from ? null : await readSmall(backup);
+    if (original != null) await writeFile(file, original); else await fs.rm(file, { force: true });
+    await fs.rm(backup, { force: true });
+  }
+  const launcher = {
+    // Returns { kept: [files] }: the menu entry and login entries now carrying the port.
+    async keep({ app, port } = {}) {
+      if (!known(app) || !Number.isInteger(port) || port < 1024 || port > 65535) throw fail('Unknown app or port.');
+      const { generic, mapped } = await catalogue();
+      const r = isAppId(app) ? generic.get(app) : mapped.get(app);
+      const kept = [];
+      if (r && !r.shell && r.desktopId) {
+        const target = path.join(userApps(), r.desktopId);
+        if (await keepEntry(app, r, r.file, target, port)) kept.push(target);
+      }
+      // Login entries (~/.config/autostart) that start the same install, changed in place.
+      const ids = new Set([r?.id, ...(await installsOf(app)).map(i => i.id)].filter(Boolean));
+      for (const name of await fs.readdir(autostartDir()).catch(() => [])) {
+        if (!name.endsWith('.desktop') || name === 'beedazzle.desktop') continue;
+        const file = path.join(autostartDir(), name), owner = marksOf(await readSmall(file)).app;
+        if (owner && owner !== app) continue; // kept for another entry of the same program
+        const a = await appList.read(file);
+        if (a && !a.shell && ids.has(a.id) && await keepEntry(app, a, file, file, port)) kept.push(file);
+      }
+      catalog = null; // the menu entry may be a new file: read the list again
+      return { kept };
+    },
+    // Puts back every entry BeeDazzle changed for the app.
+    async forget({ app } = {}) {
+      if (!known(app)) throw fail('Unknown app.');
+      const files = await keptFiles(app);
+      for (const { file, text } of files) await forgetEntry(file, text);
+      catalog = null;
+      return { restored: files.map(f => f.file) };
+    },
+  };
 
   async function chrome() { for (const c of CHROMES) { const p = await which(c); if (p) return p; } return null; }
 
@@ -143,8 +312,9 @@ export function createAdapter({
     async inventory(apps = []) {
       const ids = [...new Set(['discord', 'notion', ...apps])].sort();
       const result = [];
+      let list = null; // one pass over /proc for every app:<slug>
       for (const app of ids) {
-        const found = known(app) ? await located(app) : null;
+        const found = known(app) ? await located(app, isAppId(app) ? (list ||= await processes(null)) : undefined) : null;
         result.push(found ? { app, installed: true, path: found.install.id, pid: found.running?.pid || 0 } : { app, installed: false, path: '', pid: 0 });
       }
       return result;
@@ -152,41 +322,55 @@ export function createAdapter({
     async launch({ app, expectedPID = 0, port } = {}) {
       if (!known(app) || !Number.isInteger(port) || port < 1024 || port > 65535) throw fail('Install the app first, then refresh BeeDazzle.');
       const found = await located(app);
-      if (!found) throw fail(app === 'notion' ? 'Notion has no official Linux app.' : 'Install Discord first, then refresh BeeDazzle.');
+      if (!found) throw fail(app === 'notion' ? 'Notion has no official Linux app.' : app === 'discord' ? 'Install Discord first, then refresh BeeDazzle.' : 'Install the app first, then refresh BeeDazzle.');
       const { install, running } = found;
+      const label = name(app, install);
+      if (isAppId(app) && !install.engine) throw notEngine(label);
       if ((running?.pid || 0) !== (expectedPID || 0)) throw fail('The app restarted while connecting. Click Reconnect.');
       if (running) {
         // SIGTERM is the normal "please quit" on Linux; Electron saves and exits on it. It is
         // never followed by SIGKILL: an app that stays open is the user's to close.
         const started = await startTime(running.pid);
-        try { kill(running.pid, 'SIGTERM'); } catch (e) { if (e.code !== 'ESRCH') throw fail(`${name(app)} declined to quit. Quit it yourself, then click Reconnect.`); }
+        try { kill(running.pid, 'SIGTERM'); } catch (e) { if (e.code !== 'ESRCH') throw fail(`${label} declined to quit. Quit it yourself, then click Reconnect.`); }
         const until = now() + QUIT_WAIT;
         while (await alive(running.pid, started) && now() < until) await sleep(100);
-        if (await alive(running.pid, started)) throw fail(`${name(app)} is still open. Finish any upload or call, quit it from its tray icon, then click Reconnect. BeeDazzle never force-quits apps.`);
+        if (await alive(running.pid, started)) throw fail(`${label} is still open. Finish any upload or call, quit it from its tray icon, then click Reconnect. BeeDazzle never force-quits apps.`);
       }
-      const flag = `--remote-debugging-port=${port}`;
-      launchDetached(install.command[0], [...install.command.slice(1), '--remote-debugging-address=127.0.0.1', flag]);
+      // Its own launcher (the desktop entry's Exec, flatpak run, the snap's command) with only
+      // the two debugging flags added.
+      const flag = `--remote-debugging-port=${port}`, entry = await entryFor(app, install);
+      launchApp(entry ? entry.debug(port) : install.debug ? install.debug(port) : [...install.command, ...debugFlags(port)], entry ? entry.cwd : install.cwd);
       const until = now() + START_WAIT;
       while (now() < until) {
-        const started = await mainProcess(install, p => hasSwitch(p, flag));
-        if (started) return { pid: started.pid, path: install.id };
+        const list = await processes(install.needle ?? null);
+        const started = await mainProcess(install, p => hasSwitch(p, flag), list) || await listening(install, list, port);
+        if (started) return { pid: started.pid, path: install.id, ...(isAppId(app) && install.resources ? { resources: install.resources } : {}) };
         await sleep(250);
       }
-      throw fail(`${name(app)} did not start. Open it normally and click Reconnect.`);
+      throw fail(`${label} did not start. Open it normally and click Reconnect.`);
     },
-    async focus(app) {
+    // `port`: an app whose launcher BeeDazzle keeps opens with it, as from its menu entry.
+    async focus(app, { port } = {}) {
       const found = known(app) ? await located(app) : null;
-      if (!found) throw fail(`Install ${name(app)} first.`);
+      if (!found) throw fail(isAppId(app) ? 'Install the app first.' : `Install ${name(app)} first.`);
       if (found.running) return; // Linux desktops don't let one app raise another's window reliably.
-      launchDetached(found.install.command[0], found.install.command.slice(1));
+      const install = found.install, debug = Number.isInteger(port) && port >= 1024 && port <= 65535 && (!isAppId(app) || install.engine);
+      const run = (await entryFor(app, install)) || install;
+      launchApp(debug ? (run.debug ? run.debug(port) : [...run.command, ...debugFlags(port)]) : run.start ? run.start() : run.command, run.cwd);
     },
+    launcher,
     async metadata(app) {
       const found = known(app) ? await located(app) : null;
-      if (!found) throw fail(known(app) ? `Install ${name(app)} first.` : 'Unknown app identifier.');
+      if (!found) throw fail(isAppId(app) ? 'Install the app first, then refresh BeeDazzle.' : known(app) ? `Install ${name(app)} first.` : 'Unknown app identifier.');
+      const pid = found.running?.pid || 0, install = found.install;
+      if (isAppId(app)) {
+        return { bundleID: app, name: install.name, path: install.id, executable: found.running?.exe || install.binary || install.command[install.program], version: install.version || 'unknown', build: 'unknown',
+          runtime: runtimeOf(install.engine), engine: install.engine, pid, startedAt: pid ? await startTime(pid) : 0, processIdentitySource: 'kernel', accessibility: false,
+          accessibilityClient: { granted: false, message: 'The Linux app changes apps through their web frontend. Native accessibility controls are available in the Mac app only.' } };
+      }
       let version = 'unknown', build = 'unknown';
-      try { const info = JSON.parse(await fs.readFile(path.join(found.install.resources, 'build_info.json'), 'utf8')); version = String(info.version || 'unknown'); build = String(info.releaseChannel || 'unknown'); } catch {}
-      const pid = found.running?.pid || 0;
-      return { bundleID: app, name: name(app), path: found.install.id, executable: found.running?.exe || found.install.command[0], version, build, runtime: 'electron', pid,
+      try { const info = JSON.parse(await fs.readFile(path.join(install.resources, 'build_info.json'), 'utf8')); version = String(info.version || 'unknown'); build = String(info.releaseChannel || 'unknown'); } catch {}
+      return { bundleID: app, name: name(app), path: install.id, executable: found.running?.exe || install.command[0], version, build, runtime: 'electron', pid,
         startedAt: pid ? await startTime(pid) : 0, processIdentitySource: 'kernel', accessibility: false,
         accessibilityClient: { granted: false, message: 'The Linux app changes Discord through its web frontend. Native accessibility controls are available in the Mac app only.' } };
     },
@@ -255,6 +439,23 @@ export function createAdapter({
     async openExtensionsPage() {
       for (const c of CHROMES.slice(0, 4)) { const p = await which(c); if (p) { launchDetached(p, ['chrome://extensions']); return; } }
       throw fail('Install Google Chrome to add the BeeDazzle extension, then try again.');
+    },
+    // Every app the desktop's menu shows: [{ id, name, icon, engine, path, running }] by name.
+    // The list and icons are kept until `refresh`; `running` is looked up on every call.
+    async listApps({ refresh = false } = {}) {
+      if (refresh) appList.forget();
+      const { generic, mapped } = await catalogue(refresh);
+      const list = await processes(null);
+      const items = [];
+      for (const app of ['discord', 'notion']) {
+        const found = await located(app, list);
+        if (found) items.push({ id: app, name: mapped.get(app)?.name || name(app), iconKey: mapped.get(app)?.iconKey || app, engine: 'electron', path: found.install.id, running: !!found.running });
+      }
+      for (const r of generic.values()) {
+        if (await exists(r.check)) items.push({ id: r.app, name: r.name, iconKey: r.iconKey, engine: r.engine, path: r.id, running: !!await mainProcess(r, undefined, list) });
+      }
+      const icons = await mapLimit(items, 6, x => appList.icon(x.iconKey));
+      return items.map((x, i) => ({ id: x.id, name: x.name, icon: icons[i], engine: x.engine, path: x.path, running: x.running })).sort(byName);
     },
     downloads: { discord: 'https://discord.com/download', notion: null },
   };

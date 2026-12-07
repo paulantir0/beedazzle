@@ -16,7 +16,13 @@ export function allowedAppURL(app, value) {
     const pathname = decodeURIComponent(u.pathname);
     if (u.username || u.password || /^\/(login|signin|signup|register|oauth2?|api|auth|sso|reset-password)(\/|$)/i.test(pathname)) return false;
     if (app && typeof app === 'object') {
-      if (u.protocol === 'file:') return !u.hostname && !!app.resources && pathname.startsWith(app.resources) && !pathname.split('/').some(p => p === '..');
+      if (u.protocol === 'file:') {
+        if (u.hostname || !app.resources || pathname.split('/').some(p => p === '..')) return false;
+        // Windows resources (/C:/…/resources/): paths are case-insensitive, and a decoded
+        // backslash would be a separator the check above cannot see.
+        if (/^\/[A-Za-z]:\//.test(app.resources)) return !pathname.includes('\\') && pathname.toLowerCase().startsWith(app.resources.toLowerCase());
+        return pathname.startsWith(app.resources);
+      }
       if (['javascript:', 'data:', 'about:', 'devtools:', 'chrome:', 'chrome-extension:'].includes(u.protocol)) return false;
       const origin = u.origin !== 'null' ? u.origin : u.protocol + '//' + u.host;
       return Array.isArray(app.origins) && app.origins.includes(origin);
@@ -28,12 +34,47 @@ export function allowedAppURL(app, value) {
   } catch { return false; }
 }
 
+// An absolute, normalized install location reported by the Linux/Windows adapter, as path
+// segments (Windows: drive first, e.g. ['C:', 'Program Files', 'App']), or null. Windows
+// network shares, rootless paths, alternate data streams and '.'/'..' segments are refused.
+export function installLocation(value, platform) {
+  if (typeof value !== 'string' || value.length > 4096 || /[\x00-\x1f\x7f]/.test(value)) return null;
+  let parts;
+  if (platform === 'win32') {
+    if (!/^[A-Za-z]:[\\/]/.test(value)) return null;
+    parts = [value.slice(0, 2).toUpperCase(), ...value.slice(3).split(/[\\/]+/).filter(Boolean)];
+    if (parts.slice(1).some(p => /[<>:"|?*]/.test(p) || /[. ]$/.test(p))) return null;
+  } else if (platform === 'linux') {
+    if (!value.startsWith('/')) return null;
+    parts = value.split('/').filter(Boolean);
+    if (!parts.length) return null;
+  } else return null;
+  return parts.some(p => p === '.' || p === '..') ? null : parts;
+}
+
+// The file: prefix a renderer may load. mac:<bundleID> keeps its bundle rule. app:<slug> on
+// Linux/Windows uses the adapter's optional `resources` folder (a folder named "resources",
+// as Electron apps ship it) as a URL path prefix ('/C:/…/resources/' on Windows); without
+// one, file: pages are out of scope.
+export function rendererResources(installPath, resources, platform = 'darwin') {
+  if (platform === 'darwin') {
+    if (resources === undefined) resources = installPath + '/Contents/Resources/';
+    if (typeof installPath !== 'string' || !installPath.startsWith('/') || !installPath.endsWith('.app') || installPath.split('/').includes('..')) throw new Error('Invalid installed bundle path.');
+    if (typeof resources !== 'string' || !resources.startsWith('/') || !/\.(app|bundle)\/Contents\/Resources\/$/.test(resources) || resources.split('/').includes('..')) throw new Error('Invalid renderer resource path.');
+    return resources;
+  }
+  if (!installLocation(installPath, platform)) throw new Error('Invalid installed app path.');
+  if (resources === undefined || resources === null || resources === '') return null;
+  const parts = installLocation(resources, platform);
+  if (!parts || !/^resources$/i.test(parts.at(-1))) throw new Error('Invalid renderer resource path.');
+  return '/' + parts.join('/') + '/';
+}
+
 // Only the owning app's verified renderer endpoint can provide these URLs.
 // Agents cannot submit or widen the scope. Reconnection reuses it by default.
-export function captureRendererScope(bundlePath, targets, resources = bundlePath + '/Contents/Resources/') {
-  if (typeof bundlePath !== 'string' || !bundlePath.startsWith('/') || !bundlePath.endsWith('.app') || bundlePath.split('/').includes('..')) throw new Error('Invalid installed bundle path.');
-  if (typeof resources !== 'string' || !resources.startsWith('/') || !/\.(app|bundle)\/Contents\/Resources\/$/.test(resources) || resources.split('/').includes('..')) throw new Error('Invalid renderer resource path.');
-  const scope = { resources, origins: [] };
+// `platform` selects the path rules: 'darwin' for mac: bundles, 'linux'/'win32' for app: ids.
+export function captureRendererScope(bundlePath, targets, resources, platform = 'darwin') {
+  const scope = { resources: rendererResources(bundlePath, resources, platform), origins: [] };
   for (const target of targets) {
     if (target.type !== 'page') continue;
     try {
@@ -61,6 +102,15 @@ export async function freePort() {
   return new Promise((resolve, reject) => {
     listener.once('error', reject);
     listener.listen(0, '127.0.0.1', () => { const port = listener.address().port; listener.close(e => e ? reject(e) : resolve(port)); });
+  });
+}
+
+// Whether nothing on this computer listens on 127.0.0.1:`port` right now.
+export function portFree(port) {
+  return new Promise(resolve => {
+    const listener = net.createServer();
+    listener.once('error', () => resolve(false));
+    listener.listen(port, '127.0.0.1', () => listener.close(() => resolve(true)));
   });
 }
 
@@ -231,8 +281,11 @@ export function keyEvent(combo) {
 }
 
 export class AppEndpoint {
-  constructor(app, binding, runtime, { fetcher = fetch, connect = CDP.connect, verify = ownsListener, onScope = async () => {} } = {}) {
-    this.app = app.startsWith('mac:') ? binding.scope || null : app; this.generic = app.startsWith('mac:'); this.onScope = onScope;
+  constructor(app, binding, runtime, { fetcher = fetch, connect = CDP.connect, verify = ownsListener, onScope = async () => {}, platform = process.platform } = {}) {
+    // mac:<bundleID> and app:<slug> (Linux/Windows) apps have no domain adapter: their scope is
+    // captured from the verified endpoint, with the path rules of the system they run on.
+    const generic = app.startsWith('mac:') || app.startsWith('app:');
+    this.app = generic ? binding.scope || null : app; this.generic = generic; this.platform = app.startsWith('app:') ? platform : 'darwin'; this.onScope = onScope;
     this.binding = binding; this.runtime = runtime; this.fetcher = fetcher; this.connect = connect; this.verify = verify; this.windows = new Map(); this.closed = false; this.tail = Promise.resolve();
   }
   serial(fn) { const p = this.tail.then(fn); this.tail = p.catch(() => {}); return p; }
@@ -243,7 +296,7 @@ export class AppEndpoint {
     if (!response.ok) throw new Error('The app has not exposed its windows yet.');
     const targets = await response.json(); if (!Array.isArray(targets) || targets.length > 100) throw new Error('Unexpected app window list.');
     if (this.generic && !this.app) {
-      const scope = captureRendererScope(this.binding.path, targets, this.binding.resources);
+      const scope = captureRendererScope(this.binding.path, targets, this.binding.resources, this.platform);
       await this.onScope(scope); this.binding.scope = scope; this.app = scope;
     }
     const selected = targets.filter(t => t.type === 'page' && allowedAppURL(this.app, t.url));

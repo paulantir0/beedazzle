@@ -2,16 +2,15 @@
 // the side panel and the keybind menu, and carries out what agents ask for. Agents reach it
 // through BeeDazzle Cloud (a WebSocket to api.beedazzle.app, the default) or the local MCP
 // bridge (development). It runs here so it keeps working with the panel closed.
-import { registerAll, editLog, getMods, userScriptsOn } from './shared.js';
+import { registerAll, editLog, getMods, userScriptsOn, siteOf, startRun } from './shared.js';
 import { activeTab, editable, execTool, browserTool, describeTool, describeResult, modSummary, modsFor, readPage } from './actions.js';
 import { PROVIDERS, API_SETTING_KEYS, apiSettings, runChat, providerErrorText } from './providers.js';
 import Anthropic from './lib/anthropic.mjs';
-import { companionLoop, companionChat } from './companion.js';
+import { companionLoop, companionChat, companionFetch } from './companion.js';
 
 const VERSION = chrome.runtime.getManifest().version;
 const LOCAL_BRIDGE = 'http://127.0.0.1:8799';
 const BRIDGE_HEADERS = { 'x-beedazzle-panel': '1' };
-// A cloudApi saved in storage wins over this.
 const DEFAULT_CLOUD = 'https://api.beedazzle.app';
 
 chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
@@ -87,8 +86,9 @@ async function handleCall(id, name, input = {}) {
 
 // Replies go to the panel's log and to the keybind menu, if it's open where the question came from.
 let lastAskTab = null;
-async function showReply(text) {
-  await editLog((log) => log.push({ id: `reply-${Date.now()}`, type: 'reply', text }));
+// An error (a stopped request, say) is a quiet note rather than a reply.
+async function showReply(text, error = false) {
+  await editLog((log) => log.push({ id: `reply-${Date.now()}`, type: error ? 'notice' : 'reply', text: error && text === 'Request cancelled.' ? 'Stopped.' : text }));
   if (lastAskTab != null) chrome.tabs.sendMessage(lastAskTab, { type: 'beedazzle-reply', text }).catch(() => {});
 }
 
@@ -227,6 +227,54 @@ async function unlink() {
   await setStatus({ mode: 'cloud', linked: false, connected: false, agentListening: false, email: null });
 }
 
+// ---------- the BeeDazzle account, for dictation in the panel ----------
+// The panel signs in like the desktop app does (device flow, client 'desktop'), so its token can only
+// dictate. It is kept apart from the browser token above, whatever mode the extension runs in.
+let accountLinking = null;
+const DESKTOP_TOKEN = /^bd_desktop_[A-Za-z0-9]+$/;
+const setAccount = (account) => chrome.storage.session.set({ account });
+async function accountLink() {
+  if (accountLinking) {
+    chrome.tabs.create({ url: accountLinking.url });
+    return { ok: true };
+  }
+  const s = await settings();
+  const res = await fetch(`${s.api}/v1/device/start`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ client: 'desktop', name: `BeeDazzle in ${browserName()}` }) });
+  const d = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(d.error ?? `BeeDazzle answered ${res.status}`);
+  const run = (accountLinking = { url: d.verification_uri });
+  await setAccount({ linking: { code: d.user_code }, notice: null });
+  chrome.tabs.create({ url: d.verification_uri });
+  (async () => {
+    try {
+      const until = Date.now() + d.expires_in * 1000;
+      while (Date.now() < until && accountLinking === run) {
+        await new Promise((r) => setTimeout(r, (d.interval ?? 3) * 1000));
+        await chrome.storage.session.get('account'); // keeps the worker awake
+        const p = await fetch(`${s.api}/v1/device/poll`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device_code: d.device_code }) }).then((r) => r.json()).catch(() => ({ status: 'pending' }));
+        if (p.status === 'pending' || accountLinking !== run) continue;
+        if (p.status === 'approved' && DESKTOP_TOKEN.test(p.token ?? '')) {
+          await chrome.storage.local.set({ accountToken: p.token });
+          return setAccount({});
+        }
+        // A server from before dictation sign-ins ignores `client` and links a browser instead. That
+        // token can't dictate and isn't kept, so say what happened rather than "expired".
+        if (p.status === 'approved') return setAccount({ notice: 'BeeDazzle linked this browser instead of signing in for dictation. Try again later; unlink the extra browser under Security on beedazzle.app.' });
+        return setAccount({ notice: p.status === 'denied' ? 'Sign-in was declined.' : 'The sign-in code expired. Try again.' });
+      }
+      if (accountLinking === run) await setAccount({ notice: 'The sign-in code expired. Try again.' });
+    } finally {
+      if (accountLinking === run) accountLinking = null;
+    }
+  })();
+  return { ok: true };
+}
+async function accountSignOut() {
+  accountLinking = null;
+  await chrome.storage.local.remove('accountToken');
+  await setAccount({});
+}
+
 // ---------- the local MCP bridge (development) ----------
 
 let polling = false;
@@ -260,14 +308,18 @@ async function localLoop() {
 
 // ---------- messages typed by the user (panel or keybind menu) ----------
 
-async function sendChat(text, tab) {
+// `interrupt`: the panel sent this while the agent works on its chat's request, which stops first.
+async function sendChat(text, tab, interrupt = false) {
   const mods = (await modsFor(tab)).map(modSummary);
   const { pageErrors = [] } = await chrome.storage.session.get('pageErrors');
   await chrome.storage.session.set({ pageErrors: [] });
   const errors = pageErrors.map((e) => `${e.modName} on ${e.url}: ${e.message}`);
-  await editLog((log) => log.push({ id: `user-${Date.now()}`, type: 'user', text }));
-  lastAskTab = tab.id;
+  const host = siteOf(tab.url);
   const s = await settings();
+  if (interrupt && s.mode === 'companion' && status.busy) await stopRun();
+  await startRun(host);
+  await editLog((log) => log.push({ id: `user-${Date.now()}`, type: 'user', text, ...(host ? { host } : {}) }));
+  lastAskTab = tab.id;
   if (s.mode === 'companion') return companionChat(text, tab);
   if (s.mode === 'cloud') {
     if (!ws || ws.readyState !== 1) throw new Error(status.linked ? 'Not connected to BeeDazzle right now. It reconnects on its own; try again in a moment.' : 'Link this browser to your BeeDazzle account first (panel → settings).');
@@ -281,6 +333,14 @@ async function sendChat(text, tab) {
   }
   apiAsk(text, tab).catch((e) => showReply(providerErrorText(e) ?? `API error: ${e?.message || e}`));
   return { ok: true, agentListening: true };
+}
+
+// Stops the request the agent is working on and waits until it has: the note that it stopped lands
+// in its chat before the next message does.
+async function stopRun() {
+  await companionFetch('/ext/cancel', {});
+  for (let i = 0; i < 75 && status.busy; i++) await new Promise((r) => setTimeout(r, 200));
+  await new Promise((r) => setTimeout(r, 300));
 }
 
 // API mode from the keybind menu: one self-contained turn with the chosen provider.
@@ -340,8 +400,12 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       return answer(linkStart());
     case 'beedazzle-unlink':
       return answer(unlink());
+    case 'beedazzle-account-link':
+      return answer(accountLink());
+    case 'beedazzle-account-signout':
+      return answer(accountSignOut());
     case 'beedazzle-chat':
-      return answer(tabFor().then((tab) => sendChat(String(msg.text ?? '').slice(0, 8000), tab)));
+      return answer(tabFor().then((tab) => sendChat(String(msg.text ?? '').slice(0, 8000), tab, msg.interrupt === true)));
     case 'beedazzle-palette-state':
       return answer((async () => {
         const tab = await tabFor();

@@ -5,10 +5,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { defaultDataDir } from '../paths.mjs';
+import { parseNetstat, verifyNetstatListeners } from '../listeners-windows.mjs';
+import { isAppId, assignIds, slug, byName, iconUrl, debugFlags, withFlags, runtimeOf, notEngine } from './apps.mjs';
 
 // The Windows platform adapter for desktop/host/host.mjs (contract: PLATFORMS.md).
 // Every path is built with path.win32 so the tests behave the same on Linux, and every system
-// call goes through an injectable option. Importing this module does no I/O.
+// call goes through an injectable option. Importing this module does no I/O. Besides Discord and
+// Notion, every app in the Start menu is `app:<slug>` (listApps); those built on Electron or
+// Chromium/CEF can be relaunched with a DevTools port through their shortcut, as Discord is.
 
 const win = path.win32;
 const MAX_PREVIEW = 1536;
@@ -86,6 +90,69 @@ export function pngSize(buffer) {
   return { width: buffer.readUInt32BE(16), height: buffer.readUInt32BE(20) };
 }
 
+// A Windows command line (a shortcut's Arguments) split the way CommandLineToArgvW and the MSVC
+// runtime split it; the inverse of quoteWindowsArg.
+export function parseWindowsArgs(line) {
+  const s = String(line || ''), out = [];
+  let i = 0;
+  while (i < s.length) {
+    while (s[i] === ' ' || s[i] === '\t') i++;
+    if (i >= s.length) break;
+    let arg = '', quoted = false;
+    while (i < s.length && (quoted || (s[i] !== ' ' && s[i] !== '\t'))) {
+      let n = 0;
+      while (s[i] === '\\') { n++; i++; }
+      if (s[i] === '"') {
+        arg += '\\'.repeat(n >> 1);
+        if (n % 2) { arg += '"'; i++; }
+        else if (quoted && s[i + 1] === '"') { arg += '"'; i += 2; }
+        else { quoted = !quoted; i++; }
+      } else {
+        arg += '\\'.repeat(n);
+        if (i < s.length && (quoted || (s[i] !== ' ' && s[i] !== '\t'))) arg += s[i++];
+      }
+    }
+    out.push(arg);
+  }
+  return out;
+}
+
+// A file name Windows allows that is also safe inside a WQL string (no quote or backslash).
+const IMAGE = /^[^\\/:*?"<>|'\x00-\x1f]{1,120}\.exe$/i;
+
+// Squirrel (Discord, Slack, GitHub Desktop, Teams classic…) shortcuts start
+// `<app>\Update.exe --processStart App.exe [--process-start-args "…"]`.
+export function squirrelTarget(target, args) {
+  if (typeof target !== 'string' || !win.isAbsolute(target) || win.basename(target).toLowerCase() !== 'update.exe') return null;
+  const words = parseWindowsArgs(args);
+  const value = name => { const i = words.findIndex(w => w.toLowerCase() === name || w.toLowerCase().startsWith(name + '=')); return i < 0 ? null : words[i].includes('=') ? words[i].slice(words[i].indexOf('=') + 1) : words[i + 1] ?? null; };
+  const image = value('--processstart');
+  if (!image || !IMAGE.test(image)) return null;
+  return { root: win.dirname(target), image, args: parseWindowsArgs(value('--process-start-args') || '') };
+}
+
+// The rows windows-apps.ps1 prints (one object or an array).
+export function parseShortcuts(stdout) {
+  const text = String(stdout).replace(/^﻿/, '').trim();
+  if (!text) return [];
+  const value = JSON.parse(text);
+  const str = v => typeof v === 'string' ? v : '';
+  return (Array.isArray(value) ? value : [value]).filter(r => r && typeof r.Link === 'string' && typeof r.Target === 'string')
+    .map(r => ({ link: r.Link, name: str(r.Name), target: r.Target, arguments: str(r.Arguments), workingDirectory: str(r.WorkingDirectory), icon: str(r.Icon) }));
+}
+
+// Every image name in `tasklist /FO CSV /NH` output, lower case.
+export function tasklistImages(stdout) {
+  const out = new Set();
+  for (const line of String(stdout).split(/\r?\n/)) { const m = /^"([^"]*)","(\d+)"/.exec(line.trim()); if (m) out.add(m[1].toLowerCase()); }
+  return out;
+}
+
+// Start menu entries that are not apps.
+const NOT_AN_APP = /\b(uninstall(er)?|deinstall|help|readme|read me|documentation|manual|user guide|website|web site|home ?page|release notes|change ?log|licen[cs]e|eula|what'?s new|faq)\b/i;
+const UNINSTALLER = /^(unins\d*|uninst.*|.*uninstall.*)\.exe$/i;
+const HOSTS = new Set(['explorer.exe', 'hh.exe', 'rundll32.exe', 'msiexec.exe', 'mmc.exe', 'control.exe', 'wscript.exe', 'cscript.exe']);
+
 // Fixed PowerShell programs, sent with -EncodedCommand so no quoting is involved. Values reach
 // them only through environment variables.
 const PS_PROCESSES = `$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
@@ -94,6 +161,8 @@ const PS_PROCESSES = `$ErrorActionPreference = 'Stop'; $ProgressPreference = 'Si
   [pscustomobject]@{ ProcessId = [int]$_.ProcessId; ParentProcessId = [int]$_.ParentProcessId; ExecutablePath = $_.ExecutablePath; CommandLine = $_.CommandLine
     CreationDate = $(if ($_.CreationDate) { [DateTimeOffset]::new($_.CreationDate).ToUnixTimeMilliseconds() } else { 0 }) }
 }) | ConvertTo-Json -Compress`;
+// The same, for one process id (the one listening on a debugging port).
+const PS_PROCESS_ID = PS_PROCESSES.replace(`("Name='" + $env:BEEDAZZLE_IMAGE + "'")`, `("ProcessId=" + [int]$env:BEEDAZZLE_PID)`);
 const PS_ACTIVATE = `$ProgressPreference = 'SilentlyContinue'; (New-Object -ComObject WScript.Shell).AppActivate([int]$env:BEEDAZZLE_PID)`;
 const PS_VERSION = `$ProgressPreference = 'SilentlyContinue'; [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
 (Get-Item -LiteralPath $env:BEEDAZZLE_EXE).VersionInfo.ProductVersion`;
@@ -136,8 +205,8 @@ export function createAdapter(options = {}) {
   const exists = async file => { try { await fs.stat(file); return true; } catch { return false; } };
   const firstExisting = async files => { for (const f of files) if (await exists(f)) return f; return null; };
 
-  async function ps(script, extra = {}, timeout = 15000) {
-    const { stdout } = await run(powershell(), ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', encoded(script)], { env: { ...env, ...extra }, windowsHide: true, timeout, maxBuffer: 4 << 20 });
+  async function ps(script, extra = {}, timeout = 15000, maxBuffer = 4 << 20) {
+    const { stdout } = await run(powershell(), ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', encoded(script)], { env: { ...env, ...extra }, windowsHide: true, timeout, maxBuffer });
     return String(stdout);
   }
 
@@ -152,48 +221,64 @@ export function createAdapter(options = {}) {
     });
   }
 
-  // Discord (Squirrel) lives in %LOCALAPPDATA%\Discord with Update.exe and one app-<version>
-  // folder per update. The Discord folder is the stable id; the newest app-* holds the exe.
-  // Notion (electron-builder) installs per user or for all users.
+  // A Squirrel app (Discord, and others in the Start menu) lives in one folder with Update.exe
+  // and one app-<version> folder per update. That folder is the stable id; the newest app-* that
+  // has the exe holds the app.
+  async function squirrel(root, image) {
+    let names = [];
+    try { names = await fs.readdir(root); } catch { return null; }
+    const found = names.map(n => /^app-(\d+(?:\.\d+)*)$/.exec(String(n))).filter(Boolean).sort((a, b) => compareVersions(b[1], a[1]));
+    for (const m of found) {
+      const exe = win.join(root, m[0], image);
+      if (await exists(exe)) return { root, exe, version: m[1] };
+    }
+    return null;
+  }
+
+  // Each install: `root` is the stable id installed.mjs compares, `exe` the app's exe, `image`
+  // the process name its main process has. Discord is Squirrel in %LOCALAPPDATA%\Discord; Notion
+  // (electron-builder) installs per user or for all users; app:<slug> comes from the Start menu.
   async function locate(app) {
     if (app === 'discord') {
-      const root = win.join(localAppData(), 'Discord');
-      let names = [];
-      try { names = await fs.readdir(root); } catch { return null; }
-      const found = names.map(n => /^app-(\d+(?:\.\d+)*)$/.exec(String(n))).filter(Boolean).sort((a, b) => compareVersions(b[1], a[1]));
-      for (const m of found) {
-        const exe = win.join(root, m[0], 'Discord.exe');
-        if (await exists(exe)) return { root, exe, version: m[1] };
-      }
-      return null;
+      const found = await squirrel(win.join(localAppData(), 'Discord'), 'Discord.exe');
+      return found && { ...found, ...APPS.discord, engine: 'electron' };
     }
     if (app === 'notion') {
       for (const root of [win.join(localAppData(), 'Programs', 'Notion'), ...programFiles().map(p => win.join(p, 'Notion'))]) {
         const exe = win.join(root, 'Notion.exe');
-        if (await exists(exe)) return { root, exe, version: null };
+        if (await exists(exe)) return { root, exe, version: null, ...APPS.notion, engine: 'electron' };
       }
+    }
+    if (isAppId(app)) {
+      const item = (await catalogue()).get(app);
+      if (!item) return null;
+      const image = learned.get(app) || item.image;
+      if (item.squirrel) { const found = await squirrel(item.root, item.image); return found && { ...item, ...found, image }; }
+      return await exists(item.exe) ? { ...item, image } : null;
     }
     return null;
   }
 
   async function tasklist(filter) {
-    const { stdout } = await run(system32('tasklist.exe'), ['/FO', 'CSV', '/NH', '/FI', filter], { windowsHide: true, timeout: 5000, maxBuffer: 1 << 20 });
+    const { stdout } = await run(system32('tasklist.exe'), ['/FO', 'CSV', '/NH', ...(filter ? ['/FI', filter] : [])], { windowsHide: true, timeout: 5000, maxBuffer: 4 << 20 });
     return String(stdout);
   }
+  // tasklist's filter is "IMAGENAME eq <name>"; a name with spaces is matched on the full list.
+  const byImage = image => tasklist(/^[\w.-]+$/.test(image) ? `IMAGENAME eq ${image}` : null);
   async function processes(image) {
-    if (!/^[A-Za-z0-9]+\.exe$/.test(image)) throw new Error('Invalid image name.');
+    if (!IMAGE.test(image)) throw new Error('Invalid image name.');
     return parseProcesses(await ps(PS_PROCESSES, { BEEDAZZLE_IMAGE: image }));
   }
 
   // Polled every 2 s: tasklist is cheap, so CIM (a PowerShell start) only runs when the set of
   // pids with this image name changed since the last look.
   async function running(app, install) {
-    const { image } = APPS[app];
+    const { image } = install;
     const previous = cache.get(app);
     let pids;
-    try { pids = parseTasklist(await tasklist(`IMAGENAME eq ${image}`), image); }
+    try { pids = parseTasklist(await byImage(image), image); }
     catch (e) { if (previous?.root === install.root) return previous.main; throw e; }
-    const key = install.root.toLowerCase() + '|' + pids.join(',');
+    const key = install.root.toLowerCase() + '|' + image.toLowerCase() + '|' + pids.join(',');
     if (previous?.key === key) return previous.main;
     const main = pids.length ? pickMain(await processes(image), install.root) : null;
     cache.set(app, { key, root: install.root, main });
@@ -215,12 +300,108 @@ export function createAdapter(options = {}) {
   }
 
   const spec = app => {
-    if (!Object.hasOwn(APPS, app)) throw new Error('Unknown app identifier.');
-    return APPS[app];
+    if (!Object.hasOwn(APPS, app) && !isAppId(app)) throw new Error('Unknown app identifier.');
   };
   // Electron reads these from the environment; the app starts as it would from its own shortcut.
   const appEnv = () => { const e = { ...env }; delete e.ELECTRON_RUN_AS_NODE; delete e.NODE_OPTIONS; return e; };
+  // How an install starts: Squirrel apps (and Discord, Notion) as their exe, others through the
+  // shortcut's target with its arguments.
+  const command = (install, flags = []) => {
+    const file = install.target || install.exe;
+    return { file, args: withFlags([file, ...(install.args || [])], 0, flags).slice(1), cwd: install.cwd || win.dirname(file) };
+  };
 
+  // ---- the Start menu (app:<slug>) ----
+
+  const programData = () => dir('ProgramData', dir('ALLUSERSPROFILE', 'C:\\ProgramData'));
+  const startMenus = () => [win.join(appData(), 'Microsoft', 'Windows', 'Start Menu', 'Programs'), win.join(programData(), 'Microsoft', 'Windows', 'Start Menu', 'Programs')];
+  const learned = new Map();
+  let catalog = null, scanning = null, failedAt = -Infinity;
+
+  // Electron: resources\app.asar (or electron.asar, default_app.asar). Chromium/CEF: libcef.dll,
+  // or chrome_100_percent.pak with resources.pak or snapshot_blob.bin, beside the exe or in its
+  // newest <version> folder (Chrome, Edge, Brave keep them in Application\<version>\).
+  async function engineOf(folder) {
+    if (inside(win.join(folder, 'x'), systemRoot())) return null;
+    const at = (...p) => exists(win.join(folder, ...p));
+    if (await at('resources', 'app.asar') || await at('resources', 'electron.asar') || await at('resources', 'default_app.asar')) return 'electron';
+    const chromium = async d => await exists(win.join(d, 'libcef.dll')) || (await exists(win.join(d, 'chrome_100_percent.pak')) && (await exists(win.join(d, 'resources.pak')) || await exists(win.join(d, 'snapshot_blob.bin'))));
+    if (await chromium(folder)) return await at('resources', 'app', 'package.json') ? 'electron' : 'chromium';
+    let names = [];
+    try { names = (await fs.readdir(folder)).map(String); } catch {}
+    for (const v of names.filter(n => /^\d+(\.\d+){1,3}$/.test(n)).sort((a, b) => compareVersions(b, a)).slice(0, 2)) {
+      const d = win.join(folder, v);
+      if (await chromium(d) || await exists(win.join(d, 'chrome.dll')) || await exists(win.join(d, 'msedge.dll'))) return 'chromium';
+    }
+    return null;
+  }
+
+  // One run of windows-apps.ps1 for every shortcut, then everything else here: which shortcuts
+  // are apps, where Squirrel's Update.exe leads, which are Discord or Notion, and the engine.
+  async function scan(icons) {
+    const folders = startMenus();
+    const stdout = await ps(await shipped('windows-apps.ps1'), { BEEDAZZLE_FOLDERS: folders.join('|'), BEEDAZZLE_ICONS: icons ? '1' : '0' }, icons ? 120000 : 60000, 64 << 20);
+    const order = link => { const i = folders.findIndex(f => inside(link, f)); return i < 0 ? folders.length : i; };
+    const rows = parseShortcuts(stdout).sort((a, b) => order(a.link) - order(b.link) || (a.link.toLowerCase() < b.link.toLowerCase() ? -1 : 1));
+    const known = { discord: await locate('discord'), notion: await locate('notion') };
+    const items = [], seen = new Set(), mapped = new Map();
+    for (const row of rows) {
+      const name = row.name.trim();
+      if (!name || name === 'BeeDazzle' || NOT_AN_APP.test(name) || /--app-id=/i.test(row.arguments)) continue; // a browser's web-app shortcut: the browser is listed itself
+      if (!win.isAbsolute(row.target) || !/\.exe$/i.test(row.target)) continue;
+      const base = win.basename(row.target).toLowerCase();
+      if (HOSTS.has(base) || UNINSTALLER.test(base)) continue;
+      let item;
+      const sq = squirrelTarget(row.target, row.arguments);
+      if (sq) {
+        const found = await squirrel(sq.root, sq.image);
+        if (!found) continue;
+        item = { squirrel: true, root: sq.root, exe: found.exe, image: sq.image, version: found.version, target: null, args: sq.args, cwd: '' };
+      } else {
+        if (!IMAGE.test(win.basename(row.target)) || !await exists(row.target)) continue;
+        item = { squirrel: false, root: win.dirname(row.target), exe: row.target, image: win.basename(row.target), version: null, target: row.target,
+          args: parseWindowsArgs(row.arguments), cwd: win.isAbsolute(row.workingDirectory) ? row.workingDirectory : '' };
+      }
+      const key = item.exe.toLowerCase() + '\0' + item.args.join('\0').toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const icon = row.icon ? iconUrl(Buffer.from(row.icon, 'base64')) : null;
+      Object.assign(item, { name, link: row.link, icon: icon?.startsWith('data:image/png;') ? icon : null });
+      const app = Object.keys(known).find(k => known[k] && inside(item.exe, known[k].root));
+      if (app) { if (!mapped.has(app)) mapped.set(app, { ...item, app, engine: 'electron' }); continue; }
+      item.engine = await engineOf(win.dirname(item.exe));
+      items.push(item);
+    }
+    assignIds(items, i => slug(i.name) || slug(i.image.replace(/\.exe$/i, '')));
+    return { icons, apps: new Map([...mapped, ...items.map(i => [i.app, i])]) };
+  }
+  // The scanned list (app id → item), kept until a refresh. The 2 s inventory poll may build it
+  // without icons; listApps asks for them. A failed scan is not retried by the poll for a minute.
+  function catalogue({ icons = false, refresh = false } = {}) {
+    if (catalog && !refresh && (catalog.icons || !icons)) return Promise.resolve(catalog.apps);
+    if (!refresh && !icons && now() - failedAt < 60000) return Promise.resolve(new Map());
+    if (scanning && (scanning.icons || !icons)) return scanning.promise;
+    const promise = scan(icons).then(result => { catalog = result; return result.apps; }, e => { failedAt = now(); throw e; });
+    scanning = { icons, promise };
+    promise.finally(() => { if (scanning?.promise === promise) scanning = null; }).catch(() => {});
+    return promise;
+  }
+  // After a relaunch through a launcher exe that is not the main process's: the process that
+  // owns the loopback listener on the port, if its exe is in the install. Remembered as the app's
+  // process name for the inventory.
+  async function listener(app, install, port) {
+    let outputs;
+    try { outputs = await Promise.all(['TCP', 'TCPv6'].map(async proto => String((await run(system32('netstat.exe'), ['-ano', '-p', proto], { windowsHide: true, timeout: 2500, maxBuffer: 4 << 20 })).stdout))); }
+    catch { return null; }
+    const found = parseNetstat(outputs, port), pid = found[0]?.pid;
+    if (!pid || !verifyNetstatListeners(found, pid)) return null;
+    let row;
+    try { row = parseProcesses(await ps(PS_PROCESS_ID, { BEEDAZZLE_PID: String(pid) }))[0]; } catch { return null; }
+    if (!row || !inside(row.ExecutablePath, install.root) || typeof row.CommandLine !== 'string' || row.CommandLine.includes('--type=') || !IMAGE.test(win.basename(row.ExecutablePath))) return null;
+    learned.set(app, win.basename(row.ExecutablePath));
+    cache.delete(app);
+    return row;
+  }
   // Chrome installs for all users or, without admin rights, per user.
   async function chrome() {
     return firstExisting([...programFiles(), localAppData()].map(p => win.join(p, 'Google', 'Chrome', 'Application', 'chrome.exe')));
@@ -250,8 +431,8 @@ export function createAdapter(options = {}) {
 
     async inventory(apps = Object.keys(APPS)) {
       return Promise.all((Array.isArray(apps) ? apps : []).map(async app => {
-        if (!Object.hasOwn(APPS, app)) return { app, installed: false, path: '', pid: 0 };
-        const install = await locate(app);
+        if (!Object.hasOwn(APPS, app) && !isAppId(app)) return { app, installed: false, path: '', pid: 0 };
+        const install = isAppId(app) ? await locate(app).catch(() => null) : await locate(app);
         if (!install) { cache.delete(app); return { app, installed: false, path: '', pid: 0 }; }
         const main = await running(app, install);
         return { app, installed: true, path: install.root, pid: main?.ProcessId || 0 };
@@ -259,10 +440,12 @@ export function createAdapter(options = {}) {
     },
 
     async launch({ app, expectedPID = 0, port } = {}) {
-      const { name, image } = spec(app);
+      spec(app);
       if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('Invalid debugging port.');
       const install = await locate(app);
       if (!install) throw new Error('Install the app first, then refresh BeeDazzle.');
+      const { name, image } = install;
+      if (!install.engine) throw notEngine(name);
       const current = (await running(app, install))?.ProcessId || 0;
       if (current !== (Number.isInteger(expectedPID) && expectedPID > 0 ? expectedPID : 0)) throw new Error('The app restarted while connecting. Click Reconnect.');
       if (current) {
@@ -275,49 +458,71 @@ export function createAdapter(options = {}) {
           await sleep(250);
         }
       }
-      // The real installed exe with its normal profile, plus only the two debugging flags.
-      await start(install.exe, ['--remote-debugging-address=127.0.0.1', `--remote-debugging-port=${port}`], { cwd: win.dirname(install.exe), env: appEnv() });
+      // The real installed exe (or the shortcut's target and arguments) with its normal profile,
+      // plus only the two debugging flags.
+      const { file, args, cwd } = command(install, debugFlags(port));
+      await start(file, args, { cwd, env: appEnv() });
       cache.delete(app);
       const deadline = now() + START_WAIT;
       for (;;) {
-        const main = pickMain(await processes(image).catch(() => []), install.root, port);
-        if (main) return { pid: main.ProcessId, path: install.root, resources: win.join(win.dirname(main.ExecutablePath), 'resources') + '\\' };
+        const main = pickMain(await processes(learned.get(app) || image).catch(() => []), install.root, port) || (isAppId(app) ? await listener(app, install, port) : null);
+        if (main) return { pid: main.ProcessId, path: install.root, resources: install.engine === 'chromium' ? win.dirname(main.ExecutablePath) + '\\' : win.join(win.dirname(main.ExecutablePath), 'resources') + '\\' };
         if (now() >= deadline) throw new Error(`${name} did not start with the connection enabled. If it is updating, wait for it to finish, then click Reconnect.`);
         await sleep(500);
       }
     },
 
     async focus(app) {
-      const { name } = spec(app);
+      spec(app);
       const install = await locate(app);
       if (!install) throw new Error('Install the app first.');
+      const { file, args, cwd } = command(install);
       const main = await running(app, install).catch(() => null);
       if (main) {
         try { if (/true/i.test(await ps(PS_ACTIVATE, { BEEDAZZLE_PID: String(main.ProcessId) }, 10000))) return; } catch {}
         // Hidden in the tray: starting the exe again hands over to the running instance, which
         // shows its window (Electron's single-instance lock), then exits.
-        await start(install.exe, [], { cwd: win.dirname(install.exe), env: appEnv() }).catch(() => {});
+        await start(file, args, { cwd, env: appEnv() }).catch(() => {});
         return;
       }
-      try { await start(install.exe, [], { cwd: win.dirname(install.exe), env: appEnv() }); }
-      catch { throw new Error(`${name} could not start. Open it from the Start menu.`); }
+      try { await start(file, args, { cwd, env: appEnv() }); }
+      catch { throw new Error(`${install.name} could not start. Open it from the Start menu.`); }
     },
 
     async metadata(app) {
-      const { name } = spec(app);
+      spec(app);
       const install = await locate(app);
       if (!install) throw new Error('Install the app first.');
       const main = await running(app, install).catch(() => null);
       const executable = main?.ExecutablePath || install.exe;
-      const folder = app === 'discord' && /^app-(\d+(?:\.\d+)*)$/i.exec(win.basename(win.dirname(executable)));
+      const folder = (app === 'discord' || install.squirrel) && /^app-(\d+(?:\.\d+)*)$/i.exec(win.basename(win.dirname(executable)));
       const value = folder ? folder[1] : await version(install);
       return {
-        bundleID: app, name, path: install.root, executable, version: value, build: value, runtime: 'electron',
-        pid: main?.ProcessId || 0, startedAt: main?.CreationDate || 0,
+        bundleID: app, name: install.name, path: install.root, executable, version: value, build: value, runtime: runtimeOf(install.engine),
+        ...(isAppId(app) ? { engine: install.engine } : {}), pid: main?.ProcessId || 0, startedAt: main?.CreationDate || 0,
         accessibility: false, accessibilityClient: { granted: false, message: 'Accessibility mappings are only available on macOS. Use the app’s web frontend engine on Windows.' },
       };
     },
 
+    // Every app in the Start menu: [{ id, name, icon, engine, path, running }] by name. The list
+    // and icons come from one PowerShell run and are kept until `refresh`; `running` (whether a
+    // process with the app's exe name runs) is looked up on every call.
+    async listApps({ refresh = false } = {}) {
+      const apps = await catalogue({ icons: true, refresh });
+      let images = null;
+      try { images = tasklistImages(await tasklist(null)); } catch {}
+      const items = [];
+      for (const app of Object.keys(APPS)) {
+        if (apps.has(app)) continue;
+        const install = await locate(app); // installed, without a Start menu shortcut
+        if (install) items.push({ id: app, name: install.name, icon: null, engine: 'electron', path: install.root, running: !!images?.has(install.image.toLowerCase()) });
+      }
+      for (const [id, item] of apps) {
+        const install = await locate(id);
+        if (install) items.push({ id, name: item.name, icon: item.icon, engine: item.engine, path: install.root, running: !!images?.has(install.image.toLowerCase()) });
+      }
+      return items.sort(byName);
+    },
     async preview({ data, mime } = {}) {
       if (typeof data !== 'string' || data.length > 14 * 1024 * 1024) throw new Error('Invalid attachment data.');
       const bytes = Buffer.from(data, 'base64');

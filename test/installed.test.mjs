@@ -5,13 +5,15 @@ import vm from 'node:vm';
 import { InstalledApps } from '../desktop/installed.mjs';
 import { allowedAppURL, pageSocket, verifyListener, CDP, Renderer, bootSource } from '../desktop/cdp.mjs';
 
-function fixture(state = { installed: {} }) {
+function fixture(state = { installed: {} }, platform = 'darwin') {
   let item = { app: 'discord', installed: true, path: '/Applications/Discord.app', pid: 101 }, refusal = false, now = 0;
-  const launches = [], applied = [], endpoints = [], emitted = []; let saves = 0;
-  const harness = new InstalledApps({ state, persist: async () => { saves++; }, runtime: '', patches: () => [{ id: 'paper', css: 'body{color:red}' }], now: () => now,
+  const launches = [], applied = [], endpoints = [], emitted = [], launchers = [], listening = new Set(), busy = new Set(); let saves = 0;
+  const harness = new InstalledApps({ state, persist: async () => { saves++; }, runtime: '', patches: () => [{ id: 'paper', css: 'body{color:red}' }], now: () => now, platform,
     emit: (type, value) => emitted.push({ type, value }), allocate: async () => 40000 + launches.length,
+    free: async port => !busy.has(port), owns: async (pid, port) => listening.has(`${pid}:${port}`),
     host: async (name, input) => {
       if (name === 'inventory') return { apps: [item] };
+      if (name === 'keep-launcher' || name === 'forget-launcher') { launchers.push({ name, ...input }); return {}; }
       launches.push(input);
       if (refusal) throw new Error('App declined to quit.');
       assert.equal(input.expectedPID, item.pid);
@@ -21,7 +23,7 @@ function fixture(state = { installed: {} }) {
       const e = { app, binding, cleared: false, closed: false, sync: async mods => { applied.push({ app, mods }); }, close: async clear => { e.cleared = clear; e.closed = true; }, invoke: async () => ({ content: 'ok' }) }; endpoints.push(e); return e;
     }
   });
-  return { harness, launches, applied, endpoints, emitted, state, saves: () => saves, setPID: pid => { item.pid = pid; }, setInstalled: value => { item.installed = value; }, refuse: value => { refusal = value; }, advance: amount => { now += amount; } };
+  return { harness, launches, applied, endpoints, emitted, launchers, state, saves: () => saves, listen: (pid, port) => listening.add(`${pid}:${port}`), take: port => busy.add(port), setPID: pid => { item.pid = pid; }, setInstalled: value => { item.installed = value; }, refuse: value => { refusal = value; }, advance: amount => { now += amount; } };
 }
 
 test('enabling the actual app restarts it once and reapplies saved changes', async () => {
@@ -30,12 +32,64 @@ test('enabling the actual app restarts it once and reapplies saved changes', asy
   assert.equal(f.state.installed.discord.binding.pid, 111); assert.equal(f.harness.info.discord.status, 'ready');
   assert.equal(f.applied[0].mods[0].id, 'paper'); assert(f.saves() >= 2);
 });
-test('quitting stays closed; an ordinary later launch reconnects and restores', async () => {
-  const f = fixture(); await f.harness.enable('discord'); await f.harness.refresh();
+test('Mac: quitting stays closed; an ordinary later launch reconnects and restores', async () => {
+  const f = fixture({ installed: {} }, 'darwin'); await f.harness.enable('discord'); await f.harness.refresh();
   f.setPID(0); await f.harness.refresh(); await f.harness.refresh();
   assert.equal(f.launches.length, 1); assert.equal(f.harness.info.discord.status, 'closed'); assert(f.endpoints[0].closed);
   f.setPID(205); await f.harness.refresh(); await f.harness.refresh();
   assert.equal(f.launches.length, 2); assert.equal(f.launches[1].expectedPID, 205); assert.equal(f.harness.info.discord.status, 'ready');
+});
+test('Linux/Windows: an app opened without BeeDazzle is never quit; it waits for Restart', async () => {
+  for (const platform of ['linux', 'win32']) {
+    const f = fixture({ installed: {} }, platform); await f.harness.enable('discord'); await f.harness.refresh();
+    f.setPID(0); await f.harness.refresh();
+    assert.equal(f.harness.info.discord.status, 'closed');
+    // Opened from the dock, or relaunched by itself: left alone, however often BeeDazzle looks.
+    f.setPID(205); await f.harness.refresh(); await f.harness.refresh(); await f.harness.refresh();
+    assert.equal(f.launches.length, 1); assert.equal(f.harness.info.discord.status, 'paused');
+    // The same goes for BeeDazzle starting up with an app that is open but not connected.
+    const g = fixture({ installed: { discord: { enabled: true, binding: { pid: 99, port: 45000, path: '/Applications/Discord.app' } } } }, platform);
+    await g.harness.refresh(); assert.equal(g.launches.length, 0); assert.equal(g.harness.info.discord.status, 'paused');
+    // Restart (a click) reconnects it.
+    await f.harness.enable('discord'); await f.harness.refresh();
+    assert.equal(f.launches.length, 2); assert.equal(f.launches[1].expectedPID, 205); assert.equal(f.harness.info.discord.status, 'ready');
+  }
+});
+test('Linux/Windows: an app keeps its port, its launchers carry it, and opening it from them reconnects without a restart', async () => {
+  for (const platform of ['linux', 'win32']) {
+    const f = fixture({ installed: {} }, platform); await f.harness.enable('discord'); await f.harness.refresh();
+    assert.equal(f.launches[0].port, 40000);
+    assert.deepEqual(f.launchers, [{ name: 'keep-launcher', app: 'discord', port: 40000 }]);
+    f.setPID(0); await f.harness.refresh();
+    assert.equal(f.harness.info.discord.status, 'closed'); assert.equal(f.harness.keptPort('discord'), 40000);
+    // Opened from its menu entry: it listens on its port, so BeeDazzle connects to it as it is.
+    f.setPID(205); f.listen(205, 40000); await f.harness.refresh(); await f.harness.refresh();
+    assert.equal(f.launches.length, 1); assert.equal(f.harness.info.discord.status, 'ready');
+    assert.deepEqual(f.state.installed.discord.binding, { pid: 205, port: 40000, path: '/Applications/Discord.app' });
+    assert.equal(f.endpoints.at(-1).binding.pid, 205);
+    assert.deepEqual(f.launchers.at(-1), { name: 'keep-launcher', app: 'discord', port: 40000 });
+    // Restart keeps the port its own open app holds...
+    await f.harness.enable('discord'); assert.equal(f.launches[1].port, 40000);
+    // ...and moves to a new one, launchers too, when something else took it.
+    f.setPID(0); await f.harness.refresh(); f.take(40000);
+    await f.harness.enable('discord'); assert.equal(f.launches[2].port, 40002);
+    assert.deepEqual(f.launchers.at(-1), { name: 'keep-launcher', app: 'discord', port: 40002 });
+    // Opened on another port, or without one: still left alone until Restart.
+    f.setPID(305); f.listen(305, 40000); await f.harness.refresh();
+    assert.equal(f.launches.length, 3); assert.equal(f.harness.info.discord.status, 'paused');
+    // Disabling puts the launchers back; a disabled app opens without a port.
+    await f.harness.disable('discord');
+    assert.deepEqual(f.launchers.at(-1), { name: 'forget-launcher', app: 'discord' }); assert.equal(f.harness.keptPort('discord'), 0);
+  }
+});
+test('Linux/Windows: BeeDazzle starting up with a connected app keeps its launchers too', async () => {
+  const f = fixture({ installed: { discord: { enabled: true, binding: { pid: 101, port: 45000, path: '/Applications/Discord.app' } } } }, 'linux');
+  await f.harness.refresh(); assert.equal(f.launches.length, 0); assert.equal(f.harness.info.discord.status, 'ready');
+  assert.deepEqual(f.launchers, [{ name: 'keep-launcher', app: 'discord', port: 45000 }]);
+});
+test('Mac: launchers are never changed', async () => {
+  const f = fixture({ installed: {} }, 'darwin'); await f.harness.enable('discord'); await f.harness.refresh(); await f.harness.disable('discord');
+  assert.deepEqual(f.launchers, []); assert.equal(f.harness.keptPort('discord'), 0);
 });
 test('restarting BeeDazzle reuses the saved app process connection', async () => {
   const f = fixture({ installed: { discord: { enabled: true, binding: { pid: 101, port: 45000, path: '/Applications/Discord.app' } } } });
@@ -46,8 +100,8 @@ test('refused termination is not force-quit or retried in a loop', async () => {
   await f.harness.refresh(); await f.harness.refresh(); assert.equal(f.launches.length, 1); assert.equal(f.harness.info.discord.status, 'blocked');
   f.refuse(false); await f.harness.enable('discord'); await f.harness.refresh(); assert.equal(f.harness.info.discord.status, 'ready');
 });
-test('restart storms pause until explicit retry; app closure never creates a launch', async () => {
-  const f = fixture(); await f.harness.enable('discord'); f.setPID(200); await f.harness.refresh(); f.setPID(300); await f.harness.refresh();
+test('Mac: restart storms pause until explicit retry; app closure never creates a launch', async () => {
+  const f = fixture({ installed: {} }, 'darwin'); await f.harness.enable('discord'); f.setPID(200); await f.harness.refresh(); f.setPID(300); await f.harness.refresh();
   assert.equal(f.launches.length, 2); assert.match(f.harness.info.discord.message, /repeatedly/);
   f.setPID(0); await f.harness.refresh(); assert.equal(f.launches.length, 2);
 });

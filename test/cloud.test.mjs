@@ -276,6 +276,78 @@ try {
   for (let i = 0; i < 40 && !opened.some((u) => u.endsWith('/welcome.html')); i++) await wait(50);
   assert.ok(opened.some((u) => u.endsWith('/welcome.html')), `a fresh install opens local setup help (opened: ${opened.join(', ')})`);
   step('a fresh install opens simple setup without requiring a cloud account');
+
+  // The panel's "Sign in" (dictation): a device flow as client 'desktop', approved on the website, and a
+  // dictation-only token kept as accountToken, apart from any browser token.
+  {
+    const ask = (type) => new Promise((resolve) => runtimeMessage.fns[0]({ type }, {}, resolve));
+    const until = async (pred, ms) => {
+      for (let i = 0; i < ms / 50 && !pred(); i++) await wait(50);
+      return pred();
+    };
+    opened.length = 0;
+    assert.ok((await ask('beedazzle-account-link')).ok);
+    const code = store.session.account?.linking?.code;
+    assert.ok(code && opened.some((u) => u.endsWith(`/link?code=${code}`)), `the approval page opens (${opened.join(', ')})`);
+    const asked = (await web('GET', `/api/device/${code}`)).body;
+    assert.equal(asked.client, 'desktop', 'the website is told this is a dictation sign-in, not a browser link');
+    assert.match(asked.name, /^BeeDazzle in /);
+    assert.equal((await web('POST', '/api/device/approve', { user_code: code })).status, 200);
+    assert.ok(await until(() => store.local.accountToken, 8000), `signed in (panel says: ${JSON.stringify(store.session.account)})`);
+    assert.match(store.local.accountToken, /^bd_desktop_/);
+    assert.deepEqual(store.session.account, {}, 'no notice, no pending code');
+    assert.equal(store.local.cloudToken, undefined, 'no browser token was taken for it');
+    const ticket = await fetch(`${BASE}/v1/dictation/ticket`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${store.local.accountToken}` }, body: '{}' });
+    assert.notEqual(ticket.status, 401, 'the server accepts the panel\'s token for dictation');
+    assert.ok((await ask('beedazzle-account-signout')).ok);
+    assert.equal(store.local.accountToken, undefined);
+    step('the panel signs in for dictation through the website and keeps a dictation-only token');
+
+    // api.beedazzle.app hands out bd_ tokens. Before it knew dictation sign-ins it ignored `client`,
+    // linked a browser ("Browser linked" on the website) and the panel said the code had expired.
+    const http = await import('node:http');
+    let answer = 'browser';
+    const starts = [];
+    const fake = http.createServer((req, res) => {
+      let body = '';
+      req.on('data', (c) => (body += c));
+      req.on('end', () => {
+        res.setHeader('content-type', 'application/json');
+        if (req.url === '/v1/device/start') {
+          starts.push(JSON.parse(body));
+          return res.end(JSON.stringify({ device_code: 'bd_device_test', user_code: 'BCDF-GHJK', verification_uri: 'https://beedazzle.example.com/link?code=BCDF-GHJK', interval: 0.05, expires_in: 60 }));
+        }
+        if (req.url === '/v1/device/poll') {
+          return res.end(JSON.stringify(answer === 'browser'
+            ? { status: 'approved', token: `bd_browser_${'a'.repeat(40)}`, browser_id: 'brw_test' }
+            : { status: 'approved', token: `bd_desktop_${'b'.repeat(40)}`, desktop_id: 'dsk_test' }));
+        }
+        res.statusCode = 404;
+        res.end('{}');
+      });
+    });
+    await new Promise((r) => fake.listen(0, '127.0.0.1', r));
+    await chrome.storage.local.set({ cloudApi: `http://127.0.0.1:${fake.address().port}` });
+    try {
+      assert.ok((await ask('beedazzle-account-link')).ok);
+      assert.ok(await until(() => store.session.account?.notice, 3000));
+      assert.deepEqual(starts.at(-1).client, 'desktop');
+      assert.equal(store.local.accountToken, undefined, 'a browser token is never kept as the account');
+      assert.match(store.session.account.notice, /linked this browser instead/);
+      assert.doesNotMatch(store.session.account.notice, /expired/);
+
+      answer = 'desktop';
+      assert.ok((await ask('beedazzle-account-link')).ok);
+      assert.ok(await until(() => store.local.accountToken, 3000), `signed in (panel says: ${JSON.stringify(store.session.account)})`);
+      assert.equal(store.local.accountToken, `bd_desktop_${'b'.repeat(40)}`);
+      assert.deepEqual(store.session.account, {});
+      await ask('beedazzle-account-signout');
+    } finally {
+      fake.close();
+      await chrome.storage.local.set({ cloudApi: BASE });
+    }
+    step('the panel keeps api.beedazzle.app\'s bd_desktop_ token, and says so plainly when a server links a browser instead');
+  }
   console.log('all passed');
 } catch (e) {
   failed = true;

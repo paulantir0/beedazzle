@@ -102,9 +102,10 @@
   .foot .close:hover { color: var(--label); }
   :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
   .reply.crew { display: flex; align-items: center; gap: 8px; padding-top: 4px; padding-bottom: 4px; }
-  .clawd { width: 32px; height: 32px; flex: none; background-repeat: no-repeat; background-size: contain; background-position: center; animation: play 1.6s ease-in-out infinite; }
-  .clawd.once { animation-iteration-count: 2; }
-  @keyframes play { 50% { transform: translateY(-2px); } }
+  .clawd { width: 32px; height: 32px; flex: none; background: center / contain no-repeat; animation: bob 1.6s ease-in-out infinite; }
+  .clawd.once { animation: hop .45s ease-out 2; }
+  @keyframes bob { 50% { transform: translateY(-3px) rotate(-5deg); } }
+  @keyframes hop { 40% { transform: translateY(-6px) scale(1.06); } }
   @media (prefers-reduced-motion: reduce) {
     .wrap { animation: none; }
     .sheet { animation: fade 200ms ease; }
@@ -121,7 +122,7 @@
   <div class="aura rim" aria-hidden="true"><i></i></div>
   <div class="sheet">
     <form class="ask">
-      <img class="mark" src="${chrome.runtime.getURL('icons/cat-bee.png')}" alt="">
+      <svg class="mark" viewBox="3 3 34 34" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="9" fill="#ffd739"/><path fill="#000" d="M12 10h9c7 0 9 8 3 10 8 2 6 11-2 11H12zm6 4v5h3c3 0 3-5 0-5zm0 9v5h4c3 0 3-5 0-5z"/></svg>
       <input class="q" type="text" autocomplete="off" spellcheck="false" placeholder="Ask your agent to change this page" aria-label="Ask your agent to change this page" maxlength="4000">
       <button class="send" type="submit" aria-label="Ask" title="Ask" disabled><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V3.5M3.75 7.5L8 3.25l4.25 4.25" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     </form>
@@ -162,14 +163,13 @@
     replies.scrollTop = replies.scrollHeight;
   }
 
-  // A Clawd from the crew next to a line: the one in headphones listens while the agent works,
-  // the captain cheers when it answers.
-  function crewLine(text, who, row, once = false) {
+  // The bee-cat next to a line: it bobs while the agent works and hops when it answers.
+  function crewLine(text, once = false) {
     const div = document.createElement('div');
     div.className = 'reply me crew';
     const clawd = document.createElement('span');
     clawd.setAttribute('aria-hidden', 'true');
-    setClawd(clawd, who, row, once);
+    setClawd(clawd, once);
     const t = document.createElement('span');
     t.textContent = text;
     div.append(clawd, t);
@@ -177,10 +177,9 @@
     replies.scrollTop = replies.scrollHeight;
     return div;
   }
-  function setClawd(el, who, row, once) {
+  function setClawd(el, once) {
     el.className = `clawd${once ? ' once' : ''}`;
     el.style.backgroundImage = `url("${chrome.runtime.getURL('icons/cat-bee.png')}")`;
-    el.style.setProperty('--row', row);
   }
   let waiting = null;
 
@@ -263,7 +262,7 @@
     addReply(text, 'me');
     const r = await send({ type: 'beedazzle-chat', text });
     if (r?.ok === false) return addReply(r.error, 'err');
-    waiting = crewLine(r?.agentListening ? 'Sent. Your agent is on it.' : 'Sent. It will be picked up when your agent next listens.', 'headphones', 3);
+    waiting = crewLine(r?.agentListening ? 'Sent. Your agent is on it.' : 'Sent. It will be picked up when your agent next listens.');
     glow(WORKING);
   });
   input.addEventListener('input', () => ($('.send').disabled = !input.value.trim()));
@@ -298,7 +297,7 @@
   chrome.runtime.onMessage.addListener((msg) => {
     if (msg?.type === 'beedazzle-reply' && host.isConnected) {
       const clawd = waiting?.querySelector('.clawd');
-      if (clawd) setClawd(clawd, 'captain', 5, true);
+      if (clawd) setClawd(clawd, true);
       waiting = null;
       glow(ANSWERED);
       addReply(msg.text);

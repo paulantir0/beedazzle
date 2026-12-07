@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router'
 import { api, ApiError, type DeviceRequest, type Me } from '../api'
 import { Ago, Until } from '../components/Ago'
 import { PixelLoader } from '../components/Loader'
-import { Clawd } from '../components/Clawd'
+import { BeeCat } from '../components/BeeCat'
 import { Solo } from '../components/Solo'
 import { setTitle } from '../lib/title'
 
@@ -126,7 +126,7 @@ export function LinkBrowser() {
   if (state.kind === 'approved' && state.desktop) {
     return (
       <Solo foot={foot}>
-        <Clawd sheet="captain" anim="cheer" size={64} className="solo-clawd" />
+        <BeeCat mood="cheer" size={64} className="solo-bee-cat" />
         <h1 className="solo-title">Signed in for dictation</h1>
         <p className="solo-body">
           <strong>{state.name}</strong> can use dictation now; go back to it. Unlink it any time in Security.
@@ -143,7 +143,7 @@ export function LinkBrowser() {
   if (state.kind === 'approved') {
     return (
       <Solo foot={foot}>
-        <Clawd sheet="captain" anim="cheer" size={64} className="solo-clawd" />
+        <BeeCat mood="cheer" size={64} className="solo-bee-cat" />
         <h1 className="solo-title">Browser linked</h1>
         <p className="solo-body">
           <strong>{state.name}</strong> is connected to your account. Next, turn on Allow User Scripts and connect your agent.

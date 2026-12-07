@@ -4,14 +4,18 @@ import { assertOriginalWindowTool } from './native-policy.mjs';
 import { requireBrowserExtension } from './browser.mjs';
 import { isMacApp, MAC_TOOLS } from './mac-apps.mjs';
 import { AppMappings, MAPPING_TOOLS, resolveAccessibility } from './mappings.mjs';
+import { isGenericApp, isGenericAppId, GENERIC_ON_MAC } from './generic-apps.mjs';
 
 export class SharedEngines {
-  constructor({ state, persist, host, installed, mods, macApps, injection }) {
-    Object.assign(this, { state, persist, host, installed, mods, macApps, injection });
+  constructor({ state, persist, host, installed, mods, macApps, injection, platform = process.platform }) {
+    Object.assign(this, { state, persist, host, installed, mods, macApps, injection, platform });
     this.mappings = new AppMappings({ state, persist, assertApp: app => this.assert(app), discover: app => this.discover(app), probe: (...args) => this.probe(...args), execute: (...args) => this.execute(...args) });
   }
   assert(app) {
     if (isMacApp(app)) return this.macApps.assert(app);
+    // app:<slug>: Linux/Windows only, and only while enabled in BeeDazzle.
+    if (isGenericAppId(app) && !isGenericApp(app, this.platform)) throw new Error(GENERIC_ON_MAC);
+    if (isGenericApp(app, this.platform)) { if (!this.state.installed?.[app]?.enabled) throw new Error('Enable this app in BeeDazzle first.'); return; }
     if (!['discord', 'notion'].includes(app) || !this.state.installed?.[app]?.enabled) throw new Error('Enable this app from BeeDazzle first.');
   }
   async discover(app) {
@@ -20,6 +24,10 @@ export class SharedEngines {
     const metadata = await this.host('engine-discover', { app });
     if (typeof metadata.bundleID !== 'string' || !['electron', 'cef', 'native', 'jvm'].includes(metadata.runtime)) throw new Error('The installed app could not be identified.');
     if (isMacApp(app) && metadata.bundleID !== app.slice(4)) throw new Error('The discovered bundle does not match the selected app.');
+    if (isGenericApp(app, this.platform)) {
+      if (metadata.bundleID !== app) throw new Error('The discovered app does not match the selected app.');
+      if (!['electron', 'cef'].includes(metadata.runtime)) throw new Error('This app does not expose a supported Electron or CEF frontend.');
+    }
     const renderer = this.installed.info[app], scope = this.state.installed?.[app]?.binding?.scope || null;
     const fingerprint = createHash('sha256').update(JSON.stringify([metadata.bundleID, metadata.version, metadata.build, metadata.path, metadata.runtime, scope])).digest('hex');
     return { app, ...metadata, fingerprint, engines: {
@@ -61,10 +69,13 @@ export class SharedEngines {
       if (metadata.fingerprint !== after.fingerprint || metadata.pid !== after.pid || mapping !== this.mappings.get(app)) throw new Error('The app or mapping changed during reconstruction. Inspect and retry.');
       return this.macApps.saveSurface(app, args, { key: args.anchor, locator: structuredClone(binding.locator), identity: { bundleID: metadata.bundleID, version: metadata.version, build: metadata.build, path: metadata.path } });
     }
-    if (MAC_TOOLS.some(t => t.name === name)) return this.macApps.invoke(name, input);
+    if (MAC_TOOLS.some(t => t.name === name)) {
+      if (isGenericApp(app, this.platform)) throw new Error('Accessibility controls and panels are available in the Mac app only. Use discover_app and the DOM tools for this app.');
+      return this.macApps.invoke(name, input);
+    }
     if (name === 'focus_app') {
       if (isMacApp(app)) return this.macApps.invoke(name, input);
-      await this.host('focus-installed', { app }); return { content: 'Focused ' + app };
+      await this.host('focus-installed', { app, port: this.installed?.keptPort?.(app) || 0 }); return { content: 'Focused ' + app };
     }
     return this.dom(app, name, args);
   }

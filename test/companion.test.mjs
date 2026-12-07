@@ -4,9 +4,16 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
+import net from 'node:net';
+import readline from 'node:readline';
+import { spawn } from 'node:child_process';
+import * as nodeModule from 'node:module';
+import { fileURLToPath } from 'node:url';
 import { Pairing, Relay, NativeMods, rpc, validateTool, allowedOrigin, validHost, equalSecret } from '../desktop/core.mjs';
 import { launchSpec, runAgent, subscriptionEnvironment, subscriptionLogin } from '../desktop/agents.mjs';
 import { reconstructionPreset } from '../desktop/presets.mjs';
+import { resolveChoice, preferredModel, modelCatalog, AGENTS } from '../desktop/models.mjs';
+import { subscriptionPlan } from '../desktop/agents.mjs';
 
 test('pairing needs approval, binds an extension, expires, and consumes the secret once', () => {
   let now = 0, shown; const p = new Pairing(x => shown = x, () => now);
@@ -143,4 +150,174 @@ test('native runtime undoes JS and CSS, and rolls back a failed script', async (
   assert(!result.isError);assert.equal(context.changed,true);assert.equal(styles.length,1);
   await call([]);assert.equal(context.changed,false);assert.equal(styles.length,0);
   result=await call([{id:'bad',css:'b{}',js:'onCleanup(() => {}); throw new Error("broken");'}]);assert(result.isError);assert.equal(styles.length,0);
+});
+
+test('each agent starts on its best model: Opus (Sonnet on Pro), Codex’s newest Astra, else Sol; levels fall back to High', async () => {
+  const claude = (await modelCatalog({ plans: { claude: 'max' }, env: {} })).claude;
+  assert.deepEqual(claude.map((m) => [m.id, !!m.default]), [['opus', true], ['sonnet', false], ['haiku', false]]);
+  assert.deepEqual(resolveChoice(claude), { model: 'opus', effort: 'high' });
+  assert.deepEqual(resolveChoice(claude, 'opus', 'max'), { model: 'opus', effort: 'max' });
+  // A model that is gone, or the old "Default" (''), goes back to the preferred one.
+  assert.deepEqual(resolveChoice(claude, 'retired-model', 'max'), { model: 'opus', effort: 'max' });
+  assert.deepEqual(resolveChoice(claude, '', ''), { model: 'opus', effort: 'high' });
+  assert.deepEqual(resolveChoice(claude, 'haiku', 'max'), { model: 'haiku', effort: '' });
+  assert.deepEqual(resolveChoice([{ id: 'x', efforts: ['low', 'medium'] }], '', 'xhigh'), { model: 'x', effort: 'medium' });
+  for (const [plan, id] of [['max', 'opus'], ['team', 'opus'], ['', 'opus'], ['pro', 'sonnet'], ['free', 'sonnet']]) assert.equal(preferredModel('claude', AGENTS.claude.models, plan), id, plan);
+  const codex = (labels) => labels.map((label, i) => ({ id: `m${i}`, label, efforts: [] }));
+  assert.equal(preferredModel('codex', codex(['GPT-6.2-Sol', 'GPT-6.2-Astra', 'GPT-6-Astra'])), 'm1');
+  assert.equal(preferredModel('codex', codex(['GPT-6.1 Terra', 'GPT-6.1-Sol', 'GPT-6-Luna'])), 'm1');
+  assert.equal(preferredModel('codex', codex(['Console', 'Other'])), 'm0');
+  assert.equal(preferredModel('codex', []), '');
+  assert.deepEqual([subscriptionPlan('claude', '{"loggedIn":true,"subscriptionType":"max"}'), subscriptionPlan('claude', '{}'), subscriptionPlan('claude', 'nope'), subscriptionPlan('codex', '{"subscriptionType":"max"}'), subscriptionPlan('claude', '{"subscriptionType":"Max; rm"}')], ['max', '', '', '', '']);
+});
+
+// The real companion, on a free port (a loader hook rewrites core.mjs's PORT, so a running BeeDazzle
+// app keeps 8798), with fake Claude Code and Codex CLIs that record how they were launched.
+test('the extension picks a model and thinking level per agent; its requests launch the agent with them', { timeout: 45000, skip: typeof nodeModule.registerHooks !== 'function' && 'needs Node 22.15 or later (module.registerHooks)' }, async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'beedazzle-models-'));
+  const bin = path.join(dir, 'bin'), home = path.join(dir, 'home'), data = path.join(dir, 'data'), launches = path.join(dir, 'launches.jsonl');
+  await fs.mkdir(bin); await fs.mkdir(path.join(home, '.codex'), { recursive: true }); await fs.mkdir(data);
+  await fs.writeFile(path.join(home, '.codex', 'models_cache.json'), JSON.stringify({ models: [
+    { slug: 'gpt-test-large', display_name: 'GPT-Test-Large', description: 'The bigger test model.', visibility: 'list', priority: 1, supported_reasoning_levels: [{ effort: 'low', description: 'Fast answers' }, { effort: 'medium' }, { effort: 'high' }, { effort: 'xhigh' }] },
+    { slug: 'gpt-test-mini', display_name: 'GPT-Test-Mini', visibility: 'list', priority: 2, supported_reasoning_levels: [{ effort: 'low' }, { effort: 'medium' }] },
+    { slug: 'gpt-hidden', display_name: 'Hidden', visibility: 'hide', priority: 3 },
+  ] }));
+  const fake = `#!${process.execPath}
+const fs = require('fs'), path = require('path'), a = process.argv.slice(2);
+if (a[0] === 'login' && a[1] === 'status') { console.log('Logged in using ChatGPT'); process.exit(0); }
+if (a[0] === 'auth' && a[1] === 'status') { console.log(JSON.stringify({ loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty' })); process.exit(0); }
+let input = ''; process.stdin.on('data', (d) => { input += d; });
+process.stdin.on('end', () => { fs.appendFileSync(process.env.FAKE_AGENT_LOG, JSON.stringify({ name: path.basename(process.argv[1]), args: a, input }) + '\\n'); const i = a.indexOf('--output-last-message'); if (i >= 0) fs.writeFileSync(a[i + 1], 'Done.'); else process.stdout.write('Done.'); });
+`;
+  for (const name of ['claude', 'codex']) await fs.writeFile(path.join(bin, name), fake, { mode: 0o700 });
+  const port = await new Promise((resolve, reject) => { const probe = net.createServer().once('error', reject).listen(0, '127.0.0.1', () => { const { port } = probe.address(); probe.close(() => resolve(port)); }); });
+  const hook = `import { registerHooks } from 'node:module'; registerHooks({ load(url, context, next) { const r = next(url, context); return url.endsWith('/desktop/core.mjs') ? { ...r, source: String(r.source).replace('export const PORT = 8798;', 'export const PORT = ${port};') } : r; } });`;
+  const env = { ...process.env, PATH: `${bin}:/usr/bin:/bin`, HOME: home, BEEDAZZLE_DATA_DIR: data, FAKE_AGENT_LOG: launches };
+  delete env.CODEX_HOME;
+  let child, errors = '';
+  const messages = [], waiters = [];
+  const wait = (predicate) => {
+    const seen = messages.find(predicate); if (seen) return Promise.resolve(seen);
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('The companion did not answer. ' + errors.slice(-2000))), 15000);
+      waiters.push({ predicate, resolve: (m) => { clearTimeout(timer); resolve(m); } });
+    });
+  };
+  const send = (m) => child.stdin.write(JSON.stringify(m) + '\n');
+  async function start() {
+    messages.length = 0;
+    child = spawn(process.execPath, ['--import', 'data:text/javascript,' + encodeURIComponent(hook), fileURLToPath(new URL('../desktop/companion.mjs', import.meta.url))], { env, stdio: ['pipe', 'pipe', 'pipe'] });
+    child.stderr.on('data', (d) => { errors += d; });
+    readline.createInterface({ input: child.stdout }).on('line', (line) => {
+      const m = JSON.parse(line); messages.push(m);
+      if (m.type === 'host') send({ type: 'host-result', id: m.id, result: m.name === 'inventory' ? { apps: [] } : { ok: true } });
+      for (let i = waiters.length - 1; i >= 0; i--) if (waiters[i].predicate(m)) waiters.splice(i, 1)[0].resolve(m);
+    });
+    assert.equal((await wait((m) => m.type === 'listening')).port, port);
+    await wait((m) => m.type === 'status' && m.agents.length === 2);
+  }
+  async function stop() {
+    if (child && child.exitCode === null) { const exited = new Promise((resolve) => child.once('exit', resolve)); child.stdin.end(); await exited; }
+  }
+  const extension = 'a'.repeat(32);
+  let token;
+  const ext = async (route, body) => {
+    const response = await fetch(`http://127.0.0.1:${port}${route}`, { method: body === undefined ? 'GET' : 'POST', headers: { 'content-type': 'application/json', 'x-beedazzle': '1', 'x-beedazzle-extension': extension, ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
+    return { status: response.status, ...(await response.json()) };
+  };
+  const agentsOf = async () => Object.fromEntries((await ext('/ext/poll')).agents.map((a) => [a.name, a]));
+  const launched = async (count) => {
+    for (let i = 0; i < 200; i++) {
+      const lines = (await fs.readFile(launches, 'utf8').catch(() => '')).trim().split('\n').filter(Boolean);
+      if (lines.length >= count) return JSON.parse(lines[count - 1]);
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    throw new Error('The agent was not launched. ' + errors.slice(-2000));
+  };
+  // Sends a request as the panel does, and waits for the reply and for the companion to be free again.
+  const chat = async (n, extra = {}) => {
+    const from = messages.length;
+    assert.equal((await ext('/ext/chat', { text: 'Make the links blue', tab_id: 7, url: 'https://example.com/page', title: 'Example page', ...extra })).ok, true);
+    const launch = await launched(n);
+    const reply = await wait((m) => m.type === 'reply' && messages.indexOf(m) >= from);
+    assert.deepEqual([reply.text, reply.error], ['Done.', false]);
+    await wait((m) => m.type === 'status' && !m.busy && messages.indexOf(m) > messages.indexOf(reply));
+    return launch;
+  };
+  try {
+    await start();
+    const pair = await ext('/pair/start', {});
+    send({ type: 'approve-pair', id: pair.id }); await wait((m) => m.type === 'paired');
+    token = (await ext('/pair/poll', { id: pair.id })).token;
+
+    // Every agent's models, each on its best one at High.
+    let agents = await agentsOf();
+    assert.deepEqual(agents.claude.models.map((m) => m.id), ['opus', 'sonnet', 'haiku']);
+    assert.equal(agents.claude.label, 'Claude Code');
+    assert.deepEqual(agents.codex.models.map((m) => m.id), ['gpt-test-large', 'gpt-test-mini']);
+    assert.deepEqual(agents.codex.models[0], { id: 'gpt-test-large', label: 'GPT-Test-Large', efforts: ['Low', 'Medium', 'High', 'Extra high'].map((label) => ({ id: label === 'Extra high' ? 'xhigh' : label.toLowerCase(), label })) });
+    assert.deepEqual(agents.claude.models[2].efforts, []);
+    assert.deepEqual([agents.claude.ready, agents.claude.model, agents.claude.effort], [true, 'opus', 'high']);
+    assert.deepEqual([agents.codex.ready, agents.codex.model, agents.codex.effort], [true, 'gpt-test-large', 'high']);
+
+    // Picks are checked against the list, in plain words.
+    const refused = async (body, error) => { const r = await ext('/ext/agent', body); assert.equal(r.status, 400); assert.match(r.error, error); };
+    await refused({ name: 'codex', model: 'gpt-unknown' }, /^Codex can’t use that model\. Choose one from the list\.$/);
+    await refused({ name: 'codex', model: 'gpt-hidden' }, /can’t use that model/);
+    await refused({ name: 'codex', effort: 'turbo' }, /^That isn’t a thinking level\./);
+    await refused({ name: 'codex', effort: 'toString' }, /^That isn’t a thinking level\./);
+    await refused({ name: 'codex', model: 'gpt-test-mini', effort: 'xhigh' }, /^GPT-Test-Mini can’t think at the Extra high level\./);
+    await refused({ name: 'claude', model: 'haiku', effort: 'low' }, /^Haiku 5\.5 has no thinking levels/);
+    await refused({ name: 'gemini', model: 'opus' }, /isn’t signed in/);
+
+    // A model without High settles on the nearest level below it.
+    assert.deepEqual(await ext('/ext/agent', { name: 'codex', model: 'gpt-test-mini' }), { status: 200, ok: true, agent: 'codex', model: 'gpt-test-mini', effort: 'medium' });
+    assert.deepEqual(await ext('/ext/agent', { name: 'codex', model: 'gpt-test-large', effort: 'xhigh' }), { status: 200, ok: true, agent: 'codex', model: 'gpt-test-large', effort: 'xhigh' });
+    assert.equal((await ext('/ext/agent', { name: 'claude', model: 'opus' })).effort, 'high');
+    assert.deepEqual(await ext('/ext/agent', { name: 'claude', effort: 'max' }), { status: 200, ok: true, agent: 'claude', model: 'opus', effort: 'max' });
+    agents = await agentsOf();
+    assert.deepEqual([agents.claude.model, agents.claude.effort, agents.codex.model, agents.codex.effort], ['opus', 'max', 'gpt-test-large', 'xhigh']);
+    const idle = await ext('/ext/poll');
+    assert.deepEqual([idle.agent, idle.busy, idle.browserBusy], ['claude', false, false]);
+
+    // A request from the extension runs the picked agent with its model and level.
+    let launch = await chat(1);
+    assert.equal(launch.name, 'claude');
+    assert.equal(launch.args[launch.args.indexOf('--model') + 1], 'opus');
+    assert.equal(launch.args[launch.args.indexOf('--effort') + 1], 'max');
+    await ext('/ext/agent', { name: 'codex' });
+    launch = await chat(2);
+    assert.equal(launch.name, 'codex');
+    assert.equal(launch.args[launch.args.indexOf('--model') + 1], 'gpt-test-large');
+    assert(launch.args.includes('model_reasoning_effort="xhigh"'));
+
+    // The choices survive a restart; there is no "Default" model to pick any more.
+    await stop(); await start();
+    agents = await agentsOf();
+    assert.deepEqual([agents.claude.model, agents.claude.effort, agents.codex.model, agents.codex.effort], ['opus', 'max', 'gpt-test-large', 'xhigh']);
+    await refused({ name: 'codex', model: '' }, /can’t use that model/);
+    await ext('/ext/agent', { name: 'codex', model: 'gpt-test-mini' });
+    launch = await chat(3);
+    assert.equal(launch.args[launch.args.indexOf('--model') + 1], 'gpt-test-mini');
+    assert(launch.args.includes('model_reasoning_effort="medium"'));
+
+    // Each of the panel's chats remembers its own requests, and a chat opened again after a restart
+    // brings what was said in it (only well-formed pairs).
+    const recent = (input) => JSON.parse(input.match(/^Recent requests and replies: (.*)$/m)[1]);
+    launch = await chat(4, { chat: 'chat-one' });
+    assert.deepEqual(recent(launch.input), []);
+    assert.doesNotMatch(launch.input, /chat-one|"memory"/);
+    launch = await chat(5, { chat: 'chat-one' });
+    assert.deepEqual(recent(launch.input), [{ request: 'Make the links blue', reply: 'Done.' }]);
+    launch = await chat(6, { chat: 'chat-two', earlier: [{ request: 'Hide the banner', reply: 'Hidden.' }, { request: 5, reply: 'Not a request' }, null] });
+    assert.deepEqual(recent(launch.input), [{ request: 'Hide the banner', reply: 'Hidden.' }]);
+    launch = await chat(7, { chat: 'chat-one', earlier: [{ request: 'Something else', reply: 'Ignored: the app remembers this chat.' }] });
+    assert.equal(recent(launch.input).length, 2);
+    // Not an id: the tab's own memory, which has the one request sent without a chat since the restart.
+    launch = await chat(8, { chat: '../not an id' });
+    assert.equal(recent(launch.input).length, 1);
+  } finally {
+    await stop();
+    await fs.rm(dir, { recursive: true, force: true });
+  }
 });

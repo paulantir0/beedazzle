@@ -40,7 +40,7 @@ main() {
     remove_ours "$desktop_file" "$dest/BeeDazzle"
     remove_ours "${XDG_CONFIG_HOME:-$HOME/.config}/autostart/beedazzle.desktop" "$dest/BeeDazzle"
     if [[ -L "$link" && "$(readlink -- "$link")" == "$dest/BeeDazzle" ]]; then rm -f -- "$link"; fi
-    if [[ -f "$icon" && ! -e "$desktop_file" ]]; then rm -f -- "$icon"; fi
+    if [[ -f "$icon" && ! -e "$desktop_file" ]]; then rm -f -- "$icon"; refresh_icons "$data/icons/hicolor"; fi
     echo "Removed BeeDazzle from $dest. Your settings and connections are still in ${XDG_DATA_HOME:-$HOME/.local/share}/beedazzle; delete that folder too if you want them gone."
     if compgen -G "$parent/BeeDazzle-backup-*" >/dev/null; then echo "Copies kept by earlier updates are still in $parent (BeeDazzle-backup-*)."; fi
     return 0
@@ -68,8 +68,14 @@ main() {
   BEEDAZZLE_INSTALL_STAGE="$(mktemp -d "$parent/.beedazzle-install.XXXXXX")"
   tar -xzf "$archive" -C "$BEEDAZZLE_INSTALL_STAGE" --no-same-owner --no-same-permissions
   local app="$BEEDAZZLE_INSTALL_STAGE/BeeDazzle"
-  [[ "$(tr -d '\r\n' < "$app/VERSION")" == "$version" && -f "$app/desktop/host/host.mjs" && -x "$app/BeeDazzle" ]] || { echo 'The archive does not contain the expected BeeDazzle version.' >&2; return 1; }
-  "$app/node" -e 'process.exit(0)' >/dev/null 2>&1 || { echo 'The bundled Node.js does not run here. BeeDazzle needs glibc 2.28 or later (Ubuntu 20.04, Debian 10, Fedora 29 or newer).' >&2; return 1; }
+  [[ "$(tr -d '\r\n' < "$app/VERSION")" == "$version" && -f "$app/desktop/host/host.mjs" && -f "$app/resources/app/package.json" && -x "$app/BeeDazzle" && -x "$app/beedazzle" ]] || { echo 'The archive does not contain the expected BeeDazzle version.' >&2; return 1; }
+  # The bundled Electron, run as plain Node (no window): it fails here when libraries it needs are missing.
+  local err
+  if ! err="$(ELECTRON_RUN_AS_NODE=1 "$app/beedazzle" -e 'process.exit(0)' </dev/null 2>&1 >/dev/null)"; then
+    echo 'BeeDazzle does not run on this system. It needs a desktop Linux with GTK 3, NSS and ALSA libraries (glibc 2.28 or later).' >&2
+    [[ -z "$err" ]] || printf '%s\n' "${err%%$'\n'*}" >&2
+    return 1
+  fi
 
   if [[ -e "$dest" ]]; then
     stop_running "$dest"
@@ -79,11 +85,14 @@ main() {
   mv -- "$app" "$dest"
 
   # Menu entry, icon and the `beedazzle` command. Readable by others like any menu entry.
+  # StartupWMClass is the window class Electron takes from desktopName (beedazzle.desktop), so the
+  # dock groups the window under this entry and its icon.
   umask 022
   mkdir -p "$(dirname "$desktop_file")" "$(dirname "$icon")"
-  cp -- "$dest/beedazzle.png" "$icon"
+  install -m 644 -- "$dest/beedazzle.png" "$icon"
+  refresh_icons "$data/icons/hicolor"
   printf '%s\n' '[Desktop Entry]' 'Type=Application' 'Name=BeeDazzle' 'Comment=Change any website or app by asking' \
-    "Exec=\"$dest/BeeDazzle\"" 'Icon=beedazzle' 'Terminal=false' 'StartupNotify=false' 'Categories=Utility;' > "$desktop_file.tmp"
+    "Exec=\"$dest/BeeDazzle\"" 'Icon=beedazzle' 'Terminal=false' 'StartupNotify=false' 'StartupWMClass=beedazzle' 'Categories=Utility;' > "$desktop_file.tmp"
   mv -- "$desktop_file.tmp" "$desktop_file"
   if [[ ! -e "$link" || -L "$link" ]]; then
     mkdir -p "$(dirname "$link")"
@@ -96,7 +105,7 @@ main() {
   case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) echo "Tip: add ~/.local/bin to your PATH to start it with the beedazzle command." ;; esac
   if [[ "$launch" == true ]]; then
     if ! { command -v setsid >/dev/null 2>&1 && setsid -f "$dest/BeeDazzle" </dev/null >/dev/null 2>&1; }; then nohup "$dest/BeeDazzle" </dev/null >/dev/null 2>&1 & fi
-    echo 'BeeDazzle is starting; its window opens in your browser.'
+    echo 'BeeDazzle is starting.'
   fi
 }
 
@@ -105,6 +114,16 @@ is_ours() { [[ -d "$1" && -f "$1/VERSION" && -f "$1/desktop/companion.mjs" ]]; }
 
 # Removes a .desktop file only when it starts our launcher.
 remove_ours() { if [[ -f "$1" ]] && grep -qF "Exec=\"$2\"" "$1"; then rm -f -- "$1"; fi; }
+# The dock and menus look icons up in the theme's icon-theme.cache, if there is one, and GTK trusts
+# it as long as it isn't older than the theme folder. An older cache made by another installer
+# doesn't list ours, and copying a file into an existing subfolder leaves the theme folder's time
+# alone, so BeeDazzle would show a generic icon. Touching the folder makes GTK ignore a stale cache;
+# rebuilding it (where the tool is installed) puts ours in.
+refresh_icons() {
+  [[ -d "$1" ]] || return 0
+  touch -- "$1" 2>/dev/null || true
+  if [[ -f "$1/icon-theme.cache" ]] && command -v gtk-update-icon-cache >/dev/null 2>&1; then gtk-update-icon-cache -q -f -t -- "$1" 2>/dev/null || true; fi
+}
 
 fetch() {
   if command -v curl >/dev/null 2>&1; then curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' "$1" -o "$2"
@@ -117,14 +136,16 @@ checksum() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | awk 
 # One "key": "value" line of the manifest (the stage script writes one field per line).
 field() { sed -n "s/^  \"$1\": \"\\([^\"]*\\)\",\\{0,1\\}\$/\\1/p" "$2" | head -n 1; }
 
-# Processes running this copy's node. BeeDazzle never force-quits: it asks the copy to stop.
-# An agent app's MCP proxy (node desktop/mcp-stdio.mjs, started by Claude Desktop, Cursor…) does
-# not count: Linux lets the folder move under it, and it reconnects to the new copy.
+# Processes running this copy's beedazzle (the app, its Electron helpers and the companion), or the
+# node of an older copy being updated. BeeDazzle never force-quits: it asks the copy to stop.
+# An agent app's MCP proxy (beedazzle or node running desktop/mcp-stdio.mjs, started by Claude
+# Desktop, Cursor…) does not count: Linux lets the folder move under it, and it reconnects to the new copy.
 running_pids() {
-  local exe pid args
+  local exe pid args target
   for exe in /proc/[0-9]*/exe; do
     pid="${exe#/proc/}"; pid="${pid%/exe}"
-    [[ "$(readlink -- "$exe" 2>/dev/null)" == "$1/node" ]] || continue
+    target="$(readlink -- "$exe" 2>/dev/null)" || continue
+    [[ "$target" == "$1/beedazzle" || "$target" == "$1/node" ]] || continue
     args=(); mapfile -d '' -t args 2>/dev/null < "/proc/$pid/cmdline" || true
     [[ "${args[1]:-}" == "$1/desktop/mcp-stdio.mjs" ]] && continue
     echo "$pid"

@@ -10,92 +10,146 @@
 <script type="module" src="/app.js"></script>
 </head>
 <body>
-<main id="app" hidden>
-  <header class="top">
-    <img src="/icon.png" alt="" width="52" height="52">
-    <div><h1>BeeDazzle</h1><p class="muted">Your apps. Your interface.</p></div>
-    <span id="status" class="pill" role="status"></span>
-  </header>
-
-  <div id="error" class="banner" role="alert" hidden><span id="error-text"></span> <button id="error-dismiss" class="link">Dismiss</button> <button id="restart" class="link" hidden>Restart companion</button></div>
-
-  <section id="pairing" class="card honey" hidden aria-labelledby="pairing-title">
-    <h2 id="pairing-title">Connect your browser</h2>
-    <p class="code" id="pair-code"></p>
-    <p class="small">Allow it only if this matches the code in your BeeDazzle extension.</p>
-    <div class="row"><button id="pair-allow" class="primary">Allow this browser</button><button id="pair-deny">Not now</button></div>
-  </section>
-
-  <section class="card" aria-labelledby="agent-title">
-    <div class="row spread"><h2 id="agent-title">Your agent</h2><button id="agents-refresh" class="link">Refresh agents</button></div>
-    <label class="field">Agent for requests made here and from Chrome
-      <select id="agent"></select>
+<div id="app" class="frame" hidden>
+  <aside class="side">
+    <div class="brand"><img src="/icon.png" alt="" width="22" height="22"><span>BeeDazzle</span></div>
+    <label class="find">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.75" cy="8.75" r="5.25"/><path d="m12.75 12.75 3.75 3.75"/></svg>
+      <input id="find" type="search" placeholder="Find an app" aria-label="Find an app" autocomplete="off" spellcheck="false">
+      <kbd>Ctrl K</kbd>
     </label>
-    <p id="agent-hint" class="small muted" hidden>Sign in to Codex with ChatGPT or to Claude Code with your Claude subscription, then click Refresh agents. BeeDazzle uses your subscription, never an API key, and has no time limit: use Stop whenever you need.</p>
-  </section>
+    <nav id="apps" class="apps" aria-label="Apps"></nav>
+    <div id="side-foot" class="side-foot glide">
+      <button id="another" class="row" type="button">
+        <span class="row-icon"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11"/></svg></span><span class="name">Another app</span>
+      </button>
+      <button id="open-settings" class="row" type="button">
+        <span class="row-icon"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="2.5"/><path d="M10 2.75v2M10 15.25v2M2.75 10h2M15.25 10h2M4.87 4.87l1.42 1.42M13.71 13.71l1.42 1.42M4.87 15.13l1.42-1.42M13.71 6.29l1.42-1.42"/></svg></span><span class="name">Settings</span>
+        <i id="settings-dot" class="attention" hidden></i>
+      </button>
+    </div>
+  </aside>
 
-  <section class="card" aria-labelledby="apps-title">
-    <h2 id="apps-title">Discord &amp; Notion</h2>
-    <div class="tabs" role="tablist" aria-label="App">
-      <button role="tab" id="tab-discord" data-app="discord" aria-selected="true">Discord</button>
-      <button role="tab" id="tab-notion" data-app="notion" aria-selected="false">Notion</button>
-    </div>
-    <div class="app-state">
-      <div class="row"><i id="app-dot" class="dot"></i><strong id="app-title"></strong><span id="app-changes" class="small muted push"></span></div>
-      <p id="app-message" class="muted"></p>
-      <p id="app-enable-note" class="small" hidden></p>
-      <div class="row" id="app-actions"></div>
-    </div>
-    <div id="composer" class="composer">
-      <label class="field">What do you want to change?
-        <textarea id="prompt" rows="4" maxlength="8000" placeholder=""></textarea>
-      </label>
-      <div id="files" class="files"></div>
-      <div class="row">
-        <label class="button-like"><input id="file-input" type="file" multiple hidden>Attach files</label>
-        <span class="small muted">Up to 6 files, 10 MB each. You can also drop files here.</span>
+  <main class="pane">
+    <div id="pairing" class="pairing" role="alertdialog" aria-labelledby="pair-title" aria-describedby="pair-text" hidden>
+      <div>
+        <strong id="pair-title">Chrome wants to connect</strong>
+        <p id="pair-text">Allow it only if the BeeDazzle extension shows <span id="pair-code" class="pair-code"></span></p>
       </div>
-      <p id="progress" class="small muted" hidden></p>
-      <div class="row">
-        <button id="ask" class="primary">Change Discord</button>
-        <button id="stop" hidden>Stop</button>
-        <span class="push"></span>
-        <button id="undo">Undo</button>
-        <button id="reset">Restore original</button>
-      </div>
-      <div id="reply" class="reply" hidden></div>
+      <button id="pair-deny" class="button" type="button">Not now</button>
+      <button id="pair-allow" class="button primary" type="button">Allow Chrome</button>
     </div>
-  </section>
+    <div id="error" class="banner" role="alert" hidden>
+      <span id="error-text"></span>
+      <button id="restart" class="button" type="button" hidden>Restart</button>
+      <button id="error-dismiss" class="icon-button" type="button" aria-label="Dismiss">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 6 8 8M14 6l-8 8"/></svg>
+      </button>
+    </div>
 
-  <section class="card" aria-labelledby="browser-title">
-    <div class="row spread"><h2 id="browser-title">Websites in Chrome</h2><span id="browser-state" class="small"></span></div>
-    <ol class="steps">
-      <li>Open <button id="open-extensions" class="link">chrome://extensions</button> in Chrome and turn on <strong>Developer mode</strong>.</li>
-      <li>Click <strong>Load unpacked</strong> and choose the <button id="open-extension-folder" class="link">BeeDazzle extension folder</button>. Keep BeeDazzle where it is installed so the folder stays put.</li>
-      <li>Click the bee in Chrome, then <strong>Connect to my agent</strong>, and allow the code here.</li>
-    </ol>
-    <p class="small muted">Folder: <code id="extension-dir"></code> · <button id="setup-guide" class="link">Setup guide ↗</button></p>
-  </section>
+    <section id="chat" class="chat" aria-labelledby="head-name">
+      <header class="head">
+        <span id="head-icon" class="app-icon" aria-hidden="true"></span>
+        <h1 id="head-name"></h1>
+        <p id="head-note" class="head-note"></p>
+        <div id="head-actions" class="head-actions"></div>
+        <div id="app-menu" class="menu glide" role="menu" popover></div>
+      </header>
+      <div id="thread" class="thread" role="log" aria-live="polite" aria-label="Conversation"></div>
+      <form id="composer" class="composer" novalidate>
+        <div id="model-menu" class="menu model-menu glide" role="menu" aria-label="Agent and model" hidden></div>
+        <div id="dictate-card" class="dictate-card" role="dialog" aria-labelledby="dictate-title" hidden>
+          <strong id="dictate-title">Dictate with your voice</strong>
+          <p id="dictate-text"></p>
+          <div class="card-actions" id="dictate-actions"></div>
+        </div>
+        <div class="composer-box">
+          <div id="files" class="files"></div>
+          <textarea id="prompt" rows="1" maxlength="8000" aria-label="What should change"></textarea>
+          <div class="tools">
+            <label class="tool" title="Attach files">
+              <input id="file-input" type="file" multiple hidden>
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11"/></svg>
+              <span class="sr">Attach files</span>
+            </label>
+            <button id="model" class="model-trigger" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="model-menu">
+              <span id="model-label"></span>
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 8 4 4 4-4"/></svg>
+            </button>
+            <div id="effort" class="effort" role="radiogroup" aria-label="Thinking" title="How long the agent thinks" hidden>
+              <svg class="think" viewBox="0 0 20 20" aria-hidden="true"><path d="M7.75 14.25h4.5M8.5 16.75h3M10 3.25a4.75 4.75 0 0 0-2.9 8.5c.55.45.9 1.1.9 1.8v.2h4v-.2c0-.7.35-1.35.9-1.8a4.75 4.75 0 0 0-2.9-8.5Z"/></svg>
+              <span id="effort-bars" class="effort-bars"></span>
+              <span id="effort-label" class="effort-label" aria-hidden="true"></span>
+            </div>
+            <span id="composer-note" class="composer-note" role="status"></span>
+            <button id="dictate" class="tool" type="button" aria-label="Start dictation" aria-pressed="false">
+              <svg class="mic" viewBox="0 0 20 20" aria-hidden="true"><rect x="7.5" y="2.75" width="5" height="9" rx="2.5"/><path d="M15 9.5a5 5 0 0 1-10 0M10 14.5v2.75"/></svg>
+              <span class="bars" aria-hidden="true"><i></i><i></i><i></i></span>
+            </button>
+            <button id="stop" class="send stop" type="button" aria-label="Stop" hidden>
+              <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="6" y="6" width="8" height="8" rx="1.5"/></svg>
+            </button>
+            <button id="send" class="send" type="submit" aria-label="Send">
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 15.5v-11M5 9.5l5-5 5 5"/></svg>
+            </button>
+          </div>
+        </div>
+      </form>
+    </section>
 
-  <section class="card" aria-labelledby="connect-title">
-    <h2 id="connect-title">Connect any agent</h2>
-    <p class="muted">Give an MCP client on this computer its own connection to your Discord and Notion. It works from that agent’s own chat; keep BeeDazzle running.</p>
-    <form id="connect-form" class="row">
-      <input id="connect-name" type="text" maxlength="80" value="My agent" aria-label="Agent name">
-      <button class="primary" type="submit">Create &amp; copy setup</button>
-    </form>
-    <div id="export" class="row" hidden><button id="copy-config">Copy MCP JSON</button><button id="copy-http">Copy HTTP credentials</button></div>
-    <p id="copy-status" class="small muted" role="status"></p>
-    <p id="activity" class="small" hidden></p>
-    <details id="connections" hidden><summary id="connections-title"></summary><ul id="connections-list" class="list"></ul></details>
-  </section>
+    <section id="settings" class="settings" aria-labelledby="settings-title" hidden>
+      <div class="settings-inner">
+        <h1 id="settings-title">Settings</h1>
 
-  <footer class="card plain">
-    <label class="switch"><input id="autostart" type="checkbox"> Open BeeDazzle when I log in</label>
-    <p class="small muted">You can close this window. BeeDazzle keeps running to restore your saved changes and answer requests; open it again from your apps menu.</p>
-    <div class="row"><button id="quit">Quit BeeDazzle</button><span id="about" class="small muted push"></span></div>
-  </footer>
-</main>
-<main id="gate" class="gate" hidden><img src="/icon.png" alt="" width="64" height="64"><h1>BeeDazzle</h1><p id="gate-text">Connecting…</p></main>
+        <section class="setting" aria-labelledby="account-title">
+          <h2 id="account-title">Account</h2>
+          <div class="setting-row">
+            <p id="account-state" class="state-line"></p>
+            <div id="account-actions" class="card-actions"></div>
+          </div>
+          <p class="fine">Dictation runs through your BeeDazzle account. Your apps, changes and chats stay on this computer.</p>
+        </section>
+
+        <section class="setting" aria-labelledby="ext-title">
+          <h2 id="ext-title">Chrome extension</h2>
+          <p id="ext-state" class="state-line"></p>
+          <ol id="ext-steps" class="steps">
+            <li>Open <button id="open-extensions" class="link" type="button">chrome://extensions</button> and turn on Developer mode.</li>
+            <li>Click Load unpacked and choose the <button id="open-extension-folder" class="link" type="button">BeeDazzle extension folder</button>.</li>
+            <li>Click the bee in Chrome, then Connect to my agent, and allow the code here.</li>
+          </ol>
+          <p class="fine">Folder: <code id="extension-dir"></code></p>
+        </section>
+
+        <section class="setting" aria-labelledby="agents-title">
+          <div class="setting-head"><h2 id="agents-title">Agents</h2><button id="agents-refresh" class="button small" type="button">Check again</button></div>
+          <p class="fine">BeeDazzle runs the agent you already use, with your own subscription. No API key.</p>
+          <ul id="agent-list" class="rows"></ul>
+        </section>
+
+        <section class="setting" aria-labelledby="connect-title">
+          <h2 id="connect-title">Connect another agent</h2>
+          <p class="fine">Give an MCP client on this computer its own connection, so it can change your apps from its own chat while BeeDazzle runs.</p>
+          <form id="connect-form" class="inline-form">
+            <input id="connect-name" class="field" type="text" maxlength="80" value="My agent" aria-label="Agent name">
+            <button class="button primary" type="submit">Create and copy setup</button>
+          </form>
+          <div id="export" class="inline-form" hidden><button id="copy-config" class="button" type="button">Copy MCP JSON</button><button id="copy-http" class="button" type="button">Copy HTTP credentials</button></div>
+          <p id="copy-status" class="fine" role="status"></p>
+          <p id="activity" class="fine" hidden></p>
+          <ul id="connections-list" class="rows"></ul>
+        </section>
+
+        <section class="setting" aria-labelledby="app-title">
+          <h2 id="app-title">BeeDazzle</h2>
+          <label class="switch"><input id="autostart" type="checkbox" role="switch"><span class="track" aria-hidden="true"></span>Open BeeDazzle when I log in</label>
+          <p class="fine">Closing this window keeps BeeDazzle running, so your changes come back whenever an app reopens.</p>
+          <div class="inline-form"><button id="quit" class="button" type="button">Quit BeeDazzle</button><span id="about" class="fine"></span></div>
+        </section>
+      </div>
+    </section>
+  </main>
+</div>
+<main id="gate" class="gate" hidden><img src="/icon.png" alt="" width="56" height="56"><h1>BeeDazzle</h1><p id="gate-text">Connecting…</p></main>
 </body>
 </html>

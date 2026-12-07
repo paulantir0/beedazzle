@@ -15,7 +15,9 @@ docs/API.md is the contract between the parts; docs/SECURITY.md is the security 
 - `extension/`: background.js (connection to the cloud or the local bridge, runs agent tools,
   keybind menu), actions.js (tab, page and mod operations), cdp.js (DevTools protocol: real input,
   screenshots, network/console capture), page-tools.js (functions injected into pages; each must be
-  self-contained), palette.js (the Ctrl+Shift+K menu), sidepanel.* (chat, mod list, settings),
+  self-contained), palette.js (the Ctrl+Shift+K menu), quickpanel.* (the side panel: one chat about the current site, an agent picker for the
+  app's Claude Code/Codex, the site's changes behind the site name, and dictation through dictate.js; mic.html asks
+  for the microphone once, since the side panel can't), sidepanel.* (the older full panel, now "Advanced settings"),
   agent.js (the prompt, tools and Claude loop for API mode), providers.js (API mode with the user's own key: Anthropic,
   and OpenAI, Google Gemini and OpenRouter through one Chat Completions loop), shared.js (mod storage and user-script
   registration).
@@ -40,14 +42,15 @@ docs/API.md is the contract between the parts; docs/SECURITY.md is the security 
   each file in web/src/components/examples/mocks is one before/after card of a site (the contract is in
   examples/README.md; /lab/examples in the demo build shows every mock at full size); the rows draw their mocks only
   near the screen, pause off screen, move only by transforms, and can be dragged. /docs (web/src/pages/Docs.tsx) is
-  the public setup guide. The bee crew (captain, flag, bow, headphones, lookout: 12x6 sprite sheets rendered from the
-  3D bee by scripts/bees/) is in web/public/crew, used by components/Clawd.tsx; the extension carries two in
-  extension/crew. Preserve the archived square bee and its attribution in web/src/assets/beedazzle/BEE-MODEL.md.
+  the public setup guide. The bee-cat is the only mascot: small ones are components/BeeCat.tsx (web/public/brand/cat-bee.png),
+  extension/icons/cat-bee.png (panel, palette, setup pages, the app window's working sign) and the extension icons; the
+  old bee crew sprites are gone. Preserve the archived square bee and its attribution in web/src/assets/beedazzle/BEE-MODEL.md.
   scripts/bees/make_bee.py generates the earlier rounded mascot, not the archived square model.
 - `scripts/pack-extension.mjs`: zips extension/ for the site's download (web's prebuild runs it).
 - The mark is her yellow rounded square with a black "B" (a hand-tuned cut for 16px).
   web/src/components/Brand.tsx draws it; extension/icons/icon.svg and icon-small.svg, web/public/brand/ and
-  store/art.html hold copies. `bash scripts/render-icons.sh` re-renders the extension's PNG icons.
+  store/art.html hold copies. The extension's own icons are the bee-cat instead (toolbar, side panel, setup page):
+  `bash scripts/render-icons.sh` renders them, cat-bee.png and the website's brand images from desktop/assets/CatBee.png.
 - `desktop/`: the BeeDazzle app (Diana's macOS companion; she owns the Mac side). `companion.mjs` and the other `*.mjs`
   are shared by every OS (local MCP on 127.0.0.1:8798, extension pairing, Codex/Claude Code runs, installed Discord/Notion
   over CDP with listener ownership checks in cdp.mjs, listeners.mjs and listeners-windows.mjs); `*.swift` is the Mac shell. On Linux and
@@ -55,7 +58,12 @@ docs/API.md is the contract between the parts; docs/SECURITY.md is the security 
   `linux.mjs`/`windows.mjs`, and serves its window as a local page in `host/ui/`, opened as a Chrome/Edge app window).
   host/PLATFORMS.md is the adapter contract. Data folder: desktop/paths.mjs. Never force-quit an app: SIGTERM or
   `taskkill` without /F only. Builds: `npm run build:macos|build:linux|build:windows`, then `scripts/stage-<os>-download.mjs`;
-  installers are web/public/install-{macos.sh,linux.sh,windows.ps1}; `scripts/smoke-desktop.mjs` checks an installed copy.
+  Linux and Windows bundle the pinned official Electron 45.6.1 (zip and binary SHA-256s in the build scripts, cached in
+  dist/cache) with resources/app/main.mjs importing host.mjs: Linux's `beedazzle` is Electron's binary, unchanged, behind the
+  `BeeDazzle` sh launcher (adds --no-sandbox only where Chromium's sandbox can't start); Windows' BeeDazzle.exe is electron.exe
+  with our icon and version info set by resedit (pinned devDependency, so `npm ci` first). Anything that runs the bundled
+  binary as Node needs ELECTRON_RUN_AS_NODE=1. Installers are web/public/install-{macos.sh,linux.sh,windows.ps1};
+  `scripts/smoke-desktop.mjs <app>` checks an installed copy (on Linux under xvfb-run when there is no display).
   Linux/Windows run on the same companion version (`scripts/companion-version.mjs` reads it from companion.mjs).
 - `launcher/beedazzle-launcher.mjs`: one dependency-free file people run on their computer (`npm run launcher`, served at
   /download/ by web's prebuild). It listens with wait_for_message and starts their agent CLI headless for each message

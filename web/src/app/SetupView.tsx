@@ -3,7 +3,7 @@
 
 import { useState, type ReactNode } from 'react'
 import { api, MCP_URL, type SetupState } from '../api'
-import { Clawd, type ClawdAnim, type ClawdSheet } from '../components/Clawd'
+import { BeeCat, type BeeCatMood } from '../components/BeeCat'
 import { CopyButton } from '../components/CopyButton'
 import { Icon } from '../components/Icon'
 import { EXTENSION_ZIP } from '../lib/links'
@@ -39,9 +39,9 @@ export function SetupView() {
       <div className="page setup">
         <div className="setup-intro">
           {s && current === null ? (
-            <Crew sheet="captain" anim="cheer" />
+            <Crew mood="cheer" />
           ) : (
-            <Crew sheet={current === 'agent' && promptMade ? 'headphones' : 'lookout'} anim={current === 'agent' && promptMade ? 'wave' : 'look'} />
+            <Crew mood={current === 'agent' && promptMade ? 'wave' : 'look'} />
           )}
           <div>
             <h2 className="setup-title">{!s ? 'Checking your setup…' : current === null ? 'Setup complete' : 'Set up BeeDazzle'}</h2>
@@ -174,10 +174,10 @@ export function SetupView() {
   )
 }
 
-function Crew({ sheet, anim }: { sheet: ClawdSheet; anim: ClawdAnim }) {
+function Crew({ mood }: { mood: BeeCatMood }) {
   return (
     <span className="setup-crew">
-      <Clawd sheet={sheet} anim={anim} size={72} />
+      <BeeCat mood={mood} size={72} />
     </span>
   )
 }
