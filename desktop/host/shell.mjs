@@ -73,7 +73,7 @@ export const appOf = target => target === CHROME_APP ? WEB : typeof target === '
 const QUIT = '{"type":"quit"}\n';
 
 export function initialState(adapter) {
-  return { os: adapter.label, companion: 'starting', error: '', version: '', agents: [], selectedAgent: 'claude', busy: null,
+  return { os: adapter.label, companion: 'starting', error: '', version: '', agents: [], selectedAgent: 'claude', runs: [],
     browserConnected: false, pairing: null, connections: [], connectionExport: null, externalActivity: '', autostart: false };
 }
 
@@ -99,9 +99,9 @@ export class Shell {
 
   // ---- state for the window ----
   change(patch) {
-    const was = !!this.state.busy;
+    const was = this.state.runs.length > 0;
     Object.assign(this.state, patch); this.publish();
-    if ('busy' in patch && was !== !!this.state.busy) this.activity({ busy: !!this.state.busy });
+    if (was !== this.state.runs.length > 0) this.activity({ busy: !was });
   }
   activity(event) { try { this.onActivity(event); } catch {} }
   publish() {
@@ -117,7 +117,7 @@ export class Shell {
       agents: s.agents.map(({ plan, ...a }) => ({ ...a, label: AGENTS[a.name]?.label || a.name, models: modelChoices(this.modelsOf(a.name)) })),
       selectedAgent: s.selectedAgent, selectedModel: Object.fromEntries(Object.keys(AGENTS).map(n => [n, this.modelOf(n)])),
       selectedEffort: Object.fromEntries(Object.keys(AGENTS).map(n => [n, this.effortOf(n)])),
-      apps: this.apps(), suggestions: this.ideas(), chats: this.chats, busy: s.busy, focus: this.focus,
+      apps: this.apps(), suggestions: this.ideas(), chats: this.chats, runs: s.runs, focus: this.focus,
       pairing: s.pairing ? { id: s.pairing.id, code: s.pairing.code } : null,
       browserConnected: s.browserConnected, extensionDir: this.extensionDir, connections: s.connections, connectionExport: s.connectionExport,
       externalActivity: s.externalActivity, autostart: s.autostart, account: this.account.view(),
@@ -244,9 +244,9 @@ export class Shell {
       const detail = this.stderr.trim().split('\n').slice(-3).join(' ').slice(-600);
       if (recent.length < 3) {
         this.restarts = [...recent, Date.now()];
-        this.change({ companion: 'starting', busy: null, error: `The companion stopped (exit ${code}) and is restarting.${detail ? ' ' + detail : ''}` });
+        this.change({ companion: 'starting', runs: [], error: `The companion stopped (exit ${code}) and is restarting.${detail ? ' ' + detail : ''}` });
         setTimeout(() => { if (!this.stopping) this.startCompanion().catch(e => this.change({ companion: 'stopped', error: e.message })); }, 1000).unref?.();
-      } else this.change({ companion: 'stopped', busy: null, error: `The companion keeps stopping. Quit BeeDazzle and open it again.${detail ? ' ' + detail : ''}` });
+      } else this.change({ companion: 'stopped', runs: [], error: `The companion keeps stopping. Quit BeeDazzle and open it again.${detail ? ' ' + detail : ''}` });
     });
   }
   send(message) {
@@ -268,16 +268,9 @@ export class Shell {
       case 'status': {
         const agents = (Array.isArray(m.agents) ? m.agents : []).filter(a => AGENTS[a?.name]).map(a => ({ name: String(a.name), installed: !!a.installed, ready: !!a.ready, ...(typeof a.plan === 'string' && /^[a-z_]{1,20}$/.test(a.plan) ? { plan: a.plan } : {}) }));
         const plansChanged = agents.some(a => a.plan !== this.state.agents.find(x => x.name === a.name)?.plan);
-        const progress = m.progress && typeof m.progress === 'object' ? m.progress : null;
-        let busy = null;
-        if (m.busy) {
-          const app = (progress && appOf(String(progress.target || ''))) || this.state.busy?.app || [...this.asking.keys()][0] || null;
-          const since = this.state.busy?.app === app && this.state.busy.since ? this.state.busy.since : Date.now() - (Number(progress?.elapsed_seconds) || 0) * 1000;
-          // The companion's text ends in its own elapsed time (" · 9s"); the window shows a clock already.
-          const text = String(progress?.text || this.state.busy?.text || 'Working').replace(/ · \d+(?:m \d+)?s$/, '');
-          busy = { app, text, since, steps: cleanSteps(progress?.steps), ...(this.state.busy?.handoff ? { handoff: this.state.busy.handoff } : {}) };
-        } else if (this.asking.size) busy = this.state.busy; // sent, not started yet
-        Object.assign(this.state, { agents, selectedAgent: AGENTS[m.selectedAgent] ? m.selectedAgent : this.state.selectedAgent, browserConnected: !!m.browserConnected, busy });
+        const runs = this.runsFrom(this.lastRuns = m.runs), was = this.state.runs.length > 0;
+        Object.assign(this.state, { agents, selectedAgent: AGENTS[m.selectedAgent] ? m.selectedAgent : this.state.selectedAgent, browserConnected: !!m.browserConnected, runs });
+        if (was !== runs.length > 0) this.activity({ busy: !was });
         if (plansChanged) this.loadModels().catch(() => {}); // Opus or Sonnet follows the plan
         if (this.state.companion === 'starting') this.state.companion = 'running';
         this.publish();
@@ -307,6 +300,25 @@ export class Shell {
       default: break; // mac-apps, panel-result: Mac-only features
     }
   }
+  // Everything working now, one entry per request: the window lists them so each can be watched and
+  // opened. A request sent from here shows at once, before the companion starts it.
+  runsFrom(list) {
+    const runs = (Array.isArray(list) ? list : []).filter(r => r && typeof r.id === 'string').slice(0, 20).map(r => {
+      const app = appOf(String(r.target || '')), progress = r.progress && typeof r.progress === 'object' ? r.progress : {};
+      const before = this.state.runs.find(x => x.id === r.id), asked = this.asking.get(app);
+      let site = '';
+      if (r.kind === 'browser') { try { site = new URL(String(r.origin)).hostname.replace(/^www\./, ''); } catch {} }
+      return {
+        id: r.id, app, ...(site ? { site } : {}), ...(r.chat && r.kind === 'browser' ? { panel: true } : {}),
+        // The companion's text ends in its own elapsed time (" · 9s"); the window shows a clock already.
+        text: String(progress.text || before?.text || 'Working').replace(/ · \d+(?:m \d+)?s$/, '').slice(0, 200),
+        since: Number(r.started) || before?.since || Date.now(), steps: cleanSteps(progress.steps),
+        ...(before?.handoff || (asked && !r.chat) ? { handoff: before?.handoff || asked.handoff } : {}),
+      };
+    });
+    for (const [app, asked] of this.asking) if (!runs.some(r => r.app === app && !r.panel)) runs.push({ id: `asked:${app}`, app, text: `Starting ${asked.handoff.agent}`, since: asked.since, steps: [], handoff: asked.handoff });
+    return runs;
+  }
   // A request's answer becomes the bee's message, followed by the changes it saved. Answers nobody
   // here asked for (undo, reset, an agent connected from elsewhere) are notes.
   reply(app, text, error, steps) {
@@ -316,7 +328,7 @@ export class Shell {
       const held = this.held.get(app) || []; this.held.delete(app);
       const answer = text || (error ? 'The request stopped.' : 'Done.');
       // What the agent did, kept above its answer so it can be opened later.
-      const work = { role: 'work', seconds: Math.max(0, Math.round((Date.now() - asked.since) / 1000)), handoff: asked.handoff, steps: cleanSteps(steps ?? (this.state.busy?.app === app ? this.state.busy.steps : [])) };
+      const work = { role: 'work', seconds: Math.max(0, Math.round((Date.now() - asked.since) / 1000)), handoff: asked.handoff, steps: cleanSteps(steps ?? (this.state.runs.find(r => r.app === app && !r.panel)?.steps || [])) };
       // A refusal before the agent did anything (not signed in, app closed) needs no trace.
       this.push(app, ...(work.steps.length || !error ? [work] : []), { role: error ? 'error' : 'bee', text: answer }, ...held);
       this.activity({ done: { app, name: app === WEB ? 'Websites in Chrome' : this.apps().find(a => a.id === app)?.name || NAMES[app] || app.replace(/^app:/, ''), text: answer, error: !!error, changes: held.length } });
@@ -324,7 +336,7 @@ export class Shell {
       if (error || app === WEB) this.undoing.delete(app);
       if (text) this.push(app, { role: error ? 'error' : 'note', text });
     }
-    if (!this.asking.size && this.state.busy) this.change({ busy: null });
+    if (this.state.runs.some(r => r.id === `asked:${app}`)) this.change({ runs: this.state.runs.filter(r => r.id !== `asked:${app}`) });
   }
   endAsks(text) { for (const app of [...this.asking.keys()]) this.reply(app, text, true); }
   installedStatus(apps) {
@@ -388,7 +400,8 @@ export class Shell {
     const id = () => { if (typeof body.id !== 'string' || !/^[\w-]{1,80}$/.test(body.id)) throw fail('Unknown item.'); return body.id; };
     switch (body?.type) {
       case 'agents': this.send({ type: 'agents' }); await this.loadModels(); return;
-      case 'cancel': this.send({ type: 'cancel' }); return;
+      // Stops one app's request (body.app), or every request.
+      case 'cancel': this.send({ type: 'cancel', ...(body.app ? { target: targetOf(appOrWeb()) } : {}) }); return;
       case 'refresh-apps': this.send({ type: 'refresh-apps' }); await this.loadApps(true); return;
       case 'select-agent': {
         const agent = AGENTS[body.name];
@@ -486,14 +499,14 @@ export class Shell {
       if (appId !== WEB && !APP_ID.test(appId || '')) throw fail('Choose an app from the list.');
       if (!Array.isArray(uploads) || uploads.length > UPLOAD_COUNT) throw fail(`Attach up to ${UPLOAD_COUNT} files.`);
       const files = uploads.map(u => { const f = this.uploads.get(u); if (!f) throw fail('Attach the file again.'); return f; });
-      if (this.asking.size || this.state.busy) throw fail('Finish or stop the current request first.');
+      if (this.asking.has(appId) || this.state.runs.some(r => r.app === appId && !r.panel)) throw fail('This one is still working. Stop it or wait for it to finish.');
       for (const u of ids) this.sending.add(u);
       const agent = this.state.selectedAgent, model = this.modelOf(agent), effort = this.effortOf(agent);
       this.push(appId, { role: 'you', text: text.trim(), ...(files.length ? { files: files.map(f => f.name) } : {}) });
       const chosen = this.modelsOf(agent).find(m => m.id === model);
       const handoff = { agent: AGENTS[agent]?.label || 'your agent', ...(model && chosen ? { model: chosen.label } : {}), ...(effort ? { effort: EFFORT_LABELS[effort] } : {}), ...(files.length ? { files: files.length } : {}) };
       this.asking.set(appId, { since: Date.now(), handoff });
-      this.change({ busy: { app: appId, text: `Starting ${handoff.agent}`, since: Date.now(), steps: [], handoff }, error: '' });
+      this.change({ runs: this.runsFrom(this.lastRuns), error: '' });
       try {
         const message = { text: text.trim(), files: files.map(f => f.path), agent, ...(model ? { model } : {}), ...(effort ? { effort } : {}) };
         if (appId === WEB) await this.submit({ type: 'ask-browser', ...message });

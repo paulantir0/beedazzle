@@ -30,9 +30,10 @@ const ui = { open: new Set(), busySince: 0, pairCode: null, connecting: false, d
 
 const hostOf = (tab) => (editable(tab) && /^https?:/.test(tab?.url) ? new URL(tab.url).hostname.replace(/^www\./, '') : null);
 const site = () => hostOf(current) || '';
-// The agent works on a request from the chat this site shows (an older app doesn't say whether its
-// request came from the browser).
-const workingHere = () => !!status.busy && status.browserBusy !== false && !!run.chat && run.chat === chatId;
+// The request working in a chat: the app runs each chat's on its own. (An older app reports one
+// request at a time, as busy.)
+const runOf = (id) => (Array.isArray(status.runs) ? status.runs.find((r) => r.chat === id) : status.busy && status.browserBusy !== false && run.chat === id ? { chat: id, started: run.started } : null);
+const workingHere = () => !!chatId && !!runOf(chatId);
 const showError = (e) => { $('error').textContent = e ? String(e.message || e) : ''; };
 const el = (tag, cls, text) => {
   const node = document.createElement(tag);
@@ -133,9 +134,22 @@ function toolGroup(g) {
     const list = el('ul');
     for (const e of g.entries) {
       const li = el('li', e.state || 'done');
-      if (e.state === 'working') li.append(el('span', 'spin'));
-      else li.insertAdjacentHTML('beforeend', e.state === 'error' ? ICON.cross : ICON.check);
-      li.append(el('span', null, e.text));
+      // A step with something to show (what it was given, why it failed) opens to show it.
+      const more = e.error || e.detail, key = `tool:${e.id}`, shown = ui.open.has(key);
+      const row = el(more ? 'button' : 'div', 'step');
+      if (more) {
+        row.type = 'button';
+        row.setAttribute('aria-expanded', String(shown));
+        row.addEventListener('click', () => { ui.open.has(key) ? ui.open.delete(key) : ui.open.add(key); renderThread(true); });
+      }
+      if (e.state === 'working') row.append(el('span', 'spin'));
+      else row.insertAdjacentHTML('beforeend', e.state === 'error' ? ICON.cross : ICON.check);
+      row.append(el('span', null, e.text));
+      li.append(row);
+      if (more && shown) {
+        if (e.error) li.append(el('p', 'step-error', e.error));
+        if (e.detail) li.append(el('pre', 'step-detail', e.detail));
+      }
       list.append(li);
     }
     box.append(list);
@@ -178,7 +192,7 @@ function chatRow(chat, removable) {
   const row = el('div', `chat${chat.id === chatId ? ' on' : ''}`);
   const open = el('button', 'open');
   open.type = 'button';
-  open.append(el('span', 'title', chat.title), el('span', 'meta', [chat.host, ago(chat.at)].filter(Boolean).join(' · ')));
+  open.append(el('span', 'title', chat.title), el('span', 'meta', [chat.host, runOf(chat.id) ? 'working…' : ago(chat.at)].filter(Boolean).join(' · ')));
   open.addEventListener('click', () => {
     closeMenus();
     showError('');
@@ -211,7 +225,7 @@ function renderChats() {
 function renderWorking() {
   const here = workingHere();
   $('working').hidden = !here;
-  if (here) $('elapsed').textContent = `${Math.max(0, Math.round((Date.now() - (run.started || ui.busySince)) / 1000))}s`;
+  if (here) $('elapsed').textContent = `${Math.max(0, Math.round((Date.now() - (runOf(chatId).started || ui.busySince)) / 1000))}s`;
   $('empty').hidden = $('log').childElementCount > 0 || here;
 }
 setInterval(() => { if (status.busy) renderWorking(); }, 1000);
@@ -236,11 +250,8 @@ function renderDock() {
   $('scripts-label').textContent = ui.scripts ? 'User Scripts allowed' : ui.openedScripts ? 'Turn on Allow User Scripts in the tab that opened' : 'Allow User Scripts';
   $('scripts').textContent = ui.openedScripts ? 'Reopen' : 'Turn on';
 
-  // While the agent works on another chat's request (or another app's), this chat waits for it.
-  const here = workingHere(), elsewhere = !!status.busy && !here;
-  const runHost = chats.find((c) => c.id === run.chat)?.host;
-  const away = !elsewhere ? '' : status.browserBusy === false ? 'BeeDazzle is working on another app. Send this when it’s done.' : `Working on ${runHost || 'another chat'}. Send this when it’s done.`;
-  const hint = account.notice || (app && !status.agentListening ? status.notice || 'Sign in to Claude Code or Codex on this computer.' : '') || away;
+  const here = workingHere();
+  const hint = account.notice || (app && !status.agentListening ? status.notice || 'Sign in to Claude Code or Codex on this computer.' : '');
   $('hint').textContent = hint;
   $('hint').hidden = !hint;
 
@@ -251,7 +262,7 @@ function renderDock() {
   $('send').classList.toggle('busy', stop);
   $('send').title = stop ? 'Stop' : here ? 'Stop and send' : 'Send';
   $('send').setAttribute('aria-label', $('send').title);
-  $('send').disabled = !stop && (elsewhere || ui.sending || !host || !app || !status.agentListening || !typed);
+  $('send').disabled = !stop && (ui.sending || !host || !app || !status.agentListening || !typed);
 
   const picker = status.mode === 'companion' && app;
   $('agent').hidden = !picker;
@@ -533,7 +544,7 @@ async function send() {
 }
 $('composer').addEventListener('submit', (e) => {
   e.preventDefault();
-  if (workingHere() && !$('prompt').value.trim()) companionFetch('/ext/cancel', {}).catch(showError);
+  if (workingHere() && !$('prompt').value.trim()) companionFetch('/ext/cancel', { chat: chatId }).catch(showError);
   else send().catch(showError);
 });
 $('prompt').addEventListener('keydown', (e) => {

@@ -128,13 +128,15 @@ export const newChatId = () => `chat-${Date.now().toString(36)}-${Math.random().
 export const siteOf = (url) => { try { return /^https?:/.test(url || '') ? new URL(url).hostname.replace(/^www\./, '') : ''; } catch { return ''; } };
 const chatLock = (fn) => navigator.locks.request('beedazzle-log', fn);
 
-export async function editLog(fn) {
+// `chat`: the chat to write to (the app's requests, each filed under the chat it came from); without
+// it, the chat of the last request (cloud and API modes, one request at a time).
+export async function editLog(fn, chat) {
   return chatLock(async () => {
     const [{ runChat }, { chats = [] }] = await Promise.all([chrome.storage.session.get('runChat'), chrome.storage.local.get('chats')]);
-    const id = runChat || newChatId();
+    const id = chat || runChat || newChatId();
     const log = [...(chats.find((c) => c.id === id)?.log || [])];
     fn(log);
-    await chrome.storage.session.set({ agentLog: log.slice(-LOG_KEPT), runChat: id });
+    if (!chat || chat === runChat) await chrome.storage.session.set({ agentLog: log.slice(-LOG_KEPT), runChat: id });
     await keepChat(id, log, chats);
   });
 }

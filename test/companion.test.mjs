@@ -175,7 +175,7 @@ test('each agent starts on its best model: Opus (Sonnet on Pro), Codex’s newes
 // app keeps 8798), with fake Claude Code and Codex CLIs that record how they were launched.
 test('the extension picks a model and thinking level per agent; its requests launch the agent with them', { timeout: 45000, skip: typeof nodeModule.registerHooks !== 'function' && 'needs Node 22.15 or later (module.registerHooks)' }, async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'beedazzle-models-'));
-  const bin = path.join(dir, 'bin'), home = path.join(dir, 'home'), data = path.join(dir, 'data'), launches = path.join(dir, 'launches.jsonl');
+  const bin = path.join(dir, 'bin'), home = path.join(dir, 'home'), data = path.join(dir, 'data'), launches = path.join(dir, 'launches.jsonl'), hold = path.join(dir, 'hold');
   await fs.mkdir(bin); await fs.mkdir(path.join(home, '.codex'), { recursive: true }); await fs.mkdir(data);
   await fs.writeFile(path.join(home, '.codex', 'models_cache.json'), JSON.stringify({ models: [
     { slug: 'gpt-test-large', display_name: 'GPT-Test-Large', description: 'The bigger test model.', visibility: 'list', priority: 1, supported_reasoning_levels: [{ effort: 'low', description: 'Fast answers' }, { effort: 'medium' }, { effort: 'high' }, { effort: 'xhigh' }] },
@@ -187,12 +187,12 @@ const fs = require('fs'), path = require('path'), a = process.argv.slice(2);
 if (a[0] === 'login' && a[1] === 'status') { console.log('Logged in using ChatGPT'); process.exit(0); }
 if (a[0] === 'auth' && a[1] === 'status') { console.log(JSON.stringify({ loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty' })); process.exit(0); }
 let input = ''; process.stdin.on('data', (d) => { input += d; });
-process.stdin.on('end', () => { fs.appendFileSync(process.env.FAKE_AGENT_LOG, JSON.stringify({ name: path.basename(process.argv[1]), args: a, input }) + '\\n'); const i = a.indexOf('--output-last-message'); if (i >= 0) fs.writeFileSync(a[i + 1], 'Done.'); else process.stdout.write('Done.'); });
+process.stdin.on('end', () => { fs.appendFileSync(process.env.FAKE_AGENT_LOG, JSON.stringify({ name: path.basename(process.argv[1]), args: a, input }) + '\\n'); const finish = () => { const i = a.indexOf('--output-last-message'); if (i >= 0) fs.writeFileSync(a[i + 1], 'Done.'); else process.stdout.write('Done.'); }; if (!input.includes('Hold on')) return finish(); const t = setInterval(() => { if (!fs.existsSync(process.env.FAKE_AGENT_HOLD)) { clearInterval(t); finish(); } }, 25); });
 `;
   for (const name of ['claude', 'codex']) await fs.writeFile(path.join(bin, name), fake, { mode: 0o700 });
   const port = await new Promise((resolve, reject) => { const probe = net.createServer().once('error', reject).listen(0, '127.0.0.1', () => { const { port } = probe.address(); probe.close(() => resolve(port)); }); });
   const hook = `import { registerHooks } from 'node:module'; registerHooks({ load(url, context, next) { const r = next(url, context); return url.endsWith('/desktop/core.mjs') ? { ...r, source: String(r.source).replace('export const PORT = 8798;', 'export const PORT = ${port};') } : r; } });`;
-  const env = { ...process.env, PATH: `${bin}:/usr/bin:/bin`, HOME: home, BEEDAZZLE_DATA_DIR: data, FAKE_AGENT_LOG: launches };
+  const env = { ...process.env, PATH: `${bin}:/usr/bin:/bin`, HOME: home, BEEDAZZLE_DATA_DIR: data, FAKE_AGENT_LOG: launches, FAKE_AGENT_HOLD: hold };
   delete env.CODEX_HOME;
   let child, errors = '';
   const messages = [], waiters = [];
@@ -316,6 +316,33 @@ process.stdin.on('end', () => { fs.appendFileSync(process.env.FAKE_AGENT_LOG, JS
     // Not an id: the tab's own memory, which has the one request sent without a chat since the restart.
     launch = await chat(8, { chat: '../not an id' });
     assert.equal(recent(launch.input).length, 1);
+
+    // Chats run side by side: one that works doesn't hold up another, a second request to the same chat
+    // is refused, and stopping a chat stops only that one. Replies say which chat they belong to.
+    const commands = [];
+    const poll = async () => { const p = await ext('/ext/poll'); commands.push(...p.commands); return p; };
+    const chatsOf = (runs) => runs.map((r) => r.chat).sort();
+    await fs.writeFile(hold, '');
+    const held = { text: 'Hold on, make it purple', tab_id: 7, url: 'https://example.com/page', title: 'Example page' };
+    assert.equal((await ext('/ext/chat', { ...held, chat: 'chat-a' })).ok, true);
+    assert.equal((await ext('/ext/chat', { ...held, tab_id: 8, chat: 'chat-b' })).ok, true);
+    await launched(10);
+    const both = await poll();
+    assert.deepEqual([chatsOf(both.runs), both.busy, both.browserBusy], [['chat-a', 'chat-b'], true, true]);
+    assert(both.runs.every((r) => r.kind === 'browser' && r.started > 0 && r.origin === 'https://example.com'));
+    assert.deepEqual(chatsOf((await wait((m) => m.type === 'status' && m.runs?.length === 2)).runs), ['chat-a', 'chat-b']);
+    const again = await ext('/ext/chat', { ...held, chat: 'chat-a' });
+    assert.equal(again.status, 400); assert.match(again.error, /still working/);
+    const from = messages.length;
+    assert.equal((await ext('/ext/cancel', { chat: 'chat-a' })).ok, true);
+    await wait((m) => m.type === 'status' && messages.indexOf(m) >= from && m.runs.length === 1);
+    assert.deepEqual(chatsOf((await poll()).runs), ['chat-b']);
+    await fs.rm(hold);
+    await wait((m) => m.type === 'status' && messages.indexOf(m) >= from && m.runs.length === 0 && !m.busy);
+    await poll();
+    assert.deepEqual(commands.filter((c) => c.kind === 'reply' && c.chat).map((c) => [c.chat, c.error]).slice(-2).sort(), [['chat-a', true], ['chat-b', false]]);
+    launch = await chat(11, { chat: 'chat-a' });
+    assert.match(recent(launch.input).at(-1).reply, /Stopped by the user/);
   } finally {
     await stop();
     await fs.rm(dir, { recursive: true, force: true });

@@ -136,6 +136,11 @@ button.group-title[aria-expanded=false] svg { transform: rotate(-90deg); }
 .row:active { transform: scale(.98); }
 .row .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row .count { font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--ink-3); }
+/* Working now: a small honey ring on each app with a request in flight, and its clock. */
+.row .spin { flex: none; width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid color-mix(in srgb, var(--honey) 35%, transparent); border-top-color: var(--honey); animation: spin .9s linear infinite; }
+.row[aria-current=true] .spin { border-color: rgb(0 0 0 / .18); border-top-color: var(--honey-ink); }
+.row .run-time { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--ink-3); }
+@media (prefers-reduced-motion: reduce) { .row .spin { animation-duration: 2.4s; } }
 .row[aria-current=true] { background: var(--honey); color: var(--honey-ink); }
 .row[aria-current=true] .count { color: var(--honey-ink); opacity: .7; }
 .row.unsupported { color: var(--ink-3); }

@@ -255,7 +255,7 @@ test('requests carry uploaded files by path and the files are removed once the c
     companion.emit({ type: 'request-result', id: companion.sent.filter(m => m.type === 'ask')[1].requestID, error: 'Sign in to Claude Code or Codex' });
     await failing;
     assert.deepEqual(shell.chats.discord.slice(-2).map(m => [m.role, m.text]), [['you', 'again'], ['error', 'Sign in to Claude Code or Codex']]);
-    assert.equal(shell.view().busy, null);
+    assert.deepEqual(shell.view().runs, []);
     await assert.rejects(shell.upload('big', Buffer.alloc(10 * 1024 * 1024 + 1)), /10 MB/);
   } finally { await fs.rm(dataDir, { recursive: true, force: true }); }
 });
@@ -303,7 +303,7 @@ test('attached files are freed when removed, when a request is refused, and neve
     const dPath = shell.uploads.get(d.id).path;
     const pending = shell.command({ type: 'ask', app: 'notion', text: 'first', uploads: [d.id] });
     await tick();
-    await assert.rejects(shell.command({ type: 'ask', app: 'notion', text: 'twice', uploads: [d.id] }), /Finish or stop/);
+    await assert.rejects(shell.command({ type: 'ask', app: 'notion', text: 'twice', uploads: [d.id] }), /still working/);
     await shell.command({ type: 'drop-upload', id: d.id });
     assert.equal(await exists(dPath), true, 'the companion can still read it');
     const ask = companion.sent.find(m => m.type === 'ask' && m.text === 'first');
@@ -414,15 +414,20 @@ test('a request: the chosen model goes along, progress shows as working, the ans
     const ask = companion.sent.find(m => m.type === 'ask');
     // Thinking defaults to High when nothing was picked.
     assert.deepEqual([ask.target, ask.agent, ask.model, ask.effort], ['app:slack', 'claude', 'opus', 'high']);
-    assert.equal(shell.view().busy.app, 'app:slack');
-    assert.deepEqual(shell.view().busy.handoff, { agent: 'Claude Code', model: 'Opus 5.5', effort: 'High' });
+    assert.deepEqual(shell.view().runs.map(r => [r.app, r.text]), [['app:slack', 'Starting Claude Code']]);
+    assert.deepEqual(shell.view().runs[0].handoff, { agent: 'Claude Code', model: 'Opus 5.5', effort: 'High' });
+    // Another app's request can go at the same time; the same app's can't.
+    await assert.rejects(shell.command({ type: 'ask', app: 'app:slack', text: 'And this' }), /still working/);
     companion.emit({ type: 'request-result', id: ask.requestID }); await pending;
     // The companion's own clock is dropped from the text; its steps come through, kept to plain fields.
     const step = { what: 'Looked for parts of the screen', detail: '.huddle', ok: true, ms: 40, secret: 'x' };
-    companion.emit({ type: 'status', agents: [{ name: 'claude', installed: true, ready: true }], selectedAgent: 'claude', busy: true, progress: { target: 'app:slack', text: 'Reading the page · 2s', elapsed_seconds: 2, steps: [step, { what: 'Ran code in the app', ok: null, ms: 0 }] } });
+    companion.emit({ type: 'status', agents: [{ name: 'claude', installed: true, ready: true }], selectedAgent: 'claude', busy: true, runs: [{ id: 'run-1', kind: 'native', target: 'app:slack', started: 1000, progress: { target: 'app:slack', text: 'Reading the page · 2s', elapsed_seconds: 2, steps: [step, { what: 'Ran code in the app', ok: null, ms: 0 }] } }, { id: 'run-2', kind: 'browser', target: 'mac:com.google.Chrome', chat: 'chat-x', origin: 'https://www.example.com', started: 2000, progress: { text: 'Thinking' } }] });
     await tick();
-    assert.deepEqual([shell.view().busy.app, shell.view().busy.text], ['app:slack', 'Reading the page']);
-    assert.deepEqual(shell.view().busy.steps, [{ what: 'Looked for parts of the screen', detail: '.huddle', ok: true, ms: 40 }, { what: 'Ran code in the app', ok: null, ms: 0 }]);
+    // Every request working now is listed: this window's, and a Chrome panel chat's on its own site.
+    assert.deepEqual(shell.view().runs.map(r => [r.id, r.app, r.text, r.since, r.site, r.panel]), [['run-1', 'app:slack', 'Reading the page', 1000, undefined, undefined], ['run-2', 'web', 'Thinking', 2000, 'example.com', true]]);
+    assert.deepEqual(shell.view().runs[0].handoff, { agent: 'Claude Code', model: 'Opus 5.5', effort: 'High' });
+    assert.equal(shell.view().runs[1].handoff, undefined);
+    assert.deepEqual(shell.view().runs[0].steps, [{ what: 'Looked for parts of the screen', detail: '.huddle', ok: true, ms: 40 }, { what: 'Ran code in the app', ok: null, ms: 0 }]);
     // The saved change can land before the answer; it still shows after it.
     companion.emit({ type: 'installed-status', apps: [{ app: 'app:slack', status: 'ready', enabled: true, changes: 1, mods: [{ id: 'm0', name: 'Old', updatedAt: 1 }, { id: 'm1', name: 'Hide Huddles', description: 'The headphones button', updatedAt: 5 }] }] });
     companion.emit({ type: 'reply', target: 'app:slack', text: 'Hidden.', steps: [step, { what: 'Ran code in the app', ok: false, error: 'Window reloading', ms: 9 }] });
@@ -432,7 +437,7 @@ test('a request: the chosen model goes along, progress shows as working, the ans
     assert.deepEqual(shell.chats['app:slack'].map(m => [m.role, m.text || m.title]), [['you', 'Hide huddles'], ['work', undefined], ['bee', 'Hidden.'], ['change', 'Hide Huddles']]);
     const work = shell.chats['app:slack'][1];
     assert.deepEqual([work.handoff.agent, work.steps.map(s => [s.what, s.ok, s.error])], ['Claude Code', [['Looked for parts of the screen', true, undefined], ['Ran code in the app', false, 'Window reloading']]]);
-    assert.equal(shell.view().busy, null);
+    assert.deepEqual(shell.view().runs, []);
     // Undo marks the newest card undone, and the companion's reply is a note.
     await shell.command({ type: 'undo', app: 'app:slack' });
     assert.deepEqual(companion.sent.at(-1), { type: 'undo', target: 'app:slack' });
