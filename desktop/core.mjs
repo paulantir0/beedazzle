@@ -25,8 +25,8 @@ export const TOOLS = [
   { name: 'delete_mod', description: 'Remove a saved target change.', inputSchema: obj({ id: string }, ['id']) },
 ];
 
-export function validateTool(name, input) {
-  const schema = TOOLS.find(t => t.name === name)?.inputSchema;
+export function validateTool(name, input, tools = TOOLS) {
+  const schema = tools.find(t => t.name === name)?.inputSchema;
   if (!schema) throw new Error('This tool is not available.');
   validateArguments(schema, input);
   if (name === 'save_mod' && (!input.name.trim() || (!input.css?.trim() && !input.js?.trim()))) throw new Error('Give a name and CSS or JavaScript.');
@@ -38,7 +38,12 @@ export function validateArguments(schema, input) {
   for (const [key, value] of Object.entries(input)) {
     const s = schema.properties[key];
     if (!s) throw new Error(`Unexpected argument: ${key}.`);
-    if (s.type === 'integer' ? !Number.isInteger(value) || value < s.minimum || value > s.maximum : typeof value !== s.type) throw new Error(`Invalid ${key}.`);
+    if (s.type === 'array') {
+      if (!Array.isArray(value) || value.length < (s.minItems ?? 0) || value.length > (s.maxItems ?? 100)) throw new Error(`Invalid ${key}.`);
+      if (s.items?.type === 'object') for (const item of value) validateArguments(s.items, item);
+      continue;
+    }
+    if (s.type === 'integer' || s.type === 'number' ? !(s.type === 'integer' ? Number.isInteger(value) : Number.isFinite(value)) || value < s.minimum || value > s.maximum : typeof value !== s.type) throw new Error(`Invalid ${key}.`);
     if (s.enum && !s.enum.includes(value)) throw new Error(`Invalid ${key}.`);
     if (typeof value === 'string' && value.length > 100000) throw new Error(`${key} is too long.`);
   }
@@ -176,7 +181,11 @@ export async function rpc(message, call, { tools = TOOLS, instructions = 'Only c
       validateArguments(tool.inputSchema, args);
       if (name === 'save_mod' && (!args.name.trim() || (!args.css?.trim() && !args.js?.trim()))) throw new Error('Give a name and CSS or JavaScript.');
       const result = await call(name, args);
-      return { ...base, result: { content: Array.isArray(result.content) ? result.content : [{ type: 'text', text: String(result.content ?? '') }], isError: !!result.isError } };
+      const content = Array.isArray(result.content) ? result.content : [{ type: 'text', text: String(result.content ?? '') }];
+      // A screenshot from the browser comes back as an image the agent can look at.
+      const image = result.image;
+      if (typeof image?.data === 'string' && /^image\/(jpeg|png|webp)$/.test(image.mimeType)) content.push({ type: 'image', data: image.data, mimeType: image.mimeType });
+      return { ...base, result: { content, isError: !!result.isError } };
     } catch (e) { return { ...base, result: { content: [{ type: 'text', text: e.message }], isError: true } }; }
   }
   return { ...base, error: { code: -32601, message: 'Method not found' } };

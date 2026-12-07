@@ -1,4 +1,4 @@
-import { execTool, modsFor, modSummary, activeTab, editable, undoLatest } from './actions.js';
+import { execTool, modsFor, modSummary, activeTab, editable, undoLatest, loaded } from './actions.js';
 import { getMods } from './shared.js';
 export const COMPANION = 'http://127.0.0.1:8798';
 export async function companionFetch(route, body) {
@@ -19,10 +19,20 @@ export async function scopedBrowserCall(command) {
   if (!target || target.kind !== 'browser') throw new Error('Invalid target.');
   const tab = await chrome.tabs.get(target.tabId);
   if (!editable(tab) || new URL(tab.url).origin !== target.origin) throw new Error('The selected tab navigated to another site. Send a new request there.');
-  const allowed = ['get_page', 'query_page', 'list_mods', 'save_mod', 'toggle_mod', 'delete_mod', 'undo'];
+  const allowed = ['get_page', 'query_page', 'find', 'screenshot', 'act', 'run_js', 'reload_tab', 'navigate', 'console_log', 'network_log', 'list_mods', 'save_mod', 'toggle_mod', 'delete_mod', 'undo'];
   if (!allowed.includes(name)) throw new Error('Tool is not available in the companion.');
   if ('tab_id' in input || 'matches' in input || 'all' in input) throw new Error('The target is fixed by the user.');
   if (name === 'undo') return undoLatest(tab);
+  // Other pages of the same site only: the request stays pinned to it.
+  if (name === 'navigate') {
+    let url;
+    try { url = new URL(input.url, tab.url); } catch { throw new Error('Give a URL on this site.'); }
+    if (url.origin !== target.origin) throw new Error(`Stay on ${target.origin}: this request is pinned to it.`);
+    const done = loaded(tab.id);
+    await chrome.tabs.update(tab.id, { url: url.href });
+    const after = await done;
+    return { content: JSON.stringify({ url: after?.url ?? url.href, title: after?.title ?? '' }) };
+  }
   const site = new URL(target.origin);
   const matches = [`${site.protocol}//${site.hostname}/*`];
   if (input.id) {
