@@ -329,7 +329,7 @@ process.stdin.on('end', () => { fs.appendFileSync(process.env.FAKE_AGENT_LOG, JS
     await launched(10);
     const both = await poll();
     assert.deepEqual([chatsOf(both.runs), both.busy, both.browserBusy], [['chat-a', 'chat-b'], true, true]);
-    assert(both.runs.every((r) => r.kind === 'browser' && r.started > 0 && r.origin === 'https://example.com'));
+    assert(both.runs.every((r) => r.kind === 'browser' && r.target === 'mac:com.google.Chrome' && r.started > 0 && r.origin === 'https://example.com'));
     assert.deepEqual(chatsOf((await wait((m) => m.type === 'status' && m.runs?.length === 2)).runs), ['chat-a', 'chat-b']);
     const again = await ext('/ext/chat', { ...held, chat: 'chat-a' });
     assert.equal(again.status, 400); assert.match(again.error, /still working/);

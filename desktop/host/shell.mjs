@@ -304,7 +304,8 @@ export class Shell {
   // opened. A request sent from here shows at once, before the companion starts it.
   runsFrom(list) {
     const runs = (Array.isArray(list) ? list : []).filter(r => r && typeof r.id === 'string').slice(0, 20).map(r => {
-      const app = appOf(String(r.target || '')), progress = r.progress && typeof r.progress === 'object' ? r.progress : {};
+      // A request from the Chrome panel is watched in Websites in Chrome.
+      const app = r.kind === 'browser' ? WEB : appOf(String(r.target || '')), progress = r.progress && typeof r.progress === 'object' ? r.progress : {};
       const before = this.state.runs.find(x => x.id === r.id), asked = this.asking.get(app);
       let site = '';
       if (r.kind === 'browser') { try { site = new URL(String(r.origin)).hostname.replace(/^www\./, ''); } catch {} }
