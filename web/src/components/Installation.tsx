@@ -23,6 +23,30 @@ const SYSTEMS: { id: OS; name: string; note: string }[] = [
   { id: 'linux', name: 'Linux', note: '64-bit' },
 ]
 
+/** Each computer's mark, drawn in currentColor on a 24px grid: four panes, an apple with a bite and a leaf, a penguin. */
+function OsLogo({ os }: { os: OS }) {
+  return (
+    <svg className="gs-os-logo" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      {os === 'windows' ? (
+        <path d="M3 3h8.4v8.4H3zM12.6 3H21v8.4h-8.4zM3 12.6h8.4V21H3zM12.6 12.6H21V21h-8.4z" />
+      ) : os === 'macos' ? (
+        <>
+          <path d="M12 7.6C13.6 6.6 16.8 6.4 18.6 8.8C16.4 10 16.2 13.4 19 14.6C18.3 16.8 16.6 19.6 14.8 20.2C13.8 20.5 13.1 19.9 12 19.9C10.9 19.9 10.2 20.5 9.2 20.2C7 19.5 4.8 15.6 5 12.2C5.2 8.8 7.4 7 9.4 7C10.6 7 11.2 7.6 12 7.6Z" />
+          <path d="M12.2 6.4C12.1 4.6 13.4 3 15.4 2.8C15.5 4.7 14.1 6.3 12.2 6.4Z" />
+        </>
+      ) : (
+        <>
+          <path
+            fillRule="evenodd"
+            d="M12 2.5C15.4 2.5 17 5.4 17 8.6C17 10 17.8 11.2 18.4 12.6C19.3 14.8 19.2 18 17.6 19.8C16.2 21.2 14.2 21.5 12 21.5C9.8 21.5 7.8 21.2 6.4 19.8C4.8 18 4.7 14.8 5.6 12.6C6.2 11.2 7 10 7 8.6C7 5.4 8.6 2.5 12 2.5ZM8.1 15.6a3.9 4.9 0 1 0 7.8 0a3.9 4.9 0 1 0 -7.8 0ZM9.2 7.2a1 1 0 1 0 2 0a1 1 0 1 0 -2 0ZM12.8 7.2a1 1 0 1 0 2 0a1 1 0 1 0 -2 0ZM10.9 9.3L12 8.7L13.1 9.3L12 10.1Z"
+          />
+          <path d="M7.1 22a2.2 0.9 0 1 0 4.4 0a2.2 0.9 0 1 0 -4.4 0ZM12.5 22a2.2 0.9 0 1 0 4.4 0a2.2 0.9 0 1 0 -4.4 0Z" />
+        </>
+      )}
+    </svg>
+  )
+}
+
 const FROM_HASH: Record<string, OS> = { '#macos': 'macos', '#mac-opening': 'macos', '#windows': 'windows', '#linux': 'linux', '#linux-windows': 'windows' }
 
 const sha = (value: unknown) => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value)
@@ -137,7 +161,10 @@ export function Installation({ title = true }: { title?: boolean }) {
       <div className="gs-os" role="group" aria-label="Your computer">
         {SYSTEMS.map((s) => (
           <button key={s.id} id={s.id} type="button" aria-pressed={os === s.id} onClick={() => setOs(s.id)}>
-            <span className="gs-os-name">{s.name}</span>
+            <span className="gs-os-name">
+              <OsLogo os={s.id} />
+              {s.name}
+            </span>
             <span className="gs-os-note">{s.note}</span>
           </button>
         ))}
