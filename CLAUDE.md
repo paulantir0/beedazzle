@@ -46,7 +46,9 @@ docs/API.md is the contract between the parts; docs/SECURITY.md is the security 
   extension/icons/cat-bee.png (panel, palette, setup pages, the app window's working sign) and the extension icons; the
   old bee crew sprites are gone. Preserve the archived square bee and its attribution in web/src/assets/beedazzle/BEE-MODEL.md.
   scripts/bees/make_bee.py generates the earlier rounded mascot, not the archived square model.
-- `scripts/pack-extension.mjs`: zips extension/ for the site's download (web's prebuild runs it).
+- `scripts/pack-extension.mjs`: zips extension/ for the site's download (web's prebuild runs it). `--store` writes the Chrome
+  Web Store upload (dist/beedazzle-<version>.zip) after checking what the store would refuse; store/LISTING.md holds every
+  answer the store dashboard asks for, and a new permission or version needs its row/zip name there or the store pack stops.
 - The mark is her yellow rounded square with a black "B" (a hand-tuned cut for 16px).
   web/src/components/Brand.tsx draws it; extension/icons/icon.svg and icon-small.svg, web/public/brand/ and
   store/art.html hold copies. The extension's own icons are the bee-cat instead (toolbar, side panel, setup page):

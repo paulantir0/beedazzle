@@ -2,7 +2,9 @@
 // Zips extension/ into a folder named "beedazzle" inside the archive, for people who install it
 // with Load unpacked. The website serves the result at /download/beedazzle-extension.zip (web's
 // prebuild runs this). With --store it writes the Chrome Web Store upload instead: manifest.json at
-// the root of the zip, to dist/beedazzle-<version>.zip unless an output path is given.
+// the root of the zip, to dist/beedazzle-<version>.zip unless an output path is given. Before that it
+// checks what the store would reject (see storeProblems) and stops if anything is wrong; a `key` in
+// the manifest (a fixed ID for unpacked copies) is left out of the store copy, since the store refuses it.
 //   node scripts/pack-extension.mjs [out.zip]
 //   node scripts/pack-extension.mjs --store [out.zip]
 // No dependencies: a plain zip writer (deflate via zlib, CRC from zlib.crc32), with fixed
@@ -16,7 +18,8 @@ const src = path.join(root, 'extension');
 const args = process.argv.slice(2);
 const store = args.includes('--store');
 const outArg = args.find((a) => a !== '--store');
-const { version } = JSON.parse(fs.readFileSync(path.join(src, 'manifest.json'), 'utf8'));
+const manifest = JSON.parse(fs.readFileSync(path.join(src, 'manifest.json'), 'utf8'));
+const { version } = manifest;
 const out = path.resolve(outArg ?? path.join(root, store ? `dist/beedazzle-${version}.zip` : 'web/public/download/beedazzle-extension.zip'));
 const PREFIX = store ? '' : 'beedazzle/';
 // 2026-01-01 00:00 in DOS time.
@@ -31,12 +34,61 @@ function walk(dir) {
   });
 }
 
+// What the Chrome Web Store would refuse, or what its review would catch: manifest limits, files the
+// manifest names that aren't there, the icon size, code loaded from elsewhere, and a permission with no
+// justification ready in store/LISTING.md.
+function storeProblems(files) {
+  const problems = [];
+  const has = (rel) => fs.existsSync(path.join(src, rel));
+  if ((manifest.name ?? '').length > 75) problems.push('name is longer than 75 characters');
+  if ((manifest.short_name ?? '').length > 12) problems.push('short_name is longer than 12 characters');
+  if (!manifest.description || manifest.description.length > 132) problems.push('description is missing or longer than 132 characters');
+  if (!/^\d+(\.\d+){0,3}$/.test(version) || version.split('.').some((n) => +n > 65535 || (n.length > 1 && n[0] === '0'))) problems.push(`version "${version}" isn't 1-4 dot-separated numbers`);
+  const named = [
+    manifest.background?.service_worker, manifest.side_panel?.default_path, manifest.action?.default_popup, manifest.options_page, manifest.options_ui?.page,
+    ...Object.values(manifest.icons ?? {}), ...Object.values(manifest.action?.default_icon ?? {}),
+    ...(manifest.content_scripts ?? []).flatMap((c) => [...(c.js ?? []), ...(c.css ?? [])]),
+    ...(manifest.web_accessible_resources ?? []).flatMap((w) => w.resources ?? []).filter((r) => !r.includes('*')),
+  ].filter(Boolean);
+  for (const rel of named) if (!has(rel)) problems.push(`manifest names ${rel}, which isn't in extension/`);
+  const icon = manifest.icons?.['128'];
+  if (!icon) problems.push('no 128x128 icon in manifest.icons');
+  else if (has(icon)) {
+    const png = fs.readFileSync(path.join(src, icon));
+    if (png.readUInt32BE(0) !== 0x89504e47 || png.readUInt32BE(16) !== 128 || png.readUInt32BE(20) !== 128) problems.push(`${icon} isn't a 128x128 PNG`);
+  }
+  // Remote code: only the userScripts and debugger APIs may run code from elsewhere. Our own pages
+  // load packaged scripts only, and our own code (not the bundled SDK in lib/) never evals a string.
+  for (const file of files) {
+    const rel = path.relative(src, file).split(path.sep).join('/');
+    const text = /\.(html|m?js)$/.test(rel) ? fs.readFileSync(file, 'utf8') : '';
+    if (rel.endsWith('.html') && /<script[^>]+src=["']?(https?:)?\/\//i.test(text)) problems.push(`${rel} loads a script from another site`);
+    if (/\.m?js$/.test(rel) && !rel.startsWith('lib/') && /(^|[^.\w])(eval\s*\(|new\s+Function\s*\()/m.test(text)) problems.push(`${rel} evaluates a string as code`);
+  }
+  const listing = fs.readFileSync(path.join(root, 'store/LISTING.md'), 'utf8');
+  for (const p of manifest.permissions ?? []) if (!listing.includes(`| ${p} |`)) problems.push(`permission "${p}" has no justification row in store/LISTING.md`);
+  if (manifest.host_permissions?.length && !listing.includes('| Host permission')) problems.push('host_permissions have no justification row in store/LISTING.md');
+  if (!listing.includes(`beedazzle-${version}.zip`)) problems.push(`store/LISTING.md doesn't name this version's upload (beedazzle-${version}.zip)`);
+  return problems;
+}
+
+const files = walk(src);
+if (store) {
+  const problems = storeProblems(files);
+  if (problems.length) {
+    console.error(`Not ready for the Chrome Web Store:\n${problems.map((p) => `  - ${p}`).join('\n')}`);
+    process.exit(1);
+  }
+}
+const storeManifest = store && 'key' in manifest ? Buffer.from(JSON.stringify({ ...manifest, key: undefined }, null, 2) + '\n') : null;
+
 const locals = [];
 const central = [];
 let offset = 0;
-for (const file of walk(src)) {
-  const name = Buffer.from(PREFIX + path.relative(src, file).split(path.sep).join('/'));
-  const data = fs.readFileSync(file);
+for (const file of files) {
+  const rel = path.relative(src, file).split(path.sep).join('/');
+  const name = Buffer.from(PREFIX + rel);
+  const data = rel === 'manifest.json' && storeManifest ? storeManifest : fs.readFileSync(file);
   const packed = zlib.deflateRawSync(data, { level: 9 });
   const crc = zlib.crc32(data);
   const head = Buffer.alloc(30);

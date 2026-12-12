@@ -4,7 +4,7 @@ import { Wordmark } from '../components/Brand'
 import { setTitle } from '../lib/title'
 import '../styles/doc.css'
 
-const UPDATED = '6 December 2026'
+const UPDATED = '12 December 2026'
 const CONTACT = 'support@beedazzle.app'
 
 /** The privacy policy. Linked from the Chrome Web Store listing, the site footer and Settings. */
@@ -27,13 +27,14 @@ export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
         <p className="doc-meta">Last updated {UPDATED}</p>
 
         <p>
-          BeeDazzle is a Chrome extension and a hosted service (beedazzle.app and api.beedazzle.app) that let an AI agent you choose read, operate and permanently
-          change the web pages you use.
+          BeeDazzle is a Chrome extension, a desktop app (the BeeDazzle app) and a hosted service (beedazzle.app and api.beedazzle.app) that let an AI agent you
+          choose read, operate and permanently change the web pages you use.
         </p>
 
         <h2>Summary</h2>
         <ul>
-          <li>Page content, screenshots, network and console logs pass through our servers only on their way to an agent you connected, and are not stored.</li>
+          <li>With the BeeDazzle app, page content goes from Chrome to the app on your own computer, and from there only to the agent you use.</li>
+          <li>Through BeeDazzle Cloud, page content, screenshots, network and console logs pass through our servers only on their way to an agent you connected, and are not stored.</li>
           <li>We store your email address, the mods you save, your linked browsers and tokens, and an activity log of what agents did and from which IP address.</li>
           <li>We don't sell data, show ads, use data for anything but running BeeDazzle, or let anyone read it except to keep the service secure or when the law requires it.</li>
           <li>You can delete your account and everything stored with it from Settings at any time.</li>
@@ -43,18 +44,28 @@ export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
         <p>
           The extension can read and change pages on any site. It acts only when you or an agent you connected asks it to: it reads a page, clicks or types, takes a
           screenshot, reads the page's network requests and console messages, reads cookies for a site, or saves a mod. Mods are CSS and JavaScript changes stored in
-          Chrome's extension storage and run by Chrome's user scripts feature on the sites they name, until you switch them off or delete them.
+          Chrome's extension storage and run by Chrome's user scripts feature on the sites they name, until you switch them off or delete them. A small script
+          packaged with the extension runs on every page to apply your saved CSS mods for that site; it reads only the extension's own storage and sends nothing.
         </p>
         <p>
           The extension attaches Chrome's debugger to a tab only when an agent's request needs it (real input events, screenshots of background tabs, network and
           console logs), and detaches after a minute without requests unless you asked it to keep capturing logs. Chrome shows its own banner while it is attached.
         </p>
+        <p>
+          Once you pair the extension with the BeeDazzle app, the app registers a small helper with Chrome (native messaging) that lets that extension, and no
+          other, start the app when it is closed. The helper starts the app and exits; it reads nothing the extension sends and returns nothing.
+        </p>
 
         <h2>Where page data goes</h2>
-        <p>The extension sends data out of your browser in only three ways, and uses only the one you set up in its Settings:</p>
+        <p>The extension sends page data out of your browser in only four ways, and uses only the one you chose in its settings:</p>
         <ul>
           <li>
-            <strong>BeeDazzle Cloud</strong> (the default). Results of agent requests, such as page text, screenshots and logs, go over an encrypted WebSocket to
+            <strong>The BeeDazzle app</strong> (the default). The extension talks to the app on your own computer (127.0.0.1). The app runs your request in Claude
+            Code or Codex, which you install and sign in to yourself, and passes it the page content it asks for. Your chats and the app's settings stay in its data
+            folder on your computer. The app contacts our server only to sign in to your BeeDazzle account and for dictation (below).
+          </li>
+          <li>
+            <strong>BeeDazzle Cloud</strong>. Results of agent requests, such as page text, screenshots and logs, go over an encrypted WebSocket to
             api.beedazzle.app, which passes them to the agent that asked and does not store them. Messages you type in the BeeDazzle menu or side panel go the same
             way.
           </li>
@@ -72,6 +83,12 @@ export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
         <p>
           Your agent (for example Claude Code, Codex, Cursor, Claude.ai or ChatGPT) receives what it asks for, and its provider's terms and privacy policy cover what it
           does with it. You choose which agents to connect and what each token is allowed to do.
+        </p>
+        <p>
+          <strong>Dictation.</strong> When you dictate in the side panel or the app (signed in to your BeeDazzle account), the microphone audio streams to
+          api.beedazzle.app, which passes it to Deepgram for transcription and sends the words back. We don't record or store the audio or the words, only how long
+          each dictation lasted, for the daily limit and your activity log. Nothing is recorded unless you press the microphone button, and Chrome or your computer
+          asks for your permission to use the microphone first.
         </p>
 
         <h2>What we store</h2>
@@ -105,13 +122,15 @@ export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
         <p>
           Only to run BeeDazzle: to sign you in, relay requests between your agents and your browsers, show your dashboard, send sign-in codes and security alerts,
           and protect your account. We don't use your data for advertising, don't sell or rent it, don't use it to train AI models, and don't use it to decide
-          creditworthiness or for lending.
+          creditworthiness or for lending. BeeDazzle's use of the data it gets through the Chrome extension complies with the Chrome Web Store User Data Policy,
+          including its Limited Use requirements.
         </p>
 
         <h2>Who processes it</h2>
         <ul>
           <li>Amazon Web Services (Lightsail, United States) hosts the server and database.</li>
           <li>Resend sends our email (sign-in codes and security alerts) and sees your email address and the message.</li>
+          <li>Deepgram transcribes dictation: it receives the audio while you dictate, under its own terms and privacy policy.</li>
           <li>
             Google, only if you choose Continue with Google: it confirms your email address to us. We ask for nothing else and get no access to your Google
             account.

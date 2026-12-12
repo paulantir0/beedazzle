@@ -2,12 +2,35 @@
 
 Everything the Chrome Web Store developer dashboard asks for, ready to paste. Images are in
 `store/images/` (re-render with `bash store/render.sh`, which also re-takes the extension screenshots in
-`store/shots/`; the dashboard screenshots come from `docs/screenshots/`, made by `node test/visual/capture.mjs`);
-the upload is `dist/beedazzle-<version>.zip` (`node scripts/pack-extension.mjs --store`).
+`store/shots/`; the dashboard screenshots come from `docs/screenshots/`, made by `node test/visual/capture.mjs`
+with the site's mock server running); the upload is `dist/beedazzle-<version>.zip`
+(`node scripts/pack-extension.mjs --store`). That command first checks what the store would refuse (manifest
+limits, missing files, the icon, code loaded from elsewhere, and a permission with no row in the table below)
+and stops if anything is wrong, so keep this file in step with the manifest.
+
+## Before the first submission
+
+Things only the account owner can do, once:
+
+1. Sign in at https://chrome.google.com/webstore/devconsole with the Google account that will own BeeDazzle,
+   turn on 2-Step Verification for it, and pay the one-time US$5 registration fee.
+2. In Account: set the publisher name (BeeDazzle), verify the contact email (support@beedazzle.app), and
+   declare trader or non-trader status (EU Digital Services Act). A trader's address and phone are shown on
+   the listing.
+3. Deploy the website (`npm run deploy -- --web-only`) so https://beedazzle.app/privacy has the current
+   policy before the reviewer reads it.
+4. Make a separate Anthropic API key with a small spend limit for the reviewer (see Test instructions).
+   It goes only into the dashboard's test-instructions field, never into this repo. Delete it after review.
+
+Then: Add new item, upload the zip, fill in the tabs below, and Submit for review. A first review with
+`debugger`, `userScripts` and all-sites access usually takes days, not hours.
+
+After it's published, people who loaded the unpacked copy get a new extension ID from the store install:
+they link the browser and pair the app again, and their saved mods don't move over by themselves.
 
 ## Package
 
-Upload `dist/beedazzle-0.7.0.zip`. Name, summary, version and icons come from the manifest.
+Upload `dist/beedazzle-0.9.0.zip`. Name, summary, version and icons come from the manifest.
 
 ## Store listing
 
@@ -16,43 +39,45 @@ Upload `dist/beedazzle-0.7.0.zip`. Name, summary, version and icons come from th
 ```
 Bee the change you want to see.
 
-Change any website by asking. BeeDazzle connects the AI agent you already use (Claude Code, Codex, Gemini CLI, Cursor, Claude.ai or ChatGPT) to your own Chrome, so it can read the pages you see, operate them, and permanently restyle them.
+Change any website by asking. BeeDazzle connects Chrome to an AI agent so it can read the pages you see, operate them, and permanently restyle them. Use Claude Code or Codex on your own computer through the BeeDazzle app, connect Claude.ai, ChatGPT, Cursor or Gemini CLI through BeeDazzle Cloud, or use a model directly with your own API key.
 
 ASK FROM ANY PAGE
-Press Ctrl+Shift+K (Cmd+Shift+K on Mac) for a small menu: ask for a change, or switch this site's changes on and off. The side panel holds the full conversation and shows every step your agent takes.
+Open BeeDazzle from the toolbar and say what you want changed, by typing or dictating. Each site gets its own chat in the side panel, and you see every step your agent takes. Press Ctrl+Shift+K (Cmd+Shift+K on Mac) for a small menu on the page itself.
 
 CHANGES THAT STAY
-Each change is a mod: a small piece of CSS and/or JavaScript that runs on that site on every visit until you turn it off. Hide the Shorts shelf on YouTube, make Hacker News dark, widen a cramped article, add a missing keyboard shortcut. Your dashboard at beedazzle.app lists every site you've changed and what each mod does.
+Each change is a mod: a small piece of CSS and/or JavaScript that runs on that site on every visit until you turn it off. Hide the Shorts shelf on YouTube, make Hacker News dark, widen a cramped article, add a missing keyboard shortcut. Click the site's name at the top of the panel to switch a mod off, remove it, or undo the last change.
 
 REAL CONTROL, FOR DEBUGGING TOO
 Your agent can list and open tabs, read a page as an outline or text, find elements, click and type with real input events, take screenshots (visible area, full page, one element, background tabs), read network requests and console errors, and send DevTools protocol commands. Ask "why does this checkout button do nothing?" and it can actually look.
 
+YOUR AGENT, YOUR COMPUTER
+With the BeeDazzle app (macOS, Windows and Linux), requests run in Claude Code or Codex on your own computer, signed in with your own account, and pages go straight from Chrome to the app. The extension can start the app when it's closed.
+
 LOCKED DOWN
-- Email sign-in, no passwords.
-- Agents connect only with a token or OAuth connector you approve, each limited to the permissions you choose (read, act, mods, code, network, cookies).
-- Every agent action is logged with the site it touched and the IP address it came from.
-- Email alerts the first time your account is used from a new address.
+- The app works only with the browser you paired it with, after you approve a code.
+- Cloud agents connect only with a token or OAuth connector you approve, each limited to the permissions you choose (read, act, mods, code, network, cookies).
+- Every cloud agent action is logged with the site it touched and the IP address it came from, and you get an email the first time your account is used from a new address.
 - Revoke one token, one browser, or everything at once.
 
 HOW IT WORKS
-1. Install the extension. It opens a page that links it to your BeeDazzle account; approve it.
-2. Turn on "Allow User Scripts" for BeeDazzle in chrome://extensions (Details), so saved mods can run.
-3. On beedazzle.app, copy the one-paste setup prompt into your agent, or add https://api.beedazzle.app/mcp as a custom connector in Claude.ai or ChatGPT.
+1. Install the extension and the BeeDazzle app (beedazzle.app/docs), and sign in to Claude Code or Codex.
+2. Open BeeDazzle from the toolbar, click Connect next to "BeeDazzle app", and approve the code in the app.
+3. Click Turn on next to "Allow User Scripts" and switch it on in Chrome, so saved mods can run.
 4. Ask for a change.
 
-No agent? In the side panel's settings you can use a model directly with your own API key from Anthropic, OpenAI, Google or OpenRouter instead.
+Rather use Claude.ai, ChatGPT, Cursor, Gemini CLI, or a model from Anthropic, OpenAI, Google or OpenRouter with your own API key? Choose it in Advanced settings.
 
-Privacy: page content passes through BeeDazzle only on its way to the agent you connected and is not stored. Full policy: https://beedazzle.app/privacy
+Privacy: with the app, pages go from Chrome to your own computer and then only to your agent's provider. Through BeeDazzle Cloud, page content passes through our server on its way to the agent you connected and is not stored. Full policy: https://beedazzle.app/privacy
 ```
 
 - **Category:** Developer Tools
 - **Language:** English (United States)
-- **Store icon:** `store/images/icon-store.png` (128x128, artwork 96x96 with transparent padding)
+- **Store icon:** `store/images/icon-store.png` (128x128, the bee-cat at 96x96 with transparent padding)
 - **Screenshots (1280x800):** `shot-1-menu.png`, `shot-2-panel.png`, `shot-3-setup.png`, `shot-4-sites.png`, `shot-5-activity.png`
 - **Small promo tile (440x280):** `tile-small.png`
 - **Marquee promo tile (1400x560, optional):** `marquee.png`
 - **Official URL / Homepage URL:** https://beedazzle.app
-- **Support URL:** https://beedazzle.app
+- **Support URL:** https://beedazzle.app/docs
 - **Mature content:** No
 
 ## Privacy practices
@@ -69,24 +94,25 @@ BeeDazzle lets you change and operate the websites you use by asking an AI agent
 |---|---|
 | userScripts | ```Saved mods are user scripts: the user writes them or asks their own AI agent to write them, for sites the user chooses. chrome.userScripts registers each enabled mod for its site and runs one-off scripts the user's agent sends (run_js) in the isolated USER_SCRIPT world. This is the extension's core feature.``` |
 | scripting | ```Injects the extension's own packaged functions into the tab the user's agent is working on, to read the page as an outline or text, find elements by their text, and show the Ctrl+Shift+K menu on the current page.``` |
-| storage | ```Stores the user's mods, the extension's settings, the token that links this browser to the user's BeeDazzle account, and, if the user chooses that mode, their own API keys for Anthropic, OpenAI, Google or OpenRouter. All in chrome.storage on the user's device; each key is sent only to its own provider.``` |
+| storage | ```Stores the user's mods, per-site chats, the extension's settings, the token that pairs this browser with the user's BeeDazzle app or links it to their BeeDazzle account, and, if the user chooses that mode, their own API keys for Anthropic, OpenAI, Google or OpenRouter. All in chrome.storage on the user's device; each key is sent only to its own provider.``` |
 | sidePanel | ```The chat with the agent and the list of mods for the current site are shown in Chrome's side panel.``` |
-| alarms | ```A 30-second alarm wakes the service worker so its connection to the user's agents stays open, and requests from the agent work while the side panel is closed.``` |
+| alarms | ```A 30-second alarm wakes the service worker so its connection to the user's agent (the BeeDazzle app on their computer, or BeeDazzle Cloud) stays open, and requests keep working while the side panel is closed.``` |
 | debugger | ```Attached to a tab only when the user's agent asks for something that needs the DevTools protocol: real mouse and keyboard input events (many sites ignore synthetic events), screenshots of background tabs, full pages or single elements, and reading the page's network requests and console errors to debug it. It detaches after a minute without requests, and Chrome shows its debugging banner while attached.``` |
-| cookies | ```Lets the user's agent see which cookies Chrome sends to a site (names, domain, expiry and flags; values only when explicitly requested) to debug sign-in and session problems. Only agent tokens the user granted the "Read cookies" permission can use it.``` |
-| Host permission (<all_urls>) | ```The user can ask to change or operate any website they use, so mods and agent actions have to work on whatever site the user picks. Nothing runs on a page until the user or their agent acts on it, or the user saves a mod for that site.``` |
+| cookies | ```Lets the user's agent see which cookies Chrome sends to a site (names, domain, expiry and flags; values only when explicitly requested) to debug sign-in and session problems. Through BeeDazzle Cloud, only agent tokens the user granted the "Read cookies" permission can use it.``` |
+| nativeMessaging | ```Used for one thing: starting the user's BeeDazzle desktop app when it is closed and the user sends a request or clicks Open in the side panel. The BeeDazzle app registers the native host (app.beedazzle.open) itself when the user pairs it with this extension, and allows only that extension. The host starts the app and exits: it reads nothing the extension sends and returns nothing.``` |
+| Host permission (<all_urls>) | ```The user can ask to change or operate any website they use, so mods and agent actions have to work on whatever site the user picks. A small packaged content script applies the user's saved CSS mods on the sites they were saved for; it reads only the extension's own storage and sends nothing. Everything else runs on a page only when the user or their agent acts on it. The same access lets the extension reach the user's BeeDazzle app on 127.0.0.1.``` |
 
 **Are you using remote code?** Yes.
 
 ```
-All of the extension's own logic is packaged; nothing remote runs in its service worker or pages. Mods and one-off scripts are user scripts that the user writes or asks their own AI agent to write; they run only through the chrome.userScripts API (USER_SCRIPT world) on the sites the user chose. When the user's agent asks for it, DevTools protocol commands are sent through the chrome.debugger API. Both are the documented exceptions in the Manifest V3 remote code policy.
+All of the extension's own logic is packaged; nothing remote runs in its service worker or pages. Mods and one-off scripts are user scripts that the user writes or asks their own AI agent to write (Claude Code or Codex through the BeeDazzle app on their computer, an agent connected to their BeeDazzle account, or a model they call with their own API key); they run only through the chrome.userScripts API (USER_SCRIPT world) on the sites the user chose. When the user's agent asks for it, DevTools protocol commands are sent through the chrome.debugger API. Both are the documented exceptions in the Manifest V3 remote code policy.
 ```
 
 **Data usage: what the extension collects** (tick these)
 
 - Personally identifiable information (the account email address)
-- Authentication information (the browser link token; the user's own AI provider API keys if they choose that mode; cookie names/values the agent reads on request)
-- Personal communications (page content the user asks the agent to read can include messages)
+- Authentication information (the browser link and app pairing tokens; the user's own AI provider API keys if they choose that mode; cookie names/values the agent reads on request)
+- Personal communications (page content the user asks the agent to read can include messages; requests the user types or dictates, including the microphone audio while dictating)
 - Location (IP addresses in the activity log and security alerts)
 - Web history (URLs and titles of open tabs the agent lists; site domains in the activity log)
 - User activity (network requests the agent reads when debugging)
@@ -105,18 +131,23 @@ Leave unticked: Health information, Financial and payment information.
 ## Distribution
 
 - Payments: Free
-- Visibility: Public
+- Visibility: Public (or Unlisted for a first release that only people with the link can find)
 - Regions: All regions
 
 ## Test instructions (for the reviewer)
 
+Paste the reviewer's Anthropic key where it says so, in the dashboard only.
+
 ```
-BeeDazzle needs a free account on beedazzle.app, which signs in with a one-time code sent to any email address (no password, no invite). Please use your own reviewer email address.
+BeeDazzle needs an AI agent to answer requests. Most people use the BeeDazzle desktop app with Claude Code or Codex; the quickest way to review the extension without installing anything else is its own-API-key mode, with the test key below.
 
-1. Install the extension. It opens beedazzle.app/link with a code. Sign in with your email, enter the 6-digit code we email you, then click Approve to link this browser.
-2. In chrome://extensions, open BeeDazzle's Details and turn on "Allow User Scripts" (Chrome requires this for user-script managers; saved mods can't run without it).
-3. To see the full flow, connect an agent: on beedazzle.app/dashboard/setup click "Copy setup prompt" and paste it into Claude Code, Codex, Gemini CLI or Cursor; or in Claude.ai or ChatGPT add a custom connector with the URL https://api.beedazzle.app/mcp and approve it. Then press Ctrl+Shift+K on any page (for example https://example.com) and ask "make the heading red". The agent saves a mod and the page changes; the mod is listed in the menu, the side panel and the dashboard, and can be switched off.
-4. Without an agent: open the side panel (toolbar icon), open Settings, choose "A model of your choice, with your own API key", pick a provider (Anthropic, OpenAI, Google or OpenRouter), paste its API key, pick a model, and ask for a change in the panel.
+1. Install the extension. A "Set up BeeDazzle" page opens; it describes the desktop app setup, and you can close it.
+2. Click BeeDazzle in the toolbar; it opens in the side panel. Click "Turn on" next to "Allow User Scripts": Chrome opens BeeDazzle's details page, where you switch on "Allow User Scripts" (Chrome requires it for extensions that run user scripts; saved JavaScript changes can't run without it).
+3. In the side panel, open the bee menu at the top right > Advanced settings. Under "Who answers", choose "A model of your choice, with your own API key", leave Provider on Anthropic, paste the test key below, keep the suggested model, and click Save. Stay on this page: it has its own chat at the bottom.
+4. Open https://example.com, type "make the heading red" in the box at the bottom of the side panel and click Send. The model reads the page and saves a mod, and the heading turns red. It stays red after a reload; the mod is listed above the chat, where you can switch it off or remove it.
+5. On any page, press Ctrl+Shift+K (Cmd+Shift+K on Mac) for the in-page menu, which lists that site's mods and takes requests too.
 
-Every agent action appears in the dashboard's Activity page. Settings > Delete account removes the account and its data.
+Test API key (Anthropic, for this review only): <KEY>
+
+The usual setup, with the BeeDazzle app: install the app from https://beedazzle.app/docs#install, sign in to Claude Code or Codex on that computer, then click Connect in the side panel and approve the code shown in the app. Dictation (the microphone button) needs a free BeeDazzle account: bee menu > Sign in, with a one-time code sent to any email address.
 ```
