@@ -72,10 +72,17 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
     @Published var replies: [String: String] = [:]
     @Published var error = ""
     @Published var busy = false
-    @Published var progressTarget = ""
-    @Published var progressText = ""
-    @Published var progressDetail = ""
-    @Published var browserConnected = false
+    struct ActiveRequest {
+        let id: String, text: String, detail: String
+    }
+    @Published var running: [String: ActiveRequest] = [:]
+    @Published var restoreSites = UserDefaults.standard.bool(forKey: "restoreSites") {
+        didSet { UserDefaults.standard.set(restoreSites, forKey: "restoreSites") }
+    }
+    let browserEvents = BrowserEvents()
+    func stop(_ target: String) {
+        if let run = running[target] { send(["type": "cancel", "runID": run.id]) }
+    }
     @Published var agents: [AgentInfo] = []
     @Published var selectedAgent = "codex"
     @Published var pairing: [String: String]?
@@ -109,10 +116,23 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
         sideToggle = SideToggleController(model: self)
         startWorker()
     }
+    func workerStopped() {
+        workerInput = nil
+        busy = false
+        running = [:]
+        status = "Companion stopped. Reopen BeeDazzle."
+        error = status
+        let failure = InstalledAppHost.failure(status)
+        for request in requestPending.values { request.resume(throwing: failure) }
+        for panel in panelPending.values { panel.resume(throwing: failure) }
+        requestPending.removeAll()
+        panelPending.removeAll()
+    }
     func send(_ message: [String: Any]) {
         guard let data = try? JSONSerialization.data(withJSONObject: message) else { return }
-        do { try workerInput?.write(contentsOf: data + Data([10])) }
-        catch { self.error = "The companion stopped. Close BeeDazzle and open it again." }
+        guard let workerInput else { workerStopped(); return }
+        do { try workerInput.write(contentsOf: data + Data([10])) }
+        catch { workerStopped() }
     }
     func startWorker() {
         let process = Process(), input = Pipe(), output = Pipe(), errors = Pipe()
@@ -123,7 +143,7 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
         output.fileHandleForReading.readabilityHandler = { [weak self] handle in
             let data = handle.availableData
             guard !data.isEmpty else { handle.readabilityHandler = nil; return }
-            Task { @MainActor in self?.receive(data) }
+            DispatchQueue.main.async { self?.receive(data) }
         }
         errors.fileHandleForReading.readabilityHandler = { [weak self] handle in
             let data = handle.availableData
@@ -131,9 +151,9 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
             let text = String(data: data, encoding: .utf8) ?? "Companion error"
             Task { @MainActor in self?.error = String(text.suffix(1000)) }
         }
-        process.terminationHandler = { [weak self] _ in Task { @MainActor in self?.status = "Companion stopped. Reopen BeeDazzle." } }
+        process.terminationHandler = { [weak self] _ in Task { @MainActor in self?.workerStopped() } }
         do { try process.run(); worker = process; send(["type": "mac-apps"]) }
-        catch { self.error = "Could not start bundled runtime: \(error.localizedDescription)" }
+        catch { workerStopped(); self.error = "Could not start bundled runtime: \(error.localizedDescription)" }
     }
     func receive(_ data: Data) {
         outputBuffer.append(data)
@@ -145,13 +165,19 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
             case "status":
                 agents = (m["agents"] as? [[String: Any]] ?? []).map { AgentInfo(name: $0["name"] as? String ?? "", installed: $0["installed"] as? Bool ?? false, ready: $0["ready"] as? Bool ?? false) }
                 selectedAgent = m["selectedAgent"] as? String ?? "codex"
-                busy = m["busy"] as? Bool ?? false; browserConnected = m["browserConnected"] as? Bool ?? false
-                let progress = m["progress"] as? [String: Any] ?? [:]
-                progressTarget = progress["target"] as? String ?? ""; progressText = progress["text"] as? String ?? ""; progressDetail = progress["detail"] as? String ?? ""
-                status = busy ? (progressText.isEmpty ? "Starting your agent…" : progressText) : agentReady ? "Your agent is ready" : "Sign in to Claude Code or Codex"
+                busy = m["busy"] as? Bool ?? false
+                var active: [String: ActiveRequest] = [:]
+                for run in m["runs"] as? [[String: Any]] ?? [] {
+                    // Chrome extension chats have their own Stop button and progress.
+                    guard run["chat"] == nil, let target = run["target"] as? String, let id = run["id"] as? String else { continue }
+                    let progress = run["progress"] as? [String: Any] ?? [:]
+                    active[target] = ActiveRequest(id: id, text: progress["text"] as? String ?? "Working…", detail: progress["detail"] as? String ?? "")
+                }
+                running = active
+                status = agentReady ? "Your agent is ready" : "Sign in to Claude Code or Codex"
             case "pair": pairing = ["id": m["id"] as? String ?? "", "code": m["code"] as? String ?? "", "origin": m["origin"] as? String ?? ""]
             case "paired": pairing = nil
-            case "browser-setup": browserSetup(m["bundle"] as? String ?? "com.google.Chrome")
+            case "browser-setup": error = BrowserSupport.setupHint(m["bundle"] as? String ?? "com.google.Chrome")
             case "connections":
                 connections = (m["connections"] as? [[String: Any]] ?? []).filter { $0["revoked"] as? Bool != true }.map { AgentConnection(id: $0["id"] as? String ?? "", name: $0["name"] as? String ?? "Agent", apps: $0["apps"] as? [String] ?? []) }
                 if !connections.contains(where: { $0.id == connectionExport["id"] }) { connectionExport = [:] }
@@ -212,6 +238,7 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
             do {
                 let result: [String: Any]
                 switch name {
+                case "browser-tab": result = try await browserEvents.call(input)
                 case "attachment-preview": result = try await AttachmentPreview.make(input)
                 case "accessibility-status": result = AccessibilityAccess.snapshot()
                 case "inventory": result = ["apps": InstalledAppHost.inventory(input["apps"] as? [String] ?? [])]
@@ -336,10 +363,6 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
     }
     func action(_ type: String, name: String? = nil) { error = ""; var m: [String:Any] = ["type":type,"target":key]; if let name { m["name"] = name }; send(m) }
     func revealExtension() { NSWorkspace.shared.activateFileViewerSelecting([resources.appendingPathComponent("extension")]) }
-    func browserSetup(_ bundleID: String = "com.google.Chrome") {
-        NSWorkspace.shared.open(BrowserSupport.setupURL(bundleID))
-    }
-    func installHelp() { browserSetup() }
     func loadExtensionInChrome() {
         revealExtension()
         if let chrome = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.Chrome") {
@@ -440,7 +463,7 @@ struct HarnessView: View {
                 HStack {
                     Text("Or ask here").font(.headline)
                     Spacer()
-                    Text(model.status).font(.caption).foregroundStyle(.secondary)
+                    Text(model.running[model.key]?.text ?? model.status).font(.caption).foregroundStyle(.secondary)
                 }
                 Picker("Agent", selection: $model.selectedAgent) {
                     ForEach(model.agents) { a in Text("\(a.name == "codex" ? "Codex" : "Claude Code") · \(a.ready ? "ready" : a.installed ? "sign in" : "not installed")").tag(a.name) }
@@ -450,14 +473,14 @@ struct HarnessView: View {
                     Button("Refresh agents") { model.send(["type": "agents"]) }
                 }
                 RequestComposer(text: $model.prompt, files: attachmentFiles).disabled(model.submitting)
-                if model.busy && model.progressTarget == model.key && !model.progressDetail.isEmpty { Text(model.progressDetail).font(.caption).foregroundStyle(.secondary) }
+                if let run = model.running[model.key], !run.detail.isEmpty { Text(run.detail).font(.caption).foregroundStyle(.secondary) }
                 Text(model.app == "discord" ? "Try: Hide the member list and make messages easier to read." : "Try: Turn the sidebar into a compact top navigation bar.").font(.caption).foregroundStyle(.secondary)
                 HStack {
-                    Button(model.busy ? "Working…" : "Change \(model.appName) ↗") { model.demo = false; model.ask() }.buttonStyle(.borderedProminent).tint(honey).foregroundStyle(.black).disabled(model.busy || model.submitting || !model.targetReady || !model.agentReady || model.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    if model.busy { Button("Stop") { model.send(["type": "cancel"]) } }
+                    Button(model.running[model.key] != nil ? "Working…" : "Change \(model.appName) ↗") { model.demo = false; model.ask() }.buttonStyle(.borderedProminent).tint(honey).foregroundStyle(.black).disabled(model.running[model.key] != nil || model.submitting || !model.targetReady || !model.agentReady || model.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    if model.running[model.key] != nil { Button("Stop") { model.stop(model.key) } }
                     Spacer()
-                    Button("Undo") { model.demo = false; model.action("undo") }.disabled(model.busy || !model.targetReady)
-                    Button("Restore original") { model.demo = false; model.action("reset") }.disabled(model.busy || !model.targetReady)
+                    Button("Undo") { model.demo = false; model.action("undo") }.disabled(model.running[model.key] != nil || !model.targetReady)
+                    Button("Restore original") { model.demo = false; model.action("reset") }.disabled(model.running[model.key] != nil || !model.targetReady)
                 }
                 if let reply = model.replies[model.key], !reply.isEmpty { Text(reply).font(.callout).textSelection(.enabled).padding(12).background(honey.opacity(0.12), in: RoundedRectangle(cornerRadius: 10)) }
                 }
@@ -471,10 +494,14 @@ struct HarnessView: View {
                 Divider()
                 Toggle("Open BeeDazzle at login", isOn: Binding(get: { model.launchAtLogin }, set: model.loginChanged)).font(.callout)
                 Text("You can close this window. BeeDazzle stays in your menu bar to restore saved changes and take requests.").font(.caption).foregroundStyle(.secondary)
-                DisclosureGroup("Browser extension & testing") {
+                DisclosureGroup("Safari, Chrome & testing") {
                     VStack(alignment: .leading, spacing: 10) {
-                        Button("Set up browser extension ↗") { model.installHelp() }
-                        Text("Chrome → Developer mode → Load unpacked → choose the folder shown. Click BeeDazzle → Connect.").font(.caption).foregroundStyle(.secondary)
+                        Text("Click the bee on a website to change its appearance. Allow BeeDazzle when macOS asks for Automation access.").font(.callout)
+                        Text(BrowserSupport.setupHint("com.apple.Safari")).font(.caption)
+                        Text(BrowserSupport.setupHint("com.google.Chrome")).font(.caption)
+                        Toggle("Restore styles when I revisit websites", isOn: $model.restoreSites)
+                        Text("While the bee is on, BeeDazzle checks the active site in a browser you’ve styled. It keeps styles separate for each browser.").font(.caption).foregroundStyle(.secondary)
+                        Button("Optional Chrome extension…") { model.loadExtensionInChrome() }
                         Button("Open local reconstruction demo") { model.demo = true; showDemo = true }.disabled(model.busy)
                         Button("Refresh agents") { model.send(["type": "agents"]) }
                         if model.currentApp?.enabled == true { Button("Disable changes in \(model.appName)") { model.send(["type": "disable-app", "app": model.app]) }.disabled(model.busy) }

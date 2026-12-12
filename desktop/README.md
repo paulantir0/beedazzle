@@ -1,4 +1,4 @@
-# BeeDazzle for macOS · 0.13.2 preview
+# BeeDazzle for macOS · 0.16.0 preview
 
 > This page is about the Mac app. The same companion (`*.mjs` here) also runs on Linux and Windows inside a Node shell: see [host/PLATFORMS.md](host/PLATFORMS.md).
 
@@ -10,7 +10,13 @@ The native menu-bar companion attaches to the **installed Notion and Discord app
 
 The supplied bee artwork is used for the Finder/Dock icon, menu bar, main window and side toggle. The Mac build generates standard and Retina `.icns` representations from `desktop/assets/BeeDazzle.png`, preserving its transparency.
 
-Chrome requests use the paired browser extension to render inside the existing page. The popup no longer offers app-interface/panel mode selection, sample-panel or Show-panel controls. See [attachments and the simplified flow](ATTACHMENTS.md).
+## Safari and Chrome
+
+1. In Safari, open Settings → Advanced and show features for web developers. In Settings → Developer, enable **Allow JavaScript from Apple Events**. In Chrome the same option is under View → Developer. Only enable it in the browser you want to use.
+2. Open a website, click the bee beside the window and ask “Make the article text 20px with 1.6 line spacing.” Allow BeeDazzle to control the browser when macOS asks. You can review or revoke this under System Settings → Privacy & Security → Automation. The browser setting permits scripts from any app you grant Automation access to.
+3. Keep that tab selected. Use **Undo** to step back through saved changes. Styles are stored locally by browser and site (scheme, host and port), across tabs and profiles. **Restore website styles on return** is off by default. Turning it on checks the foreground site in browsers you’ve styled while the side toggle is active. A new request also restores styles for the selected site.
+
+The app uses Apple Events in the running browser. A fixed script returns visible layout metadata and computed styles to the selected agent and applies local CSS. The agent receives no raw HTML, form values or article text through these tools. A changed document, a restricted page or denied permission stops the operation. This route does not provide arbitrary JavaScript, screenshots, browser controls or access to restricted content. The optional Chrome extension retains its own side panel, tools, chats and saved changes.
 
 ## Use and build
 

@@ -67,7 +67,9 @@ test('the real companion routes side-toggle requests without popups, with revoca
       const m = JSON.parse(line); messages.push(m);
       if (m.type === 'host') {
         hostCalls.push(m);
-        send({ type: 'host-result', id: m.id, result: m.name === 'inventory' ? { apps: [] } : m.name === 'engine-discover' ? { bundleID: 'com.apple.TextEdit', runtime: 'native', version: '1', build: '1', path: '/Applications/TextEdit.app', pid: 123, accessibility: true } : m.name === 'mac-inspect_app' ? { app: m.input.app, elements: [{ id: 'fixture', role: 'AXButton', identifier: 'search', title: 'Search', actions: ['AXPress'], frame: { x: 100, y: 100, width: 300, height: 200 } }], truncated: false } : { ok: true } });
+        send({ type: 'host-result', id: m.id, result: m.name === 'browser-tab'
+          ? (m.input.script ? { content: JSON.stringify({ doc: 'a'.repeat(36) }) } : { origin: 'https://news.example' })
+          : m.name === 'inventory' ? { apps: [] } : m.name === 'engine-discover' ? { bundleID: 'com.apple.TextEdit', runtime: 'native', version: '1', build: '1', path: '/Applications/TextEdit.app', pid: 123, accessibility: true } : m.name === 'mac-inspect_app' ? { app: m.input.app, elements: [{ id: 'fixture', role: 'AXButton', identifier: 'search', title: 'Search', actions: ['AXPress'], frame: { x: 100, y: 100, width: 300, height: 200 } }], truncated: false } : { ok: true } });
       }
       for (let i = waiters.length - 1; i >= 0; i--) if (waiters[i].predicate(m)) { const w = waiters.splice(i, 1)[0]; w.resolve(m); }
     });
@@ -138,7 +140,21 @@ test('the real companion routes side-toggle requests without popups, with revoca
     assert(!(await applied).isError);
     assert(!(await tool('complete_request',{id:chromeRequest.id,text:'Updated the existing page.'})).isError);
     assert((await tool('save_surface', { app: target, version: 0, name: 'Native region', anchor: 'search_label', html: '<button>Search</button>' })).isError);
-    // Safari requests must open Safari's setup guide, even while Chrome is paired.
+    // The Mac toggle supplies a PID and must never hand a request to a paired Chrome extension.
+    for (const app of ['mac:com.apple.Safari', 'mac:com.google.Chrome']) {
+      send({ type: 'queue-request', requestID: app, connection: connection.id, target: app, browserPID: 1234, text: 'Set a heading size' });
+      assert(!(await wait(m => m.type === 'request-result' && m.id === app)).error);
+      const request = JSON.parse((await tool('next_request')).content[0].text);
+      assert.equal(request.browserTarget.via, 'apple-events');
+      assert.equal(request.browserTarget.origin, 'https://news.example');
+      assert((await tool('run_js', { app, code: 'return true' })).isError);
+      assert(!(await tool('save_mod', { app, name: 'Heading', css: 'h1 { font-size: 32px }' })).isError);
+      assert.equal(hostCalls.filter(c => c.name === 'browser-tab').at(-1).input.bundle, app.slice(4));
+      assert.deepEqual((await ext('/ext/poll', undefined, browserToken)).commands, []);
+      assert(!(await tool('complete_request', { id: request.id, text: 'Styled.' })).isError);
+      assert((await tool('list_mods', { app })).isError);
+    }
+    // Legacy hosts cannot use a paired Chrome tab for Safari.
     send({ type: 'queue-request', requestID: 'safari-request', connection: connection.id, target: 'mac:com.apple.Safari', text: 'Add cats' });
     assert((await wait(m => m.type === 'request-result' && m.id === 'safari-request')).error.includes('Safari needs'));
     await wait(m => m.type === 'browser-setup' && m.bundle === 'com.apple.Safari');

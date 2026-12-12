@@ -66,7 +66,7 @@ cp -R "$ROOT/extension" "$APP/Contents/Resources/"
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict><key>CFBundleExecutable</key><string>BeeDazzle</string><key>CFBundleIdentifier</key><string>app.beedazzle.harness</string><key>CFBundleName</key><string>BeeDazzle</string><key>CFBundleIconFile</key><string>CatBee.icns</string><key>CFBundleShortVersionString</key><string>0.15.7</string><key>CFBundleVersion</key><string>25</string><key>CFBundlePackageType</key><string>APPL</string><key>LSMinimumSystemVersion</key><string>13.0</string><key>NSHighResolutionCapable</key><true/><key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict></dict></plist>
+<plist version="1.0"><dict><key>CFBundleExecutable</key><string>BeeDazzle</string><key>CFBundleIdentifier</key><string>app.beedazzle.harness</string><key>CFBundleName</key><string>BeeDazzle</string><key>CFBundleIconFile</key><string>CatBee.icns</string><key>CFBundleShortVersionString</key><string>0.16.0</string><key>CFBundleVersion</key><string>26</string><key>NSAppleEventsUsageDescription</key><string>BeeDazzle needs permission to inspect page layout and apply your saved styles to the selected Safari or Chrome tab.</string><key>CFBundlePackageType</key><string>APPL</string><key>LSMinimumSystemVersion</key><string>13.0</string><key>NSHighResolutionCapable</key><true/><key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict></dict></plist>
 PLIST
 # Finder may tag a newly created .app; this metadata is not part of the signed bundle.
 xattr -d com.apple.FinderInfo "$APP" 2>/dev/null || true
@@ -74,10 +74,10 @@ if [[ "$RELEASE_MODE" == notarized ]]; then
   codesign --force --timestamp --options runtime --identifier app.beedazzle.harness.node --entitlements "$ROOT/desktop/node.entitlements.plist" ${KEYCHAIN_ARGS[@]+"${KEYCHAIN_ARGS[@]}"} --sign "$SIGN_IDENTITY" "$APP/Contents/MacOS/node"
   # Exercise V8 before submitting: Node needs JIT permission under hardened runtime.
   "$APP/Contents/MacOS/node" -e 'let n=0; for(let i=0;i<100000;i++)n+=i; if(n!==4999950000)process.exit(1)'
-  codesign --force --timestamp --options runtime ${KEYCHAIN_ARGS[@]+"${KEYCHAIN_ARGS[@]}"} --sign "$SIGN_IDENTITY" "$APP"
+  codesign --force --timestamp --options runtime ${KEYCHAIN_ARGS[@]+"${KEYCHAIN_ARGS[@]}"} --entitlements "$ROOT/desktop/app.entitlements.plist" --sign "$SIGN_IDENTITY" "$APP"
 else
   codesign --force --timestamp=none ${KEYCHAIN_ARGS[@]+"${KEYCHAIN_ARGS[@]}"} --sign "$SIGN_IDENTITY" "$APP/Contents/MacOS/node"
-  codesign --force --timestamp=none ${KEYCHAIN_ARGS[@]+"${KEYCHAIN_ARGS[@]}"} --sign "$SIGN_IDENTITY" "$APP"
+  codesign --force --timestamp=none ${KEYCHAIN_ARGS[@]+"${KEYCHAIN_ARGS[@]}"} --entitlements "$ROOT/desktop/app.entitlements.plist" --sign "$SIGN_IDENTITY" "$APP"
 fi
 node "$ROOT/scripts/pack-extension.mjs" "$OUT/beedazzle-extension.zip"
 xattr -d com.apple.FinderInfo "$APP" 2>/dev/null || true

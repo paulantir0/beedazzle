@@ -17,6 +17,7 @@ import { MAPPING_TOOLS } from './mappings.mjs';
 import { validateArguments } from './core.mjs';
 import { Attachments, ATTACHMENT_TOOLS, ATTACHMENT_INSTRUCTIONS } from './attachments.mjs';
 import { BrowserBridge, BROWSER_TOOLS, CHROME_APP, BROWSER_INSTRUCTIONS, requireBrowserExtension } from './browser.mjs';
+import { MacBrowser, DIRECT_TOOLS, DIRECT_INSTRUCTIONS, isBrowserApp, isDirect, isExtension } from './mac-browser.mjs';
 import { IMAGE_BACKGROUND_TOOL } from './image-background.mjs';
 import { RunProgress } from './progress.mjs';
 import { defaultDataDir } from './paths.mjs';
@@ -49,7 +50,7 @@ const jobs = new Set();
 const runKey = target => target.memory || target.key;
 const runningOn = app => [...jobs].some(j => j.target.key === app || j.target.key === `${app}:installed`);
 const runInfo = j => ({ id: j.id, kind: j.target.kind, target: j.target.displayKey || j.target.key, started: j.started, progress: j.progress.snapshot(),
-  ...(j.target.kind === 'browser' ? { chat: (j.target.memory || '').replace(/^chat:/, ''), origin: j.target.origin, tabId: j.target.tabId, title: j.target.title } : {}) });
+  ...(isExtension(j.target) ? { chat: (j.target.memory || '').replace(/^chat:/, ''), origin: j.target.origin, tabId: j.target.tabId, title: j.target.title } : {}) });
 const nativePending = new Map(), relay = new Relay();
 const browserConnected = () => !!state.browser && Date.now() - browserSeen < 8000;
 const browser = new BrowserBridge(relay, browserConnected);
@@ -76,6 +77,11 @@ function requestHost(type, message) {
   });
 }
 const mods = new NativeMods(state, persist, nativeCall);
+const direct = new MacBrowser(input => requestHost('host', { name: 'browser-tab', input }), mods);
+// Older hosts do not send a selected Mac PID. Their optional Chrome extension
+// remains independent of requests from the Mac side toggle.
+const resolveBrowser = (app, pid) => pid === undefined ? browser.resolve(app) : direct.resolve(app, pid);
+const pageCall = (target, name, input) => (isDirect(target) ? direct : browser).invoke(target, name, input);
 const installed = new InstalledApps({ state, persist, runtime: await fs.readFile(path.join(root, 'runtime.js'), 'utf8'), patches: target => mods.list(target), emit,
   reapply: (target, endpoint) => mods.reapply(target, (_target, _name, args) => endpoint.sync(args.mods)),
   host: (name, input) => requestHost('host', { name, input }) });
@@ -86,18 +92,32 @@ const engines = new SharedEngines({ state, persist, installed, mods, macApps, in
 const attachments = new Attachments(input => requestHost('host', { name: 'attachment-preview', input }));
 const requests = new AgentRequests(connections, (target, text, error) => emit('reply', { target, text, error }), Date.now, id => attachments.release(id));
 async function connectedCall(name, args, connection) {
-  const request = requests.items.find(r => r.connectionID === connection.id && r.claimed);
   assertOriginalWindowTool(name);
   if (ATTACHMENT_TOOLS.some(t => t.name === name)) return attachments.invoke(requests.claimed(connection.id).attachmentBatch, name, args);
   if (name === IMAGE_BACKGROUND_TOOL.name) {
     const request = requests.claimed(connection.id);
     if (request.app !== args.app) throw new Error('Use the app from this attachment’s claimed request.');
     const { app, ...input } = args;
-    return saveAttachedBackground(app === CHROME_APP ? request.browserTarget : { kind: 'native', key: isMacApp(app) || isGenericApp(app) ? app : app + ':installed' }, input, request.attachmentBatch);
+    return saveAttachedBackground(isBrowserApp(app) ? request.browserTarget : { kind: 'native', key: isMacApp(app) || isGenericApp(app) ? app : app + ':installed' }, input, request.attachmentBatch);
   }
-  if (args.app === CHROME_APP) { const request = requests.claimed(connection.id); if (request.app !== CHROME_APP || !request.browserTarget) throw new Error('Send a Chrome request from its bee toggle first.'); const { app, ...input } = args; return browser.invoke(request.browserTarget, name, input); }
+  if (isBrowserApp(args.app)) {
+    const request = requests.claimed(connection.id);
+    if (request.app !== args.app || !request.browserTarget) throw new Error('Claim a request from this browser’s bee toggle first.');
+    const { app, ...input } = args;
+    return pageCall(request.browserTarget, name, input);
+  }
   if (['next_request', 'complete_request'].includes(name)) return requests.invoke(name, args, connection);
-  if (name === 'list_apps') return { content: JSON.stringify([...Object.values(installed.info).filter(a => !isMacApp(a.app) && (!isGenericApp(a.app) || a.enabled)), ...macApps.list().filter(a => a.app !== CHROME_APP).map(a => ({ ...a, renderer: installed.info[a.app] || null })), ...(browserConnected() ? [{ app: CHROME_APP, name: 'Chrome', status: 'ready', capabilities: ['browser_extension'], message: 'Send a request from the Chrome bee toggle, then claim it with next_request.' }] : [])]) };
+  if (name === 'list_apps') {
+    const pending = requests.items.find(r => r.connectionID === connection.id && r.claimed)?.browserTarget;
+    const pages = [];
+    if (isDirect(pending)) pages.push({ app: pending.displayKey, name: pending.displayKey === CHROME_APP ? 'Chrome' : 'Safari',
+      status: 'ready', capabilities: ['website_css'], message: DIRECT_INSTRUCTIONS });
+    if (browserConnected() && pending?.displayKey !== CHROME_APP) pages.push({ app: CHROME_APP, name: 'Chrome', status: 'ready',
+      capabilities: ['browser_extension'], message: 'Send a request from Chrome, then claim it with next_request.' });
+    return { content: JSON.stringify([
+      ...Object.values(installed.info).filter(a => !isMacApp(a.app) && (!isGenericApp(a.app) || a.enabled)),
+      ...macApps.list().filter(a => !isBrowserApp(a.app)).map(a => ({ ...a, renderer: installed.info[a.app] || null })), ...pages]) };
+  }
   return engines.invoke(name, args);
 }
 
@@ -117,7 +137,7 @@ async function saveAttachedBackground(target, input, batch) {
 }
 
 async function scopedCall(target, name, input) {
-  if (target.kind === 'browser') return browser.invoke(target, name, input);
+  if (target.kind === 'browser') return pageCall(target, name, input);
   if (isMacApp(target.key) || isGenericApp(target.key)) { assertOriginalWindowTool(name); return engines.invoke(name, { ...input, app: target.key }); }
   if (target.key.endsWith(':installed')) return engines.invoke(name, { ...input, app: target.key.replace(/:installed$/, '') });
   validateTool(name, input);
@@ -127,7 +147,7 @@ async function scopedCall(target, name, input) {
 }
 function publish(target, text, error = false, steps) {
   // The extension files each reply under the chat it came from.
-  if (target.kind === 'browser') relay.commands.push({ kind: 'reply', text, error, ...(target.memory ? { chat: target.memory.replace(/^chat:/, '') } : {}) });
+  if (isExtension(target)) relay.commands.push({ kind: 'reply', text, error, ...(target.memory ? { chat: target.memory.replace(/^chat:/, '') } : {}) });
   emit('reply', { target: target.displayKey || target.key, text, error, ...(steps ? { steps } : {}) });
 }
 async function ask(target, text, agentName, files = [], model, effort) {
@@ -150,7 +170,7 @@ async function ask(target, text, agentName, files = [], model, effort) {
   catch (e) { jobs.delete(current); emitStatus(); throw e; }
   if (controller.signal.aborted) { attachments.release(current.attachmentBatch); jobs.delete(current); emitStatus(); throw new Error('Request cancelled.'); }
   const memory = target.memory || target.key, history = conversations.get(memory) || [];
-  const prompt = `Target: ${JSON.stringify({ ...target, memory: undefined })}\nRecent requests and replies: ${JSON.stringify(history)}\n${target.kind === 'browser' ? BROWSER_INSTRUCTIONS : ''}\n${current.nativeContext ? JSON.stringify(current.nativeContext) : ''}\nUser request: ${text}\nAttached files: ${JSON.stringify(attachments.list(current.attachmentBatch))}`;
+  const prompt = `Target: ${JSON.stringify({ ...target, memory: undefined })}\nRecent requests and replies: ${JSON.stringify(history)}\n${isDirect(target) ? DIRECT_INSTRUCTIONS : isExtension(target) ? BROWSER_INSTRUCTIONS : ''}\n${current.nativeContext ? JSON.stringify(current.nativeContext) : ''}\nUser request: ${text}\nAttached files: ${JSON.stringify(attachments.list(current.attachmentBatch))}`;
   runAgent(agent, { url: `http://127.0.0.1:${PORT}/mcp`, token, prompt, jobsDir: path.join(dataDir, 'jobs'), signal: controller.signal, ...(validModel(model) ? { model } : {}), ...(validEffort(effort) ? { effort } : {}), onProgress: phase => { if (jobs.has(current)) current.progress.stage(phase); } }).then(reply => {
     conversations.set(memory, [...history, { request: text, reply }].slice(-4)); publish(target, reply, false, current.progress.steps());
   }, e => {
@@ -171,7 +191,7 @@ const server = http.createServer(async (req, res) => {
   if (!validHost(req.headers.host) || !allowedOrigin(origin)) return json(res, 403, { error: 'Local companion access only.' });
   try {
     const url = new URL(req.url, `http://127.0.0.1:${PORT}`);
-    if (url.pathname === '/health' && req.method === 'GET') return json(res, 200, { name: 'BeeDazzle', version: '0.15.7' });
+    if (url.pathname === '/health' && req.method === 'GET') return json(res, 200, { name: 'BeeDazzle', version: '0.16.0' });
     if (url.pathname === '/agent/mcp') {
       const response = await connectedRequest({ method: req.method, host: req.headers.host, origin, authorization: req.headers.authorization, protocol: req.headers['mcp-protocol-version'], message: req.method === 'POST' ? await readJSON(req) : undefined }, connections, async (name, args, connection) => {
         const result = await connectedCall(name, args, connection);
@@ -199,12 +219,14 @@ const server = http.createServer(async (req, res) => {
         if (ATTACHMENT_TOOLS.some(t => t.name === name)) return attachments.invoke(active.attachmentBatch, name, args);
         if (name === IMAGE_BACKGROUND_TOOL.name) return saveAttachedBackground(active.target, args, active.attachmentBatch);
         return scopedCall(active.target, name, args);
-      }, args), isMacApp(active.target.key) ? { tools: pinnedMacTools(active.nativeContext?.runtime), instructions: active.nativeContext?.runtime === 'jvm' ? active.nativeContext.instructions + ' ' + ATTACHMENT_INSTRUCTIONS : CONNECTED_INSTRUCTIONS } : isGenericApp(active.target.key) || active.target.key.endsWith(':installed') ? { tools: PINNED_TOOLS, instructions: CONNECTED_INSTRUCTIONS } : { tools: [...TOOLS, ...(active.target.kind === 'browser' ? BROWSER_TOOLS : []), ...ATTACHMENT_TOOLS, ...(active.target.kind === 'browser' ? [] : [IMAGE_BACKGROUND_TOOL])], instructions: ATTACHMENT_INSTRUCTIONS });
+      }, args), isDirect(active.target)
+        ? { tools: [...DIRECT_TOOLS, ...ATTACHMENT_TOOLS], instructions: DIRECT_INSTRUCTIONS + ' ' + ATTACHMENT_INSTRUCTIONS }
+        : isMacApp(active.target.key) ? { tools: pinnedMacTools(active.nativeContext?.runtime), instructions: active.nativeContext?.runtime === 'jvm' ? active.nativeContext.instructions + ' ' + ATTACHMENT_INSTRUCTIONS : CONNECTED_INSTRUCTIONS } : isGenericApp(active.target.key) || active.target.key.endsWith(':installed') ? { tools: PINNED_TOOLS, instructions: CONNECTED_INSTRUCTIONS } : { tools: [...TOOLS, ...(active.target.kind === 'browser' ? BROWSER_TOOLS : []), ...ATTACHMENT_TOOLS, ...(active.target.kind === 'browser' ? [] : [IMAGE_BACKGROUND_TOOL])], instructions: ATTACHMENT_INSTRUCTIONS });
       return json(res, result ? 200 : 202, result);
     }
     if (!extensionOrigin || extensionOrigin !== state.browser?.origin || !equalSecret(req.headers.authorization, `Bearer ${state.browser?.token}`)) return json(res, 401, { error: 'Pair the extension with BeeDazzle.' });
     browserSeen = Date.now();
-    if (url.pathname === '/ext/poll' && req.method === 'GET') { await loadCatalog(); return json(res, 200, { commands: relay.poll(), busy: jobs.size > 0, browserBusy: [...jobs].some(j => j.target.kind === 'browser'), runs: [...jobs].filter(j => j.target.kind === 'browser').map(runInfo), agentReady: agents.some(a => a.ready), agent: state.agent, agents: extAgents() }); }
+    if (url.pathname === '/ext/poll' && req.method === 'GET') { await loadCatalog(); return json(res, 200, { commands: relay.poll(), busy: jobs.size > 0, browserBusy: [...jobs].some(j => isExtension(j.target)), runs: [...jobs].filter(j => isExtension(j.target)).map(runInfo), agentReady: agents.some(a => a.ready), agent: state.agent, agents: extAgents() }); }
     if (req.method !== 'POST') return json(res, 405, { error: 'POST required.' });
     const body = await readJSON(req, url.pathname === '/ext/result' ? 24_000_000 : undefined); // a full-page screenshot
     if (url.pathname === '/ext/result') { relay.result(body.id, body.result); return json(res, 200, { ok: true }); }
@@ -244,7 +266,7 @@ const server = http.createServer(async (req, res) => {
     // Stops one chat's request, or (an older extension, no chat) every request from the browser.
     if (url.pathname === '/ext/cancel') {
       const chat = typeof body.chat === 'string' ? `chat:${body.chat}` : null;
-      for (const j of jobs) if (j.target.kind === 'browser' && (!chat || j.target.memory === chat)) j.controller.abort();
+      for (const j of jobs) if (isExtension(j.target) && (!chat || j.target.memory === chat)) j.controller.abort();
       return json(res, 200, { ok: true });
     }
     return json(res, 404, { error: 'Not found.' });
@@ -278,12 +300,16 @@ lines.on('line', async line => {
     else if (m.type === 'connections') connections.status();
     else if (m.type === 'agents') { agents = await detectAgents(); await loadCatalog(true); if (!agents.some(a => a.name === state.agent && a.ready)) state.agent = agents.find(a => a.ready)?.name || 'codex'; emitStatus(); }
     else if (m.type === 'select-agent') { if (!['codex', 'claude'].includes(m.name)) throw new Error('Unknown agent.'); state.agent = m.name; await persist(); emitStatus(); }
-    else if (m.type === 'ask-browser') { await ask(await browser.resolve(m.browser), m.text, m.agent, m.files, m.model, m.effort); if (m.requestID) emit('request-result', { id: m.requestID }); }
-    else if (m.type === 'undo-browser') { const target = await browser.resolve(m.browser), result = await browser.invoke(target, 'undo', {}); if (result.isError) throw new Error(result.content); emit('reply', { target: CHROME_APP, text: result.content }); }
+    else if (m.type === 'restore-browser') {
+      // Background attempts must never open setup, launch a browser or interrupt another request.
+      await direct.restore(m.browser, m.browserPID).catch(() => {});
+    }
+    else if (m.type === 'ask-browser') { await ask(await resolveBrowser(m.browser, m.browserPID), m.text, m.agent, m.files, m.model, m.effort); if (m.requestID) emit('request-result', { id: m.requestID }); }
+    else if (m.type === 'undo-browser') { const target = await resolveBrowser(m.browser, m.browserPID), result = await pageCall(target, 'undo', {}); if (result.isError) throw new Error(result.content); emit('reply', { target: target.displayKey, text: result.content }); }
     else if (m.type === 'ask') { requireBrowserExtension(m.target); assertTarget(m.target); await ask({ kind: 'native', key: m.target }, m.text, m.agent, m.files, m.model, m.effort); if (m.requestID) emit('request-result', { id: m.requestID }); }
     else if (m.type === 'queue-request') {
-      requireBrowserExtension(m.target, { allowChrome: true });
-      const browserTarget = m.target === CHROME_APP ? await browser.resolve(m.target) : null;
+      connections.active(m.connection, isMacApp(m.target) || isGenericApp(m.target) ? m.target : m.target.split(':')[0]);
+      const browserTarget = isBrowserApp(m.target) ? await resolveBrowser(m.target, m.browserPID) : null;
       if (!browserTarget) assertTarget(m.target);
       await nativeRequestContext(browserTarget || { kind: 'native', key: m.target }, app => engines.discover(app), app => injection.attach(app));
       const batch = await attachments.capture(m.files);
@@ -314,7 +340,7 @@ lines.on('line', async line => {
     else if (m.type === 'undo') { assertTarget(m.target); await mods.undo(modsTarget(m.target)); emit('reply', { target: m.target, text: 'Undid the last change.' }); }
     else if (m.type === 'preset') { assertDemoTarget(m.target); await mods.change(m.target, 'save_mod', preset(m.target, m.name)); emit('reply', { target: m.target, text: 'Applied. Use Undo to restore the previous interface.' }); }
     else if (m.type === 'reset') { assertTarget(m.target); await mods.reset(modsTarget(m.target)); emit('reply', { target: m.target, text: 'Restored the original interface. Undo can bring your changes back.' }); }
-    else if (m.type === 'cancel') { for (const j of jobs) if (!m.target || (j.target.displayKey || j.target.key) === m.target) j.controller.abort(); } // one app's request, or (no target) all
+    else if (m.type === 'cancel') { for (const j of jobs) if (m.runID ? j.id === m.runID : !m.target || (j.target.displayKey || j.target.key) === m.target) j.controller.abort(); } // one app's request, or (no target) all
   } catch (e) { if (e.code === 'browser_setup_required') emit('browser-setup', { bundle: e.app.slice(4) }); if (m?.requestID) emit('request-result', { id: m.requestID, error: e.message }); else emit('error', { text: e.message }); }
 });
 // app:<slug> targets (Linux/Windows, enabled) keep their mods under app:<slug>:installed, like mac: apps.

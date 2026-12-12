@@ -33,6 +33,7 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
     private var lastTargetWindow: CGRect?
     private var observers: [NSObjectProtocol] = []
     private var timer: Timer?
+    private var lastRestore = Date.distantPast
     private var togglePanel: FloatingPanel?, promptPanel: FloatingPanel?, featurePanel: FloatingPanel?
     private var documents: [String: [String: Any]] = [:]
     private var webViews: [String: WKWebView] = [:]
@@ -69,7 +70,7 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
     }
     var enabled: Bool {
         guard let target else { return false }
-        if target.isBrowser { return BrowserSupport.connected(target.bundle, chromeConnected: model?.browserConnected == true) }
+        if target.isBrowser { return true }
         if let app = target.frontendApp { return model?.installedApps.first { $0.app == app }?.status == "ready" }
         return enabledApps.contains(target.macID)
     }
@@ -93,6 +94,10 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
             if let target { present(target) }; return
         }
         guard let next = RunningApps.target(app) else { hide(); return }
+        if next.isBrowser, model.restoreSites, Date().timeIntervalSince(lastRestore) >= 1.5 {
+            lastRestore = Date()
+            model.send(["type": "restore-browser", "browser": next.macID, "browserPID": Int(next.pid)])
+        }
         present(next)
     }
     private func present(_ next: SideTarget) {
@@ -171,7 +176,6 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
     }
     func toggle() {
         guard let target else { return }
-        if target.isBrowser && !enabled { model?.browserSetup(target.bundle); return }
         if expanded { expanded = false; explicitComposerTarget = nil; promptPanel?.orderOut(nil); return }
         if let ready = model?.agents.first(where: { $0.ready }), !((model?.agents.contains { "builtin:" + $0.name == agent && $0.ready }) ?? false), !((model?.connections.contains { "external:" + $0.id == agent }) ?? false) { agent = "builtin:" + ready.name }
         if promptPanel == nil {
@@ -185,7 +189,7 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
     func enable() {
         guard let target, let model else { return }
         model.error = ""
-        if target.isBrowser { model.browserSetup(target.bundle); return }
+        if target.isBrowser { return }
         if let app = target.adapter { model.send(["type": "enable-app", "app": app]) }
         else if target.electron { model.send(["type": "enable-engine", "app": target.macID, "name": target.name]) }
         else { model.send(["type": "enable-mac-app", "app": target.macID, "name": target.name]) }
@@ -201,7 +205,6 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
     }
     func ask() {
         guard let target, let key = targetKey, let model, !submitting else { return }
-        if target.isBrowser && !enabled { model.browserSetup(target.bundle); return }
         guard enabled else { return }
         accessibility = AccessibilityAccess.granted
         let text = (drafts[target.bundle] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -209,6 +212,7 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
         guard !text.isEmpty else { return }
         model.error = ""; submitting = true
         var message: [String: Any] = ["target": key, "text": text, "browser": target.macID, "files": files.map { $0.url.path }]
+        if target.isBrowser { message["browserPID"] = Int(target.pid) }
         if agent.hasPrefix("external:") { message["type"] = "queue-request"; message["connection"] = String(agent.dropFirst(9)) }
         else { message["type"] = target.isBrowser ? "ask-browser" : "ask"; message["agent"] = String(agent.dropFirst(8)) }
         Task { @MainActor in
@@ -223,8 +227,7 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
     func undo() {
         guard let key = targetKey else { return }
         if let target, target.isBrowser {
-            guard enabled else { model?.browserSetup(target.bundle); return }
-            model?.send(["type": "undo-browser", "browser": target.macID]); return
+            model?.send(["type": "undo-browser", "browser": target.macID, "browserPID": Int(target.pid)]); return
         }
         if target?.electron == true, target?.adapter == nil {
             model?.send(["type": "undo-engine", "app": key]); return
@@ -408,6 +411,8 @@ struct SideComposer: View {
     @ObservedObject var controller: SideToggleController
     @ObservedObject var model: HarnessModel
     private var target: SideTarget? { controller.target }
+    private var run: HarnessModel.ActiveRequest? { controller.targetKey.flatMap { model.running[$0] } }
+    @State private var showBrowserHelp = false
     private var canAsk: Bool {
         if controller.agent.hasPrefix("external:") {
             guard let connection = model.connections.first(where: { "external:" + $0.id == controller.agent }) else { return false }
@@ -432,9 +437,27 @@ struct SideComposer: View {
                 Button { controller.toggle() } label: { Image(systemName: "xmark") }.buttonStyle(.plain).accessibilityLabel("Close change box")
             }
             Text("What do you want to change?").font(.system(size: 21, weight: .semibold))
-            Text(target?.isBrowser == true ? "Changes appear inside your current Chrome tab." : target?.java == true ? "Inject changes into this running Java app. Your agent can inspect classes and change its real interface." : target?.frontendApp == nil ? "Uses this app’s available runtime or native controls." : "Describe the change. Attach a screenshot or file if helpful.").font(.caption).foregroundStyle(.secondary)
+            if let target, target.isBrowser {
+                HStack {
+                    Text("Style the active \(target.name) tab with CSS.").font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Setup") { showBrowserHelp.toggle() }.font(.caption)
+                        .popover(isPresented: $showBrowserHelp) {
+                            VStack(alignment: .leading, spacing: 10) {
+                                Text("\(target.name) access").font(.headline)
+                                Text(BrowserSupport.setupHint(target.bundle))
+                                Text("When macOS asks, allow BeeDazzle to control this browser. Keep your tab selected until the change finishes.")
+                                Text("This setting also lets other apps with Automation access run scripts on webpages. Only grant access to apps you trust.").font(.caption)
+                            }.padding(16).frame(width: 300)
+                        }
+                }
+                Toggle("Restore website styles on return", isOn: $model.restoreSites).font(.caption)
+                    .help("Check the foreground site in browsers you’ve styled while the bee is on.")
+            } else {
+                Text(target?.java == true ? "Inject changes into this running Java app. Your agent can inspect classes and change its real interface." : target?.frontendApp == nil ? "Uses this app’s available runtime or native controls." : "Describe the change. Attach a screenshot or file if helpful.").font(.caption).foregroundStyle(.secondary)
+            }
             if !controller.enabled {
-                Button(target?.isBrowser == true ? "Set up browser extension" : target?.frontendApp != nil ? "Enable & reopen \(target?.name ?? "app")" : "Enable for \(target?.name ?? "this app")") { controller.enable() }.buttonStyle(.borderedProminent).tint(.yellow).foregroundStyle(.black).disabled(model.busy)
+                Button(target?.frontendApp != nil ? "Enable & reopen \(target?.name ?? "app")" : "Enable for \(target?.name ?? "this app")") { controller.enable() }.buttonStyle(.borderedProminent).tint(.yellow).foregroundStyle(.black).disabled(model.busy)
             }
             RequestComposer(text: draft, files: files, onPickerChanged: controller.filePickerChanged).disabled(controller.submitting)
             Picker("Agent", selection: $controller.agent) {
@@ -443,15 +466,15 @@ struct SideComposer: View {
             }.font(.caption)
             Text(controller.agent.hasPrefix("external:") ? "Connected agent · your agent controls its session" : "Local subscription · runs until finished or stopped").font(.system(size: 10)).foregroundStyle(.secondary)
             HStack {
-                Button(model.busy ? "Working…" : controller.agent.hasPrefix("external:") ? "Send to agent" : "Make the change") { controller.ask() }.buttonStyle(.borderedProminent).tint(.yellow).foregroundStyle(.black).disabled(model.busy || controller.submitting || !controller.enabled || !canAsk || draft.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                Button("Undo") { controller.undo() }.disabled(model.busy || !controller.enabled)
-                if model.busy { Button("Stop") { model.send(["type": "cancel"]) } }
+                Button(run != nil ? "Working…" : controller.agent.hasPrefix("external:") ? "Send to agent" : "Make the change") { controller.ask() }.buttonStyle(.borderedProminent).tint(.yellow).foregroundStyle(.black).disabled(run != nil || controller.submitting || !controller.enabled || !canAsk || draft.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                Button("Undo") { controller.undo() }.disabled(run != nil || controller.submitting || !controller.enabled)
+                if run != nil, let key = controller.targetKey { Button("Stop") { model.stop(key) } }
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 6) {
-                    if model.busy && model.progressTarget == controller.targetKey {
-                        Text(model.progressText).font(.caption).textSelection(.enabled)
-                        if !model.progressDetail.isEmpty { Text(model.progressDetail).font(.caption).foregroundStyle(.secondary) }
+                    if let run {
+                        Text(run.text).font(.caption).textSelection(.enabled)
+                        if !run.detail.isEmpty { Text(run.detail).font(.caption).foregroundStyle(.secondary) }
                     }
                     if let key = controller.targetKey, let reply = model.replies[key] { Text(reply).font(.caption).textSelection(.enabled) }
                     if !model.error.isEmpty { Text(model.error).font(.caption).foregroundStyle(.red).textSelection(.enabled) }
