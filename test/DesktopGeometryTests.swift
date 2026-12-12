@@ -79,8 +79,19 @@ struct GeometryTests {
         precondition(BrowserSupport.kind("com.apple.Safari") == "safari")
         precondition(BrowserSupport.kind("com.google.Chrome") == "chrome")
         precondition(BrowserSupport.kind("com.apple.Notes") == nil)
-        precondition(!BrowserSupport.connected("com.apple.Safari", chromeConnected: true))
-        precondition(BrowserSupport.setupURL("com.apple.Safari").absoluteString == "https://beedazzle.app/?browser=safari#extension")
+        precondition(BrowserSupport.kind("com.apple.SafariTechnologyPreview") == "safari")
+        precondition(BrowserSupport.origin("https://EXAMPLE.com:443/news?q=private#details") == "https://example.com")
+        precondition(BrowserSupport.origin("http://[::1]:8000/path") == "http://[::1]:8000")
+        for url in ["chrome://settings", "about:blank", "file:///home", "https://user:pass@sample.org", "https://chromewebstore.google.com/"] {
+            precondition(BrowserSupport.origin(url) == nil)
+        }
+        let tab = NSAppleEventDescriptor(int32: 7)
+        let safari = try BrowserEvents.event("sfridojs", pid: 1, tab: tab, script: "test")
+        let chrome = try BrowserEvents.event("CrSuExJa", pid: 1, tab: tab, script: "test")
+        precondition(safari.paramDescriptor(forKeyword: 0x2d2d2d2d)?.stringValue == "test")
+        precondition(safari.paramDescriptor(forKeyword: 0x64636e6d)?.int32Value == 7)
+        precondition(chrome.paramDescriptor(forKeyword: 0x2d2d2d2d)?.int32Value == 7)
+        precondition(chrome.paramDescriptor(forKeyword: 0x4a765363)?.stringValue == "test")
         precondition(InstalledAppSpec.resolve("mac:../../secret") == nil)
         let bundle = Bundle(url: app)!
         let identity: [String: Any] = ["bundleID": "dev.unfamiliar.Editor", "version": "unknown", "build": "1", "path": app.path]

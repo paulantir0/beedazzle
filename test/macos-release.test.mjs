@@ -17,7 +17,7 @@ test('download verification rejects missing or false notarization on a productio
     await fs.mkdir(path.join(temp, 'web/public/download'), { recursive: true });
     await fs.copyFile(script('verify-macos-download.mjs'), path.join(temp, 'scripts/verify-macos-download.mjs'));
     const bytes = Buffer.from('release verification fixture');
-    const manifest = { version: '0.15.7', file: 'BeeDazzle-macOS-0.15.7-arm64.zip', architecture: 'arm64', sha256: createHash('sha256').update(bytes).digest('hex'), notarized: false };
+    const manifest = { version: '0.16.0', file: 'BeeDazzle-macOS-0.16.0-arm64.zip', architecture: 'arm64', sha256: createHash('sha256').update(bytes).digest('hex'), notarized: false };
     const download = path.join(temp, 'web/public/download');
     await fs.writeFile(path.join(download, manifest.file), bytes);
     const verify = () => exec(process.execPath, [path.join(temp, 'scripts/verify-macos-download.mjs')], { env: { ...process.env, BEEDAZZLE_RELEASE_MODE: 'notarized' } });

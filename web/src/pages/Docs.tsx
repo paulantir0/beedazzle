@@ -22,6 +22,14 @@ const TROUBLE: { sign: string; fix: ReactNode }[] = [
     ),
   },
   {
+    sign: 'Safari or Chrome won’t let the Mac app change a page.',
+    fix: (
+      <>
+        Check <b>Allow JavaScript from Apple Events</b> for this browser. In System Settings → Privacy &amp; Security → Automation, allow BeeDazzle to control it. Retry on a regular website with the same tab selected.
+      </>
+    ),
+  },
+  {
     sign: 'The extension won’t connect.',
     fix: (
       <>
@@ -30,7 +38,7 @@ const TROUBLE: { sign: string; fix: ReactNode }[] = [
     ),
   },
   {
-    sign: 'Nothing changes, or the panel says “One more step”.',
+    sign: 'The Chrome extension says “One more step”.',
     fix: (
       <>
         Turn on <b>Allow User Scripts</b>: <code>chrome://extensions</code>, then Details under BeeDazzle.

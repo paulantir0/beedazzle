@@ -8,6 +8,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { CDP, AppEndpoint, freePort } from '../desktop/cdp.mjs';
+import { MacBrowser } from '../desktop/mac-browser.mjs';
 import { NativeMods } from '../desktop/core.mjs';
 import { SAMPLE_PANEL } from '../desktop/mac-apps.mjs';
 import { MacApps } from '../desktop/mac-apps.mjs';
@@ -47,6 +48,23 @@ for (const app of ['notion', 'discord', 'unfamiliar']) test(`${app} real rendere
     const evalIn = async (controller, expression) => (await controller.send('Runtime.evaluate', { expression, returnByValue: true })).result?.value;
     async function waitFor(controller, expression) { for (let i = 0; i < 100; i++) { if (await evalIn(controller, expression)) return; await delay(50); } assert.fail(`Renderer condition did not become true: ${expression}`); }
     let page = await window();
+    if (app === 'unfamiliar') {
+      // Use a real document with the same synchronous/JSON boundary as the Mac host.
+      const mods = new NativeMods({ mods: {}, history: {} }, async () => {}, () => assert.fail('native fallback'));
+      const bridge = new MacBrowser(async input => input.script
+        ? JSON.parse(await evalIn(page.controller, input.script))
+        : { origin: new URL(url).origin }, mods);
+      const target = await bridge.resolve('mac:com.google.Chrome', child.pid);
+      const outline = JSON.parse((await bridge.invoke(target, 'get_page', {})).content).outline;
+      assert.match(outline, /sidebar/);
+      assert.doesNotMatch(outline, /editor|Keep this document/);
+      const heading = async () => JSON.parse((await bridge.invoke(target, 'query_page', { selector: 'h1' })).content).elements[0].fontSize;
+      const original = await heading();
+      await bridge.invoke(target, 'save_mod', { name: 'Larger headings', css: 'h1 { font-size: 46px !important }' });
+      assert.equal(await heading(), '46px');
+      await bridge.invoke(target, 'undo', {});
+      assert.equal(await heading(), original);
+    }
     await evalIn(page.controller, 'globalThis.originalEditor=document.querySelector("#editor")');
     const engineApp = app === 'unfamiliar' ? 'mac:dev.unfamiliar.Editor' : app;
     const binding = { pid: child.pid, port, path: '/Applications/Unfamiliar.app' };

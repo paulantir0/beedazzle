@@ -1,5 +1,5 @@
 // "Get started": pick macOS, Windows or Linux (yours is picked for you), then four numbered steps for
-// that computer: download, install and open, add the Chrome extension, ask for a change. Shown on the
+// that computer: download, install and open, set up the browser, ask for a change. Shown on the
 // homepage and on /docs. #macos, #windows and #linux (and #mac-opening) pick that computer; #extension
 // is the extension step. Downloads are offered only when their release manifest names the right file.
 
@@ -12,7 +12,7 @@ import '../styles/get-started.css'
 type OS = 'macos' | 'windows' | 'linux'
 type Release = { version: string; file: string; sha256: string; architecture: string; notarized?: boolean }
 
-const MAC_VERSION = '0.15.7'
+const MAC_VERSION = '0.16.0'
 const MAC_TERMINAL = "curl --proto '=https' --proto-redir '=https' -fsSL https://beedazzle.app/install-macos.sh | bash -s -- --allow-unnotarized"
 const LINUX_TERMINAL = "curl --proto '=https' --proto-redir '=https' -fsSL https://beedazzle.app/install-linux.sh | bash"
 const WINDOWS_POWERSHELL = 'irm https://beedazzle.app/install-windows.ps1 | iex'
@@ -145,7 +145,6 @@ export function Installation({ title = true }: { title?: boolean }) {
   const system = SYSTEMS.find((s) => s.id === os)!
   const { release, checked } = os === 'macos' ? mac : os === 'windows' ? windows : linux
   const unnotarized = os === 'macos' && release?.notarized === false
-  const mod = os === 'macos' ? '⌘' : 'Ctrl'
 
   return (
     <div className="gs">
@@ -290,30 +289,24 @@ export function Installation({ title = true }: { title?: boolean }) {
           ) : null}
         </Step>
 
-        <Step n={3} title="Add the Chrome extension" id="extension">
-          <p className="gs-meta">For websites. Chrome only for now.</p>
-          <ol className="gs-sub-steps">
-            <li>
-              <a href={EXTENSION_ZIP} download>
-                <b>Download the extension</b>
-              </a>{' '}
-              and unzip it somewhere it can stay.
-            </li>
-            <li>
-              Open{' '}
-              <span className="gs-inline-copy">
-                <code>chrome://extensions</code>
-                <CopyButton text="chrome://extensions" name="Copy Chrome extensions address" size="sm" />
-              </span>{' '}
-              turn on <b>Developer mode</b>, click <b>Load unpacked</b> and pick the <b>beedazzle</b> folder.
-            </li>
-            <li>
-              Click BeeDazzle in Chrome’s extensions menu, choose <b>Connect to my agent</b> and approve the code in the app.
-            </li>
-          </ol>
-          <p className="gs-meta">
-            For JavaScript changes, also turn on <b>Allow User Scripts</b> in BeeDazzle’s <b>Details</b>.
-          </p>
+        <Step n={3} title={os === 'macos' ? 'Set up Safari or Chrome' : 'Add the Chrome extension'} id="extension">
+          {os === 'macos' ? (
+            <>
+              <p>Change fonts, colours and layouts from the Mac app. No extension needed.</p>
+              <ul className="gs-asks">
+                <li><b>Safari</b> → Settings → Advanced → Show features for web developers. Open Developer and enable <b>Allow JavaScript from Apple Events</b>.</li>
+                <li><b>Chrome</b> → View → Developer → <b>Allow JavaScript from Apple Events</b>.</li>
+              </ul>
+              <p>Allow BeeDazzle to control your chosen browser when macOS asks.</p>
+              <p className="gs-meta">This browser setting also lets other apps with Automation permission run scripts on pages. Only grant permission to apps you trust.</p>
+              <details className="gs-more">
+                <summary>Optional Chrome extension for scripts and the side panel</summary>
+                <ExtensionSteps />
+              </details>
+            </>
+          ) : (
+            <ExtensionSteps />
+          )}
         </Step>
 
         <Step n={4} title="Ask for a change">
@@ -332,7 +325,12 @@ export function Installation({ title = true }: { title?: boolean }) {
               )}
             </li>
             <li>
-              <b>A website:</b> click the bee in Chrome, or press <Keys keys={[mod, 'Shift', 'K']} />.
+              <b>A website:</b>{' '}
+              {os === 'macos' ? (
+                <>open a page in Safari or Chrome and click the bee at the right edge. Keep that tab selected. Turn on <b>Restore website styles on return</b> to reapply styles on future visits.</>
+              ) : (
+                <>click the bee in Chrome, or press <Keys keys={['Ctrl', 'Shift', 'K']} />.</>
+              )}
             </li>
           </ul>
           <p>
@@ -341,5 +339,34 @@ export function Installation({ title = true }: { title?: boolean }) {
         </Step>
       </ol>
     </div>
+  )
+}
+
+function ExtensionSteps() {
+  return (
+    <>
+      <ol className="gs-sub-steps">
+        <li>
+          <a href={EXTENSION_ZIP} download>
+            <b>Download the extension</b>
+          </a>{' '}
+          and unzip it somewhere it can stay.
+        </li>
+        <li>
+          Open{' '}
+          <span className="gs-inline-copy">
+            <code>chrome://extensions</code>
+            <CopyButton text="chrome://extensions" name="Copy Chrome extensions address" size="sm" />
+          </span>{' '}
+          turn on <b>Developer mode</b>, click <b>Load unpacked</b> and pick the <b>beedazzle</b> folder.
+        </li>
+        <li>
+          Click BeeDazzle in Chrome’s extensions menu, choose <b>Connect to my agent</b> and approve the code in the app.
+        </li>
+      </ol>
+      <p className="gs-meta">
+        For JavaScript changes, also turn on <b>Allow User Scripts</b> in BeeDazzle’s <b>Details</b>.
+      </p>
+    </>
   )
 }

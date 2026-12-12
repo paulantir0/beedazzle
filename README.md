@@ -20,8 +20,7 @@ your own signed-in browser and apps, with every change saved and undoable.
 
 ## Get it
 
-Install the **BeeDazzle app** for your computer, then add the **Chrome extension**. Setup guide:
-[beedazzle.app/docs](https://beedazzle.app/docs).
+Install the [BeeDazzle app](https://beedazzle.app/docs) for your computer. The Mac app styles Safari and Chrome directly. The Chrome extension is optional on Mac and required for websites on Windows and Linux.
 
 | | Download | Or install from a terminal |
 |---|---|---|
@@ -34,7 +33,9 @@ Each installer checks the download's SHA-256 against the release manifest, insta
 only, keeps the previous copy as a backup and never force-quits anything. Each bundles what it runs
 on (Node.js on macOS, Electron on Linux and Windows), so there is nothing else to install.
 
-Then, in Chrome: download the extension from the site, unzip it, open `chrome://extensions`, turn
+On Mac, open Safari settings → Developer or Chrome → View → Developer. Turn on **Allow JavaScript from Apple Events** for your chosen browser. Click the bee on a website and approve BeeDazzle’s Automation request. See [browser setup and permissions](desktop/README.md#safari-and-chrome).
+
+For the Chrome extension, download it from the site, unzip it, open `chrome://extensions`, turn
 on **Developer mode** and **Load unpacked**. Open its panel, click **Connect to my agent** and
 approve the matching code in the BeeDazzle app. For JavaScript changes, also turn on **Allow User
 Scripts** on the extension's Details page.
@@ -43,6 +44,7 @@ Scripts** on the extension's Details page.
 
 | | macOS | Linux | Windows |
 |---|:-:|:-:|:-:|
+| Website styles in Safari and Chrome without an extension | ✓ | – | – |
 | Websites, through the Chrome extension | ✓ | ✓ | ✓ |
 | The installed Discord app | ✓ | ✓ (deb, tar and snap; Flatpak not yet tested) | ✓ |
 | The installed Notion app | ✓ | Notion has no Linux app | ✓ |

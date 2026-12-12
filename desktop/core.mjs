@@ -4,7 +4,7 @@ import { IMAGE_MARKER, imageRecord, materializeImages, retainedImages } from './
 export const PORT = 8798;
 export const secret = () => randomBytes(32).toString('hex');
 export function equalSecret(a, b) {
-  return typeof a === 'string' && typeof b === 'string' && a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+  return typeof a === 'string' && typeof b === 'string' && Buffer.byteLength(a) === Buffer.byteLength(b) && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 }
 export function allowedOrigin(origin) { return !origin || /^chrome-extension:\/\/[a-p]{32}$/.test(origin); }
 export function validHost(host, port = PORT) { return [`127.0.0.1:${port}`, `localhost:${port}`].includes(host); }
@@ -34,10 +34,10 @@ export function validateTool(name, input, tools = TOOLS) {
 }
 export function validateArguments(schema, input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Arguments must be an object.');
-  for (const key of schema.required || []) if (!(key in input)) throw new Error(`Missing ${key}.`);
+  for (const key of schema.required || []) if (!Object.hasOwn(input, key)) throw new Error(`Missing ${key}.`);
   for (const [key, value] of Object.entries(input)) {
     const s = schema.properties[key];
-    if (!s) throw new Error(`Unexpected argument: ${key}.`);
+    if (!Object.hasOwn(schema.properties, key)) throw new Error(`Unexpected argument: ${key}.`);
     if (s.type === 'array') {
       if (!Array.isArray(value) || value.length < (s.minItems ?? 0) || value.length > (s.maxItems ?? 100)) throw new Error(`Invalid ${key}.`);
       if (s.items?.type === 'object') for (const item of value) validateArguments(s.items, item);
@@ -99,11 +99,11 @@ export class NativeMods {
     });
     this.tail = operation.catch(() => {}); return operation;
   }
-  async change(target, name, input) {
-    const operation = this.tail.then(() => this.edit(target, name, input));
+  async change(target, name, input, invoke = this.invoke) {
+    const operation = this.tail.then(() => this.edit(target, name, input, invoke));
     this.tail = operation.catch(() => {}); return operation;
   }
-  async edit(target, name, input) {
+  async edit(target, name, input, invoke = this.invoke) {
     const before = structuredClone(this.list(target));
     let after = structuredClone(before);
     if (name === 'save_mod') {
@@ -119,17 +119,17 @@ export class NativeMods {
       if (name === 'delete_mod') after = after.filter(m => m.id !== input.id);
       else mod.enabled = input.enabled;
     }
-    await this.commit(target, before, after);
+    await this.commit(target, before, after, false, invoke);
     return { content: JSON.stringify(after) };
   }
-  async commit(target, before, after, undo = false) {
+  async commit(target, before, after, undo = false, invoke = this.invoke) {
     try {
-      const result = await this.invoke(target, 'apply_mods', { mods: materializeImages(after, this.state.images) });
+      const result = await invoke(target, 'apply_mods', { mods: materializeImages(after, this.state.images) });
       if (result.isError) throw new Error(result.content);
     } catch (e) {
       // A later window can fail after an earlier one applied the patch. Transport
       // exceptions need the same rollback as explicit runtime error results.
-      try { await this.invoke(target, 'apply_mods', { mods: materializeImages(before, this.state.images) }); }
+      try { await invoke(target, 'apply_mods', { mods: materializeImages(before, this.state.images) }); }
       catch { throw new Error(`${e.message} Reopen the app to restore the last saved changes.`); }
       throw e;
     }
@@ -143,16 +143,16 @@ export class NativeMods {
       this.state.mods[target] = before; 
       this.state.history[target] = previousHistory;
       if (previousImages) this.state.images = previousImages;
-      await this.invoke(target, 'apply_mods', { mods: materializeImages(before, this.state.images) });
+      await invoke(target, 'apply_mods', { mods: materializeImages(before, this.state.images) });
       throw new Error(`Could not save the change; it was rolled back: ${e.message}`);
     }
 
   }
-  async undo(target) {
+  async undo(target, invoke = this.invoke) {
     const operation = this.tail.then(async () => {
       const prior = this.state.history[target]?.at(-1);
       if (!prior) throw new Error('No changes to undo.');
-      await this.commit(target, structuredClone(this.list(target)), prior, true);
+      await this.commit(target, structuredClone(this.list(target)), prior, true, invoke);
     }); this.tail = operation.catch(() => {}); return operation;
   }
   reset(target) {
@@ -170,7 +170,7 @@ export async function rpc(message, call, { tools = TOOLS, instructions = 'Only c
   if (!message || message.jsonrpc !== '2.0' || typeof message.method !== 'string') return { jsonrpc: '2.0', id: message?.id ?? null, error: { code: -32600, message: 'Invalid request' } };
   if (message.id === undefined) return null;
   const base = { jsonrpc: '2.0', id: message.id };
-  if (message.method === 'initialize') return { ...base, result: { protocolVersion: ['2024-11-05', '2025-03-26', '2025-06-18', '2025-11-25'].includes(message.params?.protocolVersion) ? message.params.protocolVersion : '2025-11-25', capabilities: { tools: {} }, serverInfo: { name: 'beedazzle', version: '0.13.2' }, instructions } };
+  if (message.method === 'initialize') return { ...base, result: { protocolVersion: ['2024-11-05', '2025-03-26', '2025-06-18', '2025-11-25'].includes(message.params?.protocolVersion) ? message.params.protocolVersion : '2025-11-25', capabilities: { tools: {} }, serverInfo: { name: 'beedazzle', version: '0.16.0' }, instructions } };
   if (message.method === 'ping') return { ...base, result: {} };
   if (message.method === 'tools/list') return { ...base, result: { tools } };
   if (message.method === 'tools/call') {

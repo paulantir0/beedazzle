@@ -343,6 +343,17 @@ process.stdin.on('end', () => { fs.appendFileSync(process.env.FAKE_AGENT_LOG, JS
     assert.deepEqual(commands.filter((c) => c.kind === 'reply' && c.chat).map((c) => [c.chat, c.error]).slice(-2).sort(), [['chat-a', true], ['chat-b', false]]);
     launch = await chat(11, { chat: 'chat-a' });
     assert.match(recent(launch.input).at(-1).reply, /Stopped by the user/);
+
+    // Mac windows stop a specific run, even with two requests for one browser.
+    await fs.writeFile(hold, '');
+    await ext('/ext/chat', { ...held, chat: 'one' });
+    await ext('/ext/chat', { ...held, chat: 'two' });
+    await launched(13);
+    const runs = (await poll()).runs, after = messages.length;
+    send({ type: 'cancel', runID: runs.find(r => r.chat === 'one').id });
+    await wait(m => m.type === 'status' && messages.indexOf(m) >= after && m.runs.length === 1);
+    assert.deepEqual(chatsOf((await poll()).runs), ['two']);
+    await fs.rm(hold);
   } finally {
     await stop();
     await fs.rm(dir, { recursive: true, force: true });

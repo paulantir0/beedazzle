@@ -39,8 +39,8 @@ export class BrowserSetupError extends Error {
   }
 }
 export function requireBrowserExtension(app, { allowChrome = false } = {}) {
-  if (SAFARI_APPS.has(app)) throw new BrowserSetupError(app, 'Safari needs a Safari extension. This release includes the Chrome extension; see the browser setup guide for availability.');
-  if (app === CHROME_APP && !allowChrome) throw new BrowserSetupError(app, 'Use the paired Chrome extension to change the page, not native app controls.');
+  if (SAFARI_APPS.has(app)) throw new BrowserSetupError(app, 'Safari needs the Mac app. Select Safari in BeeDazzle to style the active tab.');
+  if (app === CHROME_APP && !allowChrome) throw new BrowserSetupError(app, 'Choose the Chrome window in BeeDazzle or use the optional Chrome extension.');
 }
 export const BROWSER_INSTRUCTIONS = 'This request targets the existing Chrome web page through the paired extension. Render changes inside that page using save_mod CSS/JavaScript and preserve its existing controls. Do not open a separate window, popup, companion panel or replacement app unless the user explicitly requests one. Use get_page/query_page/find to inspect, and take a screenshot after a change to see how it looks before you answer. The tab and origin are pinned; do not redirect the task to another tab. Chrome settings and Web Store pages cannot be modified. JavaScript may require Allow User Scripts in the extension settings.';
 export class BrowserBridge {

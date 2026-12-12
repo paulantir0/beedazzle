@@ -1,6 +1,6 @@
 # Publish the BeeDazzle website
 
-The homepage is the full BeeDazzle page with the interactive bees, hero, agents, and documentation that previously appeared under More. `/more` still opens the same page. The shared setup section includes the Mac preview, the Linux and Windows downloads (with their `install-linux.sh` and `install-windows.ps1` one-liners) and the companion-compatible Chrome extension. Safari setup states that its extension is not available yet.
+The homepage is the full BeeDazzle page with the interactive bees, hero, agents, and documentation that previously appeared under More. `/more` still opens the same page. The shared setup section includes the Mac preview, the Linux and Windows downloads (with their `install-linux.sh` and `install-windows.ps1` one-liners) and the companion-compatible Chrome extension. The Mac setup describes direct Safari and Chrome styling through Apple Events.
 
 The companion source from PR #1 is included so every deployment can build its own matching 0.14.0 Mac preview. The original preview passed every check at commit `36a9ae78b6069c82d620d6d4b3ad7f8c25db06c3`:
 
@@ -41,7 +41,7 @@ The linked original Mac artifact expires on 18 December 2026. Use a new successf
 
 - The Mac package is an Apple Silicon development preview, ad-hoc signed and not notarized. macOS blocks its first opening. The installation page labels the download as a preview and shows Apple's app-specific **System Settings → Privacy & Security → Open Anyway** steps. This is a user-approved exception, not notarization. Developer ID signing and notarization require an Apple Developer Program membership and are still needed for a public release that opens normally. Do not label the manifest `notarized: true` until the app has passed Apple's notary service and Gatekeeper assessment.
 - Pop-up fallback has been disabled. Minecraft's CEF renderer is detected, but actual in-launcher decoration, resize, persistence and Undo have not been verified on a real launcher.
-- Arbitrary native Cocoa/SwiftUI restyling is still under development. This website must not advertise universal native styling or Safari support.
+- Arbitrary native Cocoa/SwiftUI restyling is still under development. The Mac release supports CSS on Safari and Chrome websites. Keep the Chrome extension option available for its additional tools.
 
 ## Check after deployment
 
