@@ -318,9 +318,11 @@ async function localLoop() {
         if (!res.ok) throw new Error(`bridge answered ${res.status}`);
         reply = await res.json();
       } catch {
-        await setStatus({ mode: 'local', connected: false, agentListening: false });
+        if ((await settings()).mode === 'local') await setStatus({ mode: 'local', connected: false, agentListening: false });
         return;
       }
+      // Another mode was picked while this poll waited: its status is the one that counts now.
+      if ((await settings()).mode !== 'local') return;
       await setStatus({ mode: 'local', connected: true, agentListening: !!reply.agentListening });
       for (const cmd of reply.commands ?? []) {
         (async () => {
@@ -502,6 +504,7 @@ chrome.runtime.onUserScriptMessage?.addListener(async (msg, sender) => {
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && changes.mods) sendMods();
   if (area === 'local' && (changes.brain || changes.cloudToken || changes.cloudApi)) start();
+  else if (area === 'local' && (changes.provider || changes.apiKeys || changes.apiKey)) settings().then((s) => s.mode === 'api' && apiStatus());
 });
 
 function startCompanion() {
@@ -520,8 +523,14 @@ async function start() {
     ws?.close(1000, 'mode changed');
     if (s.mode === 'companion') startCompanion();
     else if (s.mode === 'local') localLoop();
-    else await setStatus({ connected: false, agentListening: false });
+    else await apiStatus();
   }
+}
+
+// Own-key mode is ready once the chosen provider has a key; the panel says which provider it uses.
+async function apiStatus() {
+  const { provider, key } = apiSettings(await chrome.storage.local.get(API_SETTING_KEYS));
+  await setStatus({ connected: !!key, agentListening: !!key, provider: PROVIDERS[provider].name });
 }
 
 chrome.alarms.create('beedazzle-keepalive', { periodInMinutes: 0.5 });

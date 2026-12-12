@@ -12,6 +12,8 @@
        opening: the panel is starting the app
        unpaired: no app paired yet (the setup rows show)
        empty: connected, a site with no chat yet (recent chats show)
+       own-key / own-key-none: a model with the person's own API key (with a key / without one yet),
+         no app paired and not signed in
      sessionStorage `bd-harness` (JSON { local, session }) overrides the stored data. -->
 <base href="../../extension/">
 <link rel="stylesheet" href="quickpanel.css">
@@ -46,9 +48,12 @@
     closed: { mode: 'companion', linked: true, connected: false, agentListening: false, notice: 'Failed to fetch' },
     opening: { mode: 'companion', linked: true, connected: false, agentListening: false, opening: true },
     unpaired: { mode: 'companion', connected: false, agentListening: false, notice: 'Open the BeeDazzle app on this computer, then click Connect.' },
+    'own-key': { mode: 'api', linked: false, connected: true, agentListening: true, provider: 'Anthropic' },
+    'own-key-none': { mode: 'api', linked: false, connected: false, agentListening: false, provider: 'Anthropic' },
   };
+  const ownKey = state.startsWith('own-key');
   const store = {
-    local: { brain: 'companion', ...(state === 'unpaired' ? {} : { companionToken: 'demo' }), accountToken: 'demo', mods, chats, siteChats: { 'news.example.com': 'chat-news' } },
+    local: { brain: ownKey ? 'api' : 'companion', ...(state === 'unpaired' || ownKey ? {} : { companionToken: 'demo' }), ...(ownKey ? {} : { accountToken: 'demo' }), mods, chats, siteChats: { 'news.example.com': 'chat-news' } },
     session: { bridgeStatus: statusFor[state] || connected },
   };
   try { Object.assign(store, JSON.parse(sessionStorage.getItem('bd-harness') || 'null') || {}); } catch {}

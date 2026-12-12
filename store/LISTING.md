@@ -30,7 +30,7 @@ they link the browser and pair the app again, and their saved mods don't move ov
 
 ## Package
 
-Upload `dist/beedazzle-0.9.0.zip`. Name, summary, version and icons come from the manifest.
+Upload `dist/beedazzle-0.9.1.zip`. Name, summary, version and icons come from the manifest.
 
 ## Store listing
 
@@ -143,8 +143,8 @@ BeeDazzle needs an AI agent to answer requests. Most people use the BeeDazzle de
 
 1. Install the extension. A "Set up BeeDazzle" page opens; it describes the desktop app setup, and you can close it.
 2. Click BeeDazzle in the toolbar; it opens in the side panel. Click "Turn on" next to "Allow User Scripts": Chrome opens BeeDazzle's details page, where you switch on "Allow User Scripts" (Chrome requires it for extensions that run user scripts; saved JavaScript changes can't run without it).
-3. In the side panel, open the bee menu at the top right > Advanced settings. Under "Who answers", choose "A model of your choice, with your own API key", leave Provider on Anthropic, paste the test key below, keep the suggested model, and click Save. Stay on this page: it has its own chat at the bottom.
-4. Open https://example.com, type "make the heading red" in the box at the bottom of the side panel and click Send. The model reads the page and saves a mod, and the heading turns red. It stays red after a reload; the mod is listed above the chat, where you can switch it off or remove it.
+3. In the side panel, open the bee menu at the top right > Advanced settings. Under "Who answers", choose "A model of your choice, with your own API key", leave Provider on Anthropic, paste the test key below, keep the suggested model, and click Save, then "Back to simple setup" at the top. The panel now says "Using your Anthropic API key".
+4. Open https://example.com, type "make the heading red" in the side panel and send it. The model reads the page and saves a mod, and the heading turns red. It stays red after a reload; click "example.com" at the top of the panel to switch the mod off or remove it.
 5. On any page, press Ctrl+Shift+K (Cmd+Shift+K on Mac) for the in-page menu, which lists that site's mods and takes requests too.
 
 Test API key (Anthropic, for this review only): <KEY>

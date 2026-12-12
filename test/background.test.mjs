@@ -206,6 +206,19 @@ try {
   step('the panel log and status are written to session storage');
   console.log(log.map((e) => `   ${e.type}${e.state ? `/${e.state}` : ''}: ${e.text}`).join('\n'));
 
+  // Own-key mode: the side panel lets a message through once the chosen provider has a key.
+  const statusUntil = async (ok) => { for (let i = 0; i < 50 && !ok(store.session.bridgeStatus ?? {}); i++) await new Promise((res) => setTimeout(res, 50)); return store.session.bridgeStatus ?? {}; };
+  await chrome.storage.local.set({ brain: 'api' });
+  let st = await statusUntil((s) => s.mode === 'api' && s.provider);
+  assert.equal(st.mode, 'api', J(st));
+  assert.equal(st.connected, false, J(st));
+  await chrome.storage.local.set({ apiKeys: { anthropic: 'sk-ant-test' } });
+  st = await statusUntil((s) => s.connected);
+  assert.deepEqual([st.mode, st.connected, st.agentListening, st.provider], ['api', true, true, 'Anthropic'], J(st));
+  await new Promise((res) => setTimeout(res, 300)); // a bridge poll still in flight must not take the status back
+  assert.equal(store.session.bridgeStatus.mode, 'api', J(store.session.bridgeStatus));
+  step('own-key mode reports ready once its provider has a key');
+
 
   console.log('all passed');
 } catch (e) {
