@@ -73,7 +73,8 @@ docs/API.md is the contract between the parts; docs/SECURITY.md is the security 
   (Claude Code with only BeeDazzle's tools, Codex read-only, Cursor, Gemini, or any --command), then posts its answer
   with reply. test/cloud.test.mjs drives it with test/fake-agent.mjs.
 - `bridge/`: the older local MCP bridge for offline development (`npm run bridge`).
-- `ops/`: provision.sh and deploy.sh (Lightsail + Caddy + systemd), Porkbun DNS, Resend setup.
+- `ops/`: provision.sh and deploy.sh (Lightsail + Caddy + systemd), Porkbun DNS, Resend setup. support@beedazzle.app (the
+  privacy policy's and the Chrome Web Store's contact) is a Porkbun email forward: keep the apex MX and SPF (see ops/email/dns-records.json).
 
 ## Working on it
 - `npm test` at the root runs everything: the local-bridge test, the cloud end-to-end test (real
