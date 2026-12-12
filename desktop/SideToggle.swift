@@ -33,6 +33,7 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
     private var lastTargetWindow: CGRect?
     private var observers: [NSObjectProtocol] = []
     private var timer: Timer?
+    let browserSetup = BrowserSetupPrompt()
     private var lastRestore = Date.distantPast
     private var togglePanel: FloatingPanel?, promptPanel: FloatingPanel?, featurePanel: FloatingPanel?
     private var documents: [String: [String: Any]] = [:]
@@ -74,7 +75,7 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
         if let app = target.frontendApp { return model?.installedApps.first { $0.app == app }?.status == "ready" }
         return enabledApps.contains(target.macID)
     }
-    func hide() { surfaceEpoch += 1; togglePanel?.orderOut(nil); promptPanel?.orderOut(nil); featurePanel?.orderOut(nil); expanded = false; explicitComposerTarget = nil }
+    func hide() { browserSetup.dismiss(); surfaceEpoch += 1; togglePanel?.orderOut(nil); promptPanel?.orderOut(nil); featurePanel?.orderOut(nil); expanded = false; explicitComposerTarget = nil }
     func update() {
         if pickingFiles { return }
         guard let model, model.sideToggleEnabled, !suspended else { hide(); return }
@@ -98,9 +99,9 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
             lastRestore = Date()
             model.send(["type": "restore-browser", "browser": next.macID, "browserPID": Int(next.pid)])
         }
-        present(next)
+        present(next, foreground: true)
     }
-    private func present(_ next: SideTarget) {
+    private func present(_ next: SideTarget, foreground: Bool = false) {
         let bundle = next.bundle
         if target != next {
             surfaceEpoch += 1; surfaceWindow = nil
@@ -116,6 +117,11 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
         let (window, screen) = geometry(next)
         let frame = DesktopGeometry.toggle(window: window, screen: screen)
         togglePanel?.setFrame(frame, display: true); togglePanel?.orderFrontRegardless()
+        if foreground && next.isBrowser && !expanded {
+            browserSetup.update(next, toggle: frame, screen: screen)
+        } else {
+            browserSetup.dismiss()
+        }
         if expanded {
             promptPanel?.setFrame(DesktopGeometry.composer(toggle: frame, window: window, screen: screen), display: true)
             // Restore visibility after game/full-screen transitions without
@@ -443,12 +449,8 @@ struct SideComposer: View {
                     Spacer()
                     Button("Setup") { showBrowserHelp.toggle() }.font(.caption)
                         .popover(isPresented: $showBrowserHelp) {
-                            VStack(alignment: .leading, spacing: 10) {
-                                Text("\(target.name) access").font(.headline)
-                                Text(BrowserSupport.setupHint(target.bundle))
-                                Text("When macOS asks, allow BeeDazzle to control this browser. Keep your tab selected until the change finishes.")
-                                Text("This setting also lets other apps with Automation access run scripts on webpages. Only grant access to apps you trust.").font(.caption)
-                            }.padding(16).frame(width: 300)
+                            BrowserSetupGuide(target: target) { showBrowserHelp = false }
+                                .onAppear { controller.browserSetup.didShow(target) }
                         }
                 }
                 Toggle("Restore website styles on return", isOn: $model.restoreSites).font(.caption)

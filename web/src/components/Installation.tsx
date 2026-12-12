@@ -12,7 +12,7 @@ import '../styles/get-started.css'
 type OS = 'macos' | 'windows' | 'linux'
 type Release = { version: string; file: string; sha256: string; architecture: string; notarized?: boolean }
 
-const MAC_VERSION = '0.16.0'
+const MAC_VERSION = '0.16.1'
 const MAC_TERMINAL = "curl --proto '=https' --proto-redir '=https' -fsSL https://beedazzle.app/install-macos.sh | bash -s -- --allow-unnotarized"
 const LINUX_TERMINAL = "curl --proto '=https' --proto-redir '=https' -fsSL https://beedazzle.app/install-linux.sh | bash"
 const WINDOWS_POWERSHELL = 'irm https://beedazzle.app/install-windows.ps1 | iex'
@@ -47,7 +47,7 @@ function OsLogo({ os }: { os: OS }) {
   )
 }
 
-const FROM_HASH: Record<string, OS> = { '#macos': 'macos', '#mac-opening': 'macos', '#windows': 'windows', '#linux': 'linux', '#linux-windows': 'windows' }
+const FROM_HASH: Record<string, OS> = { '#macos': 'macos', '#mac-opening': 'macos', '#mac-browser-setup': 'macos', '#windows': 'windows', '#linux': 'linux', '#linux-windows': 'windows' }
 
 const sha = (value: unknown) => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value)
 
@@ -122,6 +122,44 @@ function Keys({ keys }: { keys: string[] }) {
   )
 }
 
+function MacBrowserSetup() {
+  const { search } = useLocation()
+  const [browser, setBrowser] = useState(() => {
+    const requested = new URLSearchParams(search).get('browser')
+    if (requested === 'chrome' || requested === 'safari') return requested
+    return /Chrome\//.test(navigator.userAgent) ? 'chrome' : 'safari'
+  })
+  const safari = browser === 'safari'
+
+  return (
+    <>
+      <p>Style websites without an extension. With the side toggle on, BeeDazzle shows this guide once per browser.</p>
+      <div className="gs-box gs-browser-guide">
+        <div className="gs-browsers" role="group" aria-label="Choose your Mac browser">
+          <button type="button" aria-pressed={safari} onClick={() => setBrowser('safari')}>Safari</button>
+          <button type="button" aria-pressed={!safari} onClick={() => setBrowser('chrome')}>Chrome</button>
+        </div>
+        <ol className="gs-sub-steps" aria-live="polite" aria-atomic="true">
+          {safari ? (
+            <>
+              <li>In <b>Safari → Settings → Advanced</b>, turn on <b>Show features for web developers</b>.</li>
+              <li>In <b>Settings → Developer</b>, turn on <b>Allow JavaScript from Apple Events</b>.</li>
+            </>
+          ) : (
+            <>
+              <li>In Chrome’s menu bar, open <b>View → Developer</b>.</li>
+              <li>Turn on <b>Allow JavaScript from Apple Events</b>.</li>
+            </>
+          )}
+          <li>On a website, click the bee at the right edge and ask for a change. When macOS asks, allow BeeDazzle to control {safari ? 'Safari' : 'Chrome'}.</li>
+        </ol>
+        <p>Missed the popup? Click the bee → <b>Setup</b> to reopen it.</p>
+      </div>
+      <p className="gs-meta">Apps with Automation access can run scripts on pages. Only allow apps you trust.</p>
+    </>
+  )
+}
+
 /** The setup guide. `title` shows its own "Get started" heading (off where the page already has one). */
 export function Installation({ title = true }: { title?: boolean }) {
   const location = useLocation()
@@ -135,12 +173,14 @@ export function Installation({ title = true }: { title?: boolean }) {
     if (picked) setOs(picked)
   }, [location.hash])
 
-  // The Mac opening help appears once the manifest says the preview isn't notarized.
+  // The preview warning appears above the browser guide after the download manifest loads.
+  // Keep direct links aligned even on a slow connection.
   useEffect(() => {
-    if (mac.release?.notarized !== false || location.hash !== '#mac-opening') return
-    const frame = requestAnimationFrame(() => document.getElementById('mac-opening')?.scrollIntoView({ block: 'start' }))
+    if (os !== 'macos' || !mac.checked || !['#mac-opening', '#mac-browser-setup', '#extension'].includes(location.hash)) return
+    const id = location.hash === '#mac-opening' ? 'mac-opening' : 'extension'
+    const frame = requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: 'start' }))
     return () => cancelAnimationFrame(frame)
-  }, [mac.release, location.hash])
+  }, [mac.checked, os, location.hash])
 
   const system = SYSTEMS.find((s) => s.id === os)!
   const { release, checked } = os === 'macos' ? mac : os === 'windows' ? windows : linux
@@ -171,15 +211,18 @@ export function Installation({ title = true }: { title?: boolean }) {
 
       <ol className="gs-steps" aria-label={`Setup on ${system.name}`}>
         <Step n={1} title="Download the app">
-          {release ? (
-            <a className="gs-download" href={`/download/${release.file}`} download>
-              {unnotarized ? 'Download macOS preview' : `Download for ${system.name}`}
-            </a>
-          ) : (
-            <p className="gs-status" role="status">
-              {checked ? `The ${system.name} download isn’t ready yet.` : `Checking the ${system.name} download…`}
-            </p>
-          )}
+          <div className="gs-download-row">
+            {release ? (
+              <a className="gs-download" href={`/download/${release.file}`} download>
+                {unnotarized ? 'Download macOS preview' : `Download for ${system.name}`}
+              </a>
+            ) : (
+              <p className="gs-status" role="status">
+                {checked ? `The ${system.name} download isn’t ready yet.` : `Checking the ${system.name} download…`}
+              </p>
+            )}
+            {os === 'macos' ? <a href="#mac-browser-setup">Set up Safari or Chrome ↓</a> : null}
+          </div>
           <p className="gs-meta">
             {os === 'macos' ? (
               <>
@@ -289,16 +332,10 @@ export function Installation({ title = true }: { title?: boolean }) {
           ) : null}
         </Step>
 
-        <Step n={3} title={os === 'macos' ? 'Set up Safari or Chrome' : 'Add the Chrome extension'} id="extension">
+        <Step n={3} title={os === 'macos' ? <span id="mac-browser-setup">Set up Safari or Chrome</span> : 'Add the Chrome extension'} id="extension">
           {os === 'macos' ? (
             <>
-              <p>Change fonts, colours and layouts from the Mac app. No extension needed.</p>
-              <ul className="gs-asks">
-                <li><b>Safari</b> → Settings → Advanced → Show features for web developers. Open Developer and enable <b>Allow JavaScript from Apple Events</b>.</li>
-                <li><b>Chrome</b> → View → Developer → <b>Allow JavaScript from Apple Events</b>.</li>
-              </ul>
-              <p>Allow BeeDazzle to control your chosen browser when macOS asks.</p>
-              <p className="gs-meta">This browser setting also lets other apps with Automation permission run scripts on pages. Only grant permission to apps you trust.</p>
+              <MacBrowserSetup />
               <details className="gs-more">
                 <summary>Optional Chrome extension for scripts and the side panel</summary>
                 <ExtensionSteps />
@@ -327,7 +364,7 @@ export function Installation({ title = true }: { title?: boolean }) {
             <li>
               <b>A website:</b>{' '}
               {os === 'macos' ? (
-                <>open a page in Safari or Chrome and click the bee at the right edge. Keep that tab selected. Turn on <b>Restore website styles on return</b> to reapply styles on future visits.</>
+                <>try “Make the article text 20px with more line spacing.” Keep that tab selected. Turn on <b>Restore website styles on return</b> to reapply styles on future visits.</>
               ) : (
                 <>click the bee in Chrome, or press <Keys keys={['Ctrl', 'Shift', 'K']} />.</>
               )}
