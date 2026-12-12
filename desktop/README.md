@@ -1,4 +1,4 @@
-# BeeDazzle for macOS · 0.16.0 preview
+# BeeDazzle for macOS · 0.16.1 preview
 
 > This page is about the Mac app. The same companion (`*.mjs` here) also runs on Linux and Windows inside a Node shell: see [host/PLATFORMS.md](host/PLATFORMS.md).
 
@@ -11,6 +11,8 @@ The native menu-bar companion attaches to the **installed Notion and Discord app
 The supplied bee artwork is used for the Finder/Dock icon, menu bar, main window and side toggle. The Mac build generates standard and Retina `.icns` representations from `desktop/assets/BeeDazzle.png`, preserving its transparency.
 
 ## Safari and Chrome
+
+With the side toggle on, the first time you bring a Safari or Chrome window forward, a setup card appears next to the bee. Each browser shows it once. Close it with **Got it** or switch apps. Click the bee → **Setup** to see it again. The card only shows instructions. It never requests access or changes settings by itself.
 
 1. In Safari, open Settings → Advanced and show features for web developers. In Settings → Developer, enable **Allow JavaScript from Apple Events**. In Chrome the same option is under View → Developer. Only enable it in the browser you want to use.
 2. Open a website, click the bee beside the window and ask “Make the article text 20px with 1.6 line spacing.” Allow BeeDazzle to control the browser when macOS asks. You can review or revoke this under System Settings → Privacy & Security → Automation. The browser setting permits scripts from any app you grant Automation access to.

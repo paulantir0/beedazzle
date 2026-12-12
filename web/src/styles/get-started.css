@@ -163,6 +163,60 @@
   margin-top: 10px;
 }
 
+.gs-download-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 22px;
+}
+
+.gs-download-row a[href="#mac-browser-setup"] {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+#mac-browser-setup {
+  display: block;
+  scroll-margin-top: 110px;
+}
+
+.gs-browsers {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid var(--gs-line-strong);
+  border-radius: 9px;
+  background: var(--gs-paper);
+}
+
+.gs .gs-browsers button {
+  padding: 8px 17px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  font: inherit;
+  color: var(--gs-ink);
+  cursor: pointer;
+}
+
+.gs .gs-browsers button:hover {
+  background: var(--gs-soft);
+}
+
+.gs .gs-browsers button[aria-pressed='true'] {
+  background: var(--gs-yellow);
+  color: #000;
+  font-weight: 600;
+}
+
+.gs .gs-browsers button:focus-visible {
+  outline: 2px solid var(--gs-ink);
+  outline-offset: 1px;
+}
+
+.gs .gs-browser-guide > * + * {
+  margin-top: 16px;
+}
+
 .gs .gs-download {
   display: inline-flex;
   align-items: center;

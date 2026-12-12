@@ -2,7 +2,7 @@ import AppKit
 
 @main
 struct GeometryTests {
-    static func main() throws {
+    @MainActor static func main() throws {
         let primary = CGRect(x: 0, y: 0, width: 1440, height: 900)
         let secondary = CGRect(x: -1920, y: -100, width: 1920, height: 1080)
         let quartz = CGRect(x: -1800, y: 50, width: 1300, height: 800)
@@ -76,6 +76,49 @@ struct GeometryTests {
         try FileManager.default.removeItem(at: app.appendingPathComponent("Contents/Frameworks/Electron Framework.framework"))
         try FileManager.default.createDirectory(at: app.appendingPathComponent("Contents/Frameworks/Chromium Embedded Framework.framework"), withIntermediateDirectories: true)
         precondition(spec.renderer(app) == "cef")
+        let suite = "app.beedazzle.test." + UUID().uuidString
+        let prefs = UserDefaults(suiteName: suite)!
+        defer { prefs.removePersistentDomain(forName: suite) }
+        let guide = BrowserSetupPrompt(defaults: prefs)
+        let safariApp = SideTarget(bundle: "com.apple.Safari", name: "Safari", pid: 33)
+        let chromeApp = SideTarget(bundle: "com.google.Chrome", name: "Google Chrome", pid: 34)
+        let otherApp = SideTarget(bundle: "com.apple.Notes", name: "Notes", pid: 35)
+        let bee = DesktopGeometry.toggle(window: primary, screen: primary)
+        func show(_ app: SideTarget, _ time: TimeInterval) {
+            guide.update(app, toggle: bee, screen: primary, now: time)
+        }
+        show(safariApp, 0)
+        show(otherApp, 0.3)
+        show(otherApp, 2)
+        precondition(guide.panel == nil)
+        show(safariApp, 3)
+        precondition(guide.panel == nil)
+        show(safariApp, 4)
+        let first = guide.panel!
+        precondition(first.isVisible && !first.isKeyWindow && first.styleMask.contains(.nonactivatingPanel))
+        precondition(primary.contains(first.frame) && first.frame.height > 200 && first.frame.maxX < bee.minX)
+        show(safariApp, 5)
+        precondition(guide.panel === first)
+        show(chromeApp, 6)
+        precondition(!first.isVisible && guide.panel == nil)
+        show(chromeApp, 7)
+        precondition(guide.panel?.title.contains("Chrome") == true)
+        guide.dismiss()
+        show(chromeApp, 8)
+        show(chromeApp, 9)
+        precondition(guide.panel == nil)
+        let restarted = BrowserSetupPrompt(defaults: UserDefaults(suiteName: suite)!)
+        for app in [safariApp, chromeApp] {
+            restarted.update(app, toggle: bee, screen: primary, now: 12)
+            restarted.update(app, toggle: bee, screen: primary, now: 14)
+            precondition(restarted.panel == nil)
+        }
+        let preview = SideTarget(bundle: "com.apple.SafariTechnologyPreview", name: "Safari Technology Preview", pid: 36)
+        restarted.didShow(preview)
+        restarted.update(preview, toggle: bee, screen: primary, now: 15)
+        restarted.update(preview, toggle: bee, screen: primary, now: 17)
+        precondition(restarted.panel == nil)
+        print("Browser setup passed: no focus change, transient switches, one guide per browser, dismissal, relaunch and manual help.")
         precondition(BrowserSupport.kind("com.apple.Safari") == "safari")
         precondition(BrowserSupport.kind("com.google.Chrome") == "chrome")
         precondition(BrowserSupport.kind("com.apple.Notes") == nil)
