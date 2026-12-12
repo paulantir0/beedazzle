@@ -83,7 +83,8 @@ function renderHeader() {
 
 // Under the site name: what the agent works through. With the app (the usual way) that is whether the
 // BeeDazzle app is connected; a paired app that is closed can be opened from here, and is opened on its
-// own when a message is sent.
+// own when a message is sent. Advanced settings can pick BeeDazzle Cloud, the local bridge or a model
+// with the person's own API key instead.
 const ELSEWHERE = { cloud: 'BeeDazzle Cloud', local: 'the local bridge' };
 function renderLink() {
   const mode = status.mode || 'companion';
@@ -94,6 +95,7 @@ function renderLink() {
   else if (companion && paired) [text, open] = ['The BeeDazzle app is closed', true];
   else if (companion) text = 'Not connected to the BeeDazzle app';
   else if (ELSEWHERE[mode]) [text, state] = [`${status.connected ? 'Connected to' : 'Not connected to'} ${ELSEWHERE[mode]}`, status.connected ? 'on' : 'off'];
+  else if (mode === 'api') [text, state] = status.connected ? [`Using your ${status.provider || 'own'} API key`, 'on'] : ['No API key yet', 'off'];
   $('link').hidden = !text;
   $('link').dataset.state = state;
   $('link-text').textContent = text;
@@ -258,13 +260,29 @@ setInterval(() => { if (status.busy || status.opening) renderWorking(); }, 1000)
 
 // ---------- setup, notes and the composer ----------
 
+// Why a mode other than the app can't take a message yet.
+function notReady(mode) {
+  if (mode === 'api') return 'Add your API key in Advanced settings.';
+  if (mode === 'local') return 'Start the local bridge (npm run bridge).';
+  if (!status.linked) return 'Link this browser to your BeeDazzle account in Advanced settings.';
+  return status.connected ? 'Waiting for your agent to connect to BeeDazzle.' : status.notice || 'Reconnecting to BeeDazzle Cloud…';
+}
+
 function renderDock() {
   const host = hostOf(current);
-  const app = !!status.connected;
+  const mode = status.mode || 'companion';
+  const companion = mode === 'companion';
+  const app = companion && !!status.connected;
   // A paired app that is closed is started when a message is sent, so it needs no setup row.
-  const canOpen = (status.mode || 'companion') === 'companion' && paired;
+  const canOpen = companion && paired;
+  // The app needs an agent signed in on the computer; the other modes say when they're ready
+  // (own key: the chosen provider has a key; Cloud and the bridge: an agent is listening).
+  const ready = companion ? (app ? !!status.agentListening : canOpen) : !!status.connected && !!status.agentListening;
   ui.scripts = userScriptsOn();
-  $('setup').hidden = signedIn && (app || canOpen) && ui.scripts;
+  // The account and app rows are the app's setup; every mode needs User Scripts for JavaScript mods.
+  $('setup').hidden = ui.scripts && (!companion || (signedIn && (app || canOpen)));
+  $('row-account').hidden = !companion;
+  $('row-app').hidden = !companion;
   $('row-account').classList.toggle('done', signedIn);
   $('account-label').textContent = signedIn ? 'Signed in' : account.linking ? `Approve ${account.linking.code} on beedazzle.app` : 'BeeDazzle account';
   $('sign-in').textContent = account.linking ? 'Reopen' : 'Sign in';
@@ -279,7 +297,7 @@ function renderDock() {
   $('scripts').textContent = ui.openedScripts ? 'Reopen' : 'Turn on';
 
   const here = workingHere();
-  const hint = account.notice || (app && !status.agentListening ? status.notice || 'Sign in to Claude Code or Codex on this computer.' : '');
+  const hint = account.notice || (app && !status.agentListening ? status.notice || 'Sign in to Claude Code or Codex on this computer.' : !companion && !ready ? notReady(mode) : '');
   $('hint').textContent = hint;
   $('hint').hidden = !hint;
 
@@ -290,9 +308,9 @@ function renderDock() {
   $('send').classList.toggle('busy', stop);
   $('send').title = stop ? 'Stop' : here ? 'Stop and send' : 'Send';
   $('send').setAttribute('aria-label', $('send').title);
-  $('send').disabled = !stop && (ui.sending || !host || !typed || (app ? !status.agentListening : !canOpen));
+  $('send').disabled = !stop && (ui.sending || !host || !typed || !ready);
 
-  const picker = status.mode === 'companion' && app;
+  const picker = app;
   $('agent').hidden = !picker;
   if (!picker && !$('agent-menu').hidden) closeMenus();
   renderPicker();
