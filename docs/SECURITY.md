@@ -104,6 +104,13 @@ drops every browser and dictation sign-in).
   a minute of quiet.
 - Cookie values are returned only when an agent asks for them explicitly, and only with the
   `sensitive` permission.
+- The extension can start the BeeDazzle app when it is closed (the panel's Open, or a message sent
+  while it is closed). Pairing registers a Chrome native messaging host, `app.beedazzle.open`, whose
+  `allowed_origins` is the paired extension alone: a manifest in each Chromium browser's
+  NativeMessagingHosts folder (on Windows, under HKCU\Software\…\NativeMessagingHosts), pointing at
+  a script in BeeDazzle's data folder (`native-host/`). The script starts BeeDazzle in the
+  background and exits; it reads nothing the extension sends and answers nothing, so all the
+  extension can do with it is open the app. The app writes it again whenever it starts.
 
 ## Desktop apps (the BeeDazzle app on Linux and Windows)
 - BeeDazzle changes an app (Discord, Slack…) through Chromium's DevTools port, which it asks the

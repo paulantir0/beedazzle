@@ -1,6 +1,7 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BeeDazzle</title><link rel="stylesheet" href="quickpanel.css"></head>
 <body>
 <header class="top">
+  <div class="where">
   <div class="pop">
     <button type="button" class="site" id="site" aria-haspopup="true" aria-expanded="false"><img id="favicon" alt="" hidden><span id="host">No website</span><svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></button>
     <div class="menu" id="site-menu" hidden>
@@ -8,6 +9,8 @@
       <div id="mods"></div>
       <button type="button" class="item" id="undo"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3 2 6l3 3"/><path d="M2 6h7.5a4 4 0 0 1 0 8H7"/></svg>Undo last change</button>
     </div>
+  </div>
+  <p class="link" id="link" role="status" hidden><i class="dot" aria-hidden="true"></i><span id="link-text"></span><button type="button" id="open-app" hidden>Open</button></p>
   </div>
   <span class="grow"></span>
   <div class="pop">
@@ -28,7 +31,7 @@
 <main id="thread">
   <div class="empty" id="empty"><img src="icons/cat-bee.png" alt=""><div class="recent" id="recent" hidden><p>Recent chats</p><div id="recent-list"></div></div></div>
   <div id="log" aria-live="polite"></div>
-  <div class="working" id="working" hidden><span class="pixels" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span class="shimmer">Working</span><span class="elapsed" id="elapsed"></span></div>
+  <div class="working" id="working" hidden><span class="pixels" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span class="shimmer" id="working-text">Working</span><span class="elapsed" id="elapsed"></span></div>
 </main>
 
 <footer class="dock">

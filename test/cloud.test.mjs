@@ -85,7 +85,7 @@ const PAGE = {
   pageStep: () => ({ ok: true, found: true }),
 };
 globalThis.chrome = {
-  runtime: { id: 'test', getURL: (p) => 'chrome-extension://test/' + p, getManifest: () => ({ version: '0.4.0' }), onInstalled: event(), onStartup: event(), onMessage: runtimeMessage, onUserScriptMessage: event(), getPlatformInfo: async () => ({}), reload() {} },
+  runtime: { id: 'test', getURL: (p) => 'chrome-extension://test/' + p, getManifest: () => ({ version: '0.4.0' }), onInstalled: event(), onStartup: event(), onConnect: event(), onMessage: runtimeMessage, onUserScriptMessage: event(), getPlatformInfo: async () => ({}), reload() {} },
   sidePanel: { setPanelBehavior: async () => {}, open: async () => {} },
   storage: { local: area('local'), session: area('session'), onChanged },
   alarms: { create() {}, onAlarm: event() },

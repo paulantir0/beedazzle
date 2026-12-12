@@ -49,10 +49,38 @@ export async function currentBrowserTarget() {
   return { content: JSON.stringify({ protocol: 'beedazzle-browser-1', tab_id: tab.id, url: tab.url, title: tab.title }) };
 }
 
+// Whether the BeeDazzle app answers on this computer (asking needs no pairing).
+export async function appRunning() {
+  try { return (await fetch(COMPANION + '/health', { headers: { 'x-beedazzle': '1' }, signal: AbortSignal.timeout(1500), cache: 'no-store' })).ok; } catch { return false; }
+}
+
+// Starts the app through the script it registered with Chrome for this extension when they were paired
+// (desktop/native-host.mjs), then waits until it answers. The script exits without answering, which
+// Chrome reports as an error; only a missing or refused script means the app can't be started.
+export const NATIVE_HOST = 'app.beedazzle.open';
+export async function startApp() {
+  if (await appRunning()) return;
+  try {
+    await Promise.race([chrome.runtime.sendNativeMessage(NATIVE_HOST, { open: true }), new Promise((r) => setTimeout(r, 4000))]);
+  } catch (e) {
+    if (!chrome.runtime.sendNativeMessage || /not found|forbidden/i.test(e?.message || '')) throw new Error('Open the BeeDazzle app on this computer. (Chrome can start it once the app is updated and opened once.)');
+  }
+  for (const until = Date.now() + 30000; Date.now() < until;) {
+    await new Promise((r) => setTimeout(r, 700));
+    await chrome.storage.session.get('bridgeStatus'); // any extension call keeps the worker awake
+    if (await appRunning()) return;
+  }
+  throw new Error('The BeeDazzle app didn’t start. Open it from your apps menu.');
+}
+
+// Runs in the background worker, not the panel: requests keep going with the panel closed. A missed
+// poll (the app busy for a moment) is tried again within seconds; after a few in a row the app counts
+// as closed and the keepalive alarm looks again every 30 seconds.
 let polling = false;
 export async function companionLoop({ status, reply, tool }) {
   if (polling) return;
   polling = true;
+  let missed = 0;
   try {
     while (true) {
       const { brain, companionToken } = await chrome.storage.local.get(['brain', 'companionToken']);
@@ -60,6 +88,7 @@ export async function companionLoop({ status, reply, tool }) {
       if (!companionToken) { await status({ mode: 'companion', connected: false, agentListening: false, notice: 'Open the BeeDazzle app on this computer, then click Connect.' }); return; }
       try {
         const data = await companionFetch('/ext/poll');
+        missed = 0;
         await status({ mode: 'companion', linked: true, connected: true, agentListening: data.agentReady, busy: data.busy, browserBusy: data.browserBusy, runs: Array.isArray(data.runs) ? data.runs.filter((r) => r?.chat).map((r) => ({ chat: r.chat, started: r.started })) : undefined, agent: data.agent, agents: data.agents || [], notice: data.agentReady ? null : 'Sign in to Claude Code or Codex, then refresh agents in BeeDazzle.' });
         for (const c of data.commands || []) {
           if (c.kind === 'reply') { await reply(c.text, !!c.error, c.chat); continue; }
@@ -68,7 +97,13 @@ export async function companionLoop({ status, reply, tool }) {
           if (c.name !== '__current_tab') await tool(c, result);
           await companionFetch('/ext/result', { id: c.id, result });
         }
-      } catch (e) { await status({ mode: 'companion', connected: false, agentListening: false, notice: e.message }); return; }
+      } catch (e) {
+        missed += 1;
+        if (missed >= 2) await status({ mode: 'companion', connected: false, agentListening: false, notice: e.message });
+        if (missed >= 4) return;
+        await new Promise((r) => setTimeout(r, 1000 * missed));
+        continue;
+      }
       await new Promise(r => setTimeout(r, 1000));
     }
   } finally { polling = false; }

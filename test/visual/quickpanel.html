@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BeeDazzle side panel (demo)</title>
+<!-- The real side panel (extension/quickpanel.*) on demo data. Serve the repo root and open
+     /test/visual/quickpanel.html at about 400px wide. ?state= picks what it shows:
+       connected (default): the app is connected, a chat with a reply on the site
+       working: the same chat with a request still running
+       closed: the app is paired but not running (the panel offers to open it)
+       opening: the panel is starting the app
+       unpaired: no app paired yet (the setup rows show)
+       empty: connected, a site with no chat yet (recent chats show)
+     sessionStorage `bd-harness` (JSON { local, session }) overrides the stored data. -->
+<base href="../../extension/">
+<link rel="stylesheet" href="quickpanel.css">
+</head>
+<body>
+<script type="module">
+  const ev = () => ({ addListener() {}, removeListener() {} });
+  const state = new URLSearchParams(location.search).get('state') || 'connected';
+  const now = Date.now();
+  const tab = { id: 1, windowId: 1, active: true, url: state === 'empty' ? 'https://shop.example.com/' : 'https://news.example.com/2026/11/river-park', title: 'City opens a new park along the river' };
+  const mods = {
+    a: { id: 'a', name: 'Hide the trending sidebar', matches: ['https://news.example.com/*'], css: 'aside{display:none!important}', js: '', enabled: true, createdAt: 1 },
+  };
+  const log = [
+    { id: 'u1', type: 'user', text: 'hide the trending sidebar and make the article wider', host: 'news.example.com' },
+    { id: 't1', type: 'tool', text: 'Reading the page', state: 'done' },
+    { id: 't2', type: 'tool', text: 'Applying “Hide the trending sidebar”', state: 'done' },
+    { id: 't3', type: 'tool', text: 'Taking a screenshot', state: 'done' },
+    { id: 'r1', type: 'reply', text: 'Done. The sidebar is gone and the article now spans the page. It stays that way on **news.example.com**.' },
+  ];
+  const chats = [
+    { id: 'chat-news', title: log[0].text, host: 'news.example.com', at: now - 4 * 60e3, log },
+    { id: 'chat-docs', title: 'make the code blocks use a bigger font', host: 'docs.example.org', at: now - 3 * 3600e3, log: [{ id: 'u', type: 'user', text: 'make the code blocks use a bigger font', host: 'docs.example.org' }, { id: 'r', type: 'reply', text: 'Done.' }] },
+    { id: 'chat-mail', title: 'hide the promotions tab', host: 'mail.example.net', at: now - 2 * 86400e3, log: [{ id: 'u', type: 'user', text: 'hide the promotions tab', host: 'mail.example.net' }, { id: 'r', type: 'reply', text: 'Hidden.' }] },
+  ];
+  const agents = [{ name: 'claude', label: 'Claude Code', installed: true, ready: true, models: [{ id: '', label: 'Opus 5.5', efforts: [{ id: 'low', label: 'Low' }, { id: 'high', label: 'High' }] }], model: '', effort: 'high' }];
+  const connected = { mode: 'companion', linked: true, connected: true, agentListening: true, agent: 'claude', agents, runs: [] };
+  const statusFor = {
+    connected,
+    empty: connected,
+    working: { ...connected, busy: true, browserBusy: true, runs: [{ chat: 'chat-news', started: now - 12e3 }] },
+    closed: { mode: 'companion', linked: true, connected: false, agentListening: false, notice: 'Failed to fetch' },
+    opening: { mode: 'companion', linked: true, connected: false, agentListening: false, opening: true },
+    unpaired: { mode: 'companion', connected: false, agentListening: false, notice: 'Open the BeeDazzle app on this computer, then click Connect.' },
+  };
+  const store = {
+    local: { brain: 'companion', ...(state === 'unpaired' ? {} : { companionToken: 'demo' }), accountToken: 'demo', mods, chats, siteChats: { 'news.example.com': 'chat-news' } },
+    session: { bridgeStatus: statusFor[state] || connected },
+  };
+  try { Object.assign(store, JSON.parse(sessionStorage.getItem('bd-harness') || 'null') || {}); } catch {}
+  const listeners = [];
+  const area = (n) => ({
+    get: async (keys) => Object.fromEntries([].concat(keys ?? Object.keys(store[n])).filter((k) => k in store[n]).map((k) => [k, structuredClone(store[n][k])])),
+    set: async (o) => { Object.assign(store[n], structuredClone(o)); listeners.forEach((f) => f(o, n)); },
+    remove: async (keys) => { for (const k of [].concat(keys)) delete store[n][k]; listeners.forEach((f) => f({}, n)); },
+  });
+  window.harness = { store };
+  window.chrome = {
+    runtime: { id: 'demo', getURL: (p) => new URL(p, document.baseURI).href, onMessage: ev(), onUserScriptMessage: ev(), sendMessage: async (m) => { window.harness.last = m; return { ok: true }; } },
+    storage: { local: area('local'), session: area('session'), onChanged: { addListener: (f) => listeners.push(f) } },
+    tabs: { query: async () => [tab], get: async () => tab, onActivated: ev(), onUpdated: ev(), onRemoved: ev(), create: async (o) => { window.harness.opened = o.url; }, reload() {} },
+    windows: { getAll: async () => [{ id: 1, focused: true, tabs: [tab] }] },
+    userScripts: { getScripts: async () => [] },
+    debugger: { onEvent: ev(), onDetach: ev() },
+  };
+  const html = await (await fetch('quickpanel.html')).text();
+  document.body.innerHTML = new DOMParser().parseFromString(html, 'text/html').body.innerHTML;
+  await import(new URL('quickpanel.js', document.baseURI).href);
+</script>
+</body>
+</html>
