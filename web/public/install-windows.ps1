@@ -42,11 +42,16 @@ try {
       Invoke-WebRequest -UseBasicParsing -Uri $Url -OutFile $OutFile
     }
     function Move-Folder([string]$From, [string]$To) {
-      # Antivirus scanners and the search indexer briefly hold new files open; retry a few times.
+      # Windows can hold the directory open after the app exits. Give access, sharing
+      # and lock violations up to 15 seconds. Other rename errors should fail at once.
       for ($try = 1; ; $try++) {
         try { [IO.Directory]::Move($From, $To); return }
         catch {
-          if ($try -ge 5) { throw "Could not move $From to $To. Close any window or program using it and try again. ($($_.Exception.InnerException.Message))" }
+          $cause = $_.Exception.GetBaseException()
+          $code = $cause.HResult -band 0xffff
+          if ($code -notin 5, 32, 33) { throw }
+          if ($try -ge 31) { throw "Could not move $From to $To. Close any window or program using it and try again. ($($cause.Message))" }
+          if ($try -eq 5) { Write-Host 'Waiting for Windows to release the BeeDazzle folder...' }
           Start-Sleep -Milliseconds 500
         }
       }
@@ -148,7 +153,9 @@ try {
           $quit = Start-Process -FilePath $nodeExe -ArgumentList @(('"' + $hostMjs + '"'), '--quit') -WorkingDirectory $installDir -WindowStyle Hidden -PassThru
         }
         if ($quit) {
-          [void]$quit.WaitForExit(15000)
+          try {
+            if (-not $quit.WaitForExit(15000)) { throw 'BeeDazzle is still closing. Wait for it to quit and try again.' }
+          } finally { $quit.Dispose() }
           $deadline = (Get-Date).AddSeconds(10)
           while ((Get-BeeDazzleProcess $appExe $nodeExe).Count -gt 0 -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
         }

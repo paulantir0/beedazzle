@@ -49,6 +49,32 @@ async function waitFor(fn, ms, what) {
   for (;;) { const value = await fn(); if (value) return value; if (Date.now() > deadline) throw new Error(`timed out: ${what}`); await sleep(300); }
 }
 
+test('installer waits out a Windows directory lock, then preserves the previous copy', { skip, timeout: 30000 }, async () => {
+  const installer = await fs.readFile(new URL('../web/public/install-windows.ps1', import.meta.url), 'utf8');
+  const move = installer.match(/^    function Move-Folder\([\s\S]*?^    \}/m)?.[0];
+  assert.ok(move);
+  const from = path.join(base, 'locked app'), to = path.join(base, 'backup');
+  await fs.mkdir(from);
+  await fs.writeFile(path.join(from, 'VERSION'), 'original');
+  // The process working directory locks the folder on Windows. Replace the sleep
+  // so the test can release it after six retries without relying on wall time.
+  await ps(`$ErrorActionPreference = 'Stop'
+${move}
+$previous = [Environment]::CurrentDirectory
+$script:waits = 0
+function Start-Sleep([int]$Milliseconds) {
+  $script:waits++
+  if ($script:waits -eq 6) { [Environment]::CurrentDirectory = $previous }
+}
+try {
+  [Environment]::CurrentDirectory = $env:SOURCE_DIR
+  Move-Folder $env:SOURCE_DIR $env:BACKUP_DIR
+  if ($script:waits -lt 6) { throw 'Expected a locked directory' }
+} finally { [Environment]::CurrentDirectory = $previous }`, { SOURCE_DIR: from, BACKUP_DIR: to });
+  assert.equal(await fs.readFile(path.join(to, 'VERSION'), 'utf8'), 'original');
+  await assert.rejects(fs.stat(from), { code: 'ENOENT' });
+});
+
 test('finds a running app with tasklist and CIM, quits it without /F, and restarts it with the debugging flags', { skip, timeout: 120000 }, async () => {
   const adapter = adapterFor();
   const exe = path.join(base, 'Local', 'Discord', 'app-1.0.9', 'Discord.exe');
