@@ -24,6 +24,7 @@ import { defaultDataDir } from './paths.mjs';
 import { nativeRequestContext, assertOriginalWindowTool } from './native-policy.mjs';
 import { isGenericApp, GENERIC_CONTEXT } from './generic-apps.mjs';
 import { leaveElectronNode } from './runtime.mjs';
+import { registerNativeHost, launchCommand } from './native-host.mjs';
 
 leaveElectronNode();
 
@@ -56,6 +57,14 @@ const browserConnected = () => !!state.browser && Date.now() - browserSeen < 800
 const browser = new BrowserBridge(relay, browserConnected);
 const emitStatus = () => emit('status', { agents: agents.map(({ binary, launcher, ...a }) => a), selectedAgent: state.agent, browserConnected: Date.now() - browserSeen < 8000, busy: jobs.size > 0, progress: [...jobs].at(-1)?.progress.snapshot() || null, runs: [...jobs].map(runInfo) });
 const pairing = new Pairing(request => emit('pair', request));
+// The paired extension can start this app when it isn't running (native-host.mjs). A failure only
+// means the extension can't open the app, so it never stops the companion.
+const launch = launchCommand();
+const offerLaunch = () => {
+  if (!launch || !state.browser?.origin) return;
+  registerNativeHost({ origin: state.browser.origin, launch, dataDir }).catch(e => process.stderr.write(`BeeDazzle: the extension can't open this app: ${e.message}\n`));
+};
+offerLaunch();
 // The model and thinking level picked for each agent in the extension (state.models, state.efforts).
 // Codex's own list is read again at most once a minute, and whenever the agents are refreshed.
 let catalog = Object.fromEntries(Object.entries(AGENTS).map(([n, a]) => [n, a.models])), catalogAt = 0;
@@ -293,7 +302,7 @@ lines.on('line', async line => {
       } catch (e) { emit('panel-result', { id: m.id, error: e.message }); }
       return;
     }
-    if (m.type === 'approve-pair') { state.browser = pairing.approve(m.id); await persist(); emit('paired'); }
+    if (m.type === 'approve-pair') { state.browser = pairing.approve(m.id); await persist(); emit('paired'); offerLaunch(); }
     else if (m.type === 'create-connection') emit('agent-export', await connections.create(m.name, [...(m.macos ? ['discord', 'notion', 'macos'] : ['discord', 'notion']), ...(m.apps === true ? ['apps'] : [])]));
     else if (m.type === 'export-connection') emit('agent-export', await connections.export(m.id));
     else if (m.type === 'revoke-connection') { await connections.revoke(m.id); requests.revoke(m.id); }

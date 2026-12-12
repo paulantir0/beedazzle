@@ -89,8 +89,9 @@ try {
       }
     },
   });
-  await shot('panel', `${FILES}/test/visual/panel.html`, { width: 400, height: 720 });
-  await shot('panel-dark', `${FILES}/test/visual/panel.html`, { width: 400, height: 720, scheme: 'dark' });
+  // The side panel as people see it (extension/quickpanel.*): a site's chat with the app connected.
+  await shot('panel', `${FILES}/test/visual/quickpanel.html?state=connected`, { width: 400, height: 720 });
+  await shot('panel-dark', `${FILES}/test/visual/quickpanel.html?state=connected`, { width: 400, height: 720, scheme: 'dark' });
 } finally {
   ws.close();
   const exited = new Promise((r) => chrome.once('exit', r));

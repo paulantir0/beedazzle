@@ -22,11 +22,12 @@ let current = null; // the active tab
 let status = {}; // the background's connection status
 let account = {}; // sign-in in progress, from the background
 let signedIn = false;
+let paired = false; // paired with the BeeDazzle app (it may be closed right now)
 let log = []; // the shown chat's entries
 let chats = []; // kept chats, newest first (shared.js)
 let chatId = ''; // the chat this site shows
 let run = { chat: '', started: 0 }; // the chat the last request was sent from, and when
-const ui = { open: new Set(), busySince: 0, pairCode: null, connecting: false, dictation: null, waitingForMic: false, drawn: '', jump: false, sending: false, scripts: userScriptsOn(), openedScripts: false };
+const ui = { open: new Set(), busySince: 0, pairCode: null, connecting: false, opening: false, dictation: null, waitingForMic: false, drawn: '', jump: false, sending: false, scripts: userScriptsOn(), openedScripts: false };
 
 const hostOf = (tab) => (editable(tab) && /^https?:/.test(tab?.url) ? new URL(tab.url).hostname.replace(/^www\./, '') : null);
 const site = () => hostOf(current) || '';
@@ -46,7 +47,7 @@ async function refresh() {
   current = await activeTab();
   const [session, local] = await Promise.all([
     chrome.storage.session.get(['bridgeStatus', 'account', 'runChat', 'runStarted']),
-    chrome.storage.local.get(['accountToken', 'chats', 'siteChats']),
+    chrome.storage.local.get(['accountToken', 'companionToken', 'chats', 'siteChats']),
   ]);
   status = session.bridgeStatus || {};
   chats = Array.isArray(local.chats) ? local.chats : [];
@@ -55,6 +56,7 @@ async function refresh() {
   run = { chat: session.runChat || '', started: session.runStarted || 0 };
   account = session.account || {};
   signedIn = !!local.accountToken;
+  paired = !!local.companionToken;
   if (status.busy && !ui.busySince) ui.busySince = Date.now();
   if (!status.busy) ui.busySince = 0;
   if (status.connected) ui.pairCode = null;
@@ -76,6 +78,27 @@ function renderHeader() {
   if (icon && $('favicon').src !== icon) $('favicon').src = icon;
   $('me-state').textContent = signedIn ? 'Signed in to BeeDazzle' : 'Not signed in';
   $('sign').textContent = signedIn ? 'Sign out' : 'Sign in';
+  renderLink();
+}
+
+// Under the site name: what the agent works through. With the app (the usual way) that is whether the
+// BeeDazzle app is connected; a paired app that is closed can be opened from here, and is opened on its
+// own when a message is sent.
+const ELSEWHERE = { cloud: 'BeeDazzle Cloud', local: 'the local bridge' };
+function renderLink() {
+  const mode = status.mode || 'companion';
+  const companion = mode === 'companion';
+  let text = '', state = 'off', open = false;
+  if (companion && status.opening) [text, state] = ['Opening the BeeDazzle app…', 'busy'];
+  else if (companion && status.connected) [text, state] = ['Connected to the BeeDazzle app', 'on'];
+  else if (companion && paired) [text, open] = ['The BeeDazzle app is closed', true];
+  else if (companion) text = 'Not connected to the BeeDazzle app';
+  else if (ELSEWHERE[mode]) [text, state] = [`${status.connected ? 'Connected to' : 'Not connected to'} ${ELSEWHERE[mode]}`, status.connected ? 'on' : 'off'];
+  $('link').hidden = !text;
+  $('link').dataset.state = state;
+  $('link-text').textContent = text;
+  $('open-app').hidden = !open;
+  $('open-app').disabled = ui.opening;
 }
 
 async function renderMods() {
@@ -224,25 +247,30 @@ function renderChats() {
 // The clock counts from when the request was sent, so closing and reopening the panel keeps it.
 function renderWorking() {
   const here = workingHere();
-  $('working').hidden = !here;
-  if (here) $('elapsed').textContent = `${Math.max(0, Math.round((Date.now() - (runOf(chatId).started || ui.busySince)) / 1000))}s`;
-  $('empty').hidden = $('log').childElementCount > 0 || here;
+  // A message waiting for the app to open shows that, until the app takes it.
+  const opening = !here && ui.sending && !!status.opening;
+  $('working').hidden = !here && !opening;
+  $('working-text').textContent = opening ? 'Opening the BeeDazzle app' : 'Working';
+  $('elapsed').textContent = here ? `${Math.max(0, Math.round((Date.now() - (runOf(chatId).started || ui.busySince)) / 1000))}s` : '';
+  $('empty').hidden = $('log').childElementCount > 0 || here || opening;
 }
-setInterval(() => { if (status.busy) renderWorking(); }, 1000);
+setInterval(() => { if (status.busy || status.opening) renderWorking(); }, 1000);
 
 // ---------- setup, notes and the composer ----------
 
 function renderDock() {
   const host = hostOf(current);
   const app = !!status.connected;
+  // A paired app that is closed is started when a message is sent, so it needs no setup row.
+  const canOpen = (status.mode || 'companion') === 'companion' && paired;
   ui.scripts = userScriptsOn();
-  $('setup').hidden = signedIn && app && ui.scripts;
+  $('setup').hidden = signedIn && (app || canOpen) && ui.scripts;
   $('row-account').classList.toggle('done', signedIn);
   $('account-label').textContent = signedIn ? 'Signed in' : account.linking ? `Approve ${account.linking.code} on beedazzle.app` : 'BeeDazzle account';
   $('sign-in').textContent = account.linking ? 'Reopen' : 'Sign in';
-  $('row-app').classList.toggle('done', app);
+  $('row-app').classList.toggle('done', app || canOpen);
   const label = $('app-label');
-  label.firstChild.textContent = app ? 'BeeDazzle app connected ' : ui.pairCode ? `Approve ${ui.pairCode} in the BeeDazzle app ` : 'BeeDazzle app ';
+  label.firstChild.textContent = app ? 'BeeDazzle app connected ' : canOpen ? 'BeeDazzle app paired ' : ui.pairCode ? `Approve ${ui.pairCode} in the BeeDazzle app ` : 'BeeDazzle app ';
   label.querySelector('a').hidden = !!ui.pairCode;
   $('connect').disabled = ui.connecting;
   // Chrome runs a mod's JavaScript only with this switch on; CSS works without it.
@@ -262,7 +290,7 @@ function renderDock() {
   $('send').classList.toggle('busy', stop);
   $('send').title = stop ? 'Stop' : here ? 'Stop and send' : 'Send';
   $('send').setAttribute('aria-label', $('send').title);
-  $('send').disabled = !stop && (ui.sending || !host || !app || !status.agentListening || !typed);
+  $('send').disabled = !stop && (ui.sending || !host || !typed || (app ? !status.agentListening : !canOpen));
 
   const picker = status.mode === 'companion' && app;
   $('agent').hidden = !picker;
@@ -476,12 +504,26 @@ async function signInOrOut() {
 $('sign').addEventListener('click', () => { closeMenus(); signInOrOut().catch(showError); });
 $('sign-in').addEventListener('click', () => signInOrOut().catch(showError));
 
+async function openApp(start = false) {
+  const r = await chrome.runtime.sendMessage({ type: 'beedazzle-open-app', start });
+  if (r?.ok === false) throw new Error(r.error);
+}
+$('open-app').addEventListener('click', async () => {
+  if (ui.opening) return;
+  ui.opening = true;
+  showError('');
+  renderLink();
+  try { await openApp(); } catch (e) { showError(e); } finally { ui.opening = false; renderLink(); }
+});
+
 $('connect').addEventListener('click', async () => {
   if (ui.connecting) return;
   ui.connecting = true;
   showError('');
   renderDock();
   try {
+    // Pairing needs the app running: start it if Chrome can (an app paired before can).
+    await openApp(true).catch(() => {});
     const pair = await companionFetch('/pair/start', {});
     ui.pairCode = pair.code;
     renderDock();
@@ -612,4 +654,9 @@ chrome.storage.onChanged.addListener(() => refresh().catch(showError));
 chrome.tabs.onActivated.addListener(() => refresh().catch(showError));
 chrome.tabs.onUpdated.addListener((id, info) => { if (id === current?.id && (info.url || info.status === 'complete' || info.favIconUrl)) refresh().catch(showError); });
 chrome.runtime.sendMessage({ type: 'beedazzle-kick' }).catch(() => {});
+// Tells the background the panel is open (it clears the reply count on the toolbar icon), and again
+// after the background restarts.
+(function present() {
+  try { chrome.runtime.connect({ name: 'panel' }).onDisconnect.addListener(() => setTimeout(present, 1000)); } catch {}
+})();
 refresh().then(() => { $('thread').scrollTop = $('thread').scrollHeight; $('prompt').focus(); }).catch(showError);

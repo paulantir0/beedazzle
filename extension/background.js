@@ -6,7 +6,7 @@ import { registerAll, editLog, getMods, userScriptsOn, siteOf, startRun, chatFor
 import { activeTab, editable, execTool, browserTool, describeTool, describeResult, modSummary, modsFor, readPage } from './actions.js';
 import { PROVIDERS, API_SETTING_KEYS, apiSettings, runChat, providerErrorText } from './providers.js';
 import Anthropic from './lib/anthropic.mjs';
-import { companionLoop, companionChat, companionFetch } from './companion.js';
+import { companionLoop, companionChat, companionFetch, startApp, appRunning } from './companion.js';
 
 const VERSION = chrome.runtime.getManifest().version;
 const LOCAL_BRIDGE = 'http://127.0.0.1:8799';
@@ -39,6 +39,30 @@ async function setStatus(patch) {
   if (JSON.stringify(next) === JSON.stringify(status)) return;
   status = next;
   await chrome.storage.session.set({ bridgeStatus: status });
+  badge();
+}
+
+// ---------- the toolbar icon: working, and replies that came with the panel closed ----------
+// An open panel holds a port named 'panel'. Requests run here and in the app, not in the panel, so
+// closing it stops nothing: the icon shows "…" while a request works, then how many replies came in
+// since the panel was last open.
+const panels = new Set();
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name !== 'panel') return;
+  panels.add(port);
+  port.onDisconnect.addListener(() => panels.delete(port));
+  chrome.storage.session.set({ unread: 0 }).then(badge, () => {});
+});
+async function badge() {
+  try {
+    const { unread = 0 } = await chrome.storage.session.get('unread');
+    const working = Array.isArray(status.runs) ? status.runs.length > 0 : !!status.busy;
+    const text = unread ? String(Math.min(unread, 99)) : working ? '…' : '';
+    await chrome.action.setBadgeText({ text });
+    if (!text) return;
+    await chrome.action.setBadgeBackgroundColor({ color: '#FFD739' });
+    await chrome.action.setBadgeTextColor?.({ color: '#1C1C12' });
+  } catch {}
 }
 
 // ---------- running agent tools ----------
@@ -89,6 +113,11 @@ let lastAskTab = null;
 // An error (a stopped request, say) is a quiet note rather than a reply.
 async function showReply(text, error = false, chat) {
   await editLog((log) => log.push({ id: `reply-${Date.now()}`, type: error ? 'notice' : 'reply', text: error && text === 'Request cancelled.' ? 'Stopped.' : text }), chat);
+  if (!panels.size) {
+    const { unread = 0 } = await chrome.storage.session.get('unread');
+    await chrome.storage.session.set({ unread: unread + 1 });
+    badge();
+  }
   if (lastAskTab != null) chrome.tabs.sendMessage(lastAskTab, { type: 'beedazzle-reply', text }).catch(() => {});
 }
 
@@ -317,8 +346,9 @@ async function sendChat(text, tab, interrupt = false) {
   const host = siteOf(tab.url);
   const s = await settings();
   // With the app, each site's chat runs on its own, beside the others; a message sent into a chat that
-  // is working stops it first.
+  // is working stops it first. A closed app is started first.
   if (s.mode === 'companion') {
+    if (!status.connected) await openApp();
     const chat = await chatFor(host);
     if (interrupt && (status.runs || []).some((r) => r.chat === chat)) await stopRun(chat);
     await editLog((log) => log.push({ id: `user-${Date.now()}`, type: 'user', text, ...(host ? { host } : {}) }), chat);
@@ -340,6 +370,28 @@ async function sendChat(text, tab, interrupt = false) {
   }
   apiAsk(text, tab).catch((e) => showReply(providerErrorText(e) ?? `API error: ${e?.message || e}`));
   return { ok: true, agentListening: true };
+}
+
+// Starts the BeeDazzle app (paired with this browser) and waits until it reports in with its agents.
+let opening = null;
+function openApp() {
+  opening ||= (async () => {
+    // Already running (the worker had just woken): only the poll needs starting.
+    if (!(await appRunning())) await setStatus({ opening: true });
+    try {
+      await startApp();
+      startCompanion();
+      const until = async (ok, tries) => { for (let i = 0; i < tries && !ok(); i++) await new Promise((r) => setTimeout(r, 500)); };
+      await until(() => status.connected, 40);
+      if (!status.connected) throw new Error('The BeeDazzle app started but hasn’t connected yet. Try again in a moment.');
+      // A freshly started app looks for Claude Code and Codex before it takes requests.
+      await until(() => status.agentListening, 16);
+    } finally {
+      opening = null;
+      await setStatus({ opening: false });
+    }
+  })();
+  return opening;
 }
 
 // What a tool call was given, in a few lines: its code, selector, text, address or steps.
@@ -427,6 +479,9 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       })());
     case 'beedazzle-toggle-mod':
       return answer(tabFor().then((tab) => browserTool('toggle_mod', { id: msg.id, enabled: !!msg.enabled }).then(() => ({ ok: true, tab: tab.id }))));
+    case 'beedazzle-open-app':
+      // `start`: only start it (to pair); otherwise also wait for it to connect.
+      return answer(msg.start ? startApp() : openApp());
     case 'beedazzle-open-panel':
       return answer(tabFor().then((tab) => chrome.sidePanel.open({ windowId: tab.windowId })));
   }

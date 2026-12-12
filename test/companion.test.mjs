@@ -192,8 +192,10 @@ process.stdin.on('end', () => { fs.appendFileSync(process.env.FAKE_AGENT_LOG, JS
   for (const name of ['claude', 'codex']) await fs.writeFile(path.join(bin, name), fake, { mode: 0o700 });
   const port = await new Promise((resolve, reject) => { const probe = net.createServer().once('error', reject).listen(0, '127.0.0.1', () => { const { port } = probe.address(); probe.close(() => resolve(port)); }); });
   const hook = `import { registerHooks } from 'node:module'; registerHooks({ load(url, context, next) { const r = next(url, context); return url.endsWith('/desktop/core.mjs') ? { ...r, source: String(r.source).replace('export const PORT = 8798;', 'export const PORT = ${port};') } : r; } });`;
-  const env = { ...process.env, PATH: `${bin}:/usr/bin:/bin`, HOME: home, BEEDAZZLE_DATA_DIR: data, FAKE_AGENT_LOG: launches, FAKE_AGENT_HOLD: hold };
-  delete env.CODEX_HOME;
+  // BEEDAZZLE_LAUNCH as the Linux shell passes it; Chrome's folder is in the test home only.
+  const env = { ...process.env, PATH: `${bin}:/usr/bin:/bin`, HOME: home, BEEDAZZLE_DATA_DIR: data, FAKE_AGENT_LOG: launches, FAKE_AGENT_HOLD: hold, BEEDAZZLE_LAUNCH: JSON.stringify({ command: '/opt/BeeDazzle/BeeDazzle', args: ['--background'] }) };
+  delete env.CODEX_HOME; delete env.XDG_CONFIG_HOME;
+  await fs.mkdir(path.join(home, '.config', 'google-chrome'), { recursive: true });
   let child, errors = '';
   const messages = [], waiters = [];
   const wait = (predicate) => {
@@ -249,6 +251,16 @@ process.stdin.on('end', () => { fs.appendFileSync(process.env.FAKE_AGENT_LOG, JS
     const pair = await ext('/pair/start', {});
     send({ type: 'approve-pair', id: pair.id }); await wait((m) => m.type === 'paired');
     token = (await ext('/pair/poll', { id: pair.id })).token;
+
+    // Pairing lets this extension (only) start the app from Chrome: a native messaging host for
+    // Chrome, whose script starts the shell's launcher in the background.
+    const hostFile = path.join(home, '.config/google-chrome/NativeMessagingHosts/app.beedazzle.open.json');
+    let host;
+    for (let i = 0; i < 100 && !host; i++) { host = await fs.readFile(hostFile, 'utf8').catch(() => null); if (!host) await new Promise((r) => setTimeout(r, 30)); }
+    host = JSON.parse(host);
+    assert.deepEqual(host.allowed_origins, [`chrome-extension://${extension}/`]);
+    assert.equal(host.path, path.join(data, 'native-host', 'open-beedazzle.sh'));
+    assert.match(await fs.readFile(host.path, 'utf8'), /setsid '\/opt\/BeeDazzle\/BeeDazzle' '--background' &/);
 
     // Every agent's models, each on its best one at High.
     let agents = await agentsOf();

@@ -81,9 +81,9 @@
       'Press <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>K</kbd> on any page and tell your agent what to change. It stays changed on every visit.', `${X}menu.png`, 'news.example.com'),
     'shot-2-panel': `<div class="frame shot split"><div class="text"><h1>Your changes, saved as <mark>mods</mark> you control</h1><ul>
         <li>Each change is a small CSS or JavaScript mod for that site.</li>
-        <li>Switch any mod on or off, or remove it, in one click.</li>
-        <li>Chat with your agent in the side panel and watch every step.</li>
-        <li>Light or dark, it follows your system.</li></ul></div>
+        <li>Every site gets its own chat, and you see every step your agent takes.</li>
+        <li>Switch a mod off, remove it, or undo the last change from the site's name.</li>
+        <li>Type or dictate. Light or dark, it follows your system.</li></ul></div>
         <div class="panels"><div class="panel dark"><img src="${X}panel-dark.png"></div><div class="panel light"><img src="${X}panel.png"></div></div></div>`,
     'shot-3-setup': shot('Works with the agent you <mark>already</mark> use',
       'Paste one prompt into Claude Code, Codex, Gemini CLI or Cursor, or add a connector in Claude.ai or ChatGPT.', `${D}setup.png`, 'beedazzle.app/dashboard/setup'),
@@ -96,7 +96,7 @@
     'marquee': `<div class="frame marquee"><div class="text"><div class="brand">${mark(52)}<span class="word">BeeDazzle</span></div>
         <h1>Bee the change you want to <mark>see</mark>.</h1><p>Ask the AI agent you already use to change any website. Every change stays until you switch it off.</p></div>
         <div class="window"><div class="bar">news.example.com</div><img src="${X}menu.png"></div></div>`,
-    'icon-store': `<div class="icon">${mark(96)}</div>`,
+    'icon-store': `<div class="icon"><img src="../extension/icons/cat-bee.png" width="96" height="96" alt=""></div>`,
   };
   const name = new URLSearchParams(location.search).get('a') ?? 'shot-1-menu';
   document.getElementById('root').innerHTML = ART[name] ?? `unknown: ${name}`;

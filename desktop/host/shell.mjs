@@ -222,7 +222,8 @@ export class Shell {
   async startCompanion() {
     const extra = await this.adapter.agentPath();
     const own = (this.env.PATH || this.env.Path || '').split(path.delimiter).filter(Boolean);
-    const env = { ...this.env, PATH: [...new Set([...own, ...extra])].join(path.delimiter) };
+    // BEEDAZZLE_LAUNCH: how the extension starts BeeDazzle when it isn't running (native-host.mjs).
+    const env = { ...this.env, PATH: [...new Set([...own, ...extra])].join(path.delimiter), ...(this.launcher?.command ? { BEEDAZZLE_LAUNCH: JSON.stringify({ command: this.launcher.command, args: this.launcher.args || [] }) } : {}) };
     if (process.platform === 'win32') delete env.Path;
     const child = this.spawn(this.node, [path.join(this.desktopDir, 'companion.mjs')], { stdio: ['pipe', 'pipe', 'pipe'], env, windowsHide: true });
     this.child = child; this.stderr = '';

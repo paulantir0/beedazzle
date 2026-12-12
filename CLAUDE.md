@@ -46,14 +46,17 @@ docs/API.md is the contract between the parts; docs/SECURITY.md is the security 
   extension/icons/cat-bee.png (panel, palette, setup pages, the app window's working sign) and the extension icons; the
   old bee crew sprites are gone. Preserve the archived square bee and its attribution in web/src/assets/beedazzle/BEE-MODEL.md.
   scripts/bees/make_bee.py generates the earlier rounded mascot, not the archived square model.
-- `scripts/pack-extension.mjs`: zips extension/ for the site's download (web's prebuild runs it).
+- `scripts/pack-extension.mjs`: zips extension/ for the site's download (web's prebuild runs it). `--store` writes the Chrome
+  Web Store upload (dist/beedazzle-<version>.zip) after checking what the store would refuse; store/LISTING.md holds every
+  answer the store dashboard asks for, and a new permission or version needs its row/zip name there or the store pack stops.
 - The mark is her yellow rounded square with a black "B" (a hand-tuned cut for 16px).
   web/src/components/Brand.tsx draws it; extension/icons/icon.svg and icon-small.svg, web/public/brand/ and
   store/art.html hold copies. The extension's own icons are the bee-cat instead (toolbar, side panel, setup page):
   `bash scripts/render-icons.sh` renders them, cat-bee.png and the website's brand images from desktop/assets/CatBee.png.
 - `desktop/`: the BeeDazzle app (Diana's macOS companion; she owns the Mac side). `companion.mjs` and the other `*.mjs`
   are shared by every OS (local MCP on 127.0.0.1:8798, extension pairing, Codex/Claude Code runs, installed Discord/Notion
-  over CDP with listener ownership checks in cdp.mjs, listeners.mjs and listeners-windows.mjs); `*.swift` is the Mac shell. On Linux and
+  over CDP with listener ownership checks in cdp.mjs, listeners.mjs and listeners-windows.mjs; native-host.mjs registers the Chrome
+  native messaging host that lets the paired extension start the app); `*.swift` is the Mac shell. On Linux and
   Windows the shell is `desktop/host/host.mjs` (Node: starts the companion, answers its host requests through
   `linux.mjs`/`windows.mjs`, and serves its window as a local page in `host/ui/`, opened as a Chrome/Edge app window).
   host/PLATFORMS.md is the adapter contract. Data folder: desktop/paths.mjs. Never force-quit an app: SIGTERM or

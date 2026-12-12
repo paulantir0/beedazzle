@@ -54,7 +54,7 @@ let reloaded = false;
 const executed = [];
 globalThis.chrome = {
   sidePanel: { setPanelBehavior: async () => {}, open: async () => {} },
-  runtime: { id: 'test', getManifest: () => ({ version: '0.4.0' }), onInstalled: event(), onStartup: event(), onMessage: event(), onUserScriptMessage: event(), getPlatformInfo: async () => ({}), reload: () => { reloaded = true; } },
+  runtime: { id: 'test', getManifest: () => ({ version: '0.4.0' }), onInstalled: event(), onStartup: event(), onConnect: event(), onMessage: event(), onUserScriptMessage: event(), getPlatformInfo: async () => ({}), reload: () => { reloaded = true; } },
   commands: { onCommand: event() },
   debugger: { attach: async () => {}, detach: async () => {}, sendCommand: async () => ({}), onEvent: event(), onDetach: event() },
   cookies: { getAll: async () => [] },
