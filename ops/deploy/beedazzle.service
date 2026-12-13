@@ -7,6 +7,8 @@ Wants=network-online.target
 [Service]
 User=beedazzle
 Group=beedazzle
+# SHA-256 of the verified operator's random account ID. Override or clear in the env file.
+Environment=BD_TRAFFIC_READER_SHA256=730f7c78a1b84ebd87cb288a0518805a5807150a29d41a1e013c219b7f1f5a2f
 EnvironmentFile=/etc/beedazzle/env
 WorkingDirectory=/opt/beedazzle/server
 ExecStart=/usr/local/bin/node src/main.js

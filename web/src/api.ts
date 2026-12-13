@@ -16,7 +16,28 @@ export interface Settings {
   alert_new_browser: boolean
 }
 
+export interface TrafficCounts {
+  visits: number
+  visitors: number
+  downloads: number
+  downloaders: number
+}
+
+export interface TrafficPeriod extends TrafficCounts {
+  from: number
+  converted: number
+  series: (TrafficCounts & { at: number })[]
+  platforms: { name: 'macos' | 'windows' | 'linux' | 'extension'; downloads: number; downloaders: number }[]
+  sources: { name: string; visitors: number; converted: number }[]
+}
+
+export interface TrafficReport {
+  generatedAt: number
+  windows: Record<1 | 7 | 30, TrafficPeriod>
+}
+
 export interface Me {
+  can_read_traffic?: boolean
   user: User
   settings: Settings
 }
@@ -297,6 +318,7 @@ export const api = {
   verifyToken: (token: string) => request<{ user: User }>('POST', '/api/auth/verify', { token }),
   signout: () => request<{ ok: true }>('POST', '/api/auth/signout'),
   me: () => request<Me>('GET', '/api/me'),
+  traffic: () => request<TrafficReport>('GET', '/api/traffic'),
   updateSettings: (patch: Partial<Settings>) => request<{ settings: Settings }>('PATCH', '/api/settings', patch),
 
   // Sites

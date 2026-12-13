@@ -34,6 +34,7 @@ fi
 
 "${SSH[@]}" "$HOST" 'mkdir -p /tmp/bd-deploy/server /tmp/bd-deploy/web'
 if [ "$DO_API" = 1 ]; then
+  rsync -az -e "$RSYNC_SSH" ops/deploy/beedazzle-traffic.{service,timer} "$HOST:/tmp/bd-deploy/"
   rsync -az --delete -e "$RSYNC_SSH" server/src server/package.json server/package-lock.json "$HOST:/tmp/bd-deploy/server/"
 fi
 if [ "$DO_WEB" = 1 ]; then
@@ -65,7 +66,20 @@ if ! cmp -s /tmp/bd-deploy/Caddyfile /etc/caddy/Caddyfile; then
   mkdir -p /var/log/caddy && chown -R caddy:caddy /var/log/caddy
   systemctl reload caddy 2>/dev/null || systemctl restart caddy
 fi
-[ "$DO_API" = 1 ] && systemctl restart beedazzle
+if [ "$DO_API" = 1 ]; then
+  # Keep the reader separate from the API. Only the report inherits the API group.
+  install -d -m 2750 -o caddy -g beedazzle "$APP/traffic"
+  install -m 0644 /tmp/bd-deploy/beedazzle-traffic.{service,timer} /etc/systemd/system/
+  systemctl daemon-reload
+  systemctl restart beedazzle
+  systemctl enable --now beedazzle-traffic.timer
+  systemctl start beedazzle-traffic.service
+  sudo -u beedazzle /usr/local/bin/node -e '
+    const r = JSON.parse(require("fs").readFileSync("/opt/beedazzle/traffic/report.json", "utf8"))
+    if (!(r.generatedAt > Date.now() - 600000 && r.windows?.[7]?.series?.length)) process.exit(1)
+  '
+  echo "traffic report ready"
+fi
 for i in $(seq 1 20); do
   curl -fsS http://127.0.0.1:8787/healthz >/dev/null 2>&1 && break
   sleep 0.5

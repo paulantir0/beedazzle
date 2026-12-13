@@ -2,6 +2,7 @@
 import type { ReactNode } from 'react'
 
 const paths: Record<string, ReactNode> = {
+  chart: <path d="M3 3v16a2 2 0 0 0 2 2h16M8 16v-5m5 5V5m5 11V8" />,
   globe: (
     <>
       <circle cx="12" cy="12" r="10" />

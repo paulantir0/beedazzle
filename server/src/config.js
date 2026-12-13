@@ -7,6 +7,8 @@ export const config = {
   port: Number(env.PORT || 8787),
   bind: env.BIND || '127.0.0.1',
   dataDir: env.DATA_DIR || (dev ? new URL('../data/', import.meta.url).pathname : '/opt/beedazzle/data'),
+  trafficReader: env.BD_TRAFFIC_READER_SHA256 || '',
+  trafficFile: dev ? (env.BD_TRAFFIC_FILE || new URL('../data/traffic.json', import.meta.url)) : '/opt/beedazzle/traffic/report.json',
   webUrl: (env.WEB_URL || (dev ? 'http://localhost:5197' : 'https://beedazzle.app')).replace(/\/$/, ''),
   apiUrl: (env.API_URL || (dev ? 'http://127.0.0.1:8787' : 'https://api.beedazzle.app')).replace(/\/$/, ''),
   resendKey: env.RESEND_API_KEY || '',

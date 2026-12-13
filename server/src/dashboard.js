@@ -1,10 +1,14 @@
 // The website's API (beedazzle.app/api/*), authenticated by the session cookie.
+import { readFile } from 'node:fs/promises';
 import { config } from './config.js';
 import { fail } from './http.js';
 import { setupSnippets, SCOPES } from './tokens.js';
 import { publicUser } from './auth.js';
 import { googleEnabled } from './google.js';
-import { now } from './util.js';
+import { now, sha256 } from './util.js';
+
+// The deploy selects one verified account by its random user ID, never by a request parameter.
+const canReadTraffic = user => Boolean(user.id && config.trafficReader && sha256(user.id) === config.trafficReader);
 
 const settingsOf = (u) => ({ alert_new_ip: !!u.alert_new_ip, alert_new_browser: !!u.alert_new_browser });
 
@@ -34,7 +38,16 @@ export function registerDashboard(r, { h, sec, auth, google, tokens, relay, dict
   });
   r.route('GET', '/api/me', (ctx) => {
     const { user } = need(ctx);
-    return { user: publicUser(user), settings: settingsOf(user), scopes: Object.entries(SCOPES).map(([id, label]) => ({ id, label })) };
+    return { user: publicUser(user), can_read_traffic: canReadTraffic(user), settings: settingsOf(user), scopes: Object.entries(SCOPES).map(([id, label]) => ({ id, label })) };
+  });
+  r.route('GET', '/api/traffic', async (ctx) => {
+    const { user } = need(ctx);
+    if (!canReadTraffic(user)) fail(404, 'not_found', 'Not found.');
+    try {
+      const report = JSON.parse(await readFile(config.trafficFile, 'utf8'));
+      if (report?.generatedAt && [1, 7, 30].every(d => report.windows?.[d]?.series?.length)) return report;
+    } catch { /* A failed or missing scan is different from zero visits. */ }
+    fail(503, 'traffic_unavailable', 'The traffic report is unavailable. Try again in a few minutes.');
   });
   r.route('PATCH', '/api/settings', (ctx) => {
     const { user } = need(ctx);

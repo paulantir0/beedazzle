@@ -13,6 +13,7 @@ const dashboard = () => import('./app/dashboard')
 const Shell = page(dashboard, 'Shell')
 const DashboardHome = page(dashboard, 'DashboardHome')
 const SetupView = page(dashboard, 'SetupView')
+const TrafficView = page(() => import('./app/TrafficView'), 'TrafficView')
 const SitesView = page(dashboard, 'SitesView')
 const ActivityView = page(dashboard, 'ActivityView')
 const IpsView = page(dashboard, 'IpsView')
@@ -42,6 +43,7 @@ export function App() {
           <Route path="/dashboard" element={<Shell />}>
             <Route index element={<DashboardHome />} />
             <Route path="setup" element={<SetupView />} />
+            <Route path="traffic" element={<TrafficView />} />
             <Route path="sites" element={<SitesView />} />
             <Route path="activity" element={<ActivityView />} />
             <Route path="ips" element={<IpsView />} />

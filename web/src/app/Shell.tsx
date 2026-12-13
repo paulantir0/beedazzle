@@ -12,13 +12,14 @@ import { ShellContext, type ShellCtx } from './context'
 import { Count, RouteView, TNavLink, reducedMotion } from './motion'
 import '../styles/app.css'
 
-const NAV: { to: string; icon: IconName; label: string }[] = [
+const NAV: { to: string; icon: IconName; label: string; private?: boolean }[] = [
   { to: '/dashboard/setup', icon: 'listChecks', label: 'Setup' },
   { to: '/dashboard/sites', icon: 'globe', label: 'Sites' },
   { to: '/dashboard/activity', icon: 'activity', label: 'Activity' },
   { to: '/dashboard/ips', icon: 'network', label: 'IPs' },
   { to: '/dashboard/security', icon: 'shield', label: 'Security' },
   { to: '/dashboard/connect', icon: 'plug', label: 'Connect' },
+  { to: '/dashboard/traffic', icon: 'chart', label: 'Site traffic', private: true },
   { to: '/dashboard/settings', icon: 'settings', label: 'Settings' },
 ]
 
@@ -212,7 +213,7 @@ function Sidebar({ ctx, open, onClose }: { ctx: ShellCtx; open: boolean; onClose
       </div>
 
       <nav className="sb-nav" aria-label="Dashboard">
-        {NAV.map((n) => (
+        {NAV.filter(n => !n.private || me.can_read_traffic).map((n) => (
           <SideLink
             key={n.to}
             {...n}

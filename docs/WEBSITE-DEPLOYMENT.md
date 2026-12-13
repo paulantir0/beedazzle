@@ -46,3 +46,28 @@ The linked original Mac artifact expires on 18 December 2026. Use a new successf
 ## Check after deployment
 
 Open `/`, `/more`, `/?browser=chrome#extension` and `/?browser=safari#extension`. The homepage should open with the BeeDazzle hero and interactive bees. Setup links should scroll to Get started, which picks your computer (`#macos`, `#windows` and `#linux` pick one); each computer shows its own download and steps. Download both ZIPs and check the Mac ZIP against `/download/macos-release.json`, then test the Chrome install steps with the matching Mac preview.
+
+## Site traffic
+
+Open [Site traffic](https://beedazzle.app/dashboard/traffic) with the operator account. A full deploy
+publishes the view, privacy notice, API and timer together. API deploys also refresh the timer.
+The API service uses `BD_TRAFFIC_READER_SHA256`, the SHA-256 hex digest of one verified account's random
+`user.id` from `/api/me`. To rotate it, set the new digest in `/etc/beedazzle/env` and restart
+`beedazzle`. An empty value disables access. Never put the email or account ID in the repository.
+
+Every five minutes a separate service reads the current and rotated Caddy logs on the host, including
+gzip files. It uses a new in-memory key on every pass. Only the aggregate JSON report is written, by
+atomic rename, under `/opt/beedazzle/traffic`. The API user has no new access to request logs.
+The first scan includes retained history. Rotation can shorten the 30-day window. The dashboard shows
+the start time actually available. Export the CSV before rotation to retain historical interval totals.
+
+Public page loads start sessions after a gap of 30 minutes or at the beginning of a window. Uniques
+deduplicate an IP and client pair over that window. A conversion requires a page load followed by a
+full archive transfer from the same pair. Terminal clients must first request the matching installer.
+Direct downloads without a page view contribute to downloads. Known bots, release checks, SPA fallback
+HTML, manifests and incomplete transfers are excluded. Shared networks, changing addresses, browser
+caches and undetected bots make these estimates. The server cannot confirm installs.
+
+Check `systemctl status beedazzle-traffic.timer` and `journalctl -u beedazzle-traffic.service` if
+updates stop. A failed scan leaves the previous report in place. Run the isolated regression tests
+with `node --test server/test/traffic-*.test.js`.
