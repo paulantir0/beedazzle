@@ -4,7 +4,7 @@ import { Wordmark } from '../components/Brand'
 import { setTitle } from '../lib/title'
 import '../styles/doc.css'
 
-const UPDATED = '12 December 2026'
+const UPDATED = '13 December 2026'
 const CONTACT = 'support@beedazzle.app'
 
 /** The privacy policy. Linked from the Chrome Web Store listing, the site footer and Settings. */
@@ -113,15 +113,18 @@ export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
           </li>
         </ul>
         <p>
-          Our web server also keeps routine access logs (IP address, time, requested path) for a short time to diagnose problems and stop abuse. The site uses a single
-          sign-in cookie and no analytics, advertising or tracking cookies. A new agent token's setup prompt is kept in that browser tab's session storage until you
+          Our web server briefly keeps access logs to diagnose problems, prevent abuse and measure visits to the public site and downloads.
+          We use the time, requested path, response size, referring site, IP address and browser or installer type. To estimate unique visitors
+          and downloaders, we group requests by IP address and client in memory for each report, covering up to 30 days. Only totals by time,
+          platform and broad referral source go into the report. We don’t link visits to accounts or use analytics, advertising or tracking cookies.
+          The site uses a single sign-in cookie. A new agent token's setup prompt is kept in that browser tab's session storage until you
           close the tab.
         </p>
 
         <h2>How we use it</h2>
         <p>
           Only to run BeeDazzle: to sign you in, relay requests between your agents and your browsers, show your dashboard, send sign-in codes and security alerts,
-          and protect your account. We don't use your data for advertising, don't sell or rent it, don't use it to train AI models, and don't use it to decide
+          protect your account and measure visits and downloads. We don't use your data for advertising, don't sell or rent it, don't use it to train AI models, and don't use it to decide
           creditworthiness or for lending. BeeDazzle's use of the data it gets through the Chrome extension complies with the Chrome Web Store User Data Policy,
           including its Limited Use requirements.
         </p>

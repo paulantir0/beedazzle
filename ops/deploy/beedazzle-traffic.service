@@ -1,0 +1,22 @@
+[Unit]
+Description=Summarize BeeDazzle site requests
+After=caddy.service
+
+[Service]
+Type=oneshot
+User=caddy
+Group=caddy
+ExecStart=/usr/local/bin/node /opt/beedazzle/server/src/traffic-report.js
+UMask=0027
+Nice=10
+MemoryMax=192M
+TimeoutStartSec=90
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+InaccessiblePaths=-/etc/beedazzle -/var/lib/caddy -/opt/beedazzle/data -/opt/beedazzle/backups
+ReadWritePaths=/opt/beedazzle/traffic

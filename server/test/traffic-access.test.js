@@ -1,0 +1,40 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { config } from '../src/config.js';
+import { registerDashboard } from '../src/dashboard.js';
+import { router } from '../src/http.js';
+import { sha256 } from '../src/util.js';
+import { summarize } from '../src/traffic-report.js';
+
+test('only the designated authenticated account can discover and read traffic', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'traffic-test-'));
+  const { trafficReader, trafficFile } = config;
+  t.after(async () => {
+    Object.assign(config, { trafficReader, trafficFile });
+    await rm(dir, { recursive: true, force: true });
+  });
+  const site = router();
+  registerDashboard(site, {});
+  const me = site.match('GET', '/api/me').handler;
+  const traffic = site.match('GET', '/api/traffic').handler;
+  const owner = { me: { user: { id: 'usr_test', email: 'owner@example.com' } } };
+  const other = { me: { user: { id: 'usr_other' } }, body: owner.me.user };
+  config.trafficFile = join(dir, 'report.json');
+  config.trafficReader = '';
+  await assert.rejects(traffic(owner), { status: 404 });
+  config.trafficReader = sha256(owner.me.user.id);
+  assert.equal(me(owner).can_read_traffic, true);
+  assert.equal(me(other).can_read_traffic, false);
+  await assert.rejects(traffic({ me: null }), { status: 401 });
+  await assert.rejects(traffic(other), { status: 404 });
+  await assert.rejects(traffic(owner), { status: 503 });
+  await writeFile(config.trafficFile, '{}');
+  await assert.rejects(traffic(owner), { status: 503 });
+  const report = await summarize([{ ts: Date.now() / 1000 - 1, request: { method: 'HEAD' } }]);
+  await writeFile(config.trafficFile, JSON.stringify(report));
+  assert.deepEqual(await traffic(owner), report);
+  await assert.rejects(traffic(other), { status: 404 });
+});
