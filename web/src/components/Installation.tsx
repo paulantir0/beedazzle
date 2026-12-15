@@ -304,7 +304,7 @@ export function Installation({ title = true }: { title?: boolean }) {
             <details className="gs-more">
               <summary>Or install with PowerShell</summary>
               <p>
-                Adds BeeDazzle to the Start menu, no admin rights. The app isn’t code-signed yet, so running <b>BeeDazzle.cmd</b> from the zip may show a warning;
+                Adds BeeDazzle to the Start menu, no admin rights. The app isn’t code-signed yet, so running <b>BeeDazzle.exe</b> from the zip may show a warning;
                 this avoids it.
               </p>
               <Command text={WINDOWS_POWERSHELL} name="Copy Windows install command" />
