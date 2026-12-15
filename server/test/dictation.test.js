@@ -206,7 +206,10 @@ test('the desktop app links with the device flow and gets a dictation-only token
   assert.equal(list.dictation.limit_seconds, LIMITS.dictationDailyMinutes * 60);
   assert.equal((await web('GET', '/api/tokens')).body.tokens.length, 0, 'not an agent token');
   assert.equal((await web('GET', '/api/browsers')).body.browsers.length, 0, 'not a browser');
-  assert.equal((await web('GET', '/api/setup')).body.extension.linked, false);
+  const setup = (await web('GET', '/api/setup')).body;
+  assert.equal(setup.extension.linked, false);
+  // Signed in to the app: the dashboard stops sending this account to the checklist.
+  assert.deepEqual(setup.app, { linked: true, name: 'BeeDazzle on Linux' });
   const acts = (await web('GET', '/api/activity?kind=desktop')).body.events.map((e) => e.action);
   assert.ok(acts.includes('desktop_linked'));
 

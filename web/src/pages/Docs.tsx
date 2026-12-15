@@ -17,7 +17,7 @@ const TROUBLE: { sign: string; fix: ReactNode }[] = [
     sign: 'Your agent isn’t found.',
     fix: (
       <>
-        Sign in to Claude Code or Codex, then choose <b>Refresh agents</b> in the BeeDazzle app.
+        Sign in to Claude Code or Codex, then choose <b>Check again</b> in the BeeDazzle app (<b>Refresh agents</b> on a Mac).
       </>
     ),
   },
@@ -33,7 +33,7 @@ const TROUBLE: { sign: string; fix: ReactNode }[] = [
     sign: 'The extension won’t connect.',
     fix: (
       <>
-        Keep the BeeDazzle app open, then choose <b>Connect to my agent</b> again.
+        Keep the BeeDazzle app open, then click the bee in Chrome and choose <b>Connect</b>.
       </>
     ),
   },

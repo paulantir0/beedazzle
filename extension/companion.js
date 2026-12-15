@@ -13,6 +13,36 @@ export async function companionFetch(route, body) {
   return data;
 }
 
+// Pairs with the BeeDazzle app on this computer. The app approves the store extension at once; any other
+// copy gets a code to allow in the app, which onCode shows. Resolves once the token is saved.
+export async function pairWithApp(onCode = () => {}) {
+  const pair = await companionFetch('/pair/start', {});
+  if (!pair.approved) onCode(pair.code);
+  for (let first = true, deadline = Date.now() + 120000; Date.now() < deadline; first = false) {
+    if (!pair.approved || !first) await new Promise((r) => setTimeout(r, 1000));
+    const result = await companionFetch('/pair/poll', { id: pair.id });
+    if (!result.token) continue;
+    await chrome.storage.local.set({ companionToken: result.token, brain: 'companion' });
+    await chrome.runtime.sendMessage({ type: 'beedazzle-kick' }).catch(() => {});
+    return;
+  }
+  throw new Error('The code expired. Click Connect to try again.');
+}
+
+// One dictation sign-in for the app and this extension: send ours if we have one, keep the app's if we
+// don't (the app's /ext/account). After "Sign out" here we don't take the app's back until the next Sign in.
+const DESKTOP_TOKEN = /^bd_desktop_[A-Za-z0-9]+$/;
+export async function shareAccount() {
+  const { companionToken, accountToken, accountSignedOut } = await chrome.storage.local.get(['companionToken', 'accountToken', 'accountSignedOut']);
+  if (!companionToken) return null;
+  const ours = DESKTOP_TOKEN.test(accountToken ?? '') ? accountToken : null;
+  const r = await companionFetch('/ext/account', ours ? { token: ours } : {});
+  if (ours) return ours;
+  if (accountSignedOut || !DESKTOP_TOKEN.test(r?.token ?? '')) return null;
+  await chrome.storage.local.set({ accountToken: r.token });
+  return r.token;
+}
+
 // Every call is pinned to the exact tab and origin selected when the user sent the request.
 export async function scopedBrowserCall(command) {
   const { name, input = {}, target } = command;
@@ -80,7 +110,7 @@ let polling = false;
 export async function companionLoop({ status, reply, tool }) {
   if (polling) return;
   polling = true;
-  let missed = 0;
+  let missed = 0, shared = false;
   try {
     while (true) {
       const { brain, companionToken } = await chrome.storage.local.get(['brain', 'companionToken']);
@@ -89,7 +119,8 @@ export async function companionLoop({ status, reply, tool }) {
       try {
         const data = await companionFetch('/ext/poll');
         missed = 0;
-        await status({ mode: 'companion', linked: true, connected: true, agentListening: data.agentReady, busy: data.busy, browserBusy: data.browserBusy, runs: Array.isArray(data.runs) ? data.runs.filter((r) => r?.chat).map((r) => ({ chat: r.chat, started: r.started })) : undefined, agent: data.agent, agents: data.agents || [], notice: data.agentReady ? null : 'Sign in to Claude Code or Codex, then refresh agents in BeeDazzle.' });
+        if (!shared) { shared = true; shareAccount().catch(() => {}); }
+        await status({ mode: 'companion', linked: true, connected: true, agentListening: data.agentReady, busy: data.busy, browserBusy: data.browserBusy, runs: Array.isArray(data.runs) ? data.runs.filter((r) => r?.chat).map((r) => ({ chat: r.chat, started: r.started })) : undefined, agent: data.agent, agents: data.agents || [], notice: data.agentReady ? null : 'Sign in to Claude Code or Codex on this computer, then check again in the BeeDazzle app.' });
         for (const c of data.commands || []) {
           if (c.kind === 'reply') { await reply(c.text, !!c.error, c.chat); continue; }
           let result;

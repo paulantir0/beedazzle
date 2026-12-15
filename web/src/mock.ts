@@ -588,9 +588,11 @@ function setupFor(secret: string) {
 
 // ?fresh in the URL: a new account partway through setup (browser linked, no agent yet, no mods).
 // Creating a token there makes the "agent" call in a few seconds later.
-// ?fresh=install starts one step earlier, with no browser linked.
+// ?fresh=install starts one step earlier, with no browser linked. ?fresh=app is an account that only
+// signed in to the BeeDazzle app: /dashboard opens Sites, and Setup says the app needs none of it.
 const FRESH = new URLSearchParams(window.location.search).has('fresh')
-const FRESH_INSTALL = new URLSearchParams(window.location.search).get('fresh') === 'install'
+const FRESH_APP = new URLSearchParams(window.location.search).get('fresh') === 'app'
+const FRESH_INSTALL = FRESH_APP || new URLSearchParams(window.location.search).get('fresh') === 'install'
 let freshTokenAt = 0
 
 // Responses
@@ -751,6 +753,7 @@ const routes: Route[] = [
       return ok({
         extension,
         agent,
+        app: FRESH_APP ? { linked: true, name: 'BeeDazzle on Linux' } : { linked: !FRESH && desktops.length > 0, name: FRESH ? null : (desktops[0]?.name ?? null) },
         mods,
         done: extension.linked && agent.used && mods > 0,
       } satisfies SetupState)

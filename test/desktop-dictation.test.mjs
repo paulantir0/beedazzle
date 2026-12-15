@@ -158,6 +158,21 @@ test('signing in: device code, browser opened, polling until approved, token kep
   await fs.rm(dir, { recursive: true, force: true });
 });
 
+test('one sign-in for the app and the extension: the first one signed in keeps its token', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bd-account-'));
+  const views = [];
+  const account = await new Account({ dataDir: dir, onChange: v => views.push(v) }).load();
+  assert.equal(await account.share(null), null, 'neither is signed in');
+  assert.equal(await account.share('not a desktop token'), null);
+  assert.equal(await account.share(TOKEN), TOKEN, 'the extension signed in first: the app keeps its token');
+  assert.equal(account.view().signedIn, true);
+  assert.equal(views.at(-1).signedIn, true);
+  assert.equal((await new Account({ dataDir: dir }).load()).token(), TOKEN);
+  const other = 'bd_desktop_' + 'z'.repeat(24);
+  assert.equal(await account.share(other), TOKEN, 'the app was signed in: the extension gets the app’s token');
+  await fs.rm(dir, { recursive: true, force: true });
+});
+
 test('signing in: a declined or unreachable sign-in says so', async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bd-account-'));
   const fetch = async url => ({ ok: true, status: 200, json: async () => url.endsWith('/start') ? { device_code: 'd', user_code: 'C', verification_uri: 'https://beedazzle.app/link', interval: 0 } : { status: 'denied' } });

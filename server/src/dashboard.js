@@ -59,7 +59,7 @@ export function registerDashboard(r, { h, sec, auth, google, tokens, relay, dict
   });
 
   // ---- sites ----
-  // ---- setup checklist: extension linked and connected, an agent that has called in, a first mod ----
+  // ---- setup checklist: extension linked and connected, an agent that has called in, a first mod, the app ----
   r.route('GET', '/api/setup', (ctx) => {
     const { user } = need(ctx);
     const browsers = relay.browsers(user.id);
@@ -73,7 +73,11 @@ export function registerDashboard(r, { h, sec, auth, google, tokens, relay, dict
       browser: live || browsers[0] ? { id: (live ?? browsers[0]).id, name: (live ?? browsers[0]).name } : null,
     };
     const agent = { tokens: agents.length, used: !!used, name: used?.name ?? null, last_used_at: used?.last_used_at ?? null };
-    return { extension, agent, mods, done: extension.linked && agent.used && mods > 0 };
+    // Signed in to the BeeDazzle app: that path is set up in the app and the extension, so this checklist
+    // (agents that connect through beedazzle.app) is optional and /dashboard doesn't open it.
+    const computers = dictation.desktops(user.id);
+    const app = { linked: computers.length > 0, name: computers[0]?.name ?? null };
+    return { extension, agent, app, mods, done: extension.linked && agent.used && mods > 0 };
   });
 
   r.route('GET', '/api/sites', (ctx) => {

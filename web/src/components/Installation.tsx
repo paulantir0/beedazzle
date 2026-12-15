@@ -251,7 +251,7 @@ export function Installation({ title = true }: { title?: boolean }) {
             </p>
           )}
           <p>
-            If it doesn’t find your agent, sign in to Claude Code or Codex and choose <b>Refresh agents</b>.
+            If it doesn’t find your agent, sign in to Claude Code or Codex and choose <b>{os === 'macos' ? 'Refresh agents' : 'Check again'}</b>.
           </p>
 
           {unnotarized ? (
@@ -391,7 +391,7 @@ function ExtensionSteps() {
           and click <b>Add to Chrome</b>.
         </li>
         <li>
-          Click BeeDazzle in Chrome’s extensions menu, choose <b>Connect to my agent</b> and approve the code in the app.
+          Keep the app open: the setup page Chrome opens connects to it by itself.
         </li>
       </ol>
       <p className="gs-meta">

@@ -188,6 +188,8 @@ export interface SetupState {
     name: string | null
     last_used_at: number | null
   }
+  /** Signed in to the BeeDazzle app on a computer (dictation). Missing from servers before it. */
+  app?: { linked: boolean; name: string | null }
   mods: number
   done: boolean
 }

@@ -1,7 +1,8 @@
 // Signing this computer in to a BeeDazzle account, for dictation. The device flow from docs/API.md: the
 // app asks the server for a code, opens beedazzle.app/link in the browser, and polls until the person
 // approves; the server then hands out a desktop token (bd_desktop_…) that can only dictate. The token
-// lives in account.json in the data folder (0600), and nowhere else; the window never sees it.
+// lives in account.json in the data folder (0600); the window never sees it. The paired extension shares it
+// (share below), so whichever of the two signs in first signs in both.
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
@@ -43,6 +44,16 @@ export class Account {
     this.poll(run);
   }
   async open() { if (this.linking) await this.openUrl(this.linking.url); }
+  // The paired extension's side of the one sign-in (companion /ext/account): keep its token if this app has
+  // none, then hand back what this app uses.
+  async share(token) {
+    if (!this.saved && TOKEN.test(token || '')) {
+      await this.save({ token, desktopId: '', linkedAt: this.now() });
+      this.linking = null; this.message = '';
+      this.changed();
+    }
+    return this.token();
+  }
   cancel() { if (!this.linking) return; this.linking = null; this.changed(); }
   async poll(run) {
     while (this.linking === run) {
