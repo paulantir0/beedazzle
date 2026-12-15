@@ -6,13 +6,13 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useLocation } from 'react-router'
 import { CopyButton } from './CopyButton'
-import { EXTENSION_ZIP } from '../lib/links'
+import { CHROME_STORE } from '../lib/links'
 import '../styles/get-started.css'
 
 type OS = 'macos' | 'windows' | 'linux'
 type Release = { version: string; file: string; sha256: string; architecture: string; notarized?: boolean }
 
-const MAC_VERSION = '0.16.1'
+const MAC_VERSION = '0.16.2'
 const MAC_TERMINAL = "curl --proto '=https' --proto-redir '=https' -fsSL https://beedazzle.app/install-macos.sh | bash -s -- --allow-unnotarized"
 const LINUX_TERMINAL = "curl --proto '=https' --proto-redir '=https' -fsSL https://beedazzle.app/install-linux.sh | bash"
 const WINDOWS_POWERSHELL = 'irm https://beedazzle.app/install-windows.ps1 | iex'
@@ -243,11 +243,11 @@ export function Installation({ title = true }: { title?: boolean }) {
             </p>
           ) : os === 'windows' ? (
             <p>
-              Unzip it and run <b>BeeDazzle.cmd</b>. Its window opens in your browser.
+              Unzip it and run <b>BeeDazzle.exe</b> in the <b>BeeDazzle</b> folder.
             </p>
           ) : (
             <p>
-              Unpack it and run <code>BeeDazzle/BeeDazzle</code>. Its window opens in your browser.
+              Extract it and run <code>BeeDazzle/BeeDazzle</code>.
             </p>
           )}
           <p>
@@ -384,18 +384,11 @@ function ExtensionSteps() {
     <>
       <ol className="gs-sub-steps">
         <li>
-          <a href={EXTENSION_ZIP} download>
-            <b>Download the extension</b>
-          </a>{' '}
-          and unzip it somewhere it can stay.
-        </li>
-        <li>
           Open{' '}
-          <span className="gs-inline-copy">
-            <code>chrome://extensions</code>
-            <CopyButton text="chrome://extensions" name="Copy Chrome extensions address" size="sm" />
-          </span>{' '}
-          turn on <b>Developer mode</b>, click <b>Load unpacked</b> and pick the <b>beedazzle</b> folder.
+          <a href={CHROME_STORE} target="_blank" rel="noreferrer">
+            <b>BeeDazzle in the Chrome Web Store</b>
+          </a>{' '}
+          and click <b>Add to Chrome</b>.
         </li>
         <li>
           Click BeeDazzle in Chrome’s extensions menu, choose <b>Connect to my agent</b> and approve the code in the app.

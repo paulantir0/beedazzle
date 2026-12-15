@@ -88,6 +88,16 @@ function el(tag, attrs = {}, ...children) {
   return node;
 }
 const svg = (paths, cls) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 20 20'); s.setAttribute('aria-hidden', 'true'); if (cls) s.setAttribute('class', cls); s.innerHTML = paths; return s; };
+// A plug, pushed into its socket when connected and pulled out when not.
+const PLUG = {
+  on: '<path d="M2.25 10h2.75"/><rect x="5" y="6" width="5" height="8" rx="1.75"/><rect x="10" y="6" width="5" height="8" rx="1.75"/><path d="M15 10h2.75"/>',
+  off: '<path d="M1.5 10h2"/><rect x="3.5" y="6" width="4.25" height="8" rx="1.75"/><path d="M7.75 8.5h2M7.75 11.5h2"/><rect x="12.25" y="6" width="4.25" height="8" rx="1.75"/><path d="M16.5 10h2"/>',
+};
+// One connection in Settings: a plug tile, the name with a detail line, and a Connected pill.
+const linkRow = ({ name, detail, on, status }) => el('li', { class: on ? 'on' : '' },
+  el('span', { class: on ? 'plug on' : 'plug' }, svg(on ? PLUG.on : PLUG.off)),
+  el('span', { class: 'label' }, el('span', { text: name }), el('small', { text: detail })),
+  el('span', { class: on ? 'link-state on' : 'link-state' }, el('i'), document.createTextNode(status)));
 const ICONS = {
   globe: '<circle cx="10" cy="10" r="7"/><path d="M3 10h14M10 3c2 2.2 2.8 4.5 2.8 7s-.8 4.8-2.8 7c-2-2.2-2.8-4.5-2.8-7S8 5.2 10 3Z"/>',
   more: '<circle cx="5" cy="10" r=".9"/><circle cx="10" cy="10" r=".9"/><circle cx="15" cy="10" r=".9"/>',
@@ -406,8 +416,10 @@ function welcome(app, another) {
     el('p', { text: `${app.name} isn’t built on web technology. BeeDazzle changes apps built on Electron or Chromium, and websites in Chrome.` }));
   if (app.group === 'web' && !state.browserConnected) return el('div', { class: 'welcome' }, appIcon(app, 'huge'),
     el('h2', { text: 'Connect Chrome first' }),
-    el('p', { text: 'Add the BeeDazzle extension to Chrome, then click the bee and Connect to my agent. Settings has the steps.' }),
-    el('div', { class: 'actions' }, el('button', { class: 'button primary', type: 'button', text: 'Show the steps', onclick: () => openSettings() })));
+    el('p', { text: 'Add the BeeDazzle extension from the Chrome Web Store, then click the bee in Chrome and Connect to my agent.' }),
+    el('div', { class: 'actions' },
+      el('button', { class: 'button primary', type: 'button', text: 'Add to Chrome', onclick: () => act('open-extension-store') }),
+      el('button', { class: 'button', type: 'button', text: 'Show the steps', onclick: () => openSettings() })));
   const intro = {
     enable: state.os === 'Linux'
       ? `BeeDazzle can only change apps it started itself. Restarting closes ${app.name} and opens it again, so anything running in it stops. You only do this once: after it, ${app.name} opens ready for your changes from its menu, its dock icon or at login.`
@@ -773,12 +785,14 @@ function renderSettings() {
     account.signedIn ? el('button', { class: 'button small', type: 'button', text: 'Sign out', onclick: () => act('account-signout') })
       : account.linking ? el('button', { class: 'button small quiet', type: 'button', text: 'Cancel', onclick: () => act('account-cancel') })
       : el('button', { class: 'button small primary', type: 'button', text: 'Sign in', onclick: () => act('account-link') }));
-  $('ext-state').replaceChildren(el('i', { class: state.browserConnected ? 'on' : '' }), document.createTextNode(state.browserConnected ? 'Chrome is connected' : 'Chrome isn’t connected'));
+  $('ext-state').replaceChildren(linkRow({ name: 'Chrome', on: state.browserConnected, status: state.browserConnected ? 'Connected' : 'Not connected',
+    detail: state.browserConnected ? 'The BeeDazzle extension is paired with this app' : 'Follow the steps below to add the extension' }));
   $('ext-steps').hidden = state.browserConnected;
-  $('extension-dir').textContent = state.extensionDir || '';
-  $('agent-list').replaceChildren(...state.agents.map(a => el('li', {},
-    el('span', { class: 'label' }, el('span', { text: a.label }), el('small', { text: a.ready ? 'Signed in, ready' : a.installed ? `Installed. Sign in by running ${a.name} in a terminal.` : 'Not installed' })),
-    a.ready ? el('span', { class: 'fine', text: (a.models || []).length > 1 ? `${a.models.length - 1} models` : '' }) : null)));
+  $('agent-list').replaceChildren(...state.agents.map(a => {
+    const models = (a.models || []).length > 1 ? ` · ${a.models.length - 1} models` : '';
+    return linkRow({ name: a.label, on: a.ready, status: a.ready ? 'Connected' : a.installed ? 'Not signed in' : 'Not installed',
+      detail: a.ready ? `Signed in${models}` : a.installed ? `Installed. Sign in by running ${a.name} in a terminal.` : 'Not installed on this computer' });
+  }));
   $('export').hidden = !state.connectionExport;
   if (state.connectionExport && pendingCopy) { pendingCopy = false; copy(state.connectionExport.setup || state.connectionExport.config, 'Setup copied. Paste it into your agent.'); }
   $('activity').hidden = !state.externalActivity; $('activity').textContent = state.externalActivity ? `Last agent call: ${state.externalActivity}` : '';
@@ -836,8 +850,7 @@ $('pair-allow').addEventListener('click', () => act('approve-pair', { id: state.
 $('pair-deny').addEventListener('click', () => act('deny-pair'));
 $('error-dismiss').addEventListener('click', () => { localError = ''; if (state) state.error = ''; paintError(); act('dismiss-error'); });
 $('restart').addEventListener('click', () => act('restart-companion'));
-$('open-extensions').addEventListener('click', () => act('open-extensions-page'));
-$('open-extension-folder').addEventListener('click', () => act('open-extension-folder'));
+$('open-extension-store').addEventListener('click', () => act('open-extension-store'));
 $('connect-form').addEventListener('submit', e => { e.preventDefault(); pendingCopy = true; $('copy-status').textContent = ''; act('create-connection', { name: $('connect-name').value }); });
 $('copy-config').addEventListener('click', () => copy(state.connectionExport.config, 'MCP JSON copied. Paste it into your agent’s MCP settings.'));
 $('copy-http').addEventListener('click', () => copy(`URL: ${state.connectionExport.url}\nAuthorization: Bearer ${state.connectionExport.token}`, 'HTTP credentials copied.'));

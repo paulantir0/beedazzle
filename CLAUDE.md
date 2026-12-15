@@ -84,7 +84,9 @@ docs/API.md is the contract between the parts; docs/SECURITY.md is the security 
   extension/actions.js (`execTool` for page tools, `browserTool` otherwise), give it chat labels in
   `LABELS`, and add a check to test/cloud.test.mjs.
 - `npm run build` re-bundles the Claude SDK into extension/lib/anthropic.mjs after an SDK upgrade.
-- After changing extension files the user reloads the extension in chrome://extensions.
+- After changing extension files the user reloads their development copy in chrome://extensions. Everyone else gets the
+  extension from the Chrome Web Store (store/LISTING.md has the listing): a change reaches them only after its `--store` zip
+  is uploaded and passes review.
 - Deploy: `npm run deploy` (`--api-only` / `--web-only`); it runs the server tests first. Secrets
   live only on the server in /etc/beedazzle/env. Without SSH access (Diana, or away from home): the Deploy
   button in GitHub Actions, or `gh workflow run deploy.yml -f part=everything|website|api`; it deploys main and
@@ -92,7 +94,8 @@ docs/API.md is the contract between the parts; docs/SECURITY.md is the security 
   -o IdentitiesOnly=yes -o IdentityAgent=none ubuntu@beedazzle.app` (port 22 is open only to the
   operator's address in the Lightsail firewall).
 - Launched on 2026-11-29: `/` is the landing, unknown paths are <NotFound />, and Caddy serves the extension zip at
-  `/download/`. The extension isn't in the Chrome Web Store yet, so people load it unpacked (see /docs). Signups are
+  `/download/`. The extension is in the Chrome Web Store (https://chromewebstore.google.com/detail/beedazzle/jmoopafffmkmfelghfnokdpeinhifgba);
+  the site, both app windows and the Mac app link there and no longer offer Load unpacked. Signups are
   open; adding `SIGNUPS=closed` to /etc/beedazzle/env and restarting the service closes them again (existing
   accounts still sign in, unknown emails get no code). web/src/pages/ComingSoon.tsx is kept but not routed.
 - Keep personal data out of the repo: no real emails, addresses or page content in code, tests,

@@ -35,10 +35,10 @@ on (Node.js on macOS, Electron on Linux and Windows), so there is nothing else t
 
 On Mac, open Safari settings → Developer or Chrome → View → Developer. Turn on **Allow JavaScript from Apple Events** for your chosen browser. Click the bee on a website and approve BeeDazzle’s Automation request. See [browser setup and permissions](desktop/README.md#safari-and-chrome).
 
-For the Chrome extension, download it from the site, unzip it, open `chrome://extensions`, turn
-on **Developer mode** and **Load unpacked**. Open its panel, click **Connect to my agent** and
-approve the matching code in the BeeDazzle app. For JavaScript changes, also turn on **Allow User
-Scripts** on the extension's Details page.
+For the Chrome extension, open [BeeDazzle in the Chrome Web Store](https://chromewebstore.google.com/detail/beedazzle/jmoopafffmkmfelghfnokdpeinhifgba) and
+click **Add to Chrome**. Open its panel, click **Connect to my agent** and approve the matching code
+in the BeeDazzle app. For JavaScript changes, also turn on **Allow User Scripts** on the extension's
+Details page.
 
 ### What works where
 

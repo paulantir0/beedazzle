@@ -405,8 +405,8 @@ test('links: https only for openExternal, app windows prefer Chrome then Edge th
 
   await w.adapter.openWindow('http://127.0.0.1:50123/?token=abc');
   assert.deepEqual([w.spawned[1].file, w.spawned[1].args], [chrome, ['--app=http://127.0.0.1:50123/?token=abc']]);
-  await w.adapter.openExtensionsPage();
-  assert.deepEqual([w.spawned[2].file, w.spawned[2].args], [chrome, ['chrome://extensions']]);
+  await w.adapter.openInChrome('https://chromewebstore.google.com/detail/beedazzle/jmoopafffmkmfelghfnokdpeinhifgba');
+  assert.deepEqual([w.spawned[2].file, w.spawned[2].args], [chrome, ['https://chromewebstore.google.com/detail/beedazzle/jmoopafffmkmfelghfnokdpeinhifgba']]);
   await w.adapter.reveal('C:\\Users\\Example User\\AppData\\Roaming\\BeeDazzle');
   assert.deepEqual([w.spawned[3].file, w.spawned[3].args], [EXPLORER, ['C:\\Users\\Example User\\AppData\\Roaming\\BeeDazzle']]);
   await assert.rejects(w.adapter.reveal('relative\\dir'), /Invalid folder/);
@@ -414,10 +414,11 @@ test('links: https only for openExternal, app windows prefer Chrome then Edge th
   const edgeOnly = world({ files: [edge] });
   await edgeOnly.adapter.openWindow('http://127.0.0.1:50123/?token=abc');
   assert.equal(edgeOnly.spawned[0].file, edge);
-  await assert.rejects(edgeOnly.adapter.openExtensionsPage(), { message: 'Install Google Chrome to add the BeeDazzle extension, then try again.' });
+  await assert.rejects(edgeOnly.adapter.openInChrome('https://chromewebstore.google.com/'), { message: 'Install Google Chrome to add the BeeDazzle extension, then try again.' });
+  for (const url of ['chrome://extensions', 'http://example.com/', 'not a url']) await assert.rejects(w.adapter.openInChrome(url), /Only https links/);
 
   const perUser = world({ files: [LOCAL + '\\Google\\Chrome\\Application\\chrome.exe'] });
-  await perUser.adapter.openExtensionsPage();
+  await perUser.adapter.openInChrome('https://chromewebstore.google.com/');
   assert.equal(perUser.spawned[0].file, LOCAL + '\\Google\\Chrome\\Application\\chrome.exe');
 
   const bare = world();
@@ -430,7 +431,7 @@ test('a start failure is reported, not thrown as an unhandled error', async () =
   const fs = fakeFs(['C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe']);
   const spawn = () => { const c = new EventEmitter(); setImmediate(() => c.emit('error', Object.assign(new Error('spawn EACCES'), { code: 'EACCES' }))); return c; };
   const adapter = createAdapter({ env: ENV, home: HOME, fs, spawn, run: async () => { throw new Error('no'); } });
-  await assert.rejects(adapter.openExtensionsPage(), /EACCES/);
+  await assert.rejects(adapter.openInChrome('https://chromewebstore.google.com/'), /EACCES/);
 });
 
 test('identity, data folder, downloads and agent PATH', async () => {

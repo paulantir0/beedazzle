@@ -8,7 +8,7 @@ Start with [the engine guide](../desktop/SHARED-ENGINES.md) to test an unfamilia
 
 Quit the previous BeeDazzle, open this build, and switch to an app. Click its bee tab and use **What do you want to change?**. There is one request box: type your change and optionally use **Attach files**, drag/drop or paste files copied in Finder. [Attachment limits and supported previews](../desktop/ATTACHMENTS.md).
 
-For Chrome, requests now change the current website through the paired extension. Reload the extension in `chrome://extensions` after updating BeeDazzle. If it is not connected, the popup asks you to connect; it does not create a separate companion window.
+For Chrome, requests now change the current website through the paired extension, which Chrome keeps up to date from the Chrome Web Store. If it is not connected, the popup asks you to connect; it does not create a separate companion window.
 
 Select a signed-in Codex/Claude Code agent, enable the target and click **Make the change** for automatic requests. Runs have **no elapsed-time limit**, and you can Stop at any time. Other connected agents receive queued requests while they actively poll BeeDazzle. Cocoa/SwiftUI apps use exposed native controls and actual appearance settings. Side-toggle requests do not create overlay windows, and arbitrary native background colours are unsupported when the app exposes no corresponding setting.
 
@@ -29,12 +29,12 @@ Quit the older BeeDazzle and open 0.13.2. In Discord’s bee popup, attach the o
 Prerequisites: Chrome 135+ and a signed-in Claude Code or Codex CLI. Installing/signing in to an agent for the first time is additional setup. Your subscription's normal usage limits apply.
 
 1. Open **BeeDazzle.app**. The window should show **Your agent is ready**. If not, sign in through your agent and click **Refresh agents**.
-2. Expand **Browser extension & testing** and click **Set up browser extension**. Finder shows the bundled extension folder and Chrome opens its extensions page. Enable **Developer mode**, choose **Load unpacked**, and select that folder. Keep the app in a stable location; move it to Applications before installing the extension if you intend to keep it.
+2. Click **Optional Chrome extension…**. Chrome opens [BeeDazzle in the Chrome Web Store](https://chromewebstore.google.com/detail/beedazzle/jmoopafffmkmfelghfnokdpeinhifgba); click **Add to Chrome**.
 3. Click BeeDazzle in Chrome's extension menu, then **Connect to my agent**. Approve the matching six-digit code in the Mac app.
 4. In the extension, expand **Try it in 10 seconds**, click **Open test page**, then **Calm colors**. The page should turn cream/green. Click **Hide clutter**: the ad and trending sidebar should disappear. Refresh: both changes should persist. **Undo last change** should restore the sidebar; another Undo should restore the colors.
 5. Ask: **“Make the article text larger, use a cream background, and remove the ad and trending sidebar.”** Your agent should start automatically and the panel should show the actual result. Refresh, then Undo to check persistence and rollback.
 
-No BeeDazzle sign-up, API key, token copy, terminal command or global MCP edit is required in this flow. Keep the Mac app open. If the old BeeDazzle extension is installed, load this version or use Reload on the extension page after pointing it at the updated folder.
+No BeeDazzle sign-up, API key, token copy, terminal command or global MCP edit is required in this flow. Keep the Mac app open. If you still have a copy loaded with Load unpacked, remove it in `chrome://extensions` once the store copy is paired.
 
 CSS needs no extra toggle. If a request needs JavaScript, the extension tells you to enable **Extensions → BeeDazzle → Details → Allow User Scripts**. Enable it and resend that request. Chrome blocks changes to its own settings pages and the Web Store.
 

@@ -579,10 +579,13 @@ export function createAdapter(options = {}) {
       if (typeof folder !== 'string' || !win.isAbsolute(folder)) throw new Error('Invalid folder.');
       await start(explorer(), [win.resolve(folder)]);
     },
-    async openExtensionsPage() {
+    // The extension's store page: it installs only in Chrome, whatever the default browser is.
+    async openInChrome(url) {
+      let u; try { u = new URL(url); } catch { throw new Error('Only https links can be opened.'); }
+      if (u.protocol !== 'https:') throw new Error('Only https links can be opened.');
       const browser = await chrome();
       if (!browser) throw new Error('Install Google Chrome to add the BeeDazzle extension, then try again.');
-      await start(browser, ['chrome://extensions']);
+      await start(browser, [u.href]);
     },
   };
 }
