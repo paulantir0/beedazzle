@@ -201,6 +201,9 @@ export function createAdapter(options = {}) {
   const system32 = file => win.join(systemRoot(), 'System32', file);
   const powershell = () => win.join(systemRoot(), 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
   const explorer = () => win.join(systemRoot(), 'explorer.exe');
+  // Opens a web link in the default browser. Not explorer.exe: it treats a link with a query string
+  // (https://beedazzle.app/link?code=…) as a folder and opens Documents instead.
+  const openLink = href => start(system32('rundll32.exe'), ['url.dll,FileProtocolHandler', href]);
 
   const exists = async file => { try { await fs.stat(file); return true; } catch { return false; } };
   const firstExisting = async files => { for (const f of files) if (await exists(f)) return f; return null; };
@@ -568,21 +571,24 @@ export function createAdapter(options = {}) {
       if (!['http:', 'https:'].includes(u.protocol)) throw new Error('Invalid window address.');
       const browser = await chrome() || await edge();
       if (browser) { await start(browser, ['--app=' + u.href]); return; }
-      await start(explorer(), [u.href]);
+      await openLink(u.href);
     },
     async openExternal(url) {
       let u; try { u = new URL(url); } catch { throw new Error('Only https links can be opened.'); }
       if (u.protocol !== 'https:') throw new Error('Only https links can be opened.');
-      await start(explorer(), [u.href]);
+      await openLink(u.href);
     },
     async reveal(folder) {
       if (typeof folder !== 'string' || !win.isAbsolute(folder)) throw new Error('Invalid folder.');
       await start(explorer(), [win.resolve(folder)]);
     },
-    async openExtensionsPage() {
+    // The extension's store page: it installs only in Chrome, whatever the default browser is.
+    async openInChrome(url) {
+      let u; try { u = new URL(url); } catch { throw new Error('Only https links can be opened.'); }
+      if (u.protocol !== 'https:') throw new Error('Only https links can be opened.');
       const browser = await chrome();
       if (!browser) throw new Error('Install Google Chrome to add the BeeDazzle extension, then try again.');
-      await start(browser, ['chrome://extensions']);
+      await start(browser, [u.href]);
     },
   };
 }

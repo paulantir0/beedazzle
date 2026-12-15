@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Zips extension/ into a folder named "beedazzle" inside the archive, for people who install it
-// with Load unpacked. The website serves the result at /download/beedazzle-extension.zip (web's
-// prebuild runs this). With --store it writes the Chrome Web Store upload instead: manifest.json at
+// Zips extension/ into a folder named "beedazzle" inside the archive, for development copies loaded
+// with Load unpacked. People get the extension from the Chrome Web Store; the website still serves this
+// zip at /download/beedazzle-extension.zip (web's prebuild runs this) but no longer links to it. With --store it writes the Chrome Web Store upload instead: manifest.json at
 // the root of the zip, to dist/beedazzle-<version>.zip unless an output path is given. Before that it
 // checks what the store would reject (see storeProblems) and stops if anything is wrong; a `key` in
 // the manifest (a fixed ID for unpacked copies) is left out of the store copy, since the store refuses it.

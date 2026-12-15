@@ -362,12 +362,12 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
         }
     }
     func action(_ type: String, name: String? = nil) { error = ""; var m: [String:Any] = ["type":type,"target":key]; if let name { m["name"] = name }; send(m) }
-    func revealExtension() { NSWorkspace.shared.activateFileViewerSelecting([resources.appendingPathComponent("extension")]) }
+    // The extension's Chrome Web Store page, opened in Chrome: it installs only there, whatever the default browser is.
+    static let chromeStore = URL(string: "https://chromewebstore.google.com/detail/beedazzle/jmoopafffmkmfelghfnokdpeinhifgba")!
     func loadExtensionInChrome() {
-        revealExtension()
         if let chrome = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.Chrome") {
-            NSWorkspace.shared.open([URL(string:"chrome://extensions")!], withApplicationAt: chrome, configuration: NSWorkspace.OpenConfiguration())
-        } else { error = "Install Chrome, then open chrome://extensions and load the extension folder shown in Finder." }
+            NSWorkspace.shared.open([HarnessModel.chromeStore], withApplicationAt: chrome, configuration: NSWorkspace.OpenConfiguration())
+        } else { error = "Install Chrome, then add BeeDazzle from the Chrome Web Store." }
     }
 }
 

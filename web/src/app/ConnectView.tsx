@@ -3,7 +3,7 @@ import { api, MCP_URL, SCOPES, type CreatedToken, type Scope } from '../api'
 import { CopyButton, Snippet } from '../components/CopyButton'
 import { Icon } from '../components/Icon'
 import { SCOPE_TEXT } from '../lib/labels'
-import { EXTENSION_ZIP } from '../lib/links'
+import { CHROME_STORE } from '../lib/links'
 import { AgentPrompt, ConnectorUrl } from './AgentPrompt'
 import { TLink } from './motion'
 import { ViewHeader } from './ViewHeader'
@@ -194,14 +194,14 @@ export function ConnectView() {
             </p>
           </div>
           <div className="step-actions">
-            <a className="btn" href={EXTENSION_ZIP} download>
-              <Icon name="download" size={14} />
-              Download extension
+            <a className="btn" href={CHROME_STORE} target="_blank" rel="noreferrer">
+              <Icon name="externalLink" size={14} />
+              Add to Chrome
             </a>
           </div>
           <ol className="steps numbered">
             <li>
-              <span className="step-text">Unzip it, open chrome://extensions, turn on Developer mode, choose Load unpacked and pick the folder.</span>
+              <span className="step-text">Click Add to Chrome on its Chrome Web Store page.</span>
             </li>
             <li>
               <span className="step-text">

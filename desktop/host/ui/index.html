@@ -112,19 +112,17 @@
 
         <section class="setting" aria-labelledby="ext-title">
           <h2 id="ext-title">Chrome extension</h2>
-          <p id="ext-state" class="state-line"></p>
+          <ul id="ext-state" class="rows links"></ul>
           <ol id="ext-steps" class="steps">
-            <li>Open <button id="open-extensions" class="link" type="button">chrome://extensions</button> and turn on Developer mode.</li>
-            <li>Click Load unpacked and choose the <button id="open-extension-folder" class="link" type="button">BeeDazzle extension folder</button>.</li>
+            <li>Add BeeDazzle to Chrome from the <button id="open-extension-store" class="link" type="button">Chrome Web Store</button>.</li>
             <li>Click the bee in Chrome, then Connect to my agent, and allow the code here.</li>
           </ol>
-          <p class="fine">Folder: <code id="extension-dir"></code></p>
         </section>
 
         <section class="setting" aria-labelledby="agents-title">
           <div class="setting-head"><h2 id="agents-title">Agents</h2><button id="agents-refresh" class="button small" type="button">Check again</button></div>
           <p class="fine">BeeDazzle runs the agent you already use, with your own subscription. No API key.</p>
-          <ul id="agent-list" class="rows"></ul>
+          <ul id="agent-list" class="rows links"></ul>
         </section>
 
         <section class="setting" aria-labelledby="connect-title">

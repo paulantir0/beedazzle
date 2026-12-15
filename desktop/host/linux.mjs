@@ -436,8 +436,10 @@ export function createAdapter({
       const opener = await which('xdg-open'); if (!opener) throw fail(`Open this folder yourself: ${dir}`);
       launchDetached(opener, [dir]);
     },
-    async openExtensionsPage() {
-      for (const c of CHROMES.slice(0, 4)) { const p = await which(c); if (p) { launchDetached(p, ['chrome://extensions']); return; } }
+    // The extension's store page, in Chrome or Chromium (the first four names), whatever the default browser is.
+    async openInChrome(url) {
+      if (!/^https:\/\//.test(String(url))) throw fail('Only web links can be opened.');
+      for (const c of CHROMES.slice(0, 4)) { const p = await which(c); if (p) { launchDetached(p, [url]); return; } }
       throw fail('Install Google Chrome to add the BeeDazzle extension, then try again.');
     },
     // Every app the desktop's menu shows: [{ id, name, icon, engine, path, running }] by name.

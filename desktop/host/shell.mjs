@@ -18,7 +18,9 @@ export const APPS = ['discord', 'notion'];
 const NAMES = { discord: 'Discord', notion: 'Notion' };
 const WEB = 'web', ANOTHER = '__another';
 const APP_ID = /^(discord|notion|app:[a-z0-9][a-z0-9._-]{0,80})$/;
+// store: the extension's Chrome Web Store listing, which the window opens in Chrome (it installs only there).
 const LINKS = { setup: 'https://beedazzle.app/docs', extension: 'https://beedazzle.app/?browser=chrome#extension' };
+export const CHROME_STORE = 'https://chromewebstore.google.com/detail/beedazzle/jmoopafffmkmfelghfnokdpeinhifgba';
 const UPLOAD_LIMIT = 10 * 1024 * 1024, UPLOAD_COUNT = 6, UPLOAD_SLOTS = 24;
 const UPLOAD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const CHAT_LIMIT = 200;
@@ -82,7 +84,6 @@ export class Shell {
     // onActivity({ busy }) when work starts or stops, ({ done }) when a request is answered: the
     // app window shows them on the taskbar and as a notification.
     Object.assign(this, { adapter, desktopDir, bundleDir, dataDir, node, spawn, env, launcher, onQuit, onActivity });
-    this.extensionDir = path.join(bundleDir, 'extension');
     this.uploadsDir = path.join(dataDir, 'uploads');
     this.chatsFile = path.join(dataDir, 'chats.json');
     this.prefsFile = path.join(dataDir, 'window.json');
@@ -119,7 +120,7 @@ export class Shell {
       selectedEffort: Object.fromEntries(Object.keys(AGENTS).map(n => [n, this.effortOf(n)])),
       apps: this.apps(), suggestions: this.ideas(), chats: this.chats, runs: s.runs, focus: this.focus,
       pairing: s.pairing ? { id: s.pairing.id, code: s.pairing.code } : null,
-      browserConnected: s.browserConnected, extensionDir: this.extensionDir, connections: s.connections, connectionExport: s.connectionExport,
+      browserConnected: s.browserConnected, connections: s.connections, connectionExport: s.connectionExport,
       externalActivity: s.externalActivity, autostart: s.autostart, account: this.account.view(),
     };
   }
@@ -456,8 +457,7 @@ export class Shell {
         await this.adapter.autostart.set(!!body.on, this.launcher);
         this.change({ autostart: await this.adapter.autostart.enabled() }); return;
       }
-      case 'open-extension-folder': await this.adapter.reveal(this.extensionDir); return;
-      case 'open-extensions-page': await this.adapter.openExtensionsPage(); return;
+      case 'open-extension-store': await this.adapter.openInChrome(CHROME_STORE); return;
       case 'open-link': {
         const url = LINKS[body.link] || (APPS.includes(body.link) ? this.adapter.downloads?.[body.link] : null);
         if (!url) throw fail('Unknown link.'); await this.adapter.openExternal(url); return;

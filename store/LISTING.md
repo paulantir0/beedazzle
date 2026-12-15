@@ -25,8 +25,11 @@ Things only the account owner can do, once:
 Then: Add new item, upload the zip, fill in the tabs below, and Submit for review. A first review with
 `debugger`, `userScripts` and all-sites access usually takes days, not hours.
 
-After it's published, people who loaded the unpacked copy get a new extension ID from the store install:
-they link the browser and pair the app again, and their saved mods don't move over by themselves.
+Published 2026-12-15 (0.9.1, public): https://chromewebstore.google.com/detail/beedazzle/jmoopafffmkmfelghfnokdpeinhifgba
+(item ID jmoopafffmkmfelghfnokdpeinhifgba). The website, the Linux/Windows app window and the Mac app
+link there instead of offering the unpacked zip. People who loaded the unpacked copy get a new extension
+ID from the store install: they link the browser and pair the app again, and their saved mods don't move
+over by themselves. A new extension version goes out by uploading its `--store` zip in the dashboard.
 
 ## Package
 

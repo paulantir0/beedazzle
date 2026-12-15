@@ -50,8 +50,8 @@ export class BrowserBridge {
     if (app !== CHROME_APP) throw new Error('Unsupported browser target.');
     if (!this.connected()) throw new BrowserSetupError(app);
     const result = await this.relay.call('__current_tab', {}, null, 10000);
-    if (result.isError) throw new Error(`Chrome could not select a page: ${result.content}. Reload the updated BeeDazzle extension in chrome://extensions and keep a website open.`);
-    let page; try { page = JSON.parse(result.content); } catch { throw new Error('Reload the updated BeeDazzle Chrome extension, then try again.'); }
+    if (result.isError) throw new Error(`Chrome could not select a page: ${result.content}. Update the BeeDazzle extension (chrome://extensions, then Update) and keep a website open.`);
+    let page; try { page = JSON.parse(result.content); } catch { throw new Error('Update the BeeDazzle Chrome extension, then try again.'); }
     const url = new URL(page.url);
     if (page.protocol !== 'beedazzle-browser-1' || !Number.isInteger(page.tab_id) || page.tab_id < 0 || !['https:', 'http:'].includes(url.protocol) || url.username || url.password) throw new Error('Open a regular website in Chrome and reload the updated BeeDazzle extension.');
     return { kind: 'browser', key: `browser:${page.tab_id}:${url.origin}`, displayKey: CHROME_APP, tabId: page.tab_id, origin: url.origin, title: String(page.title || url.hostname).slice(0, 200) };

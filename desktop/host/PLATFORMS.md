@@ -42,7 +42,7 @@ The adapter object:
 | `openWindow(url)` | undefined | prefer an app window (`--app=<url>`) in Chrome/Chromium/Edge, else the default browser |
 | `openExternal(url)` | undefined | https URLs only |
 | `reveal(dir)` | undefined | show a folder in the file manager |
-| `openExtensionsPage()` | undefined | open `chrome://extensions` in Chrome when it is installed; throw a helpful error otherwise |
+| `openInChrome(url)` | undefined | open an https URL (the extension's Chrome Web Store page) in Chrome even when another browser is the default; throw a helpful error when Chrome isn't installed |
 | `downloads` | `{ discord, notion }` | where to get each app for this OS (`notion` may be `null` on Linux, where Notion has no official app) |
 
 Security rules that hold on every OS: only `discord`/`notion` and `app:<slug>` ids of the scanned list are accepted; never kill or

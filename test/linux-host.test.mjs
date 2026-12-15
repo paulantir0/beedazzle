@@ -8,7 +8,7 @@ import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { createAdapter, desktopExec, pngSize } from '../desktop/host/linux.mjs';
-import { Shell, initialState, uploadName, codexModels } from '../desktop/host/shell.mjs';
+import { Shell, initialState, uploadName, codexModels, CHROME_STORE } from '../desktop/host/shell.mjs';
 import { launchSpec } from '../desktop/agents.mjs';
 import { createUiServer } from '../desktop/host/ui-server.mjs';
 import { parseListeners, verifyProcListeners, decodeAddress, parsePeerUid, procPeerUid } from '../desktop/listeners.mjs';
@@ -161,7 +161,7 @@ function fakeAdapter(calls = []) {
     launch: async input => { calls.push(['launch', input]); return { pid: 2, path: '/d' }; },
     focus: async app => { calls.push(['focus', app]); }, preview: async () => ({ image: 'x', width: 1, height: 1 }),
     autostart: { on: false, async enabled() { return this.on; }, async set(on, launcher) { calls.push(['autostart', on, launcher]); this.on = on; } },
-    openWindow: async url => calls.push(['openWindow', url]), openExternal: async url => calls.push(['openExternal', url]), reveal: async dir => calls.push(['reveal', dir]), openExtensionsPage: async () => calls.push(['extensions']) };
+    openWindow: async url => calls.push(['openWindow', url]), openExternal: async url => calls.push(['openExternal', url]), reveal: async dir => calls.push(['reveal', dir]), openInChrome: async url => calls.push(['openInChrome', url]) };
 }
 function fakeCompanion() {
   const sent = [];
@@ -225,6 +225,9 @@ test('the shell validates everything the window asks for', async () => {
     await shell.command({ type: 'approve-pair', id: 'p1' });
     await shell.command({ type: 'create-connection', name: 'Cursor' });
     await shell.command({ type: 'open-link', link: 'discord' });
+    await shell.command({ type: 'open-extension-store' });
+    assert.deepEqual(calls.find(c => c[0] === 'openInChrome'), ['openInChrome', CHROME_STORE], 'the window opens the store listing in Chrome');
+    assert.match(CHROME_STORE, /^https:\/\/chromewebstore\.google\.com\/detail\/beedazzle\/[a-p]{32}$/);
     await shell.command({ type: 'autostart', on: true });
     assert.equal(shell.state.autostart, true);
     assert.deepEqual(companion.sent.filter(m => m.type !== 'host-result').map(m => m.type), ['approve-pair', 'create-connection']);
@@ -604,7 +607,7 @@ test('the window server refuses every API call from another account, once per co
 });
 
 test('every platform adapter exposes the same members', async () => {
-  const expected = ['os', 'label', 'dataDir', 'agentPath', 'inventory', 'launch', 'focus', 'metadata', 'preview', 'autostart', 'openWindow', 'openExternal', 'reveal', 'openExtensionsPage', 'downloads'];
+  const expected = ['os', 'label', 'dataDir', 'agentPath', 'inventory', 'launch', 'focus', 'metadata', 'preview', 'autostart', 'openWindow', 'openExternal', 'reveal', 'openInChrome', 'downloads'];
   for (const file of ['linux.mjs', 'windows.mjs']) {
     let mod;
     try { mod = await import(`../desktop/host/${file}`); } catch (e) { if (e.code === 'ERR_MODULE_NOT_FOUND' && file === 'windows.mjs') continue; throw e; }

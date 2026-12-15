@@ -15,6 +15,8 @@ const ENV = { USERPROFILE: HOME, LOCALAPPDATA: LOCAL, APPDATA: ROAMING, SystemRo
 const PS = 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe';
 const TASKLIST = 'C:\\Windows\\System32\\tasklist.exe', TASKKILL = 'C:\\Windows\\System32\\taskkill.exe';
 const EXPLORER = 'C:\\Windows\\explorer.exe';
+// Links go through url.dll: explorer.exe opens Documents for a link with a query string.
+const LINK = ['C:\\Windows\\System32\\rundll32.exe', 'url.dll,FileProtocolHandler'];
 const SCRIPTS = 'C:\\BeeDazzle\\desktop\\host';
 // The real shipped scripts, as the adapter would read them from its scriptDir.
 const shippedScript = name => readFileSync(new URL(`../desktop/host/${name}`, import.meta.url), 'utf8');
@@ -401,12 +403,12 @@ test('links: https only for openExternal, app windows prefer Chrome then Edge th
     await assert.rejects(w.adapter.openExternal(url), /Only https links/);
   assert.equal(w.spawned.length, 0);
   await w.adapter.openExternal('https://example.com/docs?a=1&b=2');
-  assert.deepEqual([w.spawned[0].file, w.spawned[0].args], [EXPLORER, ['https://example.com/docs?a=1&b=2']]);
+  assert.deepEqual([w.spawned[0].file, w.spawned[0].args], [LINK[0], [LINK[1], 'https://example.com/docs?a=1&b=2']]);
 
   await w.adapter.openWindow('http://127.0.0.1:50123/?token=abc');
   assert.deepEqual([w.spawned[1].file, w.spawned[1].args], [chrome, ['--app=http://127.0.0.1:50123/?token=abc']]);
-  await w.adapter.openExtensionsPage();
-  assert.deepEqual([w.spawned[2].file, w.spawned[2].args], [chrome, ['chrome://extensions']]);
+  await w.adapter.openInChrome('https://chromewebstore.google.com/detail/beedazzle/jmoopafffmkmfelghfnokdpeinhifgba');
+  assert.deepEqual([w.spawned[2].file, w.spawned[2].args], [chrome, ['https://chromewebstore.google.com/detail/beedazzle/jmoopafffmkmfelghfnokdpeinhifgba']]);
   await w.adapter.reveal('C:\\Users\\Example User\\AppData\\Roaming\\BeeDazzle');
   assert.deepEqual([w.spawned[3].file, w.spawned[3].args], [EXPLORER, ['C:\\Users\\Example User\\AppData\\Roaming\\BeeDazzle']]);
   await assert.rejects(w.adapter.reveal('relative\\dir'), /Invalid folder/);
@@ -414,15 +416,16 @@ test('links: https only for openExternal, app windows prefer Chrome then Edge th
   const edgeOnly = world({ files: [edge] });
   await edgeOnly.adapter.openWindow('http://127.0.0.1:50123/?token=abc');
   assert.equal(edgeOnly.spawned[0].file, edge);
-  await assert.rejects(edgeOnly.adapter.openExtensionsPage(), { message: 'Install Google Chrome to add the BeeDazzle extension, then try again.' });
+  await assert.rejects(edgeOnly.adapter.openInChrome('https://chromewebstore.google.com/'), { message: 'Install Google Chrome to add the BeeDazzle extension, then try again.' });
+  for (const url of ['chrome://extensions', 'http://example.com/', 'not a url']) await assert.rejects(w.adapter.openInChrome(url), /Only https links/);
 
   const perUser = world({ files: [LOCAL + '\\Google\\Chrome\\Application\\chrome.exe'] });
-  await perUser.adapter.openExtensionsPage();
+  await perUser.adapter.openInChrome('https://chromewebstore.google.com/');
   assert.equal(perUser.spawned[0].file, LOCAL + '\\Google\\Chrome\\Application\\chrome.exe');
 
   const bare = world();
   await bare.adapter.openWindow('http://127.0.0.1:50123/?token=abc');
-  assert.deepEqual([bare.spawned[0].file, bare.spawned[0].args], [EXPLORER, ['http://127.0.0.1:50123/?token=abc']]);
+  assert.deepEqual([bare.spawned[0].file, bare.spawned[0].args], [LINK[0], [LINK[1], 'http://127.0.0.1:50123/?token=abc']]);
   await assert.rejects(bare.adapter.openWindow('file:///C:/x'), /Invalid window address/);
 });
 
@@ -430,7 +433,7 @@ test('a start failure is reported, not thrown as an unhandled error', async () =
   const fs = fakeFs(['C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe']);
   const spawn = () => { const c = new EventEmitter(); setImmediate(() => c.emit('error', Object.assign(new Error('spawn EACCES'), { code: 'EACCES' }))); return c; };
   const adapter = createAdapter({ env: ENV, home: HOME, fs, spawn, run: async () => { throw new Error('no'); } });
-  await assert.rejects(adapter.openExtensionsPage(), /EACCES/);
+  await assert.rejects(adapter.openInChrome('https://chromewebstore.google.com/'), /EACCES/);
 });
 
 test('identity, data folder, downloads and agent PATH', async () => {

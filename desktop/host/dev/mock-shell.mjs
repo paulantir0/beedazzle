@@ -61,9 +61,9 @@ export class MockShell {
       },
       busy: null,
       pairing: pairing ? { id: 'p1', code: '4F2K-9Q' } : null,
-      browserConnected: !empty, extensionDir: '/home/you/.local/opt/BeeDazzle/extension',
+      browserConnected: !empty,
       connections: empty ? [] : [{ id: 'k1', name: 'Claude Code in my terminal' }], connectionExport: null, externalActivity: '',
-      autostart: true, version: '0.16.1',
+      autostart: true, version: '0.16.2',
       account: { signedIn: !empty, linking: null, message: '' }, focus: null,
     };
     this.dictations = new Map();
@@ -217,7 +217,7 @@ export class MockShell {
         setTimeout(() => { this.emit(d, { type: 'Closed', seconds: Math.round((Date.now() - d.started) / 1000) }); for (const w of d.listeners) w(null); }, 300);
         return;
       }
-      case 'agents': case 'refresh-apps': case 'open-extension-folder': case 'open-extensions-page': case 'open-link': case 'quit': return;
+      case 'agents': case 'refresh-apps': case 'open-extension-store': case 'open-link': case 'quit': return;
       default: throw Object.assign(new Error('Unknown command.'), { expected: true });
     }
   }

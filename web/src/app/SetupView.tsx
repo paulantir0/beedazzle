@@ -6,7 +6,7 @@ import { api, MCP_URL, type SetupState } from '../api'
 import { BeeCat, type BeeCatMood } from '../components/BeeCat'
 import { CopyButton } from '../components/CopyButton'
 import { Icon } from '../components/Icon'
-import { EXTENSION_ZIP } from '../lib/links'
+import { CHROME_STORE } from '../lib/links'
 import { usePoll } from '../lib/usePoll'
 import { AgentPrompt, ConnectorUrl } from './AgentPrompt'
 import { TLink } from './motion'
@@ -71,19 +71,17 @@ export function SetupView() {
             summary={s?.extension.browser ? `${s.extension.browser.name} is linked${s.extension.connected ? ' and connected' : ''}.` : undefined}
           >
             <p className="step-lede">
-              It isn’t in the Chrome Web Store yet, so you load it unpacked.
+              Install it from the Chrome Web Store. Chrome keeps it up to date.
             </p>
             <div className="step-actions">
-              <a className="btn btn-primary" href={EXTENSION_ZIP} download>
-                <Icon name="download" size={14} />
-                Download extension
+              <a className="btn btn-primary" href={CHROME_STORE} target="_blank" rel="noreferrer">
+                <Icon name="externalLink" size={14} />
+                Add to Chrome
               </a>
             </div>
             <ol className="howto">
-              <li>Unzip it to a folder you won’t delete.</li>
               <li>
-                Open <Copyable text="chrome://extensions" />, turn on <b>Developer mode</b> in the top right, choose <b>Load unpacked</b> and pick the unzipped
-                folder.
+                On the store page, click <b>Add to Chrome</b>.
               </li>
               <li>A tab opens with a code. If it matches the one in the extension, approve it.</li>
             </ol>
