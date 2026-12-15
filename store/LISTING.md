@@ -154,3 +154,11 @@ Test API key (Anthropic, for this review only): <KEY>
 
 The usual setup, with the BeeDazzle app: install the app from https://beedazzle.app/docs#install, sign in to Claude Code or Codex on that computer, then click Connect in the side panel and approve the code shown in the app. Dictation (the microphone button) needs a free BeeDazzle account: bee menu > Sign in, with a one-time code sent to any email address.
 ```
+
+## New versions
+
+Pushing to main with a new version in extension/manifest.json (and its zip name under Package above) sends it:
+.github/workflows/publish-extension.yml runs the tests, uploads the `--store` zip and submits it for review through the
+Chrome Web Store API. A listing, image or permission-text change still goes through the dashboard. If a version is still
+in review, cancel it in the dashboard before sending the next one. `gh workflow run publish-extension.yml -f mode=status`
+shows what the store has.
