@@ -90,8 +90,8 @@ function el(tag, attrs = {}, ...children) {
 const svg = (paths, cls) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 20 20'); s.setAttribute('aria-hidden', 'true'); if (cls) s.setAttribute('class', cls); s.innerHTML = paths; return s; };
 // A plug, pushed into its socket when connected and pulled out when not.
 const PLUG = {
-  on: '<path d="M2.25 10h2.75"/><rect x="5" y="6" width="5" height="8" rx="1.75"/><rect x="10" y="6" width="5" height="8" rx="1.75"/><path d="M15 10h2.75"/>',
-  off: '<path d="M1.5 10h2"/><rect x="3.5" y="6" width="4.25" height="8" rx="1.75"/><path d="M7.75 8.5h2M7.75 11.5h2"/><rect x="12.25" y="6" width="4.25" height="8" rx="1.75"/><path d="M16.5 10h2"/>',
+  on: '<path d="M1.75 10H4"/><rect x="4" y="6.5" width="5" height="7" rx="1.5"/><path d="M9 8.5h3M9 11.5h3"/><rect x="11" y="4" width="7.25" height="12" rx="2.25"/>',
+  off: '<path d="M1 10h1.75"/><rect x="2.75" y="6.5" width="5" height="7" rx="1.5"/><path d="M7.75 8.5h2.5M7.75 11.5h2.5"/><rect x="12.25" y="4" width="6.5" height="12" rx="2.25"/><path d="M14.75 8.5h1.5M14.75 11.5h1.5"/>',
 };
 // One connection in Settings: a plug tile, the name with a detail line, and a Connected pill.
 const linkRow = ({ name, detail, on, status }) => el('li', { class: on ? 'on' : '' },
@@ -789,7 +789,8 @@ function renderSettings() {
     detail: state.browserConnected ? 'The BeeDazzle extension is paired with this app' : 'Follow the steps below to add the extension' }));
   $('ext-steps').hidden = state.browserConnected;
   $('agent-list').replaceChildren(...state.agents.map(a => {
-    const models = (a.models || []).length > 1 ? ` · ${a.models.length - 1} models` : '';
+    const n = (a.models || []).length - 1;
+    const models = n > 0 ? ` · ${n} model${n === 1 ? '' : 's'}` : '';
     return linkRow({ name: a.label, on: a.ready, status: a.ready ? 'Connected' : a.installed ? 'Not signed in' : 'Not installed',
       detail: a.ready ? `Signed in${models}` : a.installed ? `Installed. Sign in by running ${a.name} in a terminal.` : 'Not installed on this computer' });
   }));
