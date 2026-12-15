@@ -50,7 +50,7 @@ test('missing or old Chrome bridges report setup errors without a panel fallback
   const disconnected=new BrowserBridge({call:async()=>{throw Error('must not call')}},()=>false);
   await assert.rejects(disconnected.resolve(),/Connect the BeeDazzle Chrome extension/);
   const old=new BrowserBridge({call:async()=>({isError:true,content:'Invalid target'})},()=>true);
-  await assert.rejects(old.resolve(),/Update the BeeDazzle Chrome extension/);
+  await assert.rejects(old.resolve(),/Update the BeeDazzle extension/);
   for(const url of ['chrome://settings','https://user:password@example.com/','file:///private/file']) {
     const bridge=new BrowserBridge({call:async()=>({content:JSON.stringify({protocol:'beedazzle-browser-1',tab_id:3,url})})},()=>true);
     await assert.rejects(bridge.resolve(),/regular website/);

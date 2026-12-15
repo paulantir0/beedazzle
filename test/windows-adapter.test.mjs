@@ -15,6 +15,8 @@ const ENV = { USERPROFILE: HOME, LOCALAPPDATA: LOCAL, APPDATA: ROAMING, SystemRo
 const PS = 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe';
 const TASKLIST = 'C:\\Windows\\System32\\tasklist.exe', TASKKILL = 'C:\\Windows\\System32\\taskkill.exe';
 const EXPLORER = 'C:\\Windows\\explorer.exe';
+// Links go through url.dll: explorer.exe opens Documents for a link with a query string.
+const LINK = ['C:\\Windows\\System32\\rundll32.exe', 'url.dll,FileProtocolHandler'];
 const SCRIPTS = 'C:\\BeeDazzle\\desktop\\host';
 // The real shipped scripts, as the adapter would read them from its scriptDir.
 const shippedScript = name => readFileSync(new URL(`../desktop/host/${name}`, import.meta.url), 'utf8');
@@ -401,7 +403,7 @@ test('links: https only for openExternal, app windows prefer Chrome then Edge th
     await assert.rejects(w.adapter.openExternal(url), /Only https links/);
   assert.equal(w.spawned.length, 0);
   await w.adapter.openExternal('https://example.com/docs?a=1&b=2');
-  assert.deepEqual([w.spawned[0].file, w.spawned[0].args], [EXPLORER, ['https://example.com/docs?a=1&b=2']]);
+  assert.deepEqual([w.spawned[0].file, w.spawned[0].args], [LINK[0], [LINK[1], 'https://example.com/docs?a=1&b=2']]);
 
   await w.adapter.openWindow('http://127.0.0.1:50123/?token=abc');
   assert.deepEqual([w.spawned[1].file, w.spawned[1].args], [chrome, ['--app=http://127.0.0.1:50123/?token=abc']]);
@@ -423,7 +425,7 @@ test('links: https only for openExternal, app windows prefer Chrome then Edge th
 
   const bare = world();
   await bare.adapter.openWindow('http://127.0.0.1:50123/?token=abc');
-  assert.deepEqual([bare.spawned[0].file, bare.spawned[0].args], [EXPLORER, ['http://127.0.0.1:50123/?token=abc']]);
+  assert.deepEqual([bare.spawned[0].file, bare.spawned[0].args], [LINK[0], [LINK[1], 'http://127.0.0.1:50123/?token=abc']]);
   await assert.rejects(bare.adapter.openWindow('file:///C:/x'), /Invalid window address/);
 });
 
