@@ -2,7 +2,7 @@
 // an agent picker (agent, model and how long it thinks) and dictation, and the site's saved changes
 // behind the site name at the top.
 import { activeTab, editable, modsFor, setEnabled, deleteMod, undoLatest } from './actions.js';
-import { companionFetch } from './companion.js';
+import { companionFetch, pairWithApp } from './companion.js';
 import { userScriptsOn, openChat, forgetChat } from './shared.js';
 import { Dictation } from './dictate.js';
 import { renderMarkdown } from './markdown.js';
@@ -27,7 +27,7 @@ let log = []; // the shown chat's entries
 let chats = []; // kept chats, newest first (shared.js)
 let chatId = ''; // the chat this site shows
 let run = { chat: '', started: 0 }; // the chat the last request was sent from, and when
-const ui = { open: new Set(), busySince: 0, pairCode: null, connecting: false, opening: false, dictation: null, waitingForMic: false, drawn: '', jump: false, sending: false, scripts: userScriptsOn(), openedScripts: false };
+const ui = { open: new Set(), busySince: 0, pairCode: null, connecting: false, opening: false, dictation: null, waitingForMic: false, micAfterSignIn: false, drawn: '', jump: false, sending: false, scripts: userScriptsOn(), openedScripts: false };
 
 const hostOf = (tab) => (editable(tab) && /^https?:/.test(tab?.url) ? new URL(tab.url).hostname.replace(/^www\./, '') : null);
 const site = () => hostOf(current) || '';
@@ -57,6 +57,8 @@ async function refresh() {
   account = session.account || {};
   signedIn = !!local.accountToken;
   paired = !!local.companionToken;
+  // The mic asked to sign in first: once the sign-in lands, it carries on into dictation.
+  if (signedIn && ui.micAfterSignIn) { ui.micAfterSignIn = false; toggleMic().catch(showError); }
   if (status.busy && !ui.busySince) ui.busySince = Date.now();
   if (!status.busy) ui.busySince = 0;
   if (status.connected) ui.pairCode = null;
@@ -279,9 +281,10 @@ function renderDock() {
   // (own key: the chosen provider has a key; Cloud and the bridge: an agent is listening).
   const ready = companion ? (app ? !!status.agentListening : canOpen) : !!status.connected && !!status.agentListening;
   ui.scripts = userScriptsOn();
-  // The account and app rows are the app's setup; every mode needs User Scripts for JavaScript mods.
-  $('setup').hidden = ui.scripts && (!companion || (signedIn && (app || canOpen)));
-  $('row-account').hidden = !companion;
+  // The app row is the app's setup; every mode needs User Scripts for JavaScript mods. The account is only
+  // for dictation, so its row shows while a sign-in the mic started is waiting for approval.
+  $('setup').hidden = ui.scripts && (!companion || app || canOpen) && !account.linking;
+  $('row-account').hidden = !companion || signedIn || !account.linking;
   $('row-app').hidden = !companion;
   $('row-account').classList.toggle('done', signedIn);
   $('account-label').textContent = signedIn ? 'Signed in' : account.linking ? `Approve ${account.linking.code} on beedazzle.app` : 'BeeDazzle account';
@@ -540,21 +543,9 @@ $('connect').addEventListener('click', async () => {
   showError('');
   renderDock();
   try {
-    // Pairing needs the app running: start it if Chrome can (an app paired before can).
+    // Pairing needs the app running: start it if Chrome can (an up-to-date app can, even before pairing).
     await openApp(true).catch(() => {});
-    const pair = await companionFetch('/pair/start', {});
-    ui.pairCode = pair.code;
-    renderDock();
-    const deadline = Date.now() + 120000;
-    while (Date.now() < deadline) {
-      await new Promise((r) => setTimeout(r, 1000));
-      const result = await companionFetch('/pair/poll', { id: pair.id });
-      if (!result.token) continue;
-      await chrome.storage.local.set({ companionToken: result.token, brain: 'companion' });
-      await chrome.runtime.sendMessage({ type: 'beedazzle-kick' });
-      return;
-    }
-    throw new Error('The code expired. Click Connect to try again.');
+    await pairWithApp((code) => { ui.pairCode = code; renderDock(); });
   } catch (e) {
     showError(e instanceof TypeError ? 'Open the BeeDazzle app first, then click Connect.' : e);
   } finally {
@@ -625,7 +616,7 @@ function setLevel(level) {
 async function toggleMic() {
   if (ui.dictation) return ui.dictation.stop();
   showError('');
-  if (!signedIn) return signInOrOut();
+  if (!signedIn) { ui.micAfterSignIn = true; return signInOrOut().catch((e) => { ui.micAfterSignIn = false; throw e; }); }
   const permission = await navigator.permissions.query({ name: 'microphone' }).catch(() => null);
   if (permission && permission.state !== 'granted') {
     // The side panel can't show Chrome's prompt: a tab asks once, then dictation starts here.

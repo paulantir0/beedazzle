@@ -5,7 +5,7 @@ import http from 'node:http';
 import readline from 'node:readline';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { TOOLS, PORT, secret, equalSecret, allowedOrigin, validHost, Pairing, Relay, NativeMods, rpc, targetOrigin, validateTool } from './core.mjs';
+import { TOOLS, PORT, STORE_EXTENSION, secret, equalSecret, allowedOrigin, validHost, Pairing, Relay, NativeMods, rpc, targetOrigin, validateTool } from './core.mjs';
 import { detectAgents, runAgent, validModel, validEffort } from './agents.mjs';
 import { AGENTS, EFFORT_LABELS, modelCatalog, modelChoices, resolveChoice } from './models.mjs';
 import { reconstructionPreset } from './presets.mjs';
@@ -57,14 +57,16 @@ const browserConnected = () => !!state.browser && Date.now() - browserSeen < 800
 const browser = new BrowserBridge(relay, browserConnected);
 const emitStatus = () => emit('status', { agents: agents.map(({ binary, launcher, ...a }) => a), selectedAgent: state.agent, browserConnected: Date.now() - browserSeen < 8000, busy: jobs.size > 0, progress: [...jobs].at(-1)?.progress.snapshot() || null, runs: [...jobs].map(runInfo) });
 const pairing = new Pairing(request => emit('pair', request));
-// The paired extension can start this app when it isn't running (native-host.mjs). A failure only
-// means the extension can't open the app, so it never stops the companion.
+// The paired extension can start this app when it isn't running (native-host.mjs). Before any pairing the
+// store extension may, so its Connect button can open the app the first time too. A failure only means the
+// extension can't open the app, so it never stops the companion.
 const launch = launchCommand();
 const offerLaunch = () => {
-  if (!launch || !state.browser?.origin) return;
-  registerNativeHost({ origin: state.browser.origin, launch, dataDir }).catch(e => process.stderr.write(`BeeDazzle: the extension can't open this app: ${e.message}\n`));
+  if (!launch) return;
+  registerNativeHost({ origin: state.browser?.origin || STORE_EXTENSION, launch, dataDir }).catch(e => process.stderr.write(`BeeDazzle: the extension can't open this app: ${e.message}\n`));
 };
 offerLaunch();
+async function acceptPairing(id) { state.browser = pairing.approve(id); await persist(); emit('paired'); offerLaunch(); }
 // The model and thinking level picked for each agent in the extension (state.models, state.efforts).
 // Codex's own list is read again at most once a minute, and whenever the agents are refreshed.
 let catalog = Object.fromEntries(Object.entries(AGENTS).map(([n, a]) => [n, a.models])), catalogAt = 0;
@@ -213,7 +215,12 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname.startsWith('/pair/')) {
       if (!extensionOrigin || req.method !== 'POST' || req.headers['x-beedazzle'] !== '1') return json(res, 403, { error: 'Use the BeeDazzle extension to pair.' });
       const body = await readJSON(req);
-      if (url.pathname === '/pair/start') return json(res, 200, pairing.start(extensionOrigin));
+      if (url.pathname === '/pair/start') {
+        // Only the real Origin header counts here: x-beedazzle-extension is the extension's own claim.
+        const trusted = origin === STORE_EXTENSION, started = pairing.start(extensionOrigin, { trusted });
+        if (trusted) await acceptPairing(started.id);
+        return json(res, 200, { ...started, approved: trusted });
+      }
       if (url.pathname === '/pair/poll') return json(res, 200, pairing.poll(body.id, extensionOrigin));
     }
     if (url.pathname === '/mcp') {
@@ -239,6 +246,9 @@ const server = http.createServer(async (req, res) => {
     if (req.method !== 'POST') return json(res, 405, { error: 'POST required.' });
     const body = await readJSON(req, url.pathname === '/ext/result' ? 24_000_000 : undefined); // a full-page screenshot
     if (url.pathname === '/ext/result') { relay.result(body.id, body.result); return json(res, 200, { ok: true }); }
+    // One dictation sign-in for both: the paired extension sends its token if it has one and gets the app's
+    // back. The host keeps the first one (a Mac host without accounts says so and the extension signs in itself).
+    if (url.pathname === '/ext/account') return json(res, 200, await requestHost('host', { name: 'account-share', input: { token: typeof body.token === 'string' ? body.token : null } }));
     if (url.pathname === '/ext/chat') {
       if (!Number.isInteger(body.tab_id)) throw new Error('Choose a browser tab first.');
       const origin = targetOrigin(body.url);
@@ -302,7 +312,7 @@ lines.on('line', async line => {
       } catch (e) { emit('panel-result', { id: m.id, error: e.message }); }
       return;
     }
-    if (m.type === 'approve-pair') { state.browser = pairing.approve(m.id); await persist(); emit('paired'); offerLaunch(); }
+    if (m.type === 'approve-pair') await acceptPairing(m.id);
     else if (m.type === 'create-connection') emit('agent-export', await connections.create(m.name, [...(m.macos ? ['discord', 'notion', 'macos'] : ['discord', 'notion']), ...(m.apps === true ? ['apps'] : [])]));
     else if (m.type === 'export-connection') emit('agent-export', await connections.export(m.id));
     else if (m.type === 'revoke-connection') { await connections.revoke(m.id); requests.revoke(m.id); }

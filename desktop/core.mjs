@@ -6,6 +6,10 @@ export const secret = () => randomBytes(32).toString('hex');
 export function equalSecret(a, b) {
   return typeof a === 'string' && typeof b === 'string' && Buffer.byteLength(a) === Buffer.byteLength(b) && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 }
+// The BeeDazzle extension from the Chrome Web Store. Chrome puts this in the Origin header of its POSTs and no
+// web page or other extension can, so the app pairs with it without a code (other extension IDs, such as a
+// development copy, still get one).
+export const STORE_EXTENSION = 'chrome-extension://jmoopafffmkmfelghfnokdpeinhifgba';
 export function allowedOrigin(origin) { return !origin || /^chrome-extension:\/\/[a-p]{32}$/.test(origin); }
 export function validHost(host, port = PORT) { return [`127.0.0.1:${port}`, `localhost:${port}`].includes(host); }
 export function targetOrigin(url) {
@@ -52,12 +56,13 @@ export function validateArguments(schema, input) {
 
 export class Pairing {
   constructor(onRequest, now = Date.now) { this.pending = new Map(); this.onRequest = onRequest; this.now = now; }
-  start(origin) {
+  // `trusted`: the store extension, approved by the caller at once, so nobody is asked to allow it.
+  start(origin, { trusted = false } = {}) {
     for (const [id, p] of this.pending) if (p.expires < this.now()) this.pending.delete(id);
     if (this.pending.size >= 5) throw new Error('Too many pairing attempts. Wait a minute.');
     const id = secret(), code = String(parseInt(randomBytes(3).toString('hex'), 16) % 1000000).padStart(6, '0');
     this.pending.set(id, { origin, code, expires: this.now() + 120000 });
-    this.onRequest({ id, code, origin });
+    if (!trusted) this.onRequest({ id, code, origin });
     return { id, code };
   }
   approve(id) { const p = this.pending.get(id); if (!p || p.expires < this.now()) throw new Error('Pairing expired.'); p.token = secret(); return { token: p.token, origin: p.origin }; }

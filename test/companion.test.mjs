@@ -14,6 +14,7 @@ import { launchSpec, runAgent, subscriptionEnvironment, subscriptionLogin } from
 import { reconstructionPreset } from '../desktop/presets.mjs';
 import { resolveChoice, preferredModel, modelCatalog, AGENTS } from '../desktop/models.mjs';
 import { subscriptionPlan } from '../desktop/agents.mjs';
+import { STORE_EXTENSION } from '../desktop/core.mjs';
 
 test('pairing needs approval, binds an extension, expires, and consumes the secret once', () => {
   let now = 0, shown; const p = new Pairing(x => shown = x, () => now);
@@ -24,6 +25,10 @@ test('pairing needs approval, binds an extension, expires, and consumes the secr
   const token = p.approve(start.id).token; assert.equal(token.length, 64);
   assert.equal(p.poll(start.id, origin).token, token); assert.throws(() => p.poll(start.id, origin));
   const expired = p.start(origin); now = 120001; assert.throws(() => p.approve(expired.id));
+  // The store extension: the caller approves it at once, so the app shows no code.
+  shown = null; now = 0;
+  const trusted = p.start(STORE_EXTENSION, { trusted: true }); assert.equal(shown, null);
+  assert.equal(p.approve(trusted.id).origin, STORE_EXTENSION);
 });
 test('loopback boundary rejects websites and forged host headers', () => {
   assert(allowedOrigin(undefined)); assert(allowedOrigin('chrome-extension://' + 'a'.repeat(32)));
@@ -212,7 +217,7 @@ process.stdin.on('end', () => { fs.appendFileSync(process.env.FAKE_AGENT_LOG, JS
     child.stderr.on('data', (d) => { errors += d; });
     readline.createInterface({ input: child.stdout }).on('line', (line) => {
       const m = JSON.parse(line); messages.push(m);
-      if (m.type === 'host') send({ type: 'host-result', id: m.id, result: m.name === 'inventory' ? { apps: [] } : { ok: true } });
+      if (m.type === 'host') send({ type: 'host-result', id: m.id, result: m.name === 'inventory' ? { apps: [] } : m.name === 'account-share' ? { token: appAccount } : { ok: true } });
       for (let i = waiters.length - 1; i >= 0; i--) if (waiters[i].predicate(m)) waiters.splice(i, 1)[0].resolve(m);
     });
     assert.equal((await wait((m) => m.type === 'listening')).port, port);
@@ -222,6 +227,7 @@ process.stdin.on('end', () => { fs.appendFileSync(process.env.FAKE_AGENT_LOG, JS
     if (child && child.exitCode === null) { const exited = new Promise((resolve) => child.once('exit', resolve)); child.stdin.end(); await exited; }
   }
   const extension = 'a'.repeat(32);
+  const appAccount = 'bd_desktop_' + 'A'.repeat(24);
   let token;
   const ext = async (route, body) => {
     const response = await fetch(`http://127.0.0.1:${port}${route}`, { method: body === undefined ? 'GET' : 'POST', headers: { 'content-type': 'application/json', 'x-beedazzle': '1', 'x-beedazzle-extension': extension, ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -246,18 +252,31 @@ process.stdin.on('end', () => { fs.appendFileSync(process.env.FAKE_AGENT_LOG, JS
     await wait((m) => m.type === 'status' && !m.busy && messages.indexOf(m) > messages.indexOf(reply));
     return launch;
   };
+  const hostFile = path.join(home, '.config/google-chrome/NativeMessagingHosts/app.beedazzle.open.json');
+  const hostFor = async (origin) => {
+    for (let i = 0; i < 100; i++) {
+      const host = JSON.parse(await fs.readFile(hostFile, 'utf8').catch(() => 'null'));
+      if (host?.allowed_origins?.[0] === `${origin}/`) return host;
+      await new Promise((r) => setTimeout(r, 30));
+    }
+    throw new Error(`Chrome can't start the app for ${origin}.`);
+  };
   try {
     await start();
+    // Before any pairing, the store extension may start the app, so its first Connect can open it.
+    await hostFor(STORE_EXTENSION);
+    // Saying it is the store extension in BeeDazzle's own header doesn't skip the code: only Chrome's Origin does.
+    const claimed = await (await fetch(`http://127.0.0.1:${port}/pair/start`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-beedazzle': '1', 'x-beedazzle-extension': STORE_EXTENSION.slice(19) }, body: '{}' })).json();
+    assert.equal(claimed.approved, false);
+    assert.equal((await wait((m) => m.type === 'pair' && m.id === claimed.id)).code, claimed.code);
     const pair = await ext('/pair/start', {});
+    assert.equal(pair.approved, false);
     send({ type: 'approve-pair', id: pair.id }); await wait((m) => m.type === 'paired');
     token = (await ext('/pair/poll', { id: pair.id })).token;
 
     // Pairing lets this extension (only) start the app from Chrome: a native messaging host for
     // Chrome, whose script starts the shell's launcher in the background.
-    const hostFile = path.join(home, '.config/google-chrome/NativeMessagingHosts/app.beedazzle.open.json');
-    let host;
-    for (let i = 0; i < 100 && !host; i++) { host = await fs.readFile(hostFile, 'utf8').catch(() => null); if (!host) await new Promise((r) => setTimeout(r, 30)); }
-    host = JSON.parse(host);
+    const host = await hostFor(`chrome-extension://${extension}`);
     assert.deepEqual(host.allowed_origins, [`chrome-extension://${extension}/`]);
     assert.equal(host.path, path.join(data, 'native-host', 'open-beedazzle.sh'));
     assert.match(await fs.readFile(host.path, 'utf8'), /setsid '\/opt\/BeeDazzle\/BeeDazzle' '--background' &/);
@@ -366,6 +385,22 @@ process.stdin.on('end', () => { fs.appendFileSync(process.env.FAKE_AGENT_LOG, JS
     await wait(m => m.type === 'status' && messages.indexOf(m) >= after && m.runs.length === 1);
     assert.deepEqual(chatsOf((await poll()).runs), ['two']);
     await fs.rm(hold);
+
+    // One dictation sign-in: the paired extension sends its token (if any) and gets the app's back.
+    const shared = messages.length;
+    assert.equal((await ext('/ext/account', { token: 'bd_desktop_' + 'B'.repeat(24) })).token, appAccount);
+    assert.equal(messages.slice(shared).find((m) => m.type === 'host' && m.name === 'account-share').input.token, 'bd_desktop_' + 'B'.repeat(24));
+    token = 'wrong'; assert.equal((await ext('/ext/account', {})).status, 401); token = null;
+
+    // The extension from the Chrome Web Store pairs without a code: Chrome's Origin header says which it is.
+    const before = messages.length;
+    const store = await (await fetch(`http://127.0.0.1:${port}/pair/start`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-beedazzle': '1', origin: STORE_EXTENSION }, body: '{}' })).json();
+    assert.equal(store.approved, true);
+    await wait((m) => m.type === 'paired' && messages.indexOf(m) >= before);
+    assert(!messages.slice(before).some((m) => m.type === 'pair'), 'the app asked nobody to allow a code');
+    const storeToken = (await (await fetch(`http://127.0.0.1:${port}/pair/poll`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-beedazzle': '1', origin: STORE_EXTENSION }, body: JSON.stringify({ id: store.id }) })).json()).token;
+    assert.equal(storeToken.length, 64);
+    await hostFor(STORE_EXTENSION);
   } finally {
     await stop();
     await fs.rm(dir, { recursive: true, force: true });

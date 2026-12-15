@@ -387,6 +387,7 @@ export class Shell {
       else if (name === 'attachment-preview') result = await a.preview({ data: input.data, mime: String(input.mime || '') });
       else if (name === 'accessibility-status') result = { granted: false, message: `Accessibility controls are available in the Mac app only. On ${a.label}, BeeDazzle changes apps through their web frontend.` };
       else if (name === 'mac-sync') result = { ok: true };
+      else if (name === 'account-share') result = { token: await this.account.share(input.token) };
       else if (typeof name === 'string' && name.startsWith('mac-')) throw fail(`Side-toggle panels are available in the Mac app only.`);
       else throw fail('Unknown app operation.');
       this.send({ type: 'host-result', id, result });

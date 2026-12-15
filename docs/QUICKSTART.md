@@ -30,7 +30,7 @@ Prerequisites: Chrome 135+ and a signed-in Claude Code or Codex CLI. Installing/
 
 1. Open **BeeDazzle.app**. The window should show **Your agent is ready**. If not, sign in through your agent and click **Refresh agents**.
 2. Click **Optional Chrome extension…**. Chrome opens [BeeDazzle in the Chrome Web Store](https://chromewebstore.google.com/detail/beedazzle/jmoopafffmkmfelghfnokdpeinhifgba); click **Add to Chrome**.
-3. Click BeeDazzle in Chrome's extension menu, then **Connect to my agent**. Approve the matching six-digit code in the Mac app.
+3. Keep the Mac app open. The setup page Chrome opens connects to it by itself and ticks each step. (A copy not from the store shows a six-digit code to allow in the Mac app.)
 4. In the extension, expand **Try it in 10 seconds**, click **Open test page**, then **Calm colors**. The page should turn cream/green. Click **Hide clutter**: the ad and trending sidebar should disappear. Refresh: both changes should persist. **Undo last change** should restore the sidebar; another Undo should restore the colors.
 5. Ask: **“Make the article text larger, use a cream background, and remove the ad and trending sidebar.”** Your agent should start automatically and the panel should show the actual result. Refresh, then Undo to check persistence and rollback.
 

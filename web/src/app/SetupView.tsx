@@ -63,6 +63,13 @@ export function SetupView() {
           </p>
         ) : null}
 
+        {s?.app?.linked ? (
+          <p className="step-lede setup-app" role="note">
+            You use the BeeDazzle app{s.app.name ? ` (${s.app.name})` : ''}, which sets up the extension by itself. This checklist is only for agents
+            that connect through beedazzle.app instead.
+          </p>
+        ) : null}
+
         <ol className="checklist">
           <Step
             n={1}
@@ -82,6 +89,9 @@ export function SetupView() {
             <ol className="howto">
               <li>
                 On the store page, click <b>Add to Chrome</b>.
+              </li>
+              <li>
+                Click the bee, open <b>Advanced settings</b>, choose <b>Your agents, through BeeDazzle Cloud</b> and click <b>Link this browser</b>.
               </li>
               <li>A tab opens with a code. If it matches the one in the extension, approve it.</li>
             </ol>

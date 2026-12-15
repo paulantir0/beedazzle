@@ -416,7 +416,7 @@ function welcome(app, another) {
     el('p', { text: `${app.name} isn’t built on web technology. BeeDazzle changes apps built on Electron or Chromium, and websites in Chrome.` }));
   if (app.group === 'web' && !state.browserConnected) return el('div', { class: 'welcome' }, appIcon(app, 'huge'),
     el('h2', { text: 'Connect Chrome first' }),
-    el('p', { text: 'Add the BeeDazzle extension from the Chrome Web Store, then click the bee in Chrome and Connect to my agent.' }),
+    el('p', { text: 'Add the BeeDazzle extension from the Chrome Web Store with this app open. It connects by itself.' }),
     el('div', { class: 'actions' },
       el('button', { class: 'button primary', type: 'button', text: 'Add to Chrome', onclick: () => act('open-extension-store') }),
       el('button', { class: 'button', type: 'button', text: 'Show the steps', onclick: () => openSettings() })));
@@ -792,7 +792,8 @@ function renderSettings() {
     const n = (a.models || []).length - 1;
     const models = n > 0 ? ` · ${n} model${n === 1 ? '' : 's'}` : '';
     return linkRow({ name: a.label, on: a.ready, status: a.ready ? 'Connected' : a.installed ? 'Not signed in' : 'Not installed',
-      detail: a.ready ? `Signed in${models}` : a.installed ? `Installed. Sign in by running ${a.name} in a terminal.` : 'Not installed on this computer' });
+      detail: a.ready ? `Signed in${models}` : a.installed ? (a.name === 'codex' ? 'Installed. Run codex in a terminal and sign in with ChatGPT (an API key isn’t enough).'
+        : 'Installed. Run claude in a terminal and sign in with your Claude subscription (an API key isn’t enough).') : 'Not installed on this computer' });
   }));
   $('export').hidden = !state.connectionExport;
   if (state.connectionExport && pendingCopy) { pendingCopy = false; copy(state.connectionExport.setup || state.connectionExport.config, 'Setup copied. Paste it into your agent.'); }

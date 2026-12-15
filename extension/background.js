@@ -6,7 +6,7 @@ import { registerAll, editLog, getMods, userScriptsOn, siteOf, startRun, chatFor
 import { activeTab, editable, execTool, browserTool, describeTool, describeResult, modSummary, modsFor, readPage } from './actions.js';
 import { PROVIDERS, API_SETTING_KEYS, apiSettings, runChat, providerErrorText } from './providers.js';
 import Anthropic from './lib/anthropic.mjs';
-import { companionLoop, companionChat, companionFetch, startApp, appRunning } from './companion.js';
+import { companionLoop, companionChat, companionFetch, startApp, appRunning, shareAccount } from './companion.js';
 
 const VERSION = chrome.runtime.getManifest().version;
 const LOCAL_BRIDGE = 'http://127.0.0.1:8799';
@@ -267,6 +267,9 @@ async function accountLink() {
     chrome.tabs.create({ url: accountLinking.url });
     return { ok: true };
   }
+  // Signed in to the BeeDazzle app already? Then that is this sign-in too, with no code to approve.
+  await chrome.storage.local.remove('accountSignedOut');
+  if (await shareAccount().catch(() => null)) { await setAccount({}); return { ok: true, shared: true }; }
   const s = await settings();
   const res = await fetch(`${s.api}/v1/device/start`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ client: 'desktop', name: `BeeDazzle in ${browserName()}` }) });
   const d = await res.json().catch(() => ({}));
@@ -284,6 +287,7 @@ async function accountLink() {
         if (p.status === 'pending' || accountLinking !== run) continue;
         if (p.status === 'approved' && DESKTOP_TOKEN.test(p.token ?? '')) {
           await chrome.storage.local.set({ accountToken: p.token });
+          shareAccount().catch(() => {}); // and the app, if it isn't signed in yet
           return setAccount({});
         }
         // A server from before dictation sign-ins ignores `client` and links a browser instead. That
@@ -301,6 +305,7 @@ async function accountLink() {
 async function accountSignOut() {
   accountLinking = null;
   await chrome.storage.local.remove('accountToken');
+  await chrome.storage.local.set({ accountSignedOut: true });
   await setAccount({});
 }
 
@@ -537,7 +542,7 @@ chrome.alarms.create('beedazzle-keepalive', { periodInMinutes: 0.5 });
 chrome.alarms.onAlarm.addListener(start);
 chrome.runtime.onStartup.addListener(start);
 chrome.runtime.onInstalled.addListener(start);
-// First install: open the page that links this browser to an account, so setup is one approval.
+// First install: open the setup checklist (welcome.html), which finds the app and pairs with it by itself.
 chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   if (reason !== 'install') return;
   chrome.tabs.create({ url: chrome.runtime.getURL('welcome.html') });
