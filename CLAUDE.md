@@ -49,6 +49,9 @@ docs/API.md is the contract between the parts; docs/SECURITY.md is the security 
 - `scripts/pack-extension.mjs`: zips extension/ for the site's download (web's prebuild runs it). `--store` writes the Chrome
   Web Store upload (dist/beedazzle-<version>.zip) after checking what the store would refuse; store/LISTING.md holds every
   answer the store dashboard asks for, and a new permission or version needs its row/zip name there or the store pack stops.
+- `scripts/publish-extension.mjs` sends that zip to the Chrome Web Store through its API: .github/workflows/publish-extension.yml
+  runs it on every push to main that touches extension/, and it uploads and submits for review only when the manifest
+  version is one the store hasn't seen, so a release is a version bump. The workflow's header says how it signs in (no key).
 - The mark is her yellow rounded square with a black "B" (a hand-tuned cut for 16px).
   web/src/components/Brand.tsx draws it; extension/icons/icon.svg and icon-small.svg, web/public/brand/ and
   store/art.html hold copies. The extension's own icons are the bee-cat instead (toolbar, side panel, setup page):

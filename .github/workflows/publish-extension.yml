@@ -1,0 +1,67 @@
+# Sends the extension to the Chrome Web Store: on every push to main that touches extension/, and from
+# Actions → Publish extension → Run workflow. scripts/publish-extension.mjs does the work and does nothing
+# unless extension/manifest.json has a version the store hasn't published or got in review, so a release is a
+# version bump (with its zip name in store/LISTING.md, which the store pack checks). It runs the tests, packs the
+# --store zip, uploads it and submits it for review; it goes live when review passes. A run with mode "status"
+# only prints what the store has.
+#
+# How it signs in to the store, with no stored key:
+# - The store trusts one service account, cws-publisher@beedazzle-516920.iam.gserviceaccount.com, added in the
+#   Developer Dashboard under Account → Service account.
+# - Google Cloud project beedazzle-516920 has a Workload Identity pool `github-actions` whose provider `beedazzle`
+#   accepts GitHub's OIDC token only from this repository (by ID, 1477398635), the production environment and
+#   refs/heads/main; the pool may impersonate the service account. The script trades the job's token for a
+#   10-minute store token.
+# - vars.CWS_PUBLISHER_ID, vars.GCP_WIF_PROVIDER and vars.CWS_SERVICE_ACCOUNT live in the production environment.
+# Revoke: remove the service account in the Developer Dashboard, or delete the pool or the account in Google Cloud.
+name: Publish extension
+
+on:
+  push:
+    branches: [main]
+    paths: ['extension/**']
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: What to do
+        type: choice
+        options: [submit, upload-only, status]
+        default: submit
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: publish-extension
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    env:
+      CWS_PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID }}
+      CWS_ITEM_ID: jmoopafffmkmfelghfnokdpeinhifgba
+      GCP_WIF_PROVIDER: ${{ vars.GCP_WIF_PROVIDER }}
+      CWS_SERVICE_ACCOUNT: ${{ vars.CWS_SERVICE_ACCOUNT }}
+      MODE: ${{ inputs.mode || 'submit' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+      - name: What the store has
+        id: store
+        run: node scripts/publish-extension.mjs --status
+      - name: Test
+        if: env.MODE != 'status' && steps.store.outputs.action == 'publish'
+        run: |
+          npm ci
+          npm --prefix server ci
+          npm test
+      - name: Upload and submit
+        if: env.MODE != 'status' && steps.store.outputs.action == 'publish'
+        run: node scripts/publish-extension.mjs ${{ env.MODE == 'upload-only' && '--upload-only' || '' }}
