@@ -4,7 +4,7 @@
 // (dictation only) for the BeeDazzle app and for the extension's side panel ("Sign in").
 import { config, LIMITS } from './config.js';
 import { fail } from './http.js';
-import { clip, newId, newSecret, now, randomString, sha256 } from './util.js';
+import { clip, ipKey, newId, newSecret, now, randomString, sha256 } from './util.js';
 
 const USER_CODE_ALPHABET = 'BCDFGHJKLMNPQRSTVWXZ';
 
@@ -13,6 +13,8 @@ const CLIENTS = {
   browser: { kind: 'browser', name: 'Chrome', idField: 'browser_id', linked: 'browser_linked', denied: 'browser_link_denied', what: 'A browser' },
   desktop: { kind: 'desktop', name: 'BeeDazzle app', idField: 'desktop_id', linked: 'desktop_linked', denied: 'desktop_link_denied', what: 'Dictation' },
 };
+
+const sameAddress = (a, b) => !!a && !!b && ipKey(a) === ipKey(b);
 
 export function createDevice({ h, sec, tokens, limit }) {
   // The extension's browser link sends { browser_name }; the desktop app and the extension's panel sign
@@ -72,7 +74,10 @@ export function createDevice({ h, sec, tokens, limit }) {
     h.run('UPDATE device_codes SET status = ?, user_id = ? WHERE id = ?', approve ? 'approved' : 'denied', user.id, r.id);
     const actor = { type: 'web', name: 'dashboard' };
     sec.record(user.id, { action: approve ? c.linked : c.denied, ip, actor, target: r.browser_name, detail: { from_ip: r.ip }, ua });
-    if (approve && user.alert_new_browser) {
+    // The email is for device-code phishing: someone starts a link on their own machine and gets the owner to
+    // approve its code. A code asked for from the address that approves it is the owner's own device, so it
+    // only goes in the activity log.
+    if (approve && user.alert_new_browser && !sameAddress(r.ip, ip)) {
       const lines = c.kind === 'desktop'
         ? [
             { text: `"${r.browser_name}" (the BeeDazzle app or the extension's side panel) signed in to your account for dictation, approved from ${ip}. It asked from ${r.ip}.` },

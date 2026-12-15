@@ -228,6 +228,21 @@ test('the extension\'s link flow is unchanged', async () => {
   agentSecret = (await web('POST', '/api/tokens', { name: 'Agent' })).body.secret;
 });
 
+test('approving your own device from the same address sends no email, only a log entry', async () => {
+  const home = client('198.51.100.70');
+  await signIn(home, 'home@example.com');
+  const mails = sentForTests.length;
+  for (const c of ['desktop', 'browser']) {
+    const start = await post('/v1/device/start', { client: c, name: `Same network ${c}` }, '198.51.100.70');
+    assert.equal((await home('POST', '/api/device/approve', { user_code: start.body.user_code })).status, 200);
+    assert.equal((await post('/v1/device/poll', { device_code: start.body.device_code }, '198.51.100.70')).body.status, 'approved');
+  }
+  await settle(20);
+  assert.equal(sentForTests.slice(mails).filter((m) => /linked to your|signed in to your/.test(m.subject)).length, 0);
+  const acts = (await home('GET', '/api/activity')).body.events.map((e) => e.action);
+  assert.ok(acts.includes('desktop_linked') && acts.includes('browser_linked'));
+});
+
 // The bug this came from: the panel asked for { client: 'desktop' }, the server ignored it and made a
 // browser link ("Browser linked" on the website), and the panel, which only keeps a dictation token,
 // threw the browser token away and said the code expired.

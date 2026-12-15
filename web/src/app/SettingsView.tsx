@@ -7,7 +7,7 @@ import { ViewHeader } from './ViewHeader'
 
 const ALERTS: { key: keyof Settings; label: string; help: string }[] = [
   { key: 'alert_new_ip', label: 'Email me when a new IP uses my account', help: 'First sign-in, agent call or browser connection from an IP not marked as known.' },
-  { key: 'alert_new_browser', label: 'Email me when a browser is linked', help: 'Each time a Chrome profile is linked to this account.' },
+  { key: 'alert_new_browser', label: 'Email me when a browser is linked', help: 'When a browser or the BeeDazzle app is linked from a different network than the one you approve it on.' },
 ]
 
 export function SettingsView() {
