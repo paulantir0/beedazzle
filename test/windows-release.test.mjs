@@ -1,7 +1,7 @@
 // The Windows bundle, its staging and verification, built on any OS with a fake Electron zip whose
 // electron.exe is a tiny real PE (made here with resedit, so the icon and version edit runs for
-// real), plus static checks of the PowerShell installer (it runs for real on the windows-2022 CI
-// runner). Needs the root devDependencies (npm ci) for resedit.
+// real) and fake Frida tarballs, plus static checks of the PowerShell installer (it runs for real
+// on the windows-2022 CI runner). Needs the root devDependencies (npm ci) for resedit.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -10,13 +10,35 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createHash } from 'node:crypto';
+import zlib from 'node:zlib';
 import * as ResEdit from 'resedit';
-import { readZip, extractZip, writeZip, safeEntryName, electronPins, brandExe, peCertificate, makeIco, ICON_SIZES } from '../scripts/build-windows.mjs';
+import { readZip, extractZip, writeZip, safeEntryName, electronPins, brandExe, peCertificate, makeIco, ICON_SIZES, readTarGz, fridaFiles, FRIDA_SHIMS } from '../scripts/build-windows.mjs';
 const exec = promisify(execFile);
 const root = path.resolve(import.meta.dirname, '..');
 const sha = (b) => createHash('sha256').update(b).digest('hex');
 const VERSION = '9.8.7';
 const ELECTRON_LICENSE = 'Copyright (c) Electron contributors (test fixture)\n';
+
+// A .tar.gz of regular files (ustar), like the npm and Frida release tarballs.
+function tarGz(files) {
+  const blocks = [];
+  for (const { name, data } of files) {
+    const head = Buffer.alloc(512);
+    head.write(name, 0, 100, 'utf8');
+    head.write('0000644\0', 100); head.write('0000000\0', 108); head.write('0000000\0', 116);
+    head.write(data.length.toString(8).padStart(11, '0') + '\0', 124); head.write('00000000000\0', 136);
+    head.write('0', 156); head.write('ustar\0' + '00', 257);
+    head.fill(' ', 148, 156);
+    let sum = 0; for (const b of head) sum += b;
+    head.write(sum.toString(8).padStart(6, '0') + '\0 ', 148);
+    blocks.push(head, data, Buffer.alloc((512 - (data.length % 512)) % 512));
+  }
+  return zlib.gzipSync(Buffer.concat([...blocks, Buffer.alloc(1024)]));
+}
+const FRIDA_JS = Buffer.from('import bindings from "bindings";\nimport util from "util";\nimport { Minimatch } from "minimatch";\nimport { Duplex } from "stream";\nexport default {}; // test fixture\n');
+const FRIDA_BINDING = Buffer.from('MZ fake frida binding (test fixture)');
+const FRIDA_PACKAGE = tarGz([{ name: 'package/package.json', data: Buffer.from('{"name":"frida","version":"17.32.1"}\n') }, { name: 'package/build/src/frida.js', data: FRIDA_JS }, { name: 'package/README.md', data: Buffer.from('readme') }]);
+const FRIDA_BINARY = tarGz([{ name: 'build/frida_binding.node', data: FRIDA_BINDING }]);
 
 // A minimal 64-bit Windows program with what electron.exe has: one icon and a version resource.
 function fakeElectronExe() {
@@ -57,6 +79,9 @@ async function fixture() {
   await put('desktop/injection/runtime/agent.jar', 'built for the Mac\n');
   await put('desktop/.DS_Store', 'finder\n');
   await put('desktop/assets/BeeDazzle.png', await fs.readFile(path.join(root, 'desktop/assets/BeeDazzle.png')));
+  await put('desktop/windows-native/engine/LICENSE-frida.txt', 'wxWindows Library Licence (test fixture)\n');
+  await put('desktop/windows-native/kits/xaml/kit.js', '(function () {})\n');
+  await put('desktop/windows-native/kits/xaml/src/helper.cpp', '// source only\n');
   await put('extension/manifest.json', '{"manifest_version":3}\n');
   await put('extension/icons/icon-16.png', 'png\n');
   const electronZip = writeZip([
@@ -72,7 +97,11 @@ async function fixture() {
     { name: 'version', data: Buffer.from('45.6.1') },
   ]);
   await put('electron.zip', electronZip);
-  const env = { ...process.env, BEEDAZZLE_ELECTRON_ZIP: path.join(dir, 'electron.zip'), BEEDAZZLE_TEST_ELECTRON_ZIP_SHA256: sha(electronZip), BEEDAZZLE_TEST_ELECTRON_EXE_SHA256: sha(ELECTRON_EXE) };
+  await put('frida.tgz', FRIDA_PACKAGE);
+  await put('frida-binary.tar.gz', FRIDA_BINARY);
+  const env = { ...process.env, BEEDAZZLE_ELECTRON_ZIP: path.join(dir, 'electron.zip'), BEEDAZZLE_TEST_ELECTRON_ZIP_SHA256: sha(electronZip), BEEDAZZLE_TEST_ELECTRON_EXE_SHA256: sha(ELECTRON_EXE),
+    BEEDAZZLE_FRIDA_PACKAGE: path.join(dir, 'frida.tgz'), BEEDAZZLE_FRIDA_BINARY: path.join(dir, 'frida-binary.tar.gz'),
+    BEEDAZZLE_TEST_FRIDA_PACKAGE_SHA256: sha(FRIDA_PACKAGE), BEEDAZZLE_TEST_FRIDA_BINARY_SHA256: sha(FRIDA_BINARY), BEEDAZZLE_TEST_FRIDA_BINDING_SHA256: sha(FRIDA_BINDING) };
   delete env.BEEDAZZLE_RELEASE;
   const run = (name, extraEnv = {}, args = []) => exec(process.execPath, [path.join(dir, 'scripts', name), ...args], { env: { ...env, ...extraEnv }, timeout: 60000 });
   return { dir, put, env, run, cleanup: () => fs.rm(dir, { recursive: true, force: true }) };
@@ -89,18 +118,27 @@ test('builds one BeeDazzle folder with BeeDazzle.exe, Electron\'s runtime, the e
     const file = (n) => entries.find((e) => e.name === `BeeDazzle/${n}`).read();
     assert.ok(names.every((n) => n.startsWith('BeeDazzle/') && !n.includes('\\')));
     for (const n of ['BeeDazzle.exe', 'ffmpeg.dll', 'icudtl.dat', 'resources.pak', 'locales/en-US.pak', 'LICENSES.chromium.html', 'resources/app/package.json', 'resources/app/main.mjs',
-      'VERSION', 'beedazzle.ico', 'THIRD_PARTY_LICENSES.txt', 'desktop/host/host.mjs', 'desktop/companion.mjs', 'desktop/injection/native-host.py', 'extension/manifest.json', 'extension/icons/icon-16.png']) {
+      'VERSION', 'beedazzle.ico', 'THIRD_PARTY_LICENSES.txt', 'desktop/host/host.mjs', 'desktop/companion.mjs', 'desktop/injection/native-host.py', 'extension/manifest.json', 'extension/icons/icon-16.png',
+      'frida/node_modules/frida/package.json', 'frida/node_modules/frida/build/src/frida.js', 'frida/node_modules/frida/build/frida_binding.node',
+      'frida/node_modules/bindings/index.js', 'frida/node_modules/minimatch/index.js']) {
       assert.ok(names.includes(`BeeDazzle/${n}`), n);
     }
     // Left out: Node.js and BeeDazzle.cmd, electron.exe under its own name, the default app, Electron's version and bare LICENSE files, other locales.
     for (const n of ['node.exe', 'BeeDazzle.cmd', 'electron.exe', 'version', 'LICENSE', 'resources/default_app.asar', 'locales/de.pak']) assert.ok(!names.includes(`BeeDazzle/${n}`), n);
     assert.deepEqual(names.filter((n) => /\.(swift|plist)$/i.test(n) || n.includes('/injection/runtime/') || n.includes('.DS_Store')), []);
+    assert.ok(names.includes('BeeDazzle/desktop/windows-native/kits/xaml/kit.js'));
+    assert.deepEqual(names.filter((n) => n.includes('/kits/xaml/src/')), [], 'kit sources stay out');
     assert.equal(file('ffmpeg.dll').toString(), 'MZ ffmpeg');
+    // Frida exactly as published, nothing else of its package.
+    assert.deepEqual(file('frida/node_modules/frida/build/frida_binding.node'), FRIDA_BINDING);
+    assert.deepEqual(file('frida/node_modules/frida/build/src/frida.js'), FRIDA_JS);
+    assert.deepEqual(names.filter((n) => n.startsWith('BeeDazzle/frida/')).sort(), ['build/frida_binding.node', 'build/src/frida.js', 'package.json'].map((n) => `BeeDazzle/frida/node_modules/frida/${n}`).concat(FRIDA_SHIMS.map((f) => `BeeDazzle/frida/${f.name}`)).sort());
     assert.equal(file('VERSION').toString(), `${VERSION}\r\n`);
     assert.deepEqual(JSON.parse(file('resources/app/package.json')), { name: 'beedazzle', productName: 'BeeDazzle', version: VERSION, private: true, type: 'module', main: 'main.mjs', desktopName: 'beedazzle.desktop' });
     assert.ok(file('resources/app/main.mjs').toString().split('\n').includes("import '../../desktop/host/host.mjs';"));
     const licenses = file('THIRD_PARTY_LICENSES.txt').toString();
     assert.match(licenses, /Electron 45\.6\.1[\s\S]*BeeDazzle\.exe is Electron's electron\.exe[\s\S]*LICENSES\.chromium\.html[\s\S]*\(test fixture\)/);
+    assert.match(licenses, /includes Frida 17\.32\.1 in the frida folder[\s\S]*registry\.npmjs\.org\/frida\/-\/frida-17\.32\.1\.tgz[\s\S]*napi-v8-win32-x64\.tar\.gz[\s\S]*wxWindows Library Licence \(test fixture\)/);
     assert.ok(!/[^\r]\n/.test(licenses), 'CRLF line endings');
     // BeeDazzle.exe: Electron's program with our version information and icon, unsigned.
     const exe = file('BeeDazzle.exe');
@@ -139,6 +177,11 @@ test('the build refuses an Electron zip or electron.exe that does not match the 
     await assert.rejects(f.run('build-windows.mjs', { CI: 'true', BEEDAZZLE_RELEASE: '1' }), /for tests only/);
     await assert.rejects(f.run('build-windows.mjs', { BEEDAZZLE_TEST_ELECTRON_ZIP_SHA256: 'abc' }), /64 lowercase hex/);
     await assert.rejects(fs.stat(path.join(f.dir, 'dist/BeeDazzle-windows-x64.zip')));
+    await assert.rejects(f.run('build-windows.mjs', { BEEDAZZLE_TEST_FRIDA_PACKAGE_SHA256: '' }), /is not the official frida-17\.32\.1\.tgz/);
+    await assert.rejects(f.run('build-windows.mjs', { BEEDAZZLE_TEST_FRIDA_BINARY_SHA256: '' }), /is not the official frida-v17\.32\.1-napi-v8-win32-x64\.tar\.gz/);
+    await assert.rejects(f.run('build-windows.mjs', { BEEDAZZLE_TEST_FRIDA_BINDING_SHA256: '' }), /frida_binding\.node inside the Frida binary tarball does not match/);
+    await fs.rm(path.join(f.dir, 'desktop/windows-native/engine/LICENSE-frida.txt'));
+    await assert.rejects(f.run('build-windows.mjs'), /LICENSE-frida\.txt is missing/);
     await fs.rm(path.join(f.dir, 'desktop/host/host.mjs'));
     await assert.rejects(f.run('build-windows.mjs'), /host\.mjs is missing/);
   } finally { await f.cleanup(); }
@@ -171,7 +214,7 @@ test('staging writes a correct manifest, and verification rejects a tampered zip
     await f.run('build-windows.mjs');
     const built = await fs.readFile(path.join(f.dir, 'dist/BeeDazzle-windows-x64.zip'));
     const { stdout } = await f.run('stage-windows-download.mjs');
-    assert.match(stdout, /Staged BeeDazzle-windows-9\.8\.7-x64\.zip \(unsigned preview, TEST Electron binary\)/);
+    assert.match(stdout, /Staged BeeDazzle-windows-9\.8\.7-x64\.zip \(unsigned preview, TEST Electron or Frida binary\)/);
     const download = path.join(f.dir, 'web/public/download');
     const manifestPath = path.join(download, 'windows-release.json');
     const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'));
@@ -214,6 +257,10 @@ test('staging refuses a changed BeeDazzle.exe or Electron file, leftovers, Mac-o
     await stage(swap('BeeDazzle.exe', ELECTRON_EXE), /BeeDazzle\.exe in the archive is not the pinned official electron\.exe with BeeDazzle's icon and version/);
     await stage(swap('BeeDazzle.exe', flipped), /not the pinned official electron\.exe/);
     await stage(swap('ffmpeg.dll', Buffer.from('MZ other')), /ffmpeg\.dll in the archive is not the official Electron file/);
+    await stage(swap('frida/node_modules/frida/build/frida_binding.node', Buffer.from('MZ other')), /frida_binding\.node in the archive is not the pinned Frida/);
+    await stage(swap('frida/node_modules/bindings/index.js', Buffer.from('export default () => process;\n')), /bindings\/index\.js in the archive is not the pinned Frida/);
+    await stage(good.filter((e) => !e.name.endsWith('/minimatch/index.js')), /minimatch\/index\.js in the archive is not the pinned Frida \(missing\)/);
+    await stage([...good, { name: 'BeeDazzle/frida/node_modules/extra/index.js', data: Buffer.from('x') }], /files this build does not make/);
     await stage(swap('beedazzle.ico', Buffer.from([0, 0, 1, 0, 0, 0])), /beedazzle\.ico is not the icon/);
     await stage(swap('resources/app/main.mjs', Buffer.from("import './other.mjs';\n")), /not the entry this build writes/);
     await stage(good.filter((e) => e.name !== 'BeeDazzle/locales/en-US.pak'), /missing BeeDazzle\/locales\/en-US\.pak/);
@@ -292,4 +339,17 @@ test('install-windows.ps1 stays within its own paths and runs on Windows PowerSh
   assert.match(code, /\$link\.IconLocation = \$appExe \+ ',0'\n/);
   assert.match(code, /Start-Process -FilePath \$appExe -WorkingDirectory \$installDir\n/);
   assert.doesNotMatch(code, /BeeDazzle\.cmd/);
+});
+
+test('Frida tarballs are read as plain files: links and unsafe names are refused, and a new import fails the build', () => {
+  const files = readTarGz(FRIDA_PACKAGE);
+  assert.deepEqual([...files.keys()], ['package/package.json', 'package/build/src/frida.js', 'package/README.md']);
+  const link = tarGz([{ name: 'build/frida_binding.node', data: Buffer.alloc(0) }]);
+  const raw = zlib.gunzipSync(link); raw[156] = '2'.charCodeAt(0);
+  let sum = 0; raw.fill(' ', 148, 156); for (const b of raw.subarray(0, 512)) sum += b; raw.write(sum.toString(8).padStart(6, '0') + '\0 ', 148);
+  assert.throws(() => readTarGz(zlib.gzipSync(raw)), /Unexpected entry in a Frida tarball/);
+  assert.throws(() => readTarGz(tarGz([{ name: '../escape', data: Buffer.from('x') }])), /Unsafe path/);
+  const pins = { binding: sha(FRIDA_BINDING) };
+  assert.equal(fridaFiles({ package: FRIDA_PACKAGE, binary: FRIDA_BINARY }, pins).length, 3 + FRIDA_SHIMS.length);
+  assert.throws(() => fridaFiles({ package: tarGz([{ name: 'package/package.json', data: Buffer.from('{}') }, { name: 'package/build/src/frida.js', data: Buffer.from('import left from "left-pad";\n' + FRIDA_JS) }]), binary: FRIDA_BINARY }, pins), /frida\.js imports left-pad, bindings/);
 });

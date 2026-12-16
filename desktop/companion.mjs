@@ -10,7 +10,7 @@ import { detectAgents, runAgent, validModel, validEffort } from './agents.mjs';
 import { AGENTS, EFFORT_LABELS, modelCatalog, modelChoices, resolveChoice } from './models.mjs';
 import { reconstructionPreset } from './presets.mjs';
 import { InstalledApps } from './installed.mjs';
-import { AgentConnections, connectedRequest, PINNED_TOOLS, pinnedMacTools, CONNECTED_INSTRUCTIONS } from './connected.mjs';
+import { AgentConnections, connectedRequest, pinnedGenericTools, pinnedMacTools, CONNECTED_INSTRUCTIONS } from './connected.mjs';
 import { MacApps, AgentRequests, isMacApp, SAMPLE_PANEL } from './mac-apps.mjs';
 import { SharedEngines } from './engines.mjs';
 import { MAPPING_TOOLS } from './mappings.mjs';
@@ -93,12 +93,17 @@ const direct = new MacBrowser(input => requestHost('host', { name: 'browser-tab'
 // remains independent of requests from the Mac side toggle.
 const resolveBrowser = (app, pid) => pid === undefined ? browser.resolve(app) : direct.resolve(app, pid);
 const pageCall = (target, name, input) => (isDirect(target) ? direct : browser).invoke(target, name, input);
+// Runtime injection also watches Windows apps with no web frontend (installed.mjs's `native`):
+// it attaches when they start and says in their chat when it had to turn a change off. The shell
+// reads a reply as the answer to a running request, so a note waits until that request ends.
+const heldNotes = new Map();
+const note = (app, text) => runningOn(app) ? heldNotes.set(app, [...(heldNotes.get(app) || []), text]) : emit('reply', { target: app, text, error: true });
+const injection = new RuntimeInjection({ state, persist, dataDir, host: (name, input) => requestHost('host', { name, input }), notify: note });
 const installed = new InstalledApps({ state, persist, runtime: await fs.readFile(path.join(root, 'runtime.js'), 'utf8'), patches: target => mods.list(target), emit,
   reapply: (target, endpoint) => mods.reapply(target, (_target, _name, args) => endpoint.sync(args.mods)),
-  host: (name, input) => requestHost('host', { name, input }) });
+  host: (name, input) => requestHost('host', { name, input }), native: injection });
 const conversations = new Map();
 const macApps = new MacApps({ state, persist, emit, host: (name, input) => requestHost('host', { name, input }) });
-const injection = new RuntimeInjection({ state, persist, dataDir, host: (name, input) => requestHost('host', { name, input }) });
 const engines = new SharedEngines({ state, persist, installed, mods, macApps, injection, host: (name, input) => requestHost('host', { name, input }) });
 const attachments = new Attachments(input => requestHost('host', { name: 'attachment-preview', input }));
 const requests = new AgentRequests(connections, (target, text, error) => emit('reply', { target, text, error }), Date.now, id => attachments.release(id));
@@ -180,8 +185,8 @@ async function ask(target, text, agentName, files = [], model, effort) {
   const current = { id: randomUUID(), token, target, controller, started: Date.now(), progress: new RunProgress({ target: target.displayKey || target.key, app: appName(target), page: target.kind === 'browser', notify: emitStatus }) }; jobs.add(current); emitStatus();
   try {
     current.progress.stage('Checking app access');
-    current.nativeContext = await nativeRequestContext(target, app => engines.discover(app), async app => {
-      current.progress.stage('Connecting to the Java runtime');
+    current.nativeContext = await nativeRequestContext(target, app => engines.discover(app), async (app, runtime) => {
+      current.progress.stage(runtime === 'jvm' ? 'Connecting to the Java runtime' : 'Connecting inside the app');
       return injection.attach(app);
     });
     if (!current.nativeContext && target.kind !== 'browser' && isGenericApp(target.key)) current.nativeContext = GENERIC_CONTEXT;
@@ -198,7 +203,11 @@ async function ask(target, text, agentName, files = [], model, effort) {
     // A request the user stopped (to send another, say) stays in the chat's memory as stopped.
     if (controller.signal.aborted) conversations.set(memory, [...history, { request: text, reply: '(Stopped by the user before it finished. Changes made until then stay.)' }].slice(-4));
     publish(target, e.message, true, current.progress.steps());
-  }).finally(() => { attachments.release(current.attachmentBatch); jobs.delete(current); emitStatus(); });
+  }).finally(() => {
+    attachments.release(current.attachmentBatch); jobs.delete(current); emitStatus();
+    const held = heldNotes.get(target.key); heldNotes.delete(target.key);
+    for (const text of held || []) note(target.key, text);
+  });
 }
 
 async function readJSON(req, limit = 2_000_000) {
@@ -247,7 +256,7 @@ const server = http.createServer(async (req, res) => {
         return scopedCall(active.target, name, args);
       }, { ...args, ...about }), isDirect(active.target)
         ? { tools: [...DIRECT_TOOLS, ...ATTACHMENT_TOOLS], instructions: DIRECT_INSTRUCTIONS + ' ' + ATTACHMENT_INSTRUCTIONS }
-        : isMacApp(active.target.key) ? { tools: pinnedMacTools(active.nativeContext?.runtime), instructions: active.nativeContext?.runtime === 'jvm' ? active.nativeContext.instructions + ' ' + ATTACHMENT_INSTRUCTIONS : CONNECTED_INSTRUCTIONS } : isGenericApp(active.target.key) || active.target.key.endsWith(':installed') ? { tools: PINNED_TOOLS, instructions: CONNECTED_INSTRUCTIONS } : { tools: [...TOOLS, ...(active.target.kind === 'browser' ? BROWSER_TOOLS : []), ...ATTACHMENT_TOOLS, ...(active.target.kind === 'browser' ? [] : [IMAGE_BACKGROUND_TOOL])], instructions: ATTACHMENT_INSTRUCTIONS });
+        : isMacApp(active.target.key) ? { tools: pinnedMacTools(active.nativeContext?.runtime), instructions: active.nativeContext?.runtime === 'jvm' ? active.nativeContext.instructions + ' ' + ATTACHMENT_INSTRUCTIONS : CONNECTED_INSTRUCTIONS } : isGenericApp(active.target.key) || active.target.key.endsWith(':installed') ? { tools: pinnedGenericTools(active.nativeContext?.runtime), instructions: active.nativeContext?.runtime === 'native' ? active.nativeContext.instructions + ' ' + ATTACHMENT_INSTRUCTIONS : CONNECTED_INSTRUCTIONS } : { tools: [...TOOLS, ...(active.target.kind === 'browser' ? BROWSER_TOOLS : []), ...ATTACHMENT_TOOLS, ...(active.target.kind === 'browser' ? [] : [IMAGE_BACKGROUND_TOOL])], instructions: ATTACHMENT_INSTRUCTIONS });
       return json(res, result ? 200 : 202, result);
     }
     if (!extensionOrigin || extensionOrigin !== state.browser?.origin || !equalSecret(req.headers.authorization, `Bearer ${state.browser?.token}`)) return json(res, 401, { error: 'Pair the extension with BeeDazzle.' });
@@ -366,9 +375,9 @@ lines.on('line', async line => {
     else if (m.type === 'disable-app') { if (runningOn(m.app)) throw new Error('Stop the request working on this app first.'); await installed.disable(m.app); }
     else if (m.type === 'refresh-apps') { await installed.refresh(); }
     else if (m.type === 'loaded') { assertDemoTarget(m.target); const r = await mods.reapply(m.target); if (r.isError) emit('error', { text: r.content }); }
-    else if (m.type === 'undo') { assertTarget(m.target); await mods.undo(modsTarget(m.target)); emit('reply', { target: m.target, text: 'Undid the last change.' }); }
+    else if (m.type === 'undo') { assertTarget(m.target); if (installed.isNative(m.target)) await injection.serial(() => injection.undoMods(m.target)); else await mods.undo(modsTarget(m.target)); emit('reply', { target: m.target, text: 'Undid the last change.' }); }
     else if (m.type === 'preset') { assertDemoTarget(m.target); await mods.change(m.target, 'save_mod', preset(m.target, m.name)); emit('reply', { target: m.target, text: 'Applied. Use Undo to restore the previous interface.' }); }
-    else if (m.type === 'reset') { assertTarget(m.target); await mods.reset(modsTarget(m.target)); emit('reply', { target: m.target, text: 'Restored the original interface. Undo can bring your changes back.' }); }
+    else if (m.type === 'reset') { assertTarget(m.target); if (installed.isNative(m.target)) await injection.clearMods(m.target); else await mods.reset(modsTarget(m.target)); emit('reply', { target: m.target, text: 'Restored the original interface. Undo can bring your changes back.' }); }
     else if (m.type === 'cancel') { for (const j of jobs) if (m.runID ? j.id === m.runID : !m.target || (j.target.displayKey || j.target.key) === m.target) j.controller.abort(); } // one app's request, or (no target) all
   } catch (e) { if (e.code === 'browser_setup_required') emit('browser-setup', { bundle: e.app.slice(4) }); if (m?.requestID) emit('request-result', { id: m.requestID, error: e.message }); else emit('error', { text: e.message }); }
 });

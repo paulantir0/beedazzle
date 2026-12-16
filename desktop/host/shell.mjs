@@ -170,10 +170,13 @@ export class Shell {
     for (const item of rows.values()) {
       const info = this.installed.get(item.id), name = String(item.name || info?.name || NAMES[item.id] || item.id);
       const browser = BROWSER.test(item.id.replace(/^app:/, '')) || BROWSER.test(name.toLowerCase().replace(/\s+/g, '-'));
-      const changeable = !browser && (APPS.includes(item.id) || item.engine === 'electron' || item.engine === 'chromium');
+      // Native apps (Windows, no web engine): changed while they run by the native engine.
+      const native = !browser && !item.engine && item.native && !item.native.refused ? item.native : null;
+      const changeable = !browser && (APPS.includes(item.id) || item.engine === 'electron' || item.engine === 'chromium' || !!native || !!info?.native);
       const row = { id: item.id, name, icon: typeof item.icon === 'string' && item.icon.startsWith('data:image/') ? item.icon : null, group: changeable ? 'ready' : 'other', state: 'unsupported', changes: Number(info?.changes) || 0, note: '' };
       if (browser) row.note = 'Use Websites in Chrome';
-      if (changeable) Object.assign(row, this.appState(item, info));
+      else if (!changeable && typeof item.native?.refused === 'string') row.note = item.native.refused;
+      if (changeable) Object.assign(row, native || info?.native ? { native: true, ...this.nativeState(native, info) } : this.appState(item, info));
       out.push(row);
     }
     const rank = a => a.group !== 'ready' ? 3 : ['ready', 'connecting', 'closed'].includes(a.state) || a.changes ? 0 : a.state === 'missing' ? 2 : 1;
@@ -182,6 +185,16 @@ export class Shell {
     const firstOther = out.findIndex(a => a.group === 'other');
     out.splice(firstOther < 0 ? out.length : firstOther, 0, web);
     return out;
+  }
+  // A native app is never restarted: enabling it is enough, and it connects whenever it runs.
+  nativeState(native, info) {
+    const status = info?.status, note = typeof native?.note === 'string' ? native.note : 'Changed while it runs';
+    if (!info || !info.enabled || status === 'disabled') return { state: 'enable', note: 'No restart needed' };
+    if (status === 'ready') return { state: 'ready', note: info.message && /didn’t apply/.test(info.message) ? info.message : note };
+    if (status === 'closed') return { state: 'closed', note: 'Not open' };
+    if (status === 'missing') return { state: 'missing', note: 'Not found on this computer' };
+    if (status === 'blocked') return { state: 'enable', note: info.message || 'Couldn’t connect' };
+    return { state: 'connecting', note: 'Connecting…' };
   }
   appState(item, info) {
     const status = info?.status;
@@ -435,7 +448,7 @@ export class Shell {
       const id = String(a?.app || '');
       if (!APP_ID.test(id)) continue;
       const mods = Array.isArray(a.mods) ? a.mods.filter(x => x && typeof x.id === 'string').map(x => ({ id: x.id, name: String(x.name || 'A change'), description: String(x.description || ''), enabled: x.enabled !== false, updatedAt: Number(x.updatedAt) || 0 })) : [];
-      this.installed.set(id, { status: String(a.status || 'checking'), message: String(a.message || ''), installed: !!a.installed, enabled: !!a.enabled, changes: Number(a.changes) || 0, name: typeof a.name === 'string' ? a.name : null, mods });
+      this.installed.set(id, { status: String(a.status || 'checking'), message: String(a.message || ''), installed: !!a.installed, enabled: !!a.enabled, changes: Number(a.changes) || 0, name: typeof a.name === 'string' ? a.name : null, mods, native: a.native === true });
       this.diffMods(id, mods);
     }
     this.publish();
@@ -466,7 +479,7 @@ export class Shell {
     try {
       const a = this.adapter;
       if (name === 'inventory') result = { apps: await a.inventory(Array.isArray(input.apps) ? input.apps.filter(x => typeof x === 'string') : []) };
-      else if (name === 'engine-discover') result = await a.metadata(String(input.app || ''));
+      else if (name === 'engine-discover') result = await a.metadata(String(input.app || ''), { fresh: input.fresh === true });
       else if (name === 'launch-installed') result = await a.launch({ app: String(input.app || ''), expectedPID: Number(input.expectedPID) || 0, port: Number(input.port) });
       else if (name === 'focus-installed') { await a.focus(String(input.app || ''), { port: Number(input.port) || 0 }); result = { ok: true }; }
       // Kept launchers (linux.mjs): an adapter without them keeps nothing.
@@ -527,7 +540,7 @@ export class Shell {
         // An app with changes on opens through BeeDazzle, already connected, so nothing has to
         // restart it later; any other app just opens.
         const a = app();
-        if (this.installed.get(a)?.enabled && this.installed.get(a)?.status === 'closed') { this.send({ type: 'enable-app', app: a }); return; }
+        if (this.installed.get(a)?.enabled && this.installed.get(a)?.status === 'closed' && !this.installed.get(a)?.native) { this.send({ type: 'enable-app', app: a }); return; }
         await this.adapter.focus(a); return;
       }
       case 'undo': case 'reset': {

@@ -1,0 +1,40 @@
+# The native engine (Windows)
+
+Changes Windows apps that have no Electron or Chromium engine while they run, inside their own
+process, through Frida. The contract between the parts is docs/WINDOWS-NATIVE.md; the UI kits that
+agent code reaches as `ctx.kit.<name>` live in `../kits`.
+
+| File | What it does |
+| --- | --- |
+| `frida-host.mjs` | The helper process: BeeDazzle's own binary as Node (`ELECTRON_RUN_AS_NODE=1`) with the bundled Frida (`BEEDAZZLE_FRIDA_DIR`). Speaks `desktop/injection/native-host.py`'s JSON lines (attach, status, modules, inspect-module, apply, remove, reset, plus `ready`) and sends `exit` / `detached` events. Every script gets `ctx.onCleanup`, the kits' prelude, `cleanup()` and `dispose()`; changes are undone newest first. One helper per attached app, so a crash takes down only that helper. |
+| `probe-agent.js` | The engine's own script in the target: pid, program file, start time, modules, whether the first window is up, and a normal exit (`RtlExitUserProcess`). |
+| `pe.mjs` | Reads a program file: architecture, imports, delay imports, .NET references, the manifest's execution level, RCDATA names. |
+| `policy.mjs` | Which framework an app is built with, and which apps are refused, with the words the person sees. |
+| `probe.ps1` | Run by `inspect.mjs` through the adapter's PowerShell: BeeDazzle's and the target's account, integrity level, elevation, session, protection, program file and modules, and running anti-cheat services. Only queries and reads. |
+| `inspect.mjs` | Discovery for `host/windows.mjs`: `describe(app)` gives framework, arch, elevated, kits and `native: { available, note, refusal }`. |
+| `LICENSE-frida.txt` | Frida's licence (wxWindows Library Licence 3.1 and the LGPL 2.0 it refers to), copied into the bundle's THIRD_PARTY_LICENSES.txt. |
+
+How an app is changed (`desktop/injection.mjs`, `RuntimeInjection`):
+
+1. The window lists an engine-less app with `native` (framework and a note) or why it is refused.
+   Enabling it never restarts it (`desktop/installed.mjs`).
+2. Every 2 s the inventory finds its process; `watchApp` attaches in the background when a new one
+   appears: `metadata(app, { fresh: true })` (refusals from the probe), Frida attaches, the helper
+   reports pid, program file and start time from inside and they must match CIM's, anti-cheat modules
+   are checked again, then it waits up to 20 s for the first window and puts the saved changes back.
+3. Agents use `discover_app`, `attach_runtime`, `run_native_code`, `save_runtime_mod`,
+   `undo_runtime_mod`, `runtime_status` (`watch` says what happened at the last start).
+4. Crash-loop guard: if the process ends without a normal exit (a crash, or ended from Task Manager)
+   or with an exit code other than 0, less than a minute after saved changes were applied, the
+   newest change is turned off and the app's chat says so; Undo brings it back.
+
+Refused: apps running above BeeDazzle (compared by integrity level), protected processes, processes of
+other accounts or services, parts of Windows (csrss, lsass, winlogon, svchost, dwm, explorer, …),
+security software, browsers, BeeDazzle itself, ARM64 builds, and games with anti-cheat (a module or
+file of EasyAntiCheat, BattlEye, Vanguard, FACEIT, … in or above the game's folder, or an anti-cheat
+service running for a game).
+
+Tests: `test/windows-native-engine.test.mjs` (any OS, in `npm run test:quickstart`) and
+`BEEDAZZLE_NATIVE_TEST=1 node --test test/windows-native-engine-frida.test.mjs` (Linux x64: the real
+Frida, laid out by `node scripts/build-windows.mjs --frida <dir> linux-x64`, in a disposable C process).
+The test rig's Windows CI runs the bundle against real Win32, WinForms, WPF and Qt apps.

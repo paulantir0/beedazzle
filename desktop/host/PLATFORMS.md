@@ -12,8 +12,10 @@ the shell is `desktop/host/host.mjs`, a Node process that plays the same part:
 
 The companion (all of `desktop/*.mjs`) is shared with the Mac app and must keep working there.
 What the shell does not have on Linux/Windows: the side toggle, Accessibility mappings, attached
-native surfaces, the WebKit demo fixtures and Java/Frida runtime injection. Requests for those
-fail with a clear message; nothing pretends to work.
+native surfaces, the WebKit demo fixtures and Java runtime injection; Linux also has no native
+engine. Requests for those fail with a clear message; nothing pretends to work. Windows has the
+native engine (`desktop/windows-native/engine`, Frida bundled in the download): apps with no
+Electron or Chromium engine are changed inside their running process, never restarted.
 
 ## Platform adapter contract
 
@@ -30,12 +32,12 @@ The adapter object:
 | `label` | `'Linux'` / `'Windows'` | shown in the UI |
 | `dataDir()` | string | must equal `defaultDataDir()` from `desktop/paths.mjs` |
 | `agentPath()` | string[] | extra directories to put on PATH for the companion so it finds `claude`/`codex` and the `node` their shims need, when the shell was started from a launcher with a thin PATH |
-| `listApps({ refresh = false })` | `[{ id, name, icon, engine, path, running }]` | every app installed on the computer, sorted by name (see "The app list" below). `id` is `discord` / `notion` for those two when installed, else `app:<slug>`. `icon` is a `data:image/png` (or `image/svg+xml`, Linux only) URL of at most 40 KB, or `null`. `engine` is `'electron'` or `'chromium'` (Chromium, CEF, and the browsers built on Chromium) when BeeDazzle can connect over a DevTools port, else `null`. `path` is the same install id `inventory` gives. The list and icons are cached until `refresh: true`; `running` is looked up on every call. |
+| `listApps({ refresh = false })` | `[{ id, name, icon, engine, path, running, native? }]` | every app installed on the computer, sorted by name (see "The app list" below). `id` is `discord` / `notion` for those two when installed, else `app:<slug>`. `icon` is a `data:image/png` (or `image/svg+xml`, Linux only) URL of at most 40 KB, or `null`. `engine` is `'electron'` or `'chromium'` (Chromium, CEF, and the browsers built on Chromium) when BeeDazzle can connect over a DevTools port, else `null`. `path` is the same install id `inventory` gives. Windows only, when this copy carries the native engine, an app with `engine: null` has `native`: `{ framework, arch, note }` (it can be changed while it runs; `note` is the window's line about it) or `{ refused }` (why not: a browser, part of Windows, anti-cheat, …), from its files alone. The list and icons are cached until `refresh: true`; `running` is looked up on every call. |
 | `inventory(apps)` | `[{ app, installed, path, pid }]` | one entry per requested id. `discord`, `notion` and the `app:<slug>` ids of the current list are supported (the list is built, without icons, if `listApps` has not run yet); any other id gets `{ app, installed: false, path: '', pid: 0 }`. `path` is a stable install id string and must be identical in `inventory` and `launch` for the same install (installed.mjs compares them). `pid` is the app's main (browser) process, 0 when it isn't running. Called every 2 s: keep it cheap. |
 | `launch({ app, expectedPID, port })` | `{ pid, path, resources? }` | If `expectedPID` > 0 it must still be the running main pid, else throw "The app restarted while connecting. Click Reconnect.". Ask it to quit normally and wait up to 10 s. Never force-quit: if it is still running, throw an actionable error (finish any save, quit it yourself, then Reconnect). Then start the real installed app, unmodified, normal profile, with exactly `--remote-debugging-address=127.0.0.1 --remote-debugging-port=<port>` added, and return the new main pid (found by its command line containing `--remote-debugging-port=<port>` and no `--type=`, or, for `app:<slug>`, as the app's process that owns the loopback listener on that port), waiting up to 15 s. An `app:<slug>` starts through its own launcher (the desktop entry's Exec, `flatpak run`, the snap's command, the shortcut's target and arguments; a Squirrel app's newest `app-*\<exe>`), with the flags placed before any bare `--`; one whose `engine` is `null` is refused before anything is quit. `resources` is the folder holding `app.asar` (Electron) or the Chromium files, with a trailing separator. |
 | `focus(app, { port })` | undefined | bring its window forward if possible; if it is not running start it normally, or, with a `port` (an enabled app whose launchers are kept), with the two debugging flags for that port. Best effort, never throws for "could not raise window". Throws only when the app is not installed. |
 | `launcher` (optional) | `{ keep({ app, port }) → { kept: [files] }, forget({ app }) → { restored: [files] } }` | Linux only so far. `keep` makes the app's launchers (its menu entry and login entries) open it with the two debugging flags for `port`, so an app opened from them is connected without a restart; installed.mjs calls it after every launch and every reconnect. `forget` (on disable) puts every file back. Without it, an app opened by hand waits for Restart. See linux.mjs, "kept launchers". |
-| `metadata(app)` | object | `{ bundleID: app, name, path, executable, version, build, runtime: 'electron', pid, startedAt, accessibility: false, accessibilityClient: { granted: false, message } }`. `version` from the install when it can be read, else `'unknown'`. For `app:<slug>`, `runtime` is `'electron'`, `'cef'` (engine `'chromium'`) or `'native'` (no engine), and `engine` is added. Throw for an unknown or missing app. |
+| `metadata(app, { fresh })` | object | `{ bundleID: app, name, path, executable, version, build, runtime: 'electron', pid, startedAt, accessibility: false, accessibilityClient: { granted: false, message } }`. `version` from the install when it can be read, else `'unknown'`. For `app:<slug>`, `runtime` is `'electron'`, `'cef'` (engine `'chromium'`) or `'native'` (no engine), and `engine` is added. Windows, `runtime: 'native'`: also `framework` (`win32`, `qt5`, `qt6`, `wpf`, `winforms`, `xaml`, `java`, `flutter`, `vcl`, `wx`, `gtk`, `game`), `evidence`, `arch` (`x64`, `x86`, `arm64`), `elevated`, `kits` and `native: { available, note, refusal?: { code, message }, modules: 'process' \| 'program' }` (windows-native/engine/inspect.mjs; the running process is probed once per pid and start time, again when `fresh`, which the engine passes just before attaching). A running process CIM shows no path for (one above BeeDazzle) is reported only if Windows confirms its program file. Throw for an unknown or missing app. |
 | `preview({ data, mime })` | `{ image, width, height }` or `{ text, pages, truncated }` | same as `AttachmentPreview.make` in `Attachments.swift`: images become a PNG (base64) no larger than 1536 px on the long side; PDFs become text, at most 200 pages / 200,000 characters. Throw a clear error when the system has no tool for it. Never write the data anywhere but a private temp file that is removed. |
 | `autostart.enabled()` | boolean | |
 | `autostart.set(on, { command, args })` | undefined | start BeeDazzle at login with `args` (the shell passes `--background`) |
@@ -91,13 +93,18 @@ out: only files are read.
   `libcef.dll`, `chrome_100_percent.pak`) or in its newest `<version>` folder (Chrome, Edge). The
   slug is the shortcut's name. `running` compares process names (`tasklist`); `inventory` still
   checks each pid's path (CIM). A relaunched app whose main process has another exe name than the
-  shortcut's target is found through `netstat` (the listener on the port) and remembered.
+  shortcut's target is found through `netstat` (the listener on the port) and remembered. When the
+  native engine is in this copy, `windows-packaged.ps1` (same way of running) adds the Start menu's
+  packaged apps (Store apps and Windows' own Notepad, Paint, Terminal…: `Get-StartApps` and each
+  package's AppxManifest.xml) after the shortcuts, always with `engine: null`; one opens through
+  `explorer.exe shell:AppsFolder\<id>` and its process is matched by its program file in the package.
 - Browsers are listed with `engine: 'chromium'`; whether to offer them is the caller's choice
   (Chrome 136 and later ignore `--remote-debugging-port` on the default profile).
 
 ## Ports and files
 
 - Companion: `127.0.0.1:8798` (fixed; the Chrome extension and agent configs use it).
+  BEEDAZZLE_PORT (an integer 1024–65535, tests only) moves it; see portFrom in desktop/core.mjs.
 - Window: `127.0.0.1:<random>`; `ui.json` in the data folder (mode 0600) holds its port and token so
   a second launch opens the window of the running shell instead of starting another. The window
   opens with a one-time code that it trades for a session (see `ui-server.mjs`); on Linux every API
@@ -120,6 +127,7 @@ companion's own shutdown (saving state, closing app connections) always runs.
 | Build | `scripts/build-linux.mjs` → `BeeDazzle-linux-x64.tar.gz` | `scripts/build-windows.mjs` → `BeeDazzle-windows-x64.zip` |
 | Bundle | `BeeDazzle/`: `node`, the `BeeDazzle` launcher (sh), `beedazzle.png` | `BeeDazzle\`: `node.exe`, `BeeDazzle.cmd`, `beedazzle.ico` |
 | Both | `desktop/` without `*.swift`, `*.plist` and `injection/runtime`; `extension/`; `VERSION`; `THIRD_PARTY_LICENSES.txt` | |
+| Native engine | none | `frida\`: Frida 17.32.1's npm `frida.js` and win32-x64 Node-API binary, unchanged and pinned in `scripts/build-windows.mjs`, with stand-ins for its `bindings` and `minimatch` imports (about 60 MB of the zip, 170 MB installed) |
 | Installer | `web/public/install-linux.sh`: `~/.local/opt/BeeDazzle`, a menu entry, the `beedazzle` command, `--uninstall` | `web/public/install-windows.ps1`: `%LOCALAPPDATA%\Programs\BeeDazzle`, a Start menu shortcut |
 | Login item | `~/.config/autostart/beedazzle.desktop` | `BeeDazzle.lnk` in the Startup folder |
 

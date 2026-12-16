@@ -6,13 +6,16 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { defaultDataDir } from '../paths.mjs';
 import { parseNetstat, verifyNetstatListeners } from '../listeners-windows.mjs';
-import { isAppId, assignIds, slug, byName, iconUrl, debugFlags, withFlags, runtimeOf, notEngine } from './apps.mjs';
+import { isAppId, assignIds, slug, byName, iconUrl, debugFlags, withFlags, runtimeOf, notEngine, mapLimit } from './apps.mjs';
+import { createInspector } from '../windows-native/engine/inspect.mjs';
 
 // The Windows platform adapter for desktop/host/host.mjs (contract: PLATFORMS.md).
 // Every path is built with path.win32 so the tests behave the same on Linux, and every system
 // call goes through an injectable option. Importing this module does no I/O. Besides Discord and
 // Notion, every app in the Start menu is `app:<slug>` (listApps); those built on Electron or
-// Chromium/CEF can be relaunched with a DevTools port through their shortcut, as Discord is.
+// Chromium/CEF can be relaunched with a DevTools port through their shortcut, as Discord is. The
+// others are changed while they run by the native engine (desktop/windows-native/engine) when this
+// copy of BeeDazzle carries it: listApps and metadata say what it found (`native`).
 
 const win = path.win32;
 const MAX_PREVIEW = 1536;
@@ -60,11 +63,18 @@ function inside(file, root) {
 
 // The Electron main (browser) process: its executable lives in the install and its command line
 // has no --type= (renderers, GPU and crashpad children all do). With `port`, only the instance
-// started with exactly that debugging port counts.
-export function pickMain(rows, root, port = 0) {
-  const candidates = rows.filter(p => inside(p.ExecutablePath, root) && typeof p.CommandLine === 'string' && !p.CommandLine.includes('--type=')
+// started with exactly that debugging port counts. A native app (no engine) has no such children;
+// a process of it that runs above BeeDazzle shows CIM no path and no command line, so one with the
+// right name but no path counts when no other does, marked `unverified` (the native engine checks
+// its program file before reporting it, and never attaches to it unconfirmed).
+export function pickMain(rows, root, port = 0, { native = false } = {}) {
+  let candidates = rows.filter(p => inside(p.ExecutablePath, root) && (native ? !p.CommandLine?.includes?.('--type=') : typeof p.CommandLine === 'string' && !p.CommandLine.includes('--type='))
     && (!port || [...p.CommandLine.matchAll(/--remote-debugging-port=(\d+)/g)].some(m => Number(m[1]) === port)));
+  if (native && !candidates.length && !port) candidates = rows.filter(p => !p.ExecutablePath).map(p => ({ ...p, unverified: true }));
   if (!candidates.length) return null;
+  // Several processes of one native program (a launcher that starts itself again, as a Java app's
+  // can): the one with a window is the app.
+  if (native && candidates.length > 1 && candidates.some(p => p.HasWindow)) candidates = candidates.filter(p => p.HasWindow);
   const pids = new Set(candidates.map(p => p.ProcessId));
   const roots = candidates.filter(p => !pids.has(p.ParentProcessId));
   return (roots.length ? roots : candidates).sort((a, b) => (a.CreationDate || 0) - (b.CreationDate || 0) || a.ProcessId - b.ProcessId)[0];
@@ -141,6 +151,18 @@ export function parseShortcuts(stdout) {
     .map(r => ({ link: r.Link, name: str(r.Name), target: r.Target, arguments: str(r.Arguments), workingDirectory: str(r.WorkingDirectory), icon: str(r.Icon) }));
 }
 
+// The rows windows-packaged.ps1 prints: Start menu apps from packages (Store apps, Windows' own
+// Notepad, Paint, Terminal…). Only well-formed ids, absolute install folders and relative program
+// files are kept.
+export function parsePackaged(stdout) {
+  const text = String(stdout).replace(/^\uFEFF/, '').trim();
+  if (!text) return [];
+  const value = JSON.parse(text);
+  const str = v => typeof v === 'string' ? v : '';
+  return (Array.isArray(value) ? value : [value]).filter(r => r && /^[\w.-]{1,200}![\w.-]{1,200}$/.test(str(r.AppId)) && win.isAbsolute(str(r.Root)) && /^[^:*?"<>|]+\.exe$/i.test(str(r.Executable)) && !str(r.Executable).split(/[\\/]/).some(p => p === '..' || p === '.'))
+    .map(r => ({ aumid: r.AppId, name: str(r.Name), root: r.Root, executable: r.Executable, version: /^[\d.]{1,40}$/.test(str(r.Version)) ? r.Version : null, icon: str(r.Icon) }));
+}
+
 // Every image name in `tasklist /FO CSV /NH` output, lower case.
 export function tasklistImages(stdout) {
   const out = new Set();
@@ -158,7 +180,8 @@ const HOSTS = new Set(['explorer.exe', 'hh.exe', 'rundll32.exe', 'msiexec.exe', 
 const PS_PROCESSES = `$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
 @(Get-CimInstance -ClassName Win32_Process -Filter ("Name='" + $env:BEEDAZZLE_IMAGE + "'") | ForEach-Object {
-  [pscustomobject]@{ ProcessId = [int]$_.ProcessId; ParentProcessId = [int]$_.ParentProcessId; ExecutablePath = $_.ExecutablePath; CommandLine = $_.CommandLine
+  $window = $false; try { $window = (Get-Process -Id $_.ProcessId -ErrorAction Stop).MainWindowHandle -ne [IntPtr]::Zero } catch {}
+  [pscustomobject]@{ ProcessId = [int]$_.ProcessId; ParentProcessId = [int]$_.ParentProcessId; ExecutablePath = $_.ExecutablePath; CommandLine = $_.CommandLine; HasWindow = $window
     CreationDate = $(if ($_.CreationDate) { [DateTimeOffset]::new($_.CreationDate).ToUnixTimeMilliseconds() } else { 0 }) }
 }) | ConvertTo-Json -Compress`;
 // The same, for one process id (the one listening on a debugging port).
@@ -282,9 +305,12 @@ export function createAdapter(options = {}) {
     try { pids = parseTasklist(await byImage(image), image); }
     catch (e) { if (previous?.root === install.root) return previous.main; throw e; }
     const key = install.root.toLowerCase() + '|' + image.toLowerCase() + '|' + pids.join(',');
-    if (previous?.key === key) return previous.main;
-    const main = pids.length ? pickMain(await processes(image), install.root) : null;
-    cache.set(app, { key, root: install.root, main });
+    if (previous?.key === key && !(previous.unsettled > 0)) return previous.main;
+    const main = pids.length ? pickMain(await processes(image), install.root, 0, { native: !install.engine }) : null;
+    // A native app with several processes and no window yet is looked at again for 30 s, until
+    // the one that opens its window can be told apart.
+    const unsettled = !install.engine && pids.length > 1 && main && !main.HasWindow ? (previous?.key === key ? previous.unsettled - 1 : 15) : 0;
+    cache.set(app, { key, root: install.root, main, unsettled });
     return main;
   }
 
@@ -310,6 +336,8 @@ export function createAdapter(options = {}) {
   // How an install starts: Squirrel apps (and Discord, Notion) as their exe, others through the
   // shortcut's target with its arguments.
   const command = (install, flags = []) => {
+    // A packaged app starts through its Start menu id; it takes no flags (it has no engine).
+    if (install.aumid) return { file: explorer(), args: [`shell:AppsFolder\\${install.aumid}`], cwd: systemRoot() };
     const file = install.target || install.exe;
     return { file, args: withFlags([file, ...(install.args || [])], 0, flags).slice(1), cwd: install.cwd || win.dirname(file) };
   };
@@ -343,7 +371,11 @@ export function createAdapter(options = {}) {
   // are apps, where Squirrel's Update.exe leads, which are Discord or Notion, and the engine.
   async function scan(icons) {
     const folders = startMenus();
-    const stdout = await ps(await shipped('windows-apps.ps1'), { BEEDAZZLE_FOLDERS: folders.join('|'), BEEDAZZLE_ICONS: icons ? '1' : '0' }, icons ? 120000 : 60000, 64 << 20);
+    // Packaged apps have no engine BeeDazzle can reach, only the native engine: listed when it is here.
+    const [stdout, packaged] = await Promise.all([
+      ps(await shipped('windows-apps.ps1'), { BEEDAZZLE_FOLDERS: folders.join('|'), BEEDAZZLE_ICONS: icons ? '1' : '0' }, icons ? 120000 : 60000, 64 << 20),
+      inspector.available().then(on => on ? shipped('windows-packaged.ps1').then(script => ps(script, { BEEDAZZLE_ICONS: icons ? '1' : '0' }, icons ? 120000 : 60000, 64 << 20)).then(parsePackaged) : []).catch(() => []),
+    ]);
     const order = link => { const i = folders.findIndex(f => inside(link, f)); return i < 0 ? folders.length : i; };
     const rows = parseShortcuts(stdout).sort((a, b) => order(a.link) - order(b.link) || (a.link.toLowerCase() < b.link.toLowerCase() ? -1 : 1));
     const known = { discord: await locate('discord'), notion: await locate('notion') };
@@ -374,6 +406,16 @@ export function createAdapter(options = {}) {
       if (app) { if (!mapped.has(app)) mapped.set(app, { ...item, app, engine: 'electron' }); continue; }
       item.engine = await engineOf(win.dirname(item.exe));
       items.push(item);
+    }
+    // After the shortcuts, so an app that has both keeps the shortcut's id.
+    for (const row of packaged) {
+      const name = row.name.trim(), exe = win.join(row.root, row.executable), image = win.basename(exe);
+      if (!name || NOT_AN_APP.test(name) || !IMAGE.test(image) || HOSTS.has(image.toLowerCase())) continue;
+      const key = exe.toLowerCase() + '\0';
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const icon = row.icon ? iconUrl(Buffer.from(row.icon, 'base64')) : null;
+      items.push({ squirrel: false, packaged: true, aumid: row.aumid, root: row.root, exe, image, version: row.version, target: null, args: [], cwd: '', name, link: null, icon: icon?.startsWith('data:image/png;') ? icon : null, engine: null });
     }
     assignIds(items, i => slug(i.name) || slug(i.image.replace(/\.exe$/i, '')));
     return { icons, apps: new Map([...mapped, ...items.map(i => [i.app, i])]) };
@@ -414,6 +456,20 @@ export function createAdapter(options = {}) {
   }
 
   const startupLink = () => win.join(appData(), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup', 'BeeDazzle.lnk');
+
+  // The native engine's discovery: framework, architecture, elevation and refusals for apps with no
+  // engine. Its probe.ps1 runs like the shipped scripts above.
+  const inspector = options.inspector || createInspector({ fs, env, ps, systemRoot: systemRoot(), bundleDir, now });
+  // What the app list says about an engine-less app: changeable (framework and a note for the
+  // window) or refused (why). Only files are read; nothing running is looked at.
+  async function nativeRow(item) {
+    if (item.engine || !await inspector.available()) return null;
+    try {
+      const found = await inspector.describe({ name: item.name, exe: item.exe, pid: 0, startedAt: 0 });
+      if (found.native?.refusal) return { refused: found.native.refusal.message };
+      return found.native?.available ? { framework: found.framework, arch: found.arch, note: found.native.note } : null;
+    } catch { return null; }
+  }
 
   return {
     os: 'windows',
@@ -492,7 +548,8 @@ export function createAdapter(options = {}) {
       catch { throw new Error(`${install.name} could not start. Open it from the Start menu.`); }
     },
 
-    async metadata(app) {
+    // `fresh`: the native engine is about to attach, so a running process is looked at again.
+    async metadata(app, { fresh = false } = {}) {
       spec(app);
       const install = await locate(app);
       if (!install) throw new Error('Install the app first.');
@@ -500,11 +557,16 @@ export function createAdapter(options = {}) {
       const executable = main?.ExecutablePath || install.exe;
       const folder = (app === 'discord' || install.squirrel) && /^app-(\d+(?:\.\d+)*)$/i.exec(win.basename(win.dirname(executable)));
       const value = folder ? folder[1] : await version(install);
-      return {
+      const meta = {
         bundleID: app, name: install.name, path: install.root, executable, version: value, build: value, runtime: runtimeOf(install.engine),
         ...(isAppId(app) ? { engine: install.engine } : {}), pid: main?.ProcessId || 0, startedAt: main?.CreationDate || 0,
         accessibility: false, accessibilityClient: { granted: false, message: 'Accessibility mappings are only available on macOS. Use the app’s web frontend engine on Windows.' },
       };
+      if (install.engine || !isAppId(app)) return meta;
+      // No engine: what the native engine found. A process it could not confirm is not reported.
+      const found = await inspector.describe({ name: install.name, exe: executable, pid: meta.pid, startedAt: meta.startedAt, unverified: !!main?.unverified }, { fresh });
+      if (main?.unverified && found.native?.refusal?.code === 'identity') Object.assign(meta, { pid: 0, startedAt: 0 });
+      return { ...meta, ...found };
     },
 
     // Every app in the Start menu: [{ id, name, icon, engine, path, running }] by name. The list
@@ -520,10 +582,13 @@ export function createAdapter(options = {}) {
         const install = await locate(app); // installed, without a Start menu shortcut
         if (install) items.push({ id: app, name: install.name, icon: null, engine: 'electron', path: install.root, running: !!images?.has(install.image.toLowerCase()) });
       }
-      for (const [id, item] of apps) {
+      const rows = await mapLimit([...apps], 8, async ([id, item]) => {
         const install = await locate(id);
-        if (install) items.push({ id, name: item.name, icon: item.icon, engine: item.engine, path: install.root, running: !!images?.has(install.image.toLowerCase()) });
-      }
+        if (!install) return null;
+        const native = isAppId(id) ? await nativeRow({ ...item, exe: install.exe }) : null;
+        return { id, name: item.name, icon: item.icon, engine: item.engine, path: install.root, running: !!images?.has(install.image.toLowerCase()), ...(native ? { native } : {}) };
+      });
+      items.push(...rows.filter(Boolean));
       return items.sort(byName);
     },
     async preview({ data, mime } = {}) {
