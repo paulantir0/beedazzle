@@ -474,3 +474,20 @@ test('discover_app accepts a native Windows app and DOM tools say to use the run
     await assert.rejects(linux.invoke('discover_app', { app: 'app:example' }), /Electron or CEF/);
   } finally { await injection.close(); }
 });
+
+test('UI Automation tools reach only an enabled native app, through the process the adapter identified', async () => {
+  const state = { installed: { 'app:example': { enabled: true, native: true }, 'app:chat': { enabled: true } } };
+  const calls = [];
+  let meta = META;
+  const tools = [{ name: 'read_app_controls' }, { name: 'use_app_control' }];
+  const engines = new SharedEngines({ state, persist: async () => {}, host: async () => meta, installed: { info: {} }, mods: {}, macApps: {}, injection: null, platform: 'win32', uiaTools: tools,
+    uia: async (name, input, { pid }) => { calls.push([name, input, pid]); return { content: '[]' }; } });
+  assert.deepEqual(await engines.invoke('read_app_controls', { app: 'app:example', depth: 4 }), { content: '[]' });
+  assert.deepEqual(calls, [['read_app_controls', { depth: 4 }, 4242]]);
+  await assert.rejects(engines.invoke('use_app_control', { app: 'app:chat', id: '1', action: 'invoke' }), /Windows apps without a web frontend/);
+  meta = { ...META, native: { available: false, refusal: { code: 'browser', message: 'Firefox is a web browser.' } } };
+  await assert.rejects(engines.invoke('read_app_controls', { app: 'app:example' }), /web browser/);
+  meta = { ...META, pid: 0 };
+  await assert.rejects(engines.invoke('read_app_controls', { app: 'app:example' }), /Open Example first/);
+  assert.equal(calls.length, 1);
+});

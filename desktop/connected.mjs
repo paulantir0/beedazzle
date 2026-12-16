@@ -1,4 +1,5 @@
 import { INJECTION_TOOLS, INJECTION_INSTRUCTIONS } from './injection.mjs';
+import { UIA_TOOLS } from './windows-native/engine/uia.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,6 +22,7 @@ export const CONNECTED_TOOLS = [
   ...MAC_TOOLS.filter(t => !OVERLAY_TOOLS.has(t.name)),
   ...MAPPING_TOOLS,
   ...INJECTION_TOOLS,
+  ...UIA_TOOLS,
   ...REQUEST_TOOLS,
   ...ATTACHMENT_TOOLS,
   appTool(IMAGE_BACKGROUND_TOOL.name, IMAGE_BACKGROUND_TOOL.description, IMAGE_BACKGROUND_TOOL.inputSchema.properties, IMAGE_BACKGROUND_TOOL.inputSchema.required),
@@ -51,7 +53,7 @@ export function pinnedMacTools(runtime) {
 }
 // A Windows app:<slug> with no web frontend gets the native engine's tools only, so a request
 // never wanders into DOM tools that cannot reach it.
-const NATIVE_TOOL_NAMES = new Set(['discover_app', 'focus_app', 'runtime_status', 'attach_runtime', 'list_runtime_modules', 'inspect_runtime_module', 'run_native_code', 'save_runtime_mod', 'remove_runtime_mod', 'undo_runtime_mod', 'detach_runtime', ...ATTACHMENT_TOOLS.map(t => t.name)]);
+const NATIVE_TOOL_NAMES = new Set(['discover_app', 'focus_app', 'runtime_status', 'attach_runtime', 'list_runtime_modules', 'inspect_runtime_module', 'run_native_code', 'save_runtime_mod', 'remove_runtime_mod', 'undo_runtime_mod', 'detach_runtime', ...UIA_TOOLS.map(t => t.name), ...ATTACHMENT_TOOLS.map(t => t.name)]);
 export function pinnedGenericTools(runtime) {
   return runtime === 'native' ? PINNED_TOOLS.filter(t => NATIVE_TOOL_NAMES.has(t.name)) : PINNED_TOOLS;
 }

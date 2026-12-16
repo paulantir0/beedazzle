@@ -5,10 +5,11 @@ import { requireBrowserExtension } from './browser.mjs';
 import { isMacApp, MAC_TOOLS } from './mac-apps.mjs';
 import { AppMappings, MAPPING_TOOLS, resolveAccessibility } from './mappings.mjs';
 import { isGenericApp, isGenericAppId, GENERIC_ON_MAC } from './generic-apps.mjs';
+import { UIA_TOOLS, uiaTool } from './windows-native/engine/uia.mjs';
 
 export class SharedEngines {
-  constructor({ state, persist, host, installed, mods, macApps, injection, platform = process.platform }) {
-    Object.assign(this, { state, persist, host, installed, mods, macApps, injection, platform });
+  constructor({ state, persist, host, installed, mods, macApps, injection, platform = process.platform, uia = uiaTool, uiaTools = UIA_TOOLS }) {
+    Object.assign(this, { state, persist, host, installed, mods, macApps, injection, platform, uia, uiaTools });
     this.mappings = new AppMappings({ state, persist, assertApp: app => this.assert(app), discover: app => this.discover(app), probe: (...args) => this.probe(...args), execute: (...args) => this.execute(...args) });
   }
   assert(app) {
@@ -56,6 +57,7 @@ export class SharedEngines {
     const { app, ...args } = input; this.assert(app);
     if (INJECTION_TOOLS.some(t => t.name === name)) { if (!this.injection) throw new Error('Runtime injection is unavailable.'); return this.injection.invoke(name, input); }
     if (name === 'discover_app') return { content: JSON.stringify(await this.discover(app)) };
+    if (this.uiaTools.some(t => t.name === name)) return this.automation(app, name, args);
     if (MAPPING_TOOLS.some(t => t.name === name)) return this.mappings.invoke(name, input);
     if (name === 'save_surface') {
       const metadata = await this.discover(app);
@@ -80,6 +82,16 @@ export class SharedEngines {
       await this.host('focus-installed', { app, port: this.installed?.keptPort?.(app) || 0 }); return { content: 'Focused ' + app };
     }
     return this.dom(app, name, args);
+  }
+  // UI Automation (the uia kit) on a Windows app the native engine knows: the process is the one the
+  // adapter identified (or the engine verified from inside), and refused apps stay refused.
+  async automation(app, name, args) {
+    if (!this.uia || !isGenericApp(app, this.platform) || !this.state.installed?.[app]?.native) throw new Error('UI Automation tools are for Windows apps without a web frontend.');
+    const meta = await this.host('engine-discover', { app });
+    const refusal = meta.native?.refusal;
+    if (refusal && refusal.code !== 'architecture') throw new Error(refusal.message);
+    if (!Number.isInteger(meta.pid) || meta.pid <= 0) throw new Error(`Open ${meta.name || 'the app'} first.`);
+    return this.uia(name, args, { pid: meta.pid });
   }
   async probe(app, binding, cache = new Map()) {
     this.assert(app);
