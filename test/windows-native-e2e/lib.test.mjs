@@ -9,10 +9,10 @@ import { slug } from '../../desktop/host/apps.mjs';
 const serve = (handler) => new Promise((resolve) => { const server = http.createServer(handler).listen(0, '127.0.0.1', () => resolve(server)); });
 const body = async (req) => { let raw = ''; for await (const c of req) raw += c; return raw ? JSON.parse(raw) : null; };
 
-test('the fixtures have the app ids and titles agreed in #154', () => {
-  assert.deepEqual(FIXTURES.map((f) => 'app:' + slug(f.title)), ['win32', 'win32-x86', 'winforms', 'wpf', 'qt', 'swing', 'winui'].map((k) => `app:beedazzle-fixture-${k}`));
+test('the fixtures have the app ids and titles agreed in #154 and #163', () => {
+  assert.deepEqual(FIXTURES.map((f) => 'app:' + slug(f.title)), ['win32', 'win32-x86', 'winforms', 'wpf', 'qt', 'swing', 'winui', 'packaged', 'appcontainer'].map((k) => `app:beedazzle-fixture-${k}`));
   assert.deepEqual(REFUSALS.map((f) => 'app:' + slug(f.title)), ['app:beedazzle-fixture-anticheat', 'app:beedazzle-fixture-elevated', 'app:beedazzle-fixture-system']);
-  for (const f of FIXTURES) assert.match(f.exe, new RegExp(`BeeDazzleFixture${f.title.slice(18).replace(' ', '')}\\.exe$`, 'i'));
+  for (const f of FIXTURES.filter((f) => !f.package)) assert.match(f.exe, new RegExp(`BeeDazzleFixture${f.title.slice(18).replace(' ', '')}\\.exe$`, 'i'));
 });
 
 test('Mcp speaks stateless JSON-RPC with the connection token and reads tool results', async () => {

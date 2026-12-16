@@ -14,7 +14,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { FIXTURES, REFUSALS, START_MENU_FOLDER, AppWindow, Mcp, appIdFor, compileProbe, exec, exists, freePort, makeProbe, makeShortcuts, near, pngPixel, powershell, startBeeDazzle, until } from './lib.mjs';
+import { FIXTURES, REFUSALS, START_MENU_FOLDER, AppWindow, Mcp, appIdFor, compileProbe, exists, freePort, installPackages, makeProbe, makeShortcuts, near, pngPixel, ps, removePackages, startBeeDazzle, until } from './lib.mjs';
 
 const env = process.env;
 const live = process.platform === 'win32' && env.BEEDAZZLE_WINDOWS_NATIVE_E2E === '1';
@@ -26,7 +26,9 @@ const ONLY = (env.BEEDAZZLE_E2E_ONLY || '').split(',').map((s) => s.trim()).filt
 const CHANGED = 'Changed by BeeDazzle';
 const BLUE = '#1E3A5F';
 
-let probe, probeExe, self, medium, engine, port, bee, win, mcp, startMenu, work, toolNames = [];
+let probe, probeExe, self, medium, shellLevel, engine, port, bee, win, mcp, startMenu, work, toolNames = [], installedPackages = [];
+// Built, selected, and (packaged ones) installable and installed.
+const usable = (f) => f.built && f.wanted && !f.unavailable && !f.startError;
 const results = [];
 const kits = {};
 
@@ -82,13 +84,25 @@ const title = async (pid) => (await probe('windows', pid)).map((w) => w.title).f
 const status = async (app) => mcp.ok('runtime_status', { app });
 
 async function startFixture(f, { full = false } = {}) {
-  const { pid } = await probe('start', full || !medium ? 'normal' : 'medium', 'nowait', path.dirname(f.path), f.path);
+  let pid;
+  f.startedBy = 'program';
+  // A packaged app: activated like the Start menu does it, at a person's level (medium); if that is
+  // refused, through the shell (explorer shell:AppsFolder\<AUMID>), which runs it at the shell's level.
+  if (f.aumid) {
+    try { ({ pid } = await probe('start', medium ? 'medium' : 'normal', 'wait', '-', probeExe, 'activate', f.aumid)); f.startedBy = 'activation'; }
+    catch (e) { f.activationError = e.message; f.startedBy = 'shell'; }
+  }
+  if (!pid) {
+    const [file, ...args] = f.startedBy === 'shell' ? f.launch : [f.path];
+    ({ pid } = await probe('start', full || !medium ? 'normal' : 'medium', 'nowait', f.startedBy === 'shell' ? '-' : path.dirname(f.path), file, ...args));
+  }
   f.launched = pid;
   try {
     return await until(async () => {
-      if ((await probe('windows', pid)).some((w) => w.title)) return pid;
-      const found = await probe('find', f.title); // a launcher that hands its window to another process
-      return found[0]?.pid;
+      if (f.startedBy !== 'shell' && (await probe('windows', pid)).some((w) => w.title)) return pid;
+      // A launcher that hands over to another process (jpackage's; the shell): the process running
+      // this program file that has a window.
+      return (await probe('windows-of', f.path))[0]?.pid;
     }, 60000, `${f.title} did not show its window`);
   } catch (e) {
     throw new Error(`${e.message}. ${await diagnose(f, pid)}`);
@@ -101,7 +115,7 @@ async function diagnose(f, pid) {
   const windows = state.exited ? [] : await probe('windows', pid).catch(() => []);
   const script = `Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Level = 1, 2, 3; StartTime = (Get-Date).AddMinutes(-10) } -MaxEvents 50 -ErrorAction SilentlyContinue |
     Where-Object { $_.Message -match [regex]::Escape($env:BEE_EXE) } | Select-Object -First 3 | ForEach-Object { "$($_.ProviderName): $($_.Message)" }`;
-  const { stdout } = await exec(powershell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], { env: { ...process.env, BEE_EXE: path.basename(f.path) }, windowsHide: true, timeout: 60000 }).catch((e) => ({ stdout: e.message }));
+  const stdout = await ps(script, { BEE_EXE: path.basename(f.path || f.title) }, 60000).catch((e) => e.message);
   return `Process ${pid}: ${state.exited ? `exited with ${state.code}` : 'running'}; windows ${JSON.stringify(windows)}; events: ${stdout.trim().replace(/\s+/g, ' ').slice(0, 1500) || 'none'}`;
 }
 
@@ -146,19 +160,38 @@ test.before(async () => {
   // A person's apps and BeeDazzle run at medium integrity. Elevated here (CI), the test starts them
   // with the normal-user token and keeps its full one for the Elevated fixture.
   medium = self.integrity === 'High' || self.integrity === 'System';
+  // The desktop shell's level: packaged apps it starts run at it.
+  const explorer = (await probe('pids', 'explorer.exe').catch(() => []))[0];
+  shellLevel = explorer ? (await probe('elevation', explorer).catch(() => ({}))).integrity || 'unknown' : 'none';
   if (!await exists(path.join(APP, 'BeeDazzle.exe'))) throw new Error(`No BeeDazzle.exe in ${APP}: set BEEDAZZLE_E2E_APP.`);
   engine = await exists(path.join(APP, 'desktop', 'windows-native', 'engine'));
   for (const name of ['win32', 'qt', 'xaml', 'dotnet', 'uia']) kits[name] = await exists(path.join(APP, 'desktop', 'windows-native', 'kits', name));
   for (const f of [...FIXTURES, ...REFUSALS]) {
-    f.path = f.system ? path.join(env.SystemRoot || 'C:\\Windows', 'System32', f.system) : path.join(TARGETS, f.exe);
-    f.built = await exists(f.path);
+    f.path = f.package ? null : f.system ? path.join(env.SystemRoot || 'C:\\Windows', 'System32', f.system) : path.join(TARGETS, f.exe);
+    f.built = await exists(f.package ? path.join(TARGETS, 'packaged', `${f.package}.msix`) : f.path);
     f.wanted = !ONLY.length || ONLY.includes(f.kind) || REFUSALS.includes(f);
     f.app = await appIdFor(APP, f.title);
   }
+  // The packaged fixtures are installed from CI's MSIX files; the Start menu lists them by themselves.
+  const packaged = FIXTURES.filter((f) => f.package && f.built && f.wanted);
+  if (packaged.length && !medium) for (const f of packaged) f.unavailable = 'installing a package needs an elevated test run';
+  else if (packaged.length) {
+    try {
+      const installed = await installPackages(path.join(TARGETS, 'packaged'));
+      installedPackages = packaged.map((f) => f.package);
+      for (const f of packaged) {
+        const p = installed[f.package];
+        if (!p) { f.startError = `${f.package} is not among the installed packages`; continue; }
+        f.path = p.exe;
+        f.aumid = p.aumid;
+        f.launch = [path.join(env.SystemRoot || 'C:\\Windows', 'explorer.exe'), `shell:AppsFolder\\${p.aumid}`];
+      }
+    } catch (e) { for (const f of packaged) f.startError = `Installing the packages failed: ${e.message}`; }
+  }
   startMenu = path.join(env.APPDATA, 'Microsoft', 'Windows', 'Start Menu', 'Programs', START_MENU_FOLDER);
-  await makeShortcuts(startMenu, [...FIXTURES, ...REFUSALS].filter((f) => f.built && f.wanted).map((f) => ({ name: f.title, target: f.path, cwd: path.dirname(f.path) })));
+  await makeShortcuts(startMenu, [...FIXTURES, ...REFUSALS].filter((f) => f.built && f.wanted && !f.package).map((f) => ({ name: f.title, target: f.path, cwd: path.dirname(f.path) })));
   // One fixture that will not start fails its own test, not the whole run.
-  for (const f of FIXTURES.filter((f) => f.built && f.wanted)) f.pid = await startFixture(f).catch((e) => { f.startError = e.message; return 0; });
+  for (const f of FIXTURES.filter(usable)) f.pid = await startFixture(f).catch((e) => { f.startError = e.message; return 0; });
   for (const r of REFUSALS.filter((r) => r.built && !r.system && (!r.elevated || medium))) r.pid = await startFixture(r, { full: !!r.elevated }).catch((e) => { r.startError = e.message; return 0; });
   port = await freePort();
   bee = await startBeeDazzle({ app: APP, dataDir: path.join(work, 'data'), port, probeExe, medium });
@@ -177,12 +210,13 @@ test.after(async () => {
   }
   for (const f of [...FIXTURES, ...REFUSALS]) if (f.pid) { const r = await probe('close', f.pid, 15000).catch((e) => ({ error: e.message })); if (!r.exited) record(f.kind, 'closes at the end', 'fail', JSON.stringify(r)); }
   if (startMenu) await fs.rm(startMenu, { recursive: true, force: true }).catch(() => {});
+  if (installedPackages.length) await removePackages(installedPackages).catch((e) => record('packaged', 'uninstalls at the end', 'fail', e.message));
   if (work) await fs.rm(work, { recursive: true, force: true }).catch(() => {});
-  const summary = { when: new Date().toISOString(), app: APP, targets: TARGETS, self, medium, engine, kits, fixtures: [...FIXTURES, ...REFUSALS].map(({ kind, app, built, wanted }) => ({ kind, app, built, wanted })), results };
+  const summary = { when: new Date().toISOString(), app: APP, targets: TARGETS, self, medium, shell: shellLevel, engine, kits, fixtures: [...FIXTURES, ...REFUSALS].map(({ kind, app, built, wanted }) => ({ kind, app, built, wanted })), results };
   await fs.writeFile(path.join(OUT, 'results.json'), JSON.stringify(summary, null, 2));
   if (env.GITHUB_STEP_SUMMARY) {
     const icon = { pass: '✅', fail: '❌', skip: '⏭️' };
-    const lines = ['## Native Windows apps, end to end', '', `Engine in the build: ${engine ? 'yes' : '**no** (engine tests skipped)'} · kits: ${Object.entries(kits).filter(([, v]) => v).map(([k]) => k).join(', ') || 'none'} · test token: ${self?.integrity}${medium ? ' (apps and BeeDazzle started at medium)' : ''}`, '', '| App | Step | | Detail |', '| --- | --- | --- | --- |',
+    const lines = ['## Native Windows apps, end to end', '', `Engine in the build: ${engine ? 'yes' : '**no** (engine tests skipped)'} · kits: ${Object.entries(kits).filter(([, v]) => v).map(([k]) => k).join(', ') || 'none'} · test token: ${self?.integrity}${medium ? ' (apps and BeeDazzle started at medium)' : ''} · desktop shell: ${shellLevel}`, '', '| App | Step | | Detail |', '| --- | --- | --- | --- |',
       ...results.map((r) => `| ${r.kind} | ${r.step} | ${icon[r.outcome] || r.outcome} | ${r.detail.replace(/\|/g, '\\|').replace(/\s+/g, ' ').slice(0, 300)} |`)];
     await fs.appendFile(env.GITHUB_STEP_SUMMARY, lines.join('\n') + '\n');
   }
@@ -204,12 +238,12 @@ test('an agent connection reaches the runtime tools over MCP', { skip }, async (
   mcp = new Mcp(s.connectionExport.url, s.connectionExport.token);
   await mcp.init();
   const tools = toolNames = (await mcp.rpc('tools/list')).tools.map((t) => t.name);
-  for (const name of ['discover_app', 'runtime_status', 'attach_runtime', 'run_native_code', 'save_runtime_mod', 'undo_runtime_mod', 'remove_runtime_mod']) assert(tools.includes(name), `${name} is missing`);
+  for (const name of ['discover_app', 'runtime_status', 'attach_runtime', 'run_native_code', 'save_runtime_mod', 'undo_runtime_mod', 'remove_runtime_mod', 'screenshot_app', 'list_windows']) assert(tools.includes(name), `${name} is missing`);
   record('beedazzle', 'agent connection and tools', 'pass', `${tools.length} tools`);
 });
 
 test('the fixtures are in the app list', { skip }, async () => {
-  const wanted = [...FIXTURES, ...REFUSALS].filter((f) => f.built && f.wanted);
+  const wanted = [...FIXTURES, ...REFUSALS].filter((f) => f.built && f.wanted && !f.unavailable && !(f.package && f.startError));
   assert(wanted.length, `No fixtures in ${TARGETS}: build them with targets/build.ps1 or set BEEDAZZLE_E2E_TARGETS.`);
   const listed = await until(() => {
     const ids = new Set((win.state?.apps || []).map((a) => a.id));
@@ -224,19 +258,19 @@ test('the fixtures are in the app list', { skip }, async () => {
 test('the fixtures run and the test can see them', { skip }, async (t) => {
   for (const f of [...FIXTURES, ...REFUSALS.filter((r) => !r.system)]) {
     await t.test(f.title, async (st) => {
-      if (!f.wanted || !f.built) { st.skip(!f.wanted ? 'not selected' : `not built: ${f.exe}`); return; }
+      if (!f.wanted || !f.built || f.unavailable) { st.skip(!f.wanted ? 'not selected' : !f.built ? `not built: ${f.exe || f.package}` : f.unavailable); return; }
       if (f.elevated && !medium) { st.skip('not elevated'); return; }
       try {
         if (f.startError) throw new Error(f.startError);
         const token = await probe('elevation', f.pid);
-        assert.equal(token.integrity, f.elevated ? 'High' : 'Medium');
+        assert.equal(token.integrity, f.integrity || (f.elevated ? 'High' : 'Medium'));
         const c = await shot(f, '0-start');
         assert(!c.error, c.error);
         assert.equal(c.title, f.title);
         f.swatch = c.swatch;
         // Which process has the window, when a launcher starts another one (jpackage's does).
         const pids = await probe('pids', path.basename(f.path));
-        let detail = `${token.integrity}, swatch ${c.swatch} (${c.method}); started ${f.launched}, window in ${f.pid}, ${path.basename(f.path)} pids ${pids.join(' ')}`;
+        let detail = `${token.integrity}, swatch ${c.swatch} (${c.method}); started ${f.launched} (${f.startedBy}${f.activationError ? `: ${f.activationError}` : ''}), window in ${f.pid}, ${path.basename(f.path)} pids ${pids.join(' ')}`;
         if (f.uia && !f.elevated) {
           const tree = await probe('uia', f.pid);
           assert(tree.some((e) => e.name === 'Fixture label'), `UI Automation does not see Fixture label: ${JSON.stringify(tree.map((e) => e.name)).slice(0, 800)}`);
@@ -271,7 +305,7 @@ test('without the engine, a native app is refused and keeps running', { skip }, 
 
 for (const f of FIXTURES) {
   test(`${f.title}: change it while it runs, again after a restart, then undo`, { skip, timeout: 600000 }, async (t) => {
-    if (skipped(t, f.kind, !f.wanted ? 'not selected' : !engine ? 'the engine is not in this build (desktop/windows-native/engine)' : !f.built ? `not built: ${f.exe}` : false)) return;
+    if (skipped(t, f.kind, !f.wanted ? 'not selected' : !engine ? 'the engine is not in this build (desktop/windows-native/engine)' : !f.built ? `not built: ${f.exe || f.package}` : f.unavailable || false)) return;
     if (f.startError) { record(f.kind, 'starts', 'fail', f.startError); throw new Error(f.startError); }
     let discovered;
     await step(t, f, 'enable and discover', async () => {
@@ -299,6 +333,20 @@ for (const f of FIXTURES) {
       await until(async () => await title(f.pid) === CHANGED, 15000, 'The title did not change');
       return JSON.stringify(await shot(f, '1-changed'));
     }, { essential: true });
+    // What an agent sees: BeeDazzle's own screenshot_app and list_windows, through its MCP.
+    await step(t, f, 'screenshot_app and list_windows show the change', async () => {
+      const seen = await mcp.call('screenshot_app', { app: f.app });
+      if (seen.isError) throw new Error(`screenshot_app failed: ${seen.text}`);
+      assert(seen.images.length, `screenshot_app gave no image: ${seen.text.slice(0, 300)}`);
+      const image = Buffer.from(seen.images[0].data, 'base64');
+      await fs.writeFile(path.join(OUT, 'screens', `${f.kind}-1-changed-screenshot_app.png`), image);
+      assert.equal(seen.json?.title, CHANGED, `screenshot_app's window: ${seen.text.slice(0, 300)}`);
+      const theirs = pngPixel(image, 0.5, 0.75), ours = await swatch(f, '1-changed-probe');
+      assert(near(theirs, ours, 10), `screenshot_app shows ${theirs} where the swatch is; probe.exe sees ${ours}`);
+      const windows = await mcp.ok('list_windows', { app: f.app });
+      assert(JSON.stringify(windows).includes(CHANGED), `list_windows does not list the changed window: ${JSON.stringify(windows).slice(0, 300)}`);
+      return `${seen.json.width}×${seen.json.height}, swatch ${theirs} (probe ${ours}), ${windows.length} window(s)`;
+    });
     await step(t, f, 'the change comes back after a restart', async () => {
       const closed = await probe('close', f.pid, 15000);
       assert.deepEqual([closed.exited, closed.code], [true, 0], 'the fixture did not close normally');
@@ -331,16 +379,14 @@ for (const f of FIXTURES) {
       const before = await swatch(f, '4-kit-before');
       await mcp.ok('run_native_code', { app: f.app, code: `ctx.kit.${kit}.style({ background: '${BLUE}' }); return true;` });
       const styled = await until(async () => { const c = await swatch(f, '5-kit-styled'); return near(c, BLUE) && c; }, 15000, `The swatch did not turn ${BLUE}`);
-      // What an agent sees: BeeDazzle's own screenshot_app shows it too (where the build has it for native apps).
+      // And BeeDazzle's own screenshot_app shows it too.
       const seen = await mcp.call('screenshot_app', { app: f.app });
-      let tool = 'screenshot_app is not there for native apps in this build';
-      if (seen.images.length) {
-        const image = Buffer.from(seen.images[0].data, 'base64');
-        await fs.writeFile(path.join(OUT, 'screens', `${f.kind}-5-kit-styled-screenshot_app.png`), image);
-        const hex = pngPixel(image, 0.5, 0.75);
-        assert(near(hex, BLUE, 10), `screenshot_app shows ${hex} where the swatch is, not ${BLUE}`);
-        tool = `screenshot_app ${hex}`;
-      } else if (!/wait for Connected|no web frontend/i.test(seen.text)) throw new Error(`screenshot_app failed: ${seen.text}`);
+      if (seen.isError || !seen.images.length) throw new Error(`screenshot_app failed: ${seen.text.slice(0, 300)}`);
+      const image = Buffer.from(seen.images[0].data, 'base64');
+      await fs.writeFile(path.join(OUT, 'screens', `${f.kind}-5-kit-styled-screenshot_app.png`), image);
+      const hex = pngPixel(image, 0.5, 0.75);
+      assert(near(hex, BLUE, 10), `screenshot_app shows ${hex} where the swatch is, not ${BLUE}`);
+      const tool = `screenshot_app ${hex}`;
       await mcp.ok('run_native_code', { app: f.app, code: 'return true;' }); // replaces the experiment, so its cleanup runs
       await until(async () => near(await swatch(f, '6-kit-removed'), before, 2), 15000, `The swatch did not go back to ${before}`);
       return `${before} → ${styled} → back; ${tool}`;

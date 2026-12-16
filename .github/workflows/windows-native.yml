@@ -1,7 +1,8 @@
 name: Native Windows apps
 # Changing native Windows apps (docs/WINDOWS-NATIVE.md, part 3): builds the fixture apps (Win32 x64
-# and x86, WinForms, WPF, Qt 6, Swing, WinUI 3) and the BeeDazzle Windows bundle, then runs
-# test/windows-native-e2e on real Windows: attach, change, restart, undo, the refusals. Screenshots,
+# and x86, WinForms, WPF, Qt 6, Swing, WinUI 3, packaged and AppContainer MSIX) and the BeeDazzle
+# Windows bundle, then runs test/windows-native-e2e on real Windows: attach, change, restart, undo,
+# screenshot_app, the kits, the refusals. Screenshots,
 # BeeDazzle's log and results.json are uploaded, and the fixtures and the bundle too, for the local
 # test VM (ops/windows-test-vm). Nothing is published or deployed.
 on:
@@ -63,6 +64,21 @@ jobs:
       - name: WinUI 3 (Windows App SDK, self-contained)
         continue-on-error: true
         run: test/windows-native-e2e/targets/build.ps1 -Out $env:OUT -Only winui
+      # win-engine's packaged fixtures (test/windows-native-engine-windows/packaged.ps1): signed MSIX for
+      # "BeeDazzle Fixture Packaged" (full trust) and "BeeDazzle Fixture AppContainer". Only the .msix
+      # files and the public certificate go in the artifact (the e2e installs them; the certificate
+      # lasts 2 days); the signing key stays on this runner.
+      - name: Packaged and AppContainer (MSIX)
+        continue-on-error: true
+        run: |
+          Remove-Item Env:\PSModulePath # PowerShell 7's; Windows PowerShell needs its own for Cert: and Appx
+          $build = Join-Path $env:RUNNER_TEMP 'packaged'
+          powershell -NoProfile -ExecutionPolicy Bypass -File test/windows-native-engine-windows/packaged.ps1 -Out $build
+          if ($LASTEXITCODE) { throw 'packaged.ps1 failed' }
+          $dest = New-Item -ItemType Directory -Force (Join-Path $env:OUT 'packaged')
+          Copy-Item (Join-Path $build '*.msix'), (Join-Path $build 'fixtures.cer') $dest
+          powershell -NoProfile -ExecutionPolicy Bypass -File test/windows-native-engine-windows/packaged.ps1 -Remove
+          Get-ChildItem $dest | ForEach-Object Name
       - uses: actions/upload-artifact@v4
         with:
           name: windows-native-targets
