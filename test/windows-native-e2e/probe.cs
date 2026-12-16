@@ -5,6 +5,8 @@
 //   probe windows <pid>                       visible top-level windows of a process
 //   probe find <title>                        processes with a visible top-level window of exactly this title
 //   probe windows-of <exe path>               titled top-level windows of every process running that program
+//   probe activate <AUMID>                    start a packaged app as the Start menu does (with this process's
+//                                             token, so run it through `start medium` for a person's level)
 //   probe capture <pid> <png>                 the main window to PNGs (client area, and -window.png), plus the swatch colour
 //   probe uia <pid>                           the main window's UI Automation tree, flattened
 //   probe invoke <pid> <automation id|name>   invoke (or toggle) one element
@@ -38,6 +40,7 @@ static class Probe
             if (command == "windows") { Print(Windows(int.Parse(args[1]))); return 0; }
             if (command == "find") { Print(Find(args[1])); return 0; }
             if (command == "windows-of") { Print(WindowsOf(args[1])); return 0; }
+            if (command == "activate") { Print(Activate(args[1])); return 0; }
             if (command == "capture") { Print(Capture(int.Parse(args[1]), args[2])); return 0; }
             if (command == "uia") { Print(Tree(int.Parse(args[1]))); return 0; }
             if (command == "invoke") { Print(Invoke(int.Parse(args[1]), args[2])); return 0; }
@@ -167,6 +170,22 @@ static class Probe
         if (process == IntPtr.Zero) return null;
         try { var sb = new StringBuilder(1024); int size = sb.Capacity; return QueryFullProcessImageNameW(process, 0, sb, ref size) ? sb.ToString(0, size) : null; }
         finally { CloseHandle(process); }
+    }
+
+    [ComImport, Guid("2e941141-7f97-4756-ba1d-9decde894a3d"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IApplicationActivationManager
+    {
+        [PreserveSig] int ActivateApplication([MarshalAs(UnmanagedType.LPWStr)] string appUserModelId, [MarshalAs(UnmanagedType.LPWStr)] string arguments, int options, out uint processId);
+    }
+    [ComImport, Guid("45BA127D-10A8-46EA-8AB7-56EA9078943C")] class ApplicationActivationManager { }
+
+    static Dictionary<string, object> Activate(string aumid)
+    {
+        var manager = (IApplicationActivationManager)new ApplicationActivationManager();
+        uint pid;
+        var hr = manager.ActivateApplication(aumid, null, 0, out pid);
+        if (hr != 0) throw new Exception("ActivateApplication failed: 0x" + hr.ToString("X8"));
+        return Obj("pid", (long)pid);
     }
 
     // ---- pixels ----

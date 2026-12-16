@@ -26,7 +26,7 @@ const ONLY = (env.BEEDAZZLE_E2E_ONLY || '').split(',').map((s) => s.trim()).filt
 const CHANGED = 'Changed by BeeDazzle';
 const BLUE = '#1E3A5F';
 
-let probe, probeExe, self, medium, engine, port, bee, win, mcp, startMenu, work, toolNames = [], installedPackages = [];
+let probe, probeExe, self, medium, shellLevel, engine, port, bee, win, mcp, startMenu, work, toolNames = [], installedPackages = [];
 // Built, selected, and (packaged ones) installable and installed.
 const usable = (f) => f.built && f.wanted && !f.unavailable && !f.startError;
 const results = [];
@@ -84,15 +84,24 @@ const title = async (pid) => (await probe('windows', pid)).map((w) => w.title).f
 const status = async (app) => mcp.ok('runtime_status', { app });
 
 async function startFixture(f, { full = false } = {}) {
-  // A packaged app starts the way the Start menu starts it: through the shell (f.launch).
-  const [file, ...args] = f.launch || [f.path];
-  const { pid } = await probe('start', full || !medium ? 'normal' : 'medium', 'nowait', f.launch ? '-' : path.dirname(f.path), file, ...args);
+  let pid;
+  f.startedBy = 'program';
+  // A packaged app: activated like the Start menu does it, at a person's level (medium); if that is
+  // refused, through the shell (explorer shell:AppsFolder\<AUMID>), which runs it at the shell's level.
+  if (f.aumid) {
+    try { ({ pid } = await probe('start', medium ? 'medium' : 'normal', 'wait', '-', probeExe, 'activate', f.aumid)); f.startedBy = 'activation'; }
+    catch (e) { f.activationError = e.message; f.startedBy = 'shell'; }
+  }
+  if (!pid) {
+    const [file, ...args] = f.startedBy === 'shell' ? f.launch : [f.path];
+    ({ pid } = await probe('start', full || !medium ? 'normal' : 'medium', 'nowait', f.startedBy === 'shell' ? '-' : path.dirname(f.path), file, ...args));
+  }
   f.launched = pid;
   try {
     return await until(async () => {
-      if (!f.launch && (await probe('windows', pid)).some((w) => w.title)) return pid;
-      // A launcher that hands over to another process (jpackage's; the shell for packaged apps): the
-      // process running this program file that has a window.
+      if (f.startedBy !== 'shell' && (await probe('windows', pid)).some((w) => w.title)) return pid;
+      // A launcher that hands over to another process (jpackage's; the shell): the process running
+      // this program file that has a window.
       return (await probe('windows-of', f.path))[0]?.pid;
     }, 60000, `${f.title} did not show its window`);
   } catch (e) {
@@ -151,6 +160,9 @@ test.before(async () => {
   // A person's apps and BeeDazzle run at medium integrity. Elevated here (CI), the test starts them
   // with the normal-user token and keeps its full one for the Elevated fixture.
   medium = self.integrity === 'High' || self.integrity === 'System';
+  // The desktop shell's level: packaged apps it starts run at it.
+  const explorer = (await probe('pids', 'explorer.exe').catch(() => []))[0];
+  shellLevel = explorer ? (await probe('elevation', explorer).catch(() => ({}))).integrity || 'unknown' : 'none';
   if (!await exists(path.join(APP, 'BeeDazzle.exe'))) throw new Error(`No BeeDazzle.exe in ${APP}: set BEEDAZZLE_E2E_APP.`);
   engine = await exists(path.join(APP, 'desktop', 'windows-native', 'engine'));
   for (const name of ['win32', 'qt', 'xaml', 'dotnet', 'uia']) kits[name] = await exists(path.join(APP, 'desktop', 'windows-native', 'kits', name));
@@ -171,6 +183,7 @@ test.before(async () => {
         const p = installed[f.package];
         if (!p) { f.startError = `${f.package} is not among the installed packages`; continue; }
         f.path = p.exe;
+        f.aumid = p.aumid;
         f.launch = [path.join(env.SystemRoot || 'C:\\Windows', 'explorer.exe'), `shell:AppsFolder\\${p.aumid}`];
       }
     } catch (e) { for (const f of packaged) f.startError = `Installing the packages failed: ${e.message}`; }
@@ -199,11 +212,11 @@ test.after(async () => {
   if (startMenu) await fs.rm(startMenu, { recursive: true, force: true }).catch(() => {});
   if (installedPackages.length) await removePackages(installedPackages).catch((e) => record('packaged', 'uninstalls at the end', 'fail', e.message));
   if (work) await fs.rm(work, { recursive: true, force: true }).catch(() => {});
-  const summary = { when: new Date().toISOString(), app: APP, targets: TARGETS, self, medium, engine, kits, fixtures: [...FIXTURES, ...REFUSALS].map(({ kind, app, built, wanted }) => ({ kind, app, built, wanted })), results };
+  const summary = { when: new Date().toISOString(), app: APP, targets: TARGETS, self, medium, shell: shellLevel, engine, kits, fixtures: [...FIXTURES, ...REFUSALS].map(({ kind, app, built, wanted }) => ({ kind, app, built, wanted })), results };
   await fs.writeFile(path.join(OUT, 'results.json'), JSON.stringify(summary, null, 2));
   if (env.GITHUB_STEP_SUMMARY) {
     const icon = { pass: '✅', fail: '❌', skip: '⏭️' };
-    const lines = ['## Native Windows apps, end to end', '', `Engine in the build: ${engine ? 'yes' : '**no** (engine tests skipped)'} · kits: ${Object.entries(kits).filter(([, v]) => v).map(([k]) => k).join(', ') || 'none'} · test token: ${self?.integrity}${medium ? ' (apps and BeeDazzle started at medium)' : ''}`, '', '| App | Step | | Detail |', '| --- | --- | --- | --- |',
+    const lines = ['## Native Windows apps, end to end', '', `Engine in the build: ${engine ? 'yes' : '**no** (engine tests skipped)'} · kits: ${Object.entries(kits).filter(([, v]) => v).map(([k]) => k).join(', ') || 'none'} · test token: ${self?.integrity}${medium ? ' (apps and BeeDazzle started at medium)' : ''} · desktop shell: ${shellLevel}`, '', '| App | Step | | Detail |', '| --- | --- | --- | --- |',
       ...results.map((r) => `| ${r.kind} | ${r.step} | ${icon[r.outcome] || r.outcome} | ${r.detail.replace(/\|/g, '\\|').replace(/\s+/g, ' ').slice(0, 300)} |`)];
     await fs.appendFile(env.GITHUB_STEP_SUMMARY, lines.join('\n') + '\n');
   }
@@ -257,7 +270,7 @@ test('the fixtures run and the test can see them', { skip }, async (t) => {
         f.swatch = c.swatch;
         // Which process has the window, when a launcher starts another one (jpackage's does).
         const pids = await probe('pids', path.basename(f.path));
-        let detail = `${token.integrity}, swatch ${c.swatch} (${c.method}); started ${f.launched}, window in ${f.pid}, ${path.basename(f.path)} pids ${pids.join(' ')}`;
+        let detail = `${token.integrity}, swatch ${c.swatch} (${c.method}); started ${f.launched} (${f.startedBy}${f.activationError ? `: ${f.activationError}` : ''}), window in ${f.pid}, ${path.basename(f.path)} pids ${pids.join(' ')}`;
         if (f.uia && !f.elevated) {
           const tree = await probe('uia', f.pid);
           assert(tree.some((e) => e.name === 'Fixture label'), `UI Automation does not see Fixture label: ${JSON.stringify(tree.map((e) => e.name)).slice(0, 800)}`);
