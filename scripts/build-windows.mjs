@@ -411,14 +411,21 @@ export function fridaFiles(inputs, pins) {
 // The UI kits' prebuilt helpers (desktop/windows-native/kits/index.mjs, KIT_HELPERS): the bundle
 // carries desktop/ already, so a helper in git only has to match its hash; one with a `url` is
 // downloaded (pinned the same way) and added. No kits folder yet: nothing to check.
-export async function kitHelperFiles(root) {
+// KIT_HELPERS as [{ file, sha256, url? }], each file a safe name relative to the kits folder.
+export async function kitHelpers(root) {
   const index = path.join(root, 'desktop/windows-native/kits/index.mjs');
   if (!fs.existsSync(index)) return [];
   const { KIT_HELPERS = [] } = await import(pathToFileURL(index).href);
-  const out = [];
-  for (const helper of KIT_HELPERS) {
+  return KIT_HELPERS.map((helper) => {
     const { name } = safeEntryName(String(helper?.file || ''));
-    if (!/^[a-f0-9]{64}$/.test(helper.sha256 || '')) throw new Error(`The kit helper ${name} has no pinned SHA-256.`);
+    if (!/^[a-f0-9]{64}$/.test(helper?.sha256 || '')) throw new Error(`The kit helper ${name} has no pinned SHA-256.`);
+    return { file: name, sha256: helper.sha256, ...(typeof helper.url === 'string' ? { url: helper.url } : {}) };
+  });
+}
+export async function kitHelperFiles(root) {
+  const out = [];
+  for (const helper of await kitHelpers(root)) {
+    const name = helper.file;
     const file = path.join(root, 'desktop/windows-native/kits', ...name.split('/'));
     if (fs.existsSync(file)) {
       if (sha256(fs.readFileSync(file)) !== helper.sha256) throw new Error(`desktop/windows-native/kits/${name} does not match its pinned SHA-256.`);

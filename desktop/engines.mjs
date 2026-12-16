@@ -26,7 +26,8 @@ export class SharedEngines {
     if (isMacApp(app) && metadata.bundleID !== app.slice(4)) throw new Error('The discovered bundle does not match the selected app.');
     if (isGenericApp(app, this.platform)) {
       if (metadata.bundleID !== app) throw new Error('The discovered app does not match the selected app.');
-      if (!['electron', 'cef'].includes(metadata.runtime)) throw new Error('This app does not expose a supported Electron or CEF frontend.');
+      // No web frontend: the Windows adapter's native discovery (framework, kits) or nothing.
+      if (!['electron', 'cef'].includes(metadata.runtime) && !(metadata.runtime === 'native' && typeof metadata.framework === 'string')) throw new Error('This app does not expose a supported Electron or CEF frontend.');
     }
     const renderer = this.installed.info[app], scope = this.state.installed?.[app]?.binding?.scope || null;
     const fingerprint = createHash('sha256').update(JSON.stringify([metadata.bundleID, metadata.version, metadata.build, metadata.path, metadata.runtime, scope])).digest('hex');
@@ -41,6 +42,7 @@ export class SharedEngines {
   }
   async dom(app, name, args) {
     this.assert(app);
+    if (this.state.installed?.[app]?.native) throw new Error('This app has no web frontend: BeeDazzle changes it inside its process. Use discover_app, attach_runtime, run_native_code and save_runtime_mod.');
     if (!this.state.installed?.[app]?.enabled) throw new Error('Enable & reopen this app’s shared frontend engine from the side toggle, to change its original interface.');
     const target = app + ':installed';
     if (name === 'list_mods') return { content: JSON.stringify(this.mods.list(target)) };
