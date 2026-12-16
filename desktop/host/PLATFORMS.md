@@ -93,7 +93,11 @@ out: only files are read.
   `libcef.dll`, `chrome_100_percent.pak`) or in its newest `<version>` folder (Chrome, Edge). The
   slug is the shortcut's name. `running` compares process names (`tasklist`); `inventory` still
   checks each pid's path (CIM). A relaunched app whose main process has another exe name than the
-  shortcut's target is found through `netstat` (the listener on the port) and remembered.
+  shortcut's target is found through `netstat` (the listener on the port) and remembered. When the
+  native engine is in this copy, `windows-packaged.ps1` (same way of running) adds the Start menu's
+  packaged apps (Store apps and Windows' own Notepad, Paint, Terminal…: `Get-StartApps` and each
+  package's AppxManifest.xml) after the shortcuts, always with `engine: null`; one opens through
+  `explorer.exe shell:AppsFolder\<id>` and its process is matched by its program file in the package.
 - Browsers are listed with `engine: 'chromium'`; whether to offer them is the caller's choice
   (Chrome 136 and later ignore `--remote-debugging-port` on the default profile).
 
