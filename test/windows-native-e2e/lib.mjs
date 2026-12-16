@@ -3,6 +3,7 @@
 // client. Dependency-free, so it also runs on the bundled BeeDazzle.exe as Node (the test VM has
 // no Node of its own).
 import fs from 'node:fs/promises';
+import zlib from 'node:zlib';
 import net from 'node:net';
 import path from 'node:path';
 import readline from 'node:readline';
@@ -192,12 +193,13 @@ export class Mcp {
     await this.post({ jsonrpc: '2.0', method: 'notifications/initialized' });
     return result;
   }
-  // { isError, text, json } where json is the text parsed, when it is JSON.
+  // { isError, text, json, images } where json is the text parsed, when it is JSON, and images the
+  // image parts ({ data (base64), mimeType }).
   async call(name, args) {
     const result = await this.rpc('tools/call', { name, arguments: args });
     const text = (result.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('');
     let json; try { json = JSON.parse(text); } catch {}
-    return { isError: !!result.isError, text, json };
+    return { isError: !!result.isError, text, json, images: (result.content || []).filter((c) => c.type === 'image') };
   }
   // The same, but an error result throws.
   async ok(name, args) {
@@ -220,4 +222,37 @@ export function near(hex, want, tolerance = 6) {
   const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
   const [a, b] = [rgb(hex), rgb(want)];
   return a.every((v, i) => Math.abs(v - b[i]) <= tolerance);
+}
+
+// The colour at (fx, fy) (fractions of width and height) of a PNG: 8-bit RGB or RGBA, not interlaced,
+// which is what a screenshot is. Enough to check a screenshot_app image without an image library.
+export function pngPixel(png, fx, fy) {
+  if (png.readUInt32BE(0) !== 0x89504e47) throw new Error('Not a PNG.');
+  let at = 8, width, height, type, idat = [];
+  while (at < png.length) {
+    const length = png.readUInt32BE(at), kind = png.toString('latin1', at + 4, at + 8), data = png.subarray(at + 8, at + 8 + length);
+    if (kind === 'IHDR') {
+      width = data.readUInt32BE(0); height = data.readUInt32BE(4); type = data[9];
+      if (data[8] !== 8 || ![2, 6].includes(type) || data[12] !== 0) throw new Error('Only 8-bit RGB or RGBA PNGs without interlacing.');
+    } else if (kind === 'IDAT') idat.push(data);
+    else if (kind === 'IEND') break;
+    at += 12 + length;
+  }
+  const raw = zlib.inflateSync(Buffer.concat(idat)), bpp = type === 6 ? 4 : 3, stride = width * bpp;
+  const x = Math.min(width - 1, Math.floor(width * fx)), y = Math.min(height - 1, Math.floor(height * fy));
+  // Undo the row filters down to row y.
+  let previous = Buffer.alloc(stride), row;
+  for (let r = 0; r <= y; r++) {
+    const filter = raw[r * (stride + 1)], line = raw.subarray(r * (stride + 1) + 1, (r + 1) * (stride + 1));
+    row = Buffer.alloc(stride);
+    for (let i = 0; i < stride; i++) {
+      const a = i >= bpp ? row[i - bpp] : 0, b = previous[i], c = i >= bpp ? previous[i - bpp] : 0;
+      const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
+      const predict = [0, a, b, (a + b) >> 1, pa <= pb && pa <= pc ? a : pb <= pc ? b : c][filter];
+      if (predict === undefined) throw new Error(`Unknown PNG filter ${filter}.`);
+      row[i] = (line[i] + predict) & 0xff;
+    }
+    previous = row;
+  }
+  return '#' + [0, 1, 2].map((k) => row[x * bpp + k].toString(16).padStart(2, '0')).join('').toUpperCase();
 }

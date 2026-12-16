@@ -14,7 +14,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { FIXTURES, REFUSALS, START_MENU_FOLDER, AppWindow, Mcp, appIdFor, compileProbe, exec, exists, freePort, makeProbe, makeShortcuts, near, powershell, startBeeDazzle, until } from './lib.mjs';
+import { FIXTURES, REFUSALS, START_MENU_FOLDER, AppWindow, Mcp, appIdFor, compileProbe, exec, exists, freePort, makeProbe, makeShortcuts, near, pngPixel, powershell, startBeeDazzle, until } from './lib.mjs';
 
 const env = process.env;
 const live = process.platform === 'win32' && env.BEEDAZZLE_WINDOWS_NATIVE_E2E === '1';
@@ -329,9 +329,19 @@ for (const f of FIXTURES) {
       const before = await swatch(f, '4-kit-before');
       await mcp.ok('run_native_code', { app: f.app, code: `ctx.kit.${kit}.style({ background: '${BLUE}' }); return true;` });
       const styled = await until(async () => { const c = await swatch(f, '5-kit-styled'); return near(c, BLUE) && c; }, 15000, `The swatch did not turn ${BLUE}`);
+      // What an agent sees: BeeDazzle's own screenshot_app shows it too (where the build has it for native apps).
+      const seen = await mcp.call('screenshot_app', { app: f.app });
+      let tool = 'screenshot_app is not there for native apps in this build';
+      if (seen.images.length) {
+        const image = Buffer.from(seen.images[0].data, 'base64');
+        await fs.writeFile(path.join(OUT, 'screens', `${f.kind}-5-kit-styled-screenshot_app.png`), image);
+        const hex = pngPixel(image, 0.5, 0.75);
+        assert(near(hex, BLUE, 10), `screenshot_app shows ${hex} where the swatch is, not ${BLUE}`);
+        tool = `screenshot_app ${hex}`;
+      } else if (!/wait for Connected/i.test(seen.text)) throw new Error(`screenshot_app failed: ${seen.text}`);
       await mcp.ok('run_native_code', { app: f.app, code: 'return true;' }); // replaces the experiment, so its cleanup runs
       await until(async () => near(await swatch(f, '6-kit-removed'), before, 2), 15000, `The swatch did not go back to ${before}`);
-      return `${before} → ${styled} → back`;
+      return `${before} → ${styled} → back; ${tool}`;
     });
     await kitStep(`${kit || 'kit'}: press the button`, async () => {
       const label = async () => (await probe('uia', f.pid)).map((e) => e.name).find((n) => /^(Fixture label|Pressed \d+)$/.test(n || ''));

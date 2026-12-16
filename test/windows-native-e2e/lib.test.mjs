@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { AppWindow, FIXTURES, Mcp, REFUSALS, near, until } from './lib.mjs';
+import zlib from 'node:zlib';
+import { AppWindow, FIXTURES, Mcp, REFUSALS, near, pngPixel, until } from './lib.mjs';
 import { slug } from '../../desktop/host/apps.mjs';
 
 const serve = (handler) => new Promise((resolve) => { const server = http.createServer(handler).listen(0, '127.0.0.1', () => resolve(server)); });
@@ -67,4 +68,30 @@ test('near and until', async () => {
   let n = 0;
   assert.equal(await until(() => ++n === 3 && 'done', 5000, 'x'), 'done');
   await assert.rejects(until(() => { throw new Error('boom'); }, 600, 'It never worked'), /It never worked \(after 0.6 s: boom\)/);
+});
+
+test('pngPixel reads a colour out of an RGB or RGBA PNG with every row filter', () => {
+  const crc = (buf) => { let c = ~0; for (const b of buf) { c ^= b; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1)); } return ~c >>> 0; };
+  const chunk = (kind, data) => { const head = Buffer.alloc(8); head.writeUInt32BE(data.length); head.write(kind, 4, 'latin1'); const tail = Buffer.alloc(4); tail.writeUInt32BE(crc(Buffer.concat([head.subarray(4), data]))); return Buffer.concat([head, data, tail]); };
+  for (const bpp of [3, 4]) {
+    const width = 8, height = 8, color = (x, y) => (y >= 4 ? [0x1e, 0x3a, 0x5f] : [x * 30, y * 20, 200]);
+    const rows = [];
+    let previous = Buffer.alloc(width * bpp);
+    for (let y = 0; y < height; y++) {
+      const plain = Buffer.alloc(width * bpp);
+      for (let x = 0; x < width; x++) { plain.set(color(x, y), x * bpp); if (bpp === 4) plain[x * bpp + 3] = 255; }
+      const filter = y % 5, line = Buffer.alloc(plain.length);
+      for (let i = 0; i < plain.length; i++) {
+        const a = i >= bpp ? plain[i - bpp] : 0, b = previous[i], c = i >= bpp ? previous[i - bpp] : 0, p = a + b - c;
+        const paeth = Math.abs(p - a) <= Math.abs(p - b) && Math.abs(p - a) <= Math.abs(p - c) ? a : Math.abs(p - b) <= Math.abs(p - c) ? b : c;
+        line[i] = (plain[i] - [0, a, b, (a + b) >> 1, paeth][filter]) & 0xff;
+      }
+      rows.push(Buffer.from([filter]), line);
+      previous = plain;
+    }
+    const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(width); ihdr.writeUInt32BE(height, 4); ihdr[8] = 8; ihdr[9] = bpp === 4 ? 6 : 2;
+    const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(Buffer.concat(rows))), chunk('IEND', Buffer.alloc(0))]);
+    assert.equal(pngPixel(png, 0.5, 0.75), '#1E3A5F');
+    assert.equal(pngPixel(png, 0.25, 0.25), '#3C28C8'); // x 2, y 2
+  }
 });
