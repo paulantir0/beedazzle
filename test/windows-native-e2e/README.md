@@ -75,6 +75,16 @@ fixture's test.
 
 ## Running it
 
+In CI it runs on every push to a `windows-native*` branch. To test branches together before they are
+merged, start it by hand with the others merged in (only in that run; nothing is pushed):
+
+```sh
+gh workflow run windows-native.yml --ref windows-native-testrig -f merge="windows-native-engine windows-native-kits"
+```
+
+On a real Windows 11 desktop with Defender on: `bash ops/windows-test-vm/run-e2e.sh --run <that run's id>`
+(ops/windows-test-vm/README.md). By hand on any Windows:
+
 ```powershell
 $env:BEEDAZZLE_WINDOWS_NATIVE_E2E = '1'
 $env:BEEDAZZLE_E2E_APP = 'C:\path\to\BeeDazzle'        # the unzipped build, with BeeDazzle.exe

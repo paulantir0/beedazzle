@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Runs test/windows-native-e2e inside "BeeDazzle Win Test" on a real Windows 11 desktop, with
 # Defender on, then powers the VM off. It takes the bundle and the fixtures from a CI run of
-# .github/workflows/windows-native.yml (the newest finished one on this branch by default), or
-# from local files.
+# .github/workflows/windows-native.yml (the newest finished one on this branch by default; pass
+# --run <id> for a hand-started run that merged the engine and kits in), or from local files.
 #   bash ops/windows-test-vm/run-e2e.sh [--run <run id>] [--bundle <BeeDazzle-windows-x64.zip> --targets <folder>]
 #                                       [--only win32,wpf] [--keep-running]
 # Results (output.log, screenshots, results.json) land in ops/windows-test-vm/.state/results/<job>.
