@@ -1,0 +1,476 @@
+// The Windows native engine without Windows: program files read by pe.mjs (small PEs built here),
+// framework detection and refusals (policy.mjs), discovery (inspect.mjs) over a fake file system
+// and a fake probe.ps1, the Windows adapter's native fields, and RuntimeInjection, InstalledApps and
+// the request context with a fake Frida provider. test/windows-native-engine-frida.test.mjs runs the
+// real bundled Frida; the test rig's CI runs it all on Windows.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { readFileSync } from 'node:fs';
+import { readPe } from '../desktop/windows-native/engine/pe.mjs';
+import { frameworkOf, refusal, antiCheatIn, elevatedOf, ANTI_CHEAT_SERVICES } from '../desktop/windows-native/engine/policy.mjs';
+import { createInspector } from '../desktop/windows-native/engine/inspect.mjs';
+import { pickMain, createAdapter } from '../desktop/host/windows.mjs';
+import { RuntimeInjection, INJECTION_TOOLS } from '../desktop/injection.mjs';
+import { InstalledApps } from '../desktop/installed.mjs';
+import { SharedEngines } from '../desktop/engines.mjs';
+import { pinnedGenericTools, PINNED_TOOLS } from '../desktop/connected.mjs';
+import { nativeRequestContext } from '../desktop/native-policy.mjs';
+
+const win = path.win32;
+
+// ---- a minimal Windows program -----------------------------------------------------------------
+
+function resources(base, { manifest = null, rcdata = [] }) {
+  const chunks = []; let size = 0;
+  const alloc = n => { const c = { off: size, buf: Buffer.alloc(n) }; size += Math.ceil(n / 4) * 4; chunks.push(c); return c; };
+  const types = [...(rcdata.length ? [{ id: 10, items: rcdata.map(name => ({ name, data: Buffer.from('x') })) }] : []), ...(manifest ? [{ id: 24, items: [{ id: 1, data: Buffer.from(manifest) }] }] : [])];
+  const root = alloc(16 + 8 * types.length); root.buf.writeUInt16LE(types.length, 14);
+  types.forEach((type, t) => {
+    const dir = alloc(16 + 8 * type.items.length);
+    dir.buf.writeUInt16LE(type.items.filter(i => i.name).length, 12); dir.buf.writeUInt16LE(type.items.filter(i => !i.name).length, 14);
+    root.buf.writeUInt32LE(type.id, 16 + t * 8); root.buf.writeUInt32LE((0x80000000 | dir.off) >>> 0, 20 + t * 8);
+    type.items.forEach((item, i) => {
+      const lang = alloc(24), entry = alloc(16), data = alloc(item.data.length);
+      item.data.copy(data.buf);
+      let id = item.id;
+      if (item.name) { const s = alloc(2 + item.name.length * 2); s.buf.writeUInt16LE(item.name.length, 0); s.buf.write(item.name, 2, 'utf16le'); id = (0x80000000 | s.off) >>> 0; }
+      dir.buf.writeUInt32LE(id, 16 + i * 8); dir.buf.writeUInt32LE((0x80000000 | lang.off) >>> 0, 20 + i * 8);
+      lang.buf.writeUInt16LE(1, 14); lang.buf.writeUInt32LE(1033, 16); lang.buf.writeUInt32LE(entry.off, 20);
+      entry.buf.writeUInt32LE(base + data.off, 0); entry.buf.writeUInt32LE(item.data.length, 4);
+    });
+  });
+  const out = Buffer.alloc(size); for (const c of chunks) c.buf.copy(out, c.off); return out;
+}
+// PE32+ (PE32 for x86) with one section at RVA 0x1000 holding every table.
+function makePe({ machine = 0x8664, imports = [], delay = [], references = null, manifest = null, rcdata = [], dll = false } = {}) {
+  const plus = machine !== 0x14c, RVA = 0x1000, RAW = 0x400, base = plus ? 0x140000000 : 0x400000;
+  const section = Buffer.alloc(0x4000); let at = 0;
+  const put = (buf, align = 4) => { at = Math.ceil(at / align) * align; buf.copy(section, at); const rva = RVA + at; at += buf.length; return rva; };
+  const cstr = s => Buffer.from(s + '\0', 'latin1');
+  const names = imports.map(n => put(cstr(n), 2));
+  const idesc = Buffer.alloc(20 * (imports.length + 1)); names.forEach((rva, i) => idesc.writeUInt32LE(rva, i * 20 + 12));
+  const importRva = imports.length ? put(idesc) : 0;
+  const dnames = delay.map(n => put(cstr(n), 2));
+  const ddesc = Buffer.alloc(32 * (delay.length + 1)); dnames.forEach((rva, i) => { ddesc.writeUInt32LE(1, i * 32); ddesc.writeUInt32LE(rva, i * 32 + 4); });
+  const delayRva = delay.length ? put(ddesc) : 0;
+  let clrRva = 0;
+  if (references) {
+    const meta = Buffer.concat([Buffer.from('BSJB'), Buffer.alloc(12), ...references.map(cstr)]), metaRva = put(meta);
+    const clr = Buffer.alloc(72); clr.writeUInt32LE(72, 0); clr.writeUInt32LE(metaRva, 8); clr.writeUInt32LE(meta.length, 12); clrRva = put(clr);
+  }
+  let resRva = 0, resSize = 0;
+  if (manifest || rcdata.length) { at = Math.ceil(at / 4) * 4; const tree = resources(RVA + at, { manifest, rcdata }); resRva = put(tree); resSize = tree.length; }
+  const optional = plus ? 240 : 224, file = Buffer.alloc(RAW + section.length), pe = 0x80, opt = pe + 24, dirs = opt + (plus ? 112 : 96);
+  file.write('MZ', 0); file.writeUInt32LE(pe, 0x3c); file.writeUInt32LE(0x4550, pe);
+  file.writeUInt16LE(machine, pe + 4); file.writeUInt16LE(1, pe + 6); file.writeUInt16LE(optional, pe + 20); file.writeUInt16LE(0x22 | (dll ? 0x2000 : 0), pe + 22);
+  file.writeUInt16LE(plus ? 0x20b : 0x10b, opt);
+  if (plus) file.writeBigUInt64LE(BigInt(base), opt + 24); else file.writeUInt32LE(base, opt + 28);
+  file.writeUInt32LE(16, dirs - 4);
+  const dir = (i, rva, size) => { file.writeUInt32LE(rva, dirs + i * 8); file.writeUInt32LE(size, dirs + i * 8 + 4); };
+  dir(1, importRva, idesc.length); dir(2, resRva, resSize); dir(13, delayRva, ddesc.length); dir(14, clrRva, clrRva ? 72 : 0);
+  const sec = opt + optional; file.write('.rdata', sec); file.writeUInt32LE(section.length, sec + 8); file.writeUInt32LE(RVA, sec + 12); file.writeUInt32LE(section.length, sec + 16); file.writeUInt32LE(RAW, sec + 20);
+  section.copy(file, RAW);
+  return file;
+}
+const reader = buf => async (offset, length) => buf.subarray(offset, offset + length);
+const MANIFEST = level => `<?xml version="1.0"?><assembly xmlns="urn:schemas-microsoft-com:asm.v1"><trustInfo><security><requestedPrivileges><requestedExecutionLevel level="${level}" uiAccess="false"/></requestedPrivileges></security></trustInfo></assembly>`;
+
+test('pe.mjs reads architecture, imports, delay imports, .NET references, the manifest level and RCDATA names', async () => {
+  const qt = await readPe(reader(makePe({ imports: ['Qt6Core.dll', 'Qt6Widgets.dll', 'KERNEL32.dll'], delay: ['dwmapi.dll'], manifest: MANIFEST('asInvoker') })));
+  assert.deepEqual([qt.arch, qt.dll, qt.imports, qt.delayImports, qt.clr, qt.level], ['x64', false, ['Qt6Core.dll', 'Qt6Widgets.dll', 'KERNEL32.dll'], ['dwmapi.dll'], false, 'asInvoker']);
+  const net = await readPe(reader(makePe({ machine: 0x14c, imports: ['mscoree.dll'], references: ['mscorlib', 'PresentationFramework', 'WindowsBase'] })));
+  assert.deepEqual([net.arch, net.clr, net.references], ['x86', true, ['PresentationFramework']]);
+  const delphi = await readPe(reader(makePe({ imports: ['user32.dll'], rcdata: ['DVCLAL', 'PACKAGEINFO'], manifest: MANIFEST('requireAdministrator') })));
+  assert.deepEqual([delphi.rcdata, delphi.level], [['DVCLAL', 'PACKAGEINFO'], 'requireAdministrator']);
+  assert.equal((await readPe(reader(makePe({ machine: 0xaa64, dll: true })))).arch, 'arm64');
+  await assert.rejects(readPe(reader(Buffer.from('not a program at all, just text that is long enough to have a header'))), /Not a Windows program/);
+  // A damaged table never reads outside the file or loops: names that are not DLL names are dropped.
+  const broken = makePe({ imports: ['good.dll', 'bad name\u0001.dll'] });
+  assert.deepEqual((await readPe(reader(broken))).imports, ['good.dll']);
+});
+
+// ---- policy ------------------------------------------------------------------------------------
+
+test('frameworkOf names the UI framework from modules, .NET references, resources and the program name', () => {
+  const f = (names, extra = {}) => frameworkOf({ names, ...extra }).framework;
+  assert.equal(f(['KERNEL32.dll', 'USER32.dll', 'COMCTL32.dll']), 'win32');
+  assert.equal(f(['Qt5Core.dll', 'Qt5Widgets.dll']), 'qt5');
+  assert.equal(f(['Qt6Core.dll', 'Qt6Gui.dll']), 'qt6');
+  assert.equal(f(['mscoree.dll'], { references: ['PresentationFramework'] }), 'wpf');
+  assert.equal(f(['PresentationFramework.ni.dll', 'clr.dll']), 'wpf');
+  assert.equal(f(['mscoree.dll'], { references: ['System.Windows.Forms'] }), 'winforms');
+  assert.equal(f(['Microsoft.UI.Xaml.dll']), 'xaml');
+  assert.equal(f(['Windows.UI.Xaml.dll']), 'xaml');
+  assert.equal(f(['jvm.dll']), 'java');
+  assert.equal(f([], { exe: 'C:\\Program Files\\Java\\bin\\javaw.exe' }), 'java');
+  assert.equal(f(['flutter_windows.dll']), 'flutter');
+  assert.equal(f(['user32.dll'], { rcdata: ['DVCLAL'] }), 'vcl');
+  assert.equal(f(['wxmsw32u_core_vc_x64_custom.dll']), 'wx');
+  assert.equal(f(['libgtk-3-0.dll']), 'gtk');
+  assert.equal(f(['UnityPlayer.dll']), 'game');
+  assert.equal(f([], { exe: 'C:\\Games\\Example\\Binaries\\Win64\\Example-Win64-Shipping.exe' }), 'game');
+  assert.equal(frameworkOf({ names: ['QT6CORE.DLL'] }).evidence, 'qt6core.dll');
+});
+
+const SELF = { user: 'S-1-5-21-1-2-3-1001', integrity: 0x2000, elevated: false, session: 1 };
+const TARGET = { pid: 4242, user: SELF.user, integrity: 0x2000, elevated: false, session: 1, protected: false, modules: ['app.exe', 'USER32.dll'] };
+const decide = ({ app = {}, target = {}, self = {}, seen = {}, services } = {}) => refusal({
+  app: { name: 'Example', exe: 'C:\\Program Files\\Example\\example.exe', arch: 'x64', framework: 'win32', ...app },
+  place: { systemRoot: 'C:\\Windows', bundleDir: 'C:\\Users\\Example User\\AppData\\Local\\Programs\\BeeDazzle' },
+  seen, probe: { self: { ...SELF, ...self }, target: { ...TARGET, ...target }, services: services || [] } });
+
+test('refusals: parts of Windows, BeeDazzle, browsers, security software, anti-cheat, ARM, protected, other accounts and services', () => {
+  assert.equal(decide(), null);
+  const is = (result, code, words) => { assert.equal(result?.code, code, JSON.stringify(result)); if (words) assert.match(result.message, words); };
+  is(decide({ app: { name: 'winlogon', exe: 'C:\\Windows\\System32\\winlogon.exe' } }), 'system', /part of Windows/);
+  is(decide({ app: { name: 'Service Host', exe: 'C:\\Windows\\System32\\svchost.exe' } }), 'system', /part of Windows/);
+  is(decide({ app: { exe: 'C:\\Windows\\explorer.exe' } }), 'system', /part of Windows/);
+  is(decide({ app: { exe: 'C:\\Users\\Example User\\AppData\\Local\\Programs\\BeeDazzle\\BeeDazzle.exe' } }), 'self');
+  is(decide({ app: { name: 'Firefox', exe: 'C:\\Program Files\\Mozilla Firefox\\firefox.exe' } }), 'browser', /extension in Chrome/);
+  is(decide({ app: { name: 'Opera', exe: 'C:\\Users\\Example User\\AppData\\Local\\Programs\\Opera\\launcher.exe' } }), 'browser');
+  assert.equal(decide({ app: { exe: 'C:\\Program Files\\Example Game\\launcher.exe' } }), null, 'a launcher.exe that is not a browser');
+  is(decide({ app: { exe: 'C:\\Program Files\\Windows Defender\\MsMpEng.exe' } }), 'security');
+  is(decide({ seen: { names: ['EasyAntiCheat_x64.dll'] } }), 'anti_cheat', /anti-cheat \(EasyAntiCheat\)/);
+  is(decide({ seen: { files: ['BattlEye'] } }), 'anti_cheat', /BattlEye/);
+  is(decide({ seen: { files: ['vgk.sys'] } }), 'anti_cheat', /Vanguard/);
+  is(decide({ app: { framework: 'game' }, services: ['vgk'] }), 'anti_cheat', /anti-cheat \(vgk\) is running/);
+  assert.equal(decide({ app: { framework: 'qt6' }, services: ['vgk'] }), null, 'anti-cheat services only matter for games');
+  is(decide({ app: { arch: 'arm64' } }), 'architecture', /ARM64/);
+  is(decide({ target: { protected: true } }), 'protected');
+  is(decide({ target: { user: 'S-1-5-18' } }), 'system', /system process/);
+  is(decide({ target: { user: 'S-1-5-21-1-2-3-1002' } }), 'other_user', /another Windows account/);
+  is(decide({ target: { session: 0 } }), 'service', /background service/);
+  assert.equal(antiCheatIn(['C:\\Games\\X\\EasyAntiCheat\\EasyAntiCheat_EOS_Setup.exe'])?.label, 'EasyAntiCheat');
+  assert.equal(antiCheatIn(['Qt6Core.dll', 'beacon.dll', 'user32.dll']), null);
+  assert.match('EasyAntiCheat_EOS', new RegExp(ANTI_CHEAT_SERVICES));
+  assert.doesNotMatch('EasyAntiCheatHelperX', new RegExp(ANTI_CHEAT_SERVICES));
+});
+
+test('elevation compares integrity levels, not membership of Administrators', () => {
+  const is = (result, code) => assert.equal(result?.code ?? null, code, JSON.stringify(result));
+  // The test rig's runner: BeeDazzle with a restricted medium token, the fixture with the full token.
+  const above = decide({ target: { integrity: 0x3000, elevated: true } });
+  is(above, 'elevated'); assert.match(above.message, /running as administrator/);
+  is(decide({ self: { integrity: 0x3000, elevated: true }, target: { integrity: 0x3000, elevated: true } }), null);
+  is(decide({ self: { integrity: 0x3000, elevated: true }, target: { integrity: 0x2000 } }), null);
+  // The probe without Add-Type: no integrity, but reading modules was denied (5) for our own process.
+  is(decide({ self: { integrity: 0x2000 }, target: { integrity: undefined, elevated: undefined, modules: undefined, modulesError: 5 } }), 'elevated');
+  is(decide({ self: { integrity: 0x2000 }, target: { integrity: undefined, elevated: undefined, modules: undefined, modulesError: 299 } }), null);
+  // Not running: a manifest that demands administrator rights.
+  const closed = refusal({ app: { name: 'Example', exe: 'C:\\Program Files\\Example\\example.exe', arch: 'x64', level: 'requireAdministrator' }, place: {}, seen: {}, probe: { self: SELF } });
+  is(closed, 'elevated'); assert.match(closed.message, /always runs as administrator/);
+  is(refusal({ app: { exe: 'C:\\x\\a.exe', arch: 'x64', level: 'requireAdministrator' }, probe: { self: { ...SELF, integrity: 0x3000 } } }), null);
+  assert.equal(elevatedOf({ self: SELF, target: { integrity: 0x3000 } }), true);
+  assert.equal(elevatedOf({ self: SELF, target: { integrity: 0x2000 } }), false);
+  assert.equal(elevatedOf({ self: SELF, target: {} }), null);
+});
+
+// ---- discovery ---------------------------------------------------------------------------------
+
+// An in-memory file system with case-insensitive Windows paths that can also open files.
+function fakeFs(files = {}) {
+  const entries = new Map(Object.entries(files).map(([p, data]) => [win.resolve(p).toLowerCase(), { name: win.resolve(p), data: Buffer.isBuffer(data) ? data : Buffer.from(data) }]));
+  const enoent = p => Object.assign(new Error('ENOENT ' + p), { code: 'ENOENT' });
+  const isDir = p => [...entries.keys()].some(k => k.startsWith(win.resolve(p).toLowerCase() + '\\'));
+  return {
+    entries,
+    async stat(p) { const e = entries.get(win.resolve(p).toLowerCase()); if (e) return { size: e.data.length, mtimeMs: 1, isFile: () => true, isDirectory: () => false }; if (isDir(p)) return { isFile: () => false, isDirectory: () => true }; throw enoent(p); },
+    async readdir(p) { if (!isDir(p)) throw enoent(p); const out = new Set(); const root = win.resolve(p).toLowerCase() + '\\'; for (const [k, e] of entries) if (k.startsWith(root)) out.add(e.name.slice(root.length).split('\\')[0]); return [...out]; },
+    async readFile(p) { const e = entries.get(win.resolve(p).toLowerCase()); if (!e) throw enoent(p); return e.data; },
+    async open(p) { const e = entries.get(win.resolve(p).toLowerCase()); if (!e) throw enoent(p); return { async read(buf, off, len, pos) { const n = e.data.copy(buf, off, pos, pos + len); return { bytesRead: n }; }, async close() {} }; },
+  };
+}
+const FRIDA = 'C:\\BeeDazzle\\frida';
+const BINDING = FRIDA + '\\node_modules\\frida\\build\\frida_binding.node';
+const probeScript = readFileSync(new URL('../desktop/windows-native/engine/probe.ps1', import.meta.url), 'utf8');
+
+test('probe.ps1 only queries and reads, in Windows PowerShell 5.1 syntax', () => {
+  assert.match(probeScript, /QueryLimited = 0x1000, QueryInformation = 0x0400, VmRead = 0x0010, TokenQuery = 0x0008/);
+  for (const forbidden of [/VirtualAlloc|WriteProcessMemory|CreateRemoteThread|OpenThread|DebugActiveProcess|SeDebugPrivilege|AdjustTokenPrivileges/, /PROCESS_ALL_ACCESS|0x1F0FFF/i, /Stop-Process|taskkill|Invoke-Expression|iex\b|DownloadString|Start-Process/i]) assert.doesNotMatch(probeScript, forbidden);
+  assert.doesNotMatch(probeScript, /\?\?|\?\.|\$\{[^}]*\?\}/, 'no PowerShell 7 operators');
+  assert.match(probeScript, /ConvertTo-Json -Compress -Depth 4/);
+  // It travels as -EncodedCommand: the whole command line must stay under Windows' 32,767 characters.
+  assert.ok(Buffer.from(probeScript, 'utf16le').toString('base64').length < 30000);
+});
+
+test('inspect.mjs: framework from the program, its folder and the running modules; one probe per process; no engine, no native', async () => {
+  const exe = 'C:\\Program Files\\Example Qt\\example.exe';
+  const fs = fakeFs({ [exe]: makePe({ imports: ['Qt6Core.dll', 'Qt6Widgets.dll', 'KERNEL32.dll'] }), 'C:\\Program Files\\Example Qt\\Qt6Core.dll': 'MZ', [BINDING]: 'MZ' });
+  const probes = [];
+  const ps = async (script, env) => { probes.push(env); return JSON.stringify({ method: 'full', self: SELF, target: env.BEEDAZZLE_PID ? { ...TARGET, pid: Number(env.BEEDAZZLE_PID), modules: ['example.exe', 'Qt6Core.dll', 'Qt6Widgets.dll', 'qwindows.dll'] } : null, services: [] }); };
+  const kits = { kitsFor: names => names.some(n => /^qt6/i.test(n)) ? ['qt', 'win32'] : ['win32'] };
+  const inspector = createInspector({ fs, ps, readScript: () => probeScript, fridaDir: FRIDA, kits: async () => kits, systemRoot: 'C:\\Windows', bundleDir: 'C:\\BeeDazzle' });
+  const closed = await inspector.describe({ name: 'Example', exe, pid: 0, startedAt: 0 });
+  assert.deepEqual([closed.runtime, closed.framework, closed.arch, closed.elevated, closed.kits, closed.native.available, closed.native.modules], ['native', 'qt6', 'x64', false, ['qt', 'win32'], true, 'program']);
+  assert.equal(probes.length, 1); assert.equal(probes[0].BEEDAZZLE_PID, undefined);
+  const running = await inspector.describe({ name: 'Example', exe, pid: 4242, startedAt: 1000 });
+  assert.deepEqual([running.framework, running.elevated, running.native.modules], ['qt6', false, 'process']);
+  assert.equal(probes.at(-1).BEEDAZZLE_PID, '4242'); assert.equal(probes.at(-1).BEEDAZZLE_ANTICHEAT, ANTI_CHEAT_SERVICES);
+  await inspector.describe({ name: 'Example', exe, pid: 4242, startedAt: 1000 });
+  assert.equal(probes.length, 2, 'the same process is probed once');
+  fs.entries.delete(BINDING.toLowerCase());
+  const none = await inspector.describe({ name: 'Example', exe, pid: 0, startedAt: 0 });
+  assert.equal(none.native.available, false); assert.match(none.native.reason, /no native engine/);
+});
+
+test('inspect.mjs: anti-cheat beside or above the game, elevated targets and unconfirmed processes are refused', async () => {
+  const game = 'C:\\Games\\Example Game\\Game\\Binaries\\Win64\\Example-Win64-Shipping.exe';
+  const exe = 'C:\\Program Files\\Example Tool\\tool.exe';
+  const fs = fakeFs({ [game]: makePe({ imports: ['d3d12.dll'] }), 'C:\\Games\\Example Game\\EasyAntiCheat\\Settings.json': '{}', [exe]: makePe({ imports: ['user32.dll'] }), [BINDING]: 'MZ' });
+  let target = { ...TARGET };
+  const ps = async () => JSON.stringify({ self: SELF, target, services: [] });
+  const inspector = createInspector({ fs, ps, readScript: () => probeScript, fridaDir: FRIDA, kits: async () => null });
+  const cheat = await inspector.describe({ name: 'Example Game', exe: game, pid: 0, startedAt: 0 });
+  assert.equal(cheat.framework, 'game'); assert.equal(cheat.native.refusal.code, 'anti_cheat');
+  target = { ...TARGET, pid: 5, integrity: 0x3000, elevated: true, path: exe };
+  const elevated = await inspector.describe({ name: 'Example Tool', exe, pid: 5, startedAt: 1, unverified: true });
+  assert.equal(elevated.native.refusal.code, 'elevated'); assert.equal(elevated.elevated, true); assert.match(elevated.native.refusal.message, /administrator/);
+  target = { ...TARGET, pid: 6, path: 'C:\\Other\\tool.exe' };
+  const other = await inspector.describe({ name: 'Example Tool', exe, pid: 6, startedAt: 1, unverified: true });
+  assert.equal(other.native.refusal.code, 'identity');
+});
+
+test('the Windows adapter: a native app’s process is found without a command line, listed with its framework and described in metadata', async () => {
+  const root = 'C:\\Program Files\\Example';
+  const rows = [{ ProcessId: 10, ParentProcessId: 1, ExecutablePath: null, CommandLine: null, CreationDate: 5 }, { ProcessId: 11, ParentProcessId: 1, ExecutablePath: null, CommandLine: null, CreationDate: 3 }];
+  assert.equal(pickMain(rows, root), null, 'an Electron app needs a command line');
+  assert.deepEqual(pickMain(rows, root, 0, { native: true }), { ...rows[1], unverified: true });
+  const mine = { ProcessId: 12, ParentProcessId: 1, ExecutablePath: root + '\\example.exe', CommandLine: null, CreationDate: 9 };
+  assert.equal(pickMain([...rows, mine], root, 0, { native: true }).ProcessId, 12);
+
+  // listApps and metadata with the scan and the inspector faked.
+  const exe = root + '\\example.exe', USER_MENU = 'C:\\Users\\Example User\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs';
+  const fs = fakeFs({ [exe]: 'MZ', [root + '\\other.exe']: 'MZ', 'C:\\Program Files\\Mozilla Firefox\\firefox.exe': 'MZ' });
+  const shortcuts = [{ Link: USER_MENU + '\\Example.lnk', Name: 'Example', Target: exe, Arguments: '', WorkingDirectory: '', Icon: '' }, { Link: USER_MENU + '\\Firefox.lnk', Name: 'Firefox', Target: 'C:\\Program Files\\Mozilla Firefox\\firefox.exe', Arguments: '', WorkingDirectory: '', Icon: '' }];
+  const run = async (file, args, opts) => {
+    if (/tasklist/i.test(file)) return { stdout: args.includes('/FI') ? '"example.exe","4242","Console","1","10 K"\r\n' : '"example.exe","4242","Console","1","10 K"\r\n' };
+    if (/powershell/i.test(file)) {
+      if (opts.env.BEEDAZZLE_FOLDERS) return { stdout: JSON.stringify(shortcuts) };
+      if (opts.env.BEEDAZZLE_IMAGE) return { stdout: JSON.stringify([{ ProcessId: 4242, ParentProcessId: 1, ExecutablePath: exe, CommandLine: `"${exe}"`, CreationDate: 1000 }]) };
+      if (opts.env.BEEDAZZLE_EXE) return { stdout: '1.2.3\r\n' };
+    }
+    throw new Error('unexpected ' + file);
+  };
+  const described = [];
+  const inspector = {
+    available: async () => true,
+    describe: async (app, options) => { described.push({ app, options }); return /firefox/i.test(app.exe) ? { runtime: 'native', framework: 'win32', native: { available: false, refusal: { code: 'browser', message: 'Firefox is a web browser.' } } } : { runtime: 'native', framework: 'qt6', arch: 'x64', elevated: false, kits: ['qt'], native: { available: true, note: 'Qt app · changed while it runs' } }; },
+  };
+  const adapter = createAdapter({ env: { USERPROFILE: 'C:\\Users\\Example User', APPDATA: 'C:\\Users\\Example User\\AppData\\Roaming', LOCALAPPDATA: 'C:\\Users\\Example User\\AppData\\Local', SystemRoot: 'C:\\Windows', ProgramData: 'C:\\ProgramData' },
+    home: 'C:\\Users\\Example User', fs, run, readScript: () => '', inspector, scriptDir: 'C:\\BeeDazzle\\desktop\\host' });
+  const apps = await adapter.listApps();
+  assert.deepEqual(apps.map(a => [a.id, a.engine, a.native]), [['app:example', null, { framework: 'qt6', arch: 'x64', note: 'Qt app · changed while it runs' }], ['app:firefox', null, { refused: 'Firefox is a web browser.' }]]);
+  const meta = await adapter.metadata('app:example', { fresh: true });
+  assert.deepEqual([meta.runtime, meta.engine, meta.pid, meta.startedAt, meta.framework, meta.kits, meta.native.available], ['native', null, 4242, 1000, 'qt6', ['qt'], true]);
+  assert.deepEqual(described.at(-1), { app: { name: 'Example', exe, pid: 4242, startedAt: 1000, unverified: false }, options: { fresh: true } });
+  await assert.rejects(adapter.launch({ app: 'app:example', port: 9555 }), /isn’t built on Electron or Chromium/);
+});
+
+// ---- the engine with a fake Frida ----------------------------------------------------------------
+
+// What host/windows.mjs reports for a running engine-less app, and a fake bundled provider whose
+// helper answers like frida-host.mjs.
+const META = { bundleID: 'app:example', name: 'Example', path: 'C:\\Program Files\\Example', executable: 'C:\\Program Files\\Example\\example.exe', version: '1.0', build: '1.0', runtime: 'native', engine: null,
+  pid: 4242, startedAt: 1000, framework: 'qt6', arch: 'x64', elevated: false, kits: ['qt', 'win32'], native: { available: true, note: 'Qt app · changed while it runs' } };
+function fakeNative({ status = {}, modules = [{ name: 'example.exe' }, { name: 'Qt6Core.dll' }], fail = {} } = {}) {
+  const provider = { attached: [], closed: 0, applied: [], events: null };
+  provider.available = async () => ({ available: true, provider: 'bundled' });
+  provider.attach = async (meta, { onEvent }) => {
+    if (fail.attach) throw new Error('Native attachment failed: ' + fail.attach);
+    provider.events = onEvent; provider.attached.push(meta.pid);
+    const scripts = [];
+    const call = async (operation, value, id) => {
+      if (operation === 'modules') return modules;
+      if (operation === 'ready') return true;
+      if (operation === 'status') return { pid: meta.pid, inProcess: true, changes: scripts.map(s => s.id), kits: ['qt'] };
+      if (operation === 'reset') { scripts.length = 0; return { reset: true }; }
+      if (operation === 'apply') { if (fail.apply?.(id)) throw new Error('apply failed: ' + id); const i = scripts.findIndex(s => s.id === id); if (i >= 0) scripts.splice(i, 1); scripts.push({ id, value }); provider.applied.push(id); return { id, pid: meta.pid, inProcess: true, result: 1 }; }
+      throw new Error('unexpected ' + operation);
+    };
+    return { call, close: () => { provider.closed++; }, status: { pid: meta.pid, runtime: 'native', inProcess: true, architecture: 'x64', executable: meta.executable, startedAt: meta.startedAt + 300, kits: ['qt'], ...status }, provider: 'bundled' };
+  };
+  return provider;
+}
+function engine({ meta = META, native = fakeNative(), state = { installed: { 'app:example': { enabled: true, native: true, name: 'Example' } } }, now } = {}) {
+  let current = { ...meta };
+  const notes = [];
+  let clock = 50000;
+  const runtime = new RuntimeInjection({ state, persist: async () => {}, host: async () => current, dataDir: '/tmp', native, notify: (app, text) => notes.push(text), now: now || (() => clock) });
+  return { runtime, native, state, notes, set: m => { current = { ...current, ...m }; }, tick: ms => { clock += ms; }, call: async (name, args = {}) => JSON.parse((await runtime.invoke(name, { app: 'app:example', ...args })).content) };
+}
+
+test('attach checks the process from inside: program file, start time and anti-cheat modules, before anything is applied', async () => {
+  for (const [native, message] of [
+    [fakeNative({ status: { executable: 'C:\\Other\\example.exe' } }), /not Example\. Nothing was changed/],
+    [fakeNative({ status: { startedAt: 99999 } }), /restarted while BeeDazzle was connecting/],
+    [fakeNative({ modules: [{ name: 'example.exe' }, { name: 'BEClient_x64.dll' }] }), /anti-cheat \(BattlEye\)/],
+    [fakeNative({ fail: { attach: "Unable to access process with pid 4242 due to the current user's privileges" } }), /running as administrator or is protected/],
+  ]) {
+    const e = engine({ native });
+    try {
+      e.state.runtimeMods = { 'app:example': { version: 1, mods: [{ id: 'dark', name: 'Dark', code: 'return 1;' }], history: [] } };
+      await assert.rejects(e.call('attach_runtime'), message);
+      assert.deepEqual(native.applied, []); assert.equal(e.runtime.sessions.size, 0);
+    } finally { await e.runtime.close(); }
+  }
+  const e = engine();
+  try {
+    const attached = await e.call('attach_runtime');
+    assert.deepEqual([attached.pid, attached.inProcess, attached.verified, attached.framework, attached.kits, attached.reapplied], [4242, true, true, 'qt6', ['qt'], 0]);
+    e.set({ native: { available: true }, pid: 0, startedAt: 0 });
+    e.runtime.sessions.clear();
+    await assert.rejects(e.call('attach_runtime'), /Open Example first: BeeDazzle changes it while it runs/);
+  } finally { await e.runtime.close(); }
+});
+
+test('refused and unavailable apps say why in discover, enable and attach', async () => {
+  const refused = { ...META, native: { available: false, note: 'x', refusal: { code: 'elevated', message: 'Example is running as administrator. BeeDazzle doesn’t run as administrator, so it can’t change it.' } } };
+  const e = engine({ meta: refused });
+  try {
+    const caps = await e.runtime.capabilities(refused);
+    assert.deepEqual([caps.available, caps.code, caps.framework, caps.elevated], [false, 'elevated', 'qt6', false]);
+    await assert.rejects(e.runtime.enableApp('app:example', refused), /administrator/);
+    await assert.rejects(e.call('attach_runtime'), /administrator/);
+    assert.deepEqual(e.native.attached, []);
+    e.native.available = async () => ({ available: false, reason: 'This copy of BeeDazzle has no native engine.' });
+    await assert.rejects(e.runtime.enableApp('app:example', META), /no native engine/);
+  } finally { await e.runtime.close(); }
+});
+
+test('the watcher attaches when the app starts, reapplies its saved changes, and reports them in runtime_status', async () => {
+  const native = fakeNative({ fail: { apply: id => id === 'broken' } });
+  const e = engine({ native });
+  try {
+    e.state.runtimeMods = { 'app:example': { version: 2, mods: [{ id: 'dark', name: 'Dark', code: 'return 1;', savedAt: 7 }, { id: 'broken', name: 'Broken', code: 'return 2;' }], history: [[]] , identity: 'old version' } };
+    e.set({ pid: 0, startedAt: 0 });
+    assert.equal(e.runtime.watchApp('app:example', { pid: 0 }).status, 'closed');
+    e.set({ pid: 4242, startedAt: 1000 });
+    assert.equal(e.runtime.watchApp('app:example', { pid: 4242 }).status, 'connecting');
+    assert.equal(e.runtime.watchApp('app:example', { pid: 4242 }).status, 'connecting', 'one attach at a time');
+    await e.runtime.watch.get('app:example').attaching;
+    const ready = e.runtime.watchApp('app:example', { pid: 4242 });
+    assert.equal(ready.status, 'ready'); assert.match(ready.message, /“Broken” didn’t apply this time/);
+    assert.deepEqual(native.attached, [4242]);
+    assert.deepEqual(native.applied, ['dark']);
+    assert.equal(e.notes.length, 1); assert.match(e.notes[0], /“Broken” didn’t apply when Example started: apply failed: broken/);
+    const status = await e.call('runtime_status');
+    assert.deepEqual([status.session.pid, status.session.changes, status.watch.pid, status.watch.reapplied, status.watch.failed.map(f => f.id), status.kits, status.framework], [4242, ['dark'], 4242, 1, ['broken'], ['qt', 'win32'], 'qt6']);
+    assert.notEqual(e.state.runtimeMods['app:example'].identity, 'old version', 'an updated app keeps its changes');
+    assert.deepEqual(e.runtime.modsFor('app:example').map(m => [m.id, m.updatedAt]), [['dark', 7], ['broken', null]]);
+    // A failed attach is not retried for the same process.
+    const failing = engine({ native: fakeNative({ fail: { attach: 'Process not found' } }) });
+    try {
+      failing.runtime.watchApp('app:example', { pid: 4242 });
+      await failing.runtime.watch.get('app:example').attaching;
+      const blocked = failing.runtime.watchApp('app:example', { pid: 4242 });
+      assert.equal(blocked.status, 'blocked'); assert.match(blocked.message, /closed before BeeDazzle could connect/);
+      assert.equal(failing.native.attached.length, 0);
+    } finally { await failing.runtime.close(); }
+  } finally { await e.runtime.close(); }
+});
+
+test('the crash-loop guard turns the newest change off after an abnormal end soon after applying, and only then', async () => {
+  const scenario = async ({ exit, reason = 'process-terminated', after = 1000, experiment = false }) => {
+    const e = engine();
+    try {
+      await e.call('attach_runtime');
+      await e.call('save_runtime_mod', { id: 'one', name: 'One', code: 'return 1;', version: 0 });
+      await e.call('save_runtime_mod', { id: 'two', name: 'Two', code: 'return 2;', version: 1 });
+      if (experiment) { e.tick(10); await e.call('run_native_code', { code: 'return 3;' }); }
+      e.tick(after);
+      if (exit !== undefined) e.native.events({ event: 'exit', code: exit });
+      e.native.events({ event: 'detached', reason });
+      await e.runtime.tail;
+      return { mods: e.state.runtimeMods['app:example'].mods.map(m => m.id), notes: e.notes, sessions: e.runtime.sessions.size, status: (e.set({ pid: 0, startedAt: 0 }), await e.call('runtime_status')) };
+    } finally { await e.runtime.close(); }
+  };
+  const crashed = await scenario({});
+  assert.deepEqual(crashed.mods, ['one']); assert.equal(crashed.sessions, 0);
+  assert.deepEqual(crashed.notes, ['Example closed unexpectedly less than a minute after “Two” was applied, so BeeDazzle turned that change off. Undo brings it back.']);
+  assert.equal(crashed.status.watch.disabled, 'two');
+  assert.deepEqual((await scenario({ exit: 0xc0000005 })).mods, ['one'], 'an exception code is a crash');
+  assert.deepEqual((await scenario({ exit: 0 })).mods, ['one', 'two'], 'a normal exit');
+  assert.deepEqual((await scenario({ exit: 1 })).mods, ['one', 'two'], 'an ordinary error code');
+  assert.deepEqual((await scenario({ after: 61000 })).mods, ['one', 'two'], 'long after');
+  assert.deepEqual((await scenario({ reason: 'application-requested' })).mods, ['one', 'two'], 'BeeDazzle detached');
+  assert.deepEqual((await scenario({ experiment: true })).mods, ['one', 'two'], 'an unsaved experiment ran last');
+  assert.deepEqual((await scenario({})).notes.length, 1);
+});
+
+test('undo and restore work on a closed app: the saved set changes and comes back when it starts', async () => {
+  const e = engine();
+  try {
+    e.state.runtimeMods = { 'app:example': { version: 3, mods: [{ id: 'a', name: 'A', code: 'return 1;' }, { id: 'b', name: 'B', code: 'return 2;' }], history: [[{ id: 'a', name: 'A', code: 'return 1;' }]] } };
+    assert.deepEqual((await e.call('undo_runtime_mod')).mods.map(m => m.id), ['a']);
+    await assert.rejects(e.call('undo_runtime_mod'), /No runtime change to undo/);
+    assert.deepEqual((await e.runtime.clearMods('app:example')).mods, []);
+    assert.equal(e.state.runtimeMods['app:example'].version, 5);
+    assert.deepEqual((await e.call('undo_runtime_mod')).mods.map(m => m.id), ['a']);
+    assert.deepEqual(e.native.attached, []);
+  } finally { await e.runtime.close(); }
+});
+
+test('InstalledApps enables a native app without restarting it, follows it through the watcher and shows its saved changes', async () => {
+  const calls = [], emitted = [];
+  const state = { installed: {}, runtimeMods: { 'app:example': { version: 1, mods: [{ id: 'dark', name: 'Dark', code: 'return 1;', savedAt: 5 }], history: [] } } };
+  let pid = 0;
+  const host = async (name, input) => {
+    calls.push(name);
+    if (name === 'inventory') return { apps: input.apps.map(app => ({ app, installed: true, path: META.path, pid, name: 'Example' })) };
+    if (name === 'engine-discover') return { ...META, pid, startedAt: pid ? 1000 : 0 };
+    if (name === 'launch-installed') throw new Error('must not restart a native app');
+    return {};
+  };
+  const watched = [];
+  const native = { enableApp: async () => {}, disableApp: async app => { watched.push(['disable', app]); }, watchApp: (app, item) => { watched.push(['watch', item.pid]); return item.pid ? { status: 'ready', message: 'Connected. Your changes are applied while it runs.' } : { status: 'closed', message: 'Ready. Open Example normally.' }; },
+    modsFor: app => state.runtimeMods[app].mods.map(m => ({ id: m.id, name: m.name, description: '', enabled: true, updatedAt: m.savedAt })) };
+  const installed = new InstalledApps({ state, persist: async () => {}, host, runtime: '', patches: () => [], emit: (type, value) => emitted.push(value), platform: 'win32', native });
+  await installed.enable('app:example', { name: 'Example' });
+  assert.deepEqual(state.installed['app:example'], { enabled: true, native: true, name: 'Example' });
+  assert.ok(!calls.includes('launch-installed') && !calls.includes('keep-launcher'));
+  assert.deepEqual([installed.info['app:example'].status, installed.info['app:example'].changes, installed.info['app:example'].native, installed.info['app:example'].mods.map(m => m.id)], ['closed', 1, true, ['dark']]);
+  pid = 4242;
+  await installed.refresh();
+  assert.equal(installed.info['app:example'].status, 'ready');
+  assert.deepEqual(watched.filter(w => w[0] === 'watch').map(w => w[1]), [0, 4242]);
+  await installed.disable('app:example');
+  assert.deepEqual(watched.at(-1), ['disable', 'app:example']);
+  assert.deepEqual([state.installed['app:example'].enabled, installed.info['app:example'].status], [false, 'disabled']);
+  assert.ok(!calls.includes('forget-launcher'));
+  // A refusal at enable leaves the app off.
+  const refusing = new InstalledApps({ state: { installed: {} }, persist: async () => {}, host, runtime: '', patches: () => [], emit: () => {}, platform: 'win32', native: { ...native, enableApp: async () => { throw new Error('Example is running as administrator.'); } } });
+  await assert.rejects(refusing.enable('app:example'), /administrator/);
+  assert.equal(refusing.state.installed['app:example']?.enabled, undefined);
+});
+
+test('requests for a native app get its tools only, after attaching, with the kits for its framework', async () => {
+  const names = pinnedGenericTools('native').map(t => t.name).sort();
+  assert.deepEqual(names, ['attach_runtime', 'detach_runtime', 'discover_app', 'focus_app', 'inspect_runtime_module', 'list_attachments', 'list_runtime_modules', 'read_attachment', 'remove_runtime_mod', 'run_native_code', 'runtime_status', 'save_runtime_mod', 'undo_runtime_mod'].filter(n => PINNED_TOOLS.some(t => t.name === n)).sort());
+  assert.ok(!names.includes('save_mod') && !names.includes('run_runtime_code'));
+  assert.equal(pinnedGenericTools('electron'), PINNED_TOOLS);
+  assert.ok(pinnedGenericTools('native').every(t => !('app' in t.inputSchema.properties)));
+  let attachedWith;
+  const context = await nativeRequestContext({ kind: 'native', key: 'app:example' }, async () => META, async (app, runtime) => { attachedWith = [app, runtime]; return { pid: 4242, inProcess: true, reapplied: 2, kits: ['qt', 'win32'] }; });
+  assert.deepEqual(attachedWith, ['app:example', 'native']);
+  assert.deepEqual([context.runtime, context.framework, context.kits, context.attachment.reapplied], ['native', 'qt6', ['qt', 'win32'], 2]);
+  assert.match(context.instructions, /ctx\.kit\.<kit>/); assert.match(context.instructions, /Kits: qt, win32/);
+  await assert.rejects(nativeRequestContext({ kind: 'native', key: 'app:example' }, async () => META, async () => ({ pid: 1, inProcess: true })), /right process/);
+  assert.equal(await nativeRequestContext({ kind: 'native', key: 'app:chat' }, async () => ({ ...META, runtime: 'electron' }), async () => assert.fail('no attach for Electron')), null);
+  // Tool text tells the agent about Frida 17 and the kits, and no tool takes a pid.
+  assert.match(INJECTION_TOOLS.find(t => t.name === 'run_native_code').description, /Frida 17[\s\S]*ctx\.kit/);
+  assert.ok(INJECTION_TOOLS.every(t => !('pid' in t.inputSchema.properties)));
+});
+
+test('discover_app accepts a native Windows app and DOM tools say to use the runtime tools', async () => {
+  const state = { installed: { 'app:example': { enabled: true, native: true } } };
+  const injection = new RuntimeInjection({ state, persist: async () => {}, host: async () => META, dataDir: '/tmp', native: fakeNative() });
+  try {
+    const engines = new SharedEngines({ state, persist: async () => {}, host: async () => META, installed: { info: {} }, mods: {}, macApps: {}, injection, platform: 'win32' });
+    const found = JSON.parse((await engines.invoke('discover_app', { app: 'app:example' })).content);
+    assert.deepEqual([found.runtime, found.framework, found.engines.dom.available, found.engines.injection.available, found.engines.injection.kits], ['native', 'qt6', false, true, ['qt', 'win32']]);
+    await assert.rejects(engines.invoke('save_mod', { app: 'app:example', name: 'x', css: 'a{}' }), /no web frontend/);
+    const linux = new SharedEngines({ state, persist: async () => {}, host: async () => ({ ...META, framework: undefined }), installed: { info: {} }, mods: {}, macApps: {}, injection, platform: 'linux' });
+    await assert.rejects(linux.invoke('discover_app', { app: 'app:example' }), /Electron or CEF/);
+  } finally { await injection.close(); }
+});
