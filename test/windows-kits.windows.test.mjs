@@ -108,7 +108,12 @@ for (const [exe, title] of win32Fixtures) {
       await until('Pressed 1', async () => (await uia.find(child.pid, { text: 'Pressed 1' })).length);
       const toggled = await host.run('probe', `return ctx.kit.win32.act(${JSON.stringify(check.id)}, 'toggle');`);
       assert.equal(toggled.checked, true);
-      await until('the check box checked', async () => (await uia.find(child.pid, { text: 'Fixture check' }))[0]?.checked === true);
+      assert.equal(flatten(await host.run('probe', 'return ctx.kit.win32.tree();')).find(n => n.text === 'Fixture check').checked, true);
+      await until('the check box checked in UI Automation', async () => {
+        const seen = await uia.find(child.pid, { text: 'Fixture check' });
+        if (seen[0]?.checked !== true) throw new Error(JSON.stringify(seen));
+        return true;
+      });
       await host.run('probe', `return ctx.kit.win32.act(${JSON.stringify(edit.id)}, 'set-value', 'Typed by BeeDazzle');`);
       await until('the typed text', async () => (await uia.find(child.pid, { type: 'Edit' }))[0]?.text === 'Typed by BeeDazzle');
 

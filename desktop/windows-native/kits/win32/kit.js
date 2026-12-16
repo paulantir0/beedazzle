@@ -36,11 +36,16 @@
   // ---- reading ----------------------------------------------------------------------------------
   function describe(hwnd, top) {
     const control = top ? 0 : user32.GetDlgCtrlID(hwnd);
-    return {
+    const node = {
       id: hwnd.toString(), type: lib.className(hwnd), name: control ? String(control) : '',
       text: lib.clip(lib.storedText(hwnd)), bounds: lib.rect(hwnd),
       visible: user32.IsWindowVisible(hwnd) !== 0, enabled: user32.IsWindowEnabled(hwnd) !== 0, children: [],
     };
+    if (node.type === 'Button' && ['check', 'radio'].includes(buttonKind(hwnd))) {
+      const state = Memory.alloc(lib.P);
+      if (!user32.SendMessageTimeoutW(hwnd, 0xf0 /* BM_GETCHECK */, NULL, NULL, 2, 500, state).isNull()) node.checked = state.readPointer().toInt32() === 1;
+    }
+    return node;
   }
   function windowText(hwnd) {
     const buffer = Memory.alloc(2 * 1026);

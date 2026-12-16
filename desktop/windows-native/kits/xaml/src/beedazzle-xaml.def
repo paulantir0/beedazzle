@@ -1,0 +1,14 @@
+LIBRARY beedazzle-xaml
+EXPORTS
+  DllGetClassObject PRIVATE
+  DllCanUnloadNow PRIVATE
+  BdXamlStart
+  BdXamlState
+  BdXamlError
+  BdXamlTree
+  BdXamlGet
+  BdXamlSet
+  BdXamlRestore
+  BdXamlAddResource
+  BdXamlRemoveResource
+  BdXamlAct

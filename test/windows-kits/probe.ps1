@@ -15,7 +15,7 @@ public static class BeeProbe {
   [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
-  public static IntPtr Main(uint pid) {
+  public static IntPtr Biggest(uint pid) {
     IntPtr best = IntPtr.Zero; long area = 0;
     EnumWindows((h, l) => { uint p; GetWindowThreadProcessId(h, out p); RECT r;
       if (p == pid && IsWindowVisible(h) && GetWindowRect(h, out r)) { long a = (long)(r.Right - r.Left) * (r.Bottom - r.Top); if (a > area) { area = a; best = h; } }
@@ -25,7 +25,7 @@ public static class BeeProbe {
 }
 '@
 [void][BeeProbe]::SetProcessDPIAware()
-$hwnd = [BeeProbe]::Main([uint32]$env:PROBE_PID)
+$hwnd = [BeeProbe]::Biggest([uint32]$env:PROBE_PID)
 if ($hwnd -eq [IntPtr]::Zero) { throw 'No window.' }
 $r = New-Object BeeProbe+RECT
 [void][BeeProbe]::GetWindowRect($hwnd, [ref]$r)
