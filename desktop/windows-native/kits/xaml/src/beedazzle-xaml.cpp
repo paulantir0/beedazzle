@@ -45,7 +45,7 @@ std::atomic<HRESULT> startResult{S_OK};
 std::wstring lastError;
 std::wstring helperPath, xamlModule;
 
-struct Change { InstanceHandle element; unsigned index; InstanceHandle previous; bool local; };
+struct Change { InstanceHandle element; unsigned index; InstanceHandle previous; bool local; InstanceHandle effective; };
 std::vector<Change> changes;  // token = position + 1
 struct Resource { InstanceHandle dictionary; InstanceHandle key; };
 std::vector<Resource> resources;
@@ -446,15 +446,16 @@ extern "C" HRESULT __cdecl BdXamlSet(unsigned __int64 element, const wchar_t *na
   }
   if (!current) { std::lock_guard<std::mutex> guard(lock); fail(std::wstring(L"Could not find the type of ") + name, E_FAIL); return E_FAIL; }
   const bool local = current->PropertyChainIndex < chain.sourceCount && chain.sources[current->PropertyChainIndex].Source == BaseValueSourceLocal;
+  // The value in effect now: the local one to put back, or (if clearing is refused) what to set.
   InstanceHandle previous = 0;
-  if (local && FAILED(service->GetProperty(element, index, &previous))) previous = 0;
+  if (FAILED(service->GetProperty(element, index, &previous))) previous = 0;
   InstanceHandle created = 0;
   hr = create(concrete(current->Type ? current->Type : L"String"), value, &created);
   if (FAILED(hr)) { std::lock_guard<std::mutex> guard(lock); fail(std::wstring(L"\"") + value + L"\" is not a value for " + name, hr); return hr; }
   hr = service->SetProperty(element, created, index);
   if (FAILED(hr)) { std::lock_guard<std::mutex> guard(lock); fail(std::wstring(L"Could not set ") + name, hr); return hr; }
   std::lock_guard<std::mutex> guard(lock);
-  changes.push_back({ element, index, previous, local && previous != 0 });
+  changes.push_back({ element, index, local ? previous : 0, local && previous != 0, previous });
   *token = static_cast<int>(changes.size());
   return S_OK;
 }
@@ -471,7 +472,11 @@ extern "C" HRESULT __cdecl BdXamlRestore(int token) {
     changes[token - 1].element = 0;
     if (nodes.find(change.element) == nodes.end()) return S_FALSE;  // the element is gone
   }
-  return change.local ? service->SetProperty(change.element, change.previous, change.index) : service->ClearProperty(change.element, change.index);
+  if (change.local) return service->SetProperty(change.element, change.previous, change.index);
+  HRESULT hr = service->ClearProperty(change.element, change.index);
+  // WinUI 3 refuses to clear some properties it let us set (Panel.Background); set the old value.
+  if (FAILED(hr) && change.effective) hr = service->SetProperty(change.element, change.effective, change.index);
+  return hr;
 }
 
 // Adds a resource to the app's resources (Application.Resources). Run on the app's UI thread.
