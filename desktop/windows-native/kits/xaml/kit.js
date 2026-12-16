@@ -44,7 +44,7 @@
       tree: f('BdXamlTree', 'int', ['pointer', 'int']), get: f('BdXamlGet', 'int', ['uint64', 'pointer', 'pointer', 'int']),
       set: f('BdXamlSet', 'int', ['uint64', 'pointer', 'pointer', 'pointer']), restore: f('BdXamlRestore', 'int', ['int']),
       addResource: f('BdXamlAddResource', 'int', ['pointer', 'pointer', 'pointer', 'pointer']), removeResource: f('BdXamlRemoveResource', 'int', ['int']),
-      act: f('BdXamlAct', 'int', ['pointer', 'pointer', 'pointer', 'pointer', 'pointer']),
+      act: f('BdXamlAct', 'int', ['pointer', 'pointer', 'pointer', 'pointer', 'pointer', 'pointer']),
     };
     check(helper.start(wide(file), wide(module)), 'XAML diagnostics did not start');
     const end = Date.now() + 15000;
@@ -233,15 +233,10 @@
     if (!node.n && !text) throw new Error('UI Automation can only find elements with an x:Name or text; this ' + shortType(node.t) + ' has neither.');
     const hwnd = hostWindow(node);
     if (!hwnd) throw new Error('This element has no window.');
-    const before = action === 'toggle' ? getProps(node, ['IsChecked']).IsChecked : null;
-    check(helper.act(hwnd, wide(node.n), wide(text), wide(action), wide(v === undefined ? '' : value(v))), 'Could not ' + action + ' that ' + shortType(node.t));
+    const state = Memory.alloc(4); state.writeS32(-1);
+    check(helper.act(hwnd, wide(node.n), wide(text), wide(action), wide(v === undefined ? '' : value(v)), state), 'Could not ' + action + ' that ' + shortType(node.t));
     const result = { id, action };
-    if (action === 'toggle') {
-      // The toggle lands on the UI thread a moment later.
-      let now = before;
-      for (let n = 0; n < 40 && now === before; n++) { Thread.sleep(0.05); now = getProps(node, ['IsChecked']).IsChecked; }
-      result.checked = /^true$/i.test(now || '');
-    }
+    if (action === 'toggle') result.checked = state.readS32() === 1;
     if (action === 'set-value') result.value = String(v);
     return result;
   }

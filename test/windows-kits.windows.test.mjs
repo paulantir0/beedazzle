@@ -15,7 +15,7 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { spawn, execFile } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
-import { kitPrelude, KIT_HELPERS } from '../desktop/windows-native/kits/index.mjs';
+import { kitPrelude } from '../desktop/windows-native/kits/index.mjs';
 import { createUia, powershellRunner } from '../desktop/windows-native/kits/uia/uia.mjs';
 
 const on = process.platform === 'win32' && process.env.BEEDAZZLE_KITS_WINDOWS === '1';
@@ -44,12 +44,10 @@ class Host {
     const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'bd-kits-'));
     const files = {};
     for (const arch of ['x64', 'ia32']) {
-      // The committed (pinned) helpers; a fresh build from the workflow's helpers job for those not pinned yet.
+      // The helpers the workflow just built from source (its helpers job says whether they are
+      // byte for byte the committed, pinned ones); without that folder, the committed ones.
       const bin = arch === 'ia32' ? 'x86' : arch;
-      const pinned = name => KIT_HELPERS.some(h => h.name === name && (!h.arch || h.arch === arch));
-      const helpers = {};
-      if (helperDir && !pinned('xaml')) helpers.xaml = path.join(helperDir, 'xaml', 'bin', bin, 'beedazzle-xaml.dll');
-      if (helperDir && !pinned('dotnet')) helpers.dotnet = path.join(helperDir, 'dotnet', 'bin', 'BeeDazzle.DotnetKit.dll');
+      const helpers = helperDir ? { xaml: path.join(helperDir, 'xaml', 'bin', bin, 'beedazzle-xaml.dll'), dotnet: path.join(helperDir, 'dotnet', 'bin', 'BeeDazzle.DotnetKit.dll') } : {};
       files[arch] = path.join(dir, `prelude-${arch}.js`);
       await fsp.writeFile(files[arch], await kitPrelude({ arch, helpers }));
     }
@@ -287,7 +285,9 @@ test('xaml kit: BeeDazzle Fixture WinUI', { skip: !on || !testrig, timeout: 3000
 
     await host.run('probe', `return ctx.kit.xaml.act(${JSON.stringify(button.id)}, 'invoke');`);
     await until('Pressed 1', async () => (await uia.find(child.pid, { text: 'Pressed 1' })).length);
-    assert.equal((await host.run('probe', `return ctx.kit.xaml.act(${JSON.stringify(check.id)}, 'toggle');`)).checked, true);
+    const toggled = await host.run('probe', `return ctx.kit.xaml.act(${JSON.stringify(check.id)}, 'toggle');`);
+    console.log('  IsChecked now:', JSON.stringify(await host.run('probe', `return ctx.kit.xaml.props(${JSON.stringify(check.id)}, ['IsChecked']);`)));
+    assert.equal(toggled.checked, true);
 
     // The swatch is a Grid with no automation peer; it sits 136 px below the label (the fixture's Canvas layout).
     const seen = (await uia.find(child.pid, { text: 'Pressed 1' }))[0];

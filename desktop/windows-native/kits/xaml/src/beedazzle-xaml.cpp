@@ -281,7 +281,7 @@ HRESULT create(const std::wstring &type, const wchar_t *value, InstanceHandle *o
 }
 
 struct Uia {
-  HWND window; std::wstring automationId, name, action, value; HRESULT result = E_FAIL; std::wstring error;
+  HWND window; std::wstring automationId, name, action, value; HRESULT result = E_FAIL; std::wstring error; int state = -1;
 };
 
 DWORD WINAPI UiaWork(LPVOID parameter) {
@@ -309,7 +309,17 @@ DWORD WINAPI UiaWork(LPVOID parameter) {
     } else if (job.action == L"toggle") {
       IUIAutomationTogglePattern *p = nullptr;
       hr = element->GetCurrentPatternAs(UIA_TogglePatternId, __uuidof(IUIAutomationTogglePattern), reinterpret_cast<void **>(&p));
-      if (SUCCEEDED(hr) && p) { hr = p->Toggle(); p->Release(); } else { hr = E_NOINTERFACE; job.error = L"That element cannot be toggled"; }
+      if (SUCCEEDED(hr) && p) {
+        ToggleState before = ToggleState_Indeterminate, now = ToggleState_Indeterminate;
+        p->get_CurrentToggleState(&before);
+        hr = p->Toggle();
+        // The new state lands on the UI thread a moment later.
+        for (int n = 0; SUCCEEDED(hr) && n < 40; n++) {
+          if (SUCCEEDED(p->get_CurrentToggleState(&now))) { job.state = now; if (now != before) break; }
+          Sleep(25);
+        }
+        p->Release();
+      } else { hr = E_NOINTERFACE; job.error = L"That element cannot be toggled"; }
     } else if (job.action == L"set-value") {
       IUIAutomationValuePattern *p = nullptr;
       hr = element->GetCurrentPatternAs(UIA_ValuePatternId, __uuidof(IUIAutomationValuePattern), reinterpret_cast<void **>(&p));
@@ -496,8 +506,9 @@ extern "C" HRESULT __cdecl BdXamlRemoveResource(int token) {
 }
 
 // Acts on the element of `window` with this automation id (or, without one, this name) through UI
-// Automation, on a worker thread of our own. Must not be called on a UI thread.
-extern "C" HRESULT __cdecl BdXamlAct(HWND window, const wchar_t *automationId, const wchar_t *name, const wchar_t *action, const wchar_t *value) {
+// Automation, on a worker thread of our own. Must not be called on a UI thread. After toggle, *state
+// is the new toggle state (0 off, 1 on, 2 indeterminate).
+extern "C" HRESULT __cdecl BdXamlAct(HWND window, const wchar_t *automationId, const wchar_t *name, const wchar_t *action, const wchar_t *value, int *state) {
   Uia *job = new Uia{ window, automationId ? automationId : L"", name ? name : L"", action ? action : L"", value ? value : L"" };
   HANDLE thread = CreateThread(nullptr, 0, UiaWork, job, 0, nullptr);
   if (!thread) { delete job; return HRESULT_FROM_WIN32(GetLastError()); }
@@ -505,6 +516,7 @@ extern "C" HRESULT __cdecl BdXamlAct(HWND window, const wchar_t *automationId, c
   if (WaitForSingleObject(thread, 15000) != WAIT_OBJECT_0) { CloseHandle(thread); return HRESULT_FROM_WIN32(ERROR_TIMEOUT); }
   CloseHandle(thread);
   const HRESULT result = job->result;
+  if (state) *state = job->state;
   if (FAILED(result)) { std::lock_guard<std::mutex> guard(lock); fail(job->error.empty() ? L"UI Automation could not do that" : job->error, result); }
   delete job;
   return result;
