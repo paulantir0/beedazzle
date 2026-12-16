@@ -19,7 +19,7 @@ const random = () => randomBytes(32).toString('hex');
 const same = (a, b) => typeof a === 'string' && typeof b === 'string' && a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 const CODE_TTL = 120000, MAX_JSON = 64 * 1024, MAX_UPLOAD = 10 * 1024 * 1024, MAX_AUDIO = 512 * 1024;
 const PAGE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 // `entry` (the design preview only, desktop/host/dev): a path that answers with a fresh one-time link, so a
 // browser can open the window from a bookmark. The real app never passes it.
@@ -72,7 +72,7 @@ export function createUiServer({ shell, uiDir, assets = {}, master = random(), n
       const origin = req.headers.origin;
       if (!url.pathname.startsWith('/api/')) {
         if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { error: 'GET only.' });
-        if (entry && url.pathname === entry) { res.writeHead(302, headers('text/plain', { location: `/#${mint()}` })); return res.end(); }
+        if (entry && url.pathname === entry) { res.writeHead(302, headers('text/plain', { location: `/${url.search}#${mint()}` })); return res.end(); }
         const file = files[url.pathname];
         if (!file?.[0]) return json(res, 404, { error: 'Not found.' });
         const data = await fs.readFile(file[0]);
@@ -89,8 +89,8 @@ export function createUiServer({ shell, uiDir, assets = {}, master = random(), n
         json(res, 200, { ok: true }); setTimeout(() => shell.quit(), 50); return;
       }
       if (origin && origin !== `http://127.0.0.1:${port}`) return json(res, 403, { error: 'Forbidden.' });
-      const streams = url.pathname === '/api/events' || url.pathname === '/api/dictation-events';
-      if (req.method !== 'POST' && !(req.method === 'GET' && streams)) return json(res, 405, { error: 'POST only.' });
+      const getRoute = url.pathname === '/api/events' || url.pathname === '/api/dictation-events' || url.pathname === '/api/media';
+      if (req.method !== 'POST' && !(req.method === 'GET' && getRoute)) return json(res, 405, { error: 'POST only.' });
       if (url.pathname === '/api/session') {
         const { code } = await jsonBody(req);
         const expires = typeof code === 'string' ? codes.get(code) : undefined;
@@ -114,6 +114,14 @@ export function createUiServer({ shell, uiDir, assets = {}, master = random(), n
       if (url.pathname === '/api/command') {
         const value = await shell.command(await jsonBody(req));
         return json(res, 200, { ok: true, ...(value ? { value } : {}) });
+      }
+      // A picture a chat shows. Images can't send the session header, so the page fetches them here and
+      // shows them from blob: URLs.
+      if (url.pathname === '/api/media') {
+        if (!shell.media) return json(res, 404, { error: 'Not found.' });
+        const { data, type } = await shell.media(url.searchParams.get('name'));
+        res.writeHead(200, headers(type, { 'cache-control': 'private, max-age=86400' }));
+        return res.end(data);
       }
       if (url.pathname === '/api/upload') {
         if (req.headers['content-type'] !== 'application/octet-stream') return json(res, 415, { error: 'Upload a file.' });

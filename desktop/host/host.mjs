@@ -145,7 +145,7 @@ const windowIcon = process.platform === 'win32' && await exists(ico) ? ico : png
 let ui, appWindow;
 // The companion runs on the same binary: Electron's is Node with ELECTRON_RUN_AS_NODE=1.
 const companionEnv = electron ? { ...childEnv, ELECTRON_RUN_AS_NODE: '1' } : childEnv;
-const shell = new Shell({ adapter, desktopDir, bundleDir, dataDir, launcher, env: companionEnv, onActivity: event => appWindow?.activity(event), onQuit: async () => {
+const shell = new Shell({ adapter, desktopDir, bundleDir, dataDir, launcher, env: companionEnv, onActivity: event => appWindow?.activity(event), onWindow: op => appWindow?.control?.(op), onQuit: async () => {
   appWindow?.close();
   await ui?.close();
   await fs.rm(uiFile, { force: true }); await fs.rm(lockFile, { force: true });

@@ -7,6 +7,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const MIN = { width: 720, height: 500 };
+// The window draws its own top bar (index.html): on Windows the system's caption buttons sit over its
+// right end (titleBarOverlay, so snap layouts still work); on Linux BeeDazzle draws its own three.
+const OVERLAY = { height: 48, light: { color: '#ffffff', symbolColor: '#1f2124' }, dark: { color: '#232427', symbolColor: '#f2f3f4' } };
 const SIZE = { width: 1120, height: 760 };
 
 export function createAppWindow(electron, { link, icon, trayIcon = icon, dataDir, quit, tray: withTray = true }) {
@@ -60,6 +63,10 @@ export function createAppWindow(electron, { link, icon, trayIcon = icon, dataDir
     if (items.length) Menu.buildFromTemplate(items).popup({ window: win });
   }
 
+  const overlayColors = () => nativeTheme.shouldUseDarkColors ? OVERLAY.dark : OVERLAY.light;
+  nativeTheme.on('updated', () => { if (process.platform === 'win32' && win && !win.isDestroyed()) try { win.setTitleBarOverlay({ ...overlayColors(), height: OVERLAY.height }); } catch {} });
+  // The page asks for this frame's top bar with ?frame=; a plain browser tab never gets it.
+  const framed = url => { const u = new URL(url); u.searchParams.set('frame', process.platform === 'win32' ? 'windows' : 'linux'); return u.toString(); };
   function open() {
     if (win && !win.isDestroyed()) {
       if (win.isMinimized()) win.restore();
@@ -74,6 +81,7 @@ export function createAppWindow(electron, { link, icon, trayIcon = icon, dataDir
     win = new BrowserWindow({
       width: saved?.width ?? SIZE.width, height: saved?.height ?? SIZE.height, ...(saved?.x != null ? { x: saved.x, y: saved.y } : { center: true }),
       minWidth: MIN.width, minHeight: MIN.height, title: 'BeeDazzle', show: false, autoHideMenuBar: true,
+      ...(process.platform === 'win32' ? { titleBarStyle: 'hidden', titleBarOverlay: { ...overlayColors(), height: OVERLAY.height } } : { frame: false }),
       ...(image && !image.isEmpty() ? { icon: image } : {}),
       // The page's own background, so nothing flashes white before it paints.
       backgroundColor: nativeTheme.shouldUseDarkColors ? '#18191b' : '#fafafa',
@@ -105,7 +113,7 @@ export function createAppWindow(electron, { link, icon, trayIcon = icon, dataDir
     const fallback = setTimeout(() => { if (win && !win.isDestroyed() && !win.isVisible()) win.show(); }, 4000);
     win.on('close', remember);
     win.on('closed', () => { clearTimeout(fallback); win = null; });
-    win.loadURL(url).catch(() => {});
+    win.loadURL(framed(url)).catch(() => {});
   }
 
   if (withTray) {
@@ -142,9 +150,17 @@ export function createAppWindow(electron, { link, icon, trayIcon = icon, dataDir
     note.show();
   }
 
+  // The page's own minimise, maximise and close (Linux); close hides it as the system button would.
+  function control(op) {
+    if (!win || win.isDestroyed()) return;
+    if (op === 'minimize') win.minimize();
+    else if (op === 'maximize') win.isMaximized() ? win.unmaximize() : win.maximize();
+    else if (op === 'close') win.close();
+  }
   return {
     open,
     activity,
+    control,
     close() {
       remember();
       try { tray?.destroy(); } catch {}

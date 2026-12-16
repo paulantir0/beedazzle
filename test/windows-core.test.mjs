@@ -5,7 +5,7 @@ import { PassThrough } from 'node:stream';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { detectAgents, parseCmdShim, runAgent, launchSpec, subscriptionEnvironment, agentNotes } from '../desktop/agents.mjs';
+import { detectAgents, parseCmdShim, runAgent, launchSpec, subscriptionEnvironment, agentNotes, agentUsage, INSTRUCTIONS, CHECK_INSTRUCTIONS, PRICES } from '../desktop/agents.mjs';
 import { parseNetstat, windowsOwnsListener, splitEndpoint } from '../desktop/listeners-windows.mjs';
 
 // ---- netstat ---------------------------------------------------------------------------------
@@ -246,4 +246,40 @@ test('the agent’s own words between steps come from its JSON lines, and Claude
     assert.equal(reply, 'Done: it is bigger.');
     assert.deepEqual(notes, [['say', 'Checking the page.']]);
   } finally { await fs.rm(dir, { recursive: true, force: true }); }
+});
+
+test('the built-in agent is told to check every region of the window after a save, without sending anything', () => {
+  assert(INSTRUCTIONS.includes(CHECK_INSTRUCTIONS));
+  for (const words of ['After you save a change', 'screenshot_app', 'sidebars', 'side panels', 'profile', 'popouts', 'composer', 'user bar',
+    'without sending, posting, deleting or changing anything', 'member list', 'settings', 'Fix what you find, save again and check again', 'what you checked'])
+    assert(CHECK_INSTRUCTIONS.includes(words), words);
+});
+
+test('API-equivalent cost: Claude Code reports its own; Codex is priced only for models with a published price', () => {
+  assert.deepEqual(agentUsage('claude', { type: 'result', total_cost_usd: 0.1296, usage: { input_tokens: 2, cache_creation_input_tokens: 129635, cache_read_input_tokens: 0, output_tokens: 4 } }), { tokens: 129641, usd: 0.1296, final: true });
+  assert.deepEqual(agentUsage('claude', { type: 'assistant', message: { id: 'msg_1', usage: { input_tokens: 10, output_tokens: 5 } } }), { id: 'msg_1', tokens: 15 });
+  assert.equal(agentUsage('claude', { type: 'assistant', message: { content: [] } }), null);
+  const turn = { type: 'turn.completed', usage: { input_tokens: 18418, cached_input_tokens: 10880, output_tokens: 5 } };
+  const priced = agentUsage('codex', turn, 'gpt-5'), [input, cached, output] = PRICES['gpt-5'];
+  assert.equal(priced.tokens, 18423);
+  assert.ok(Math.abs(priced.usd - ((18418 - 10880) * input + 10880 * cached + 5 * output) / 1e6) < 1e-12);
+  assert.deepEqual(agentUsage('codex', turn, 'gpt-example-astra'), { tokens: 18423 });
+  assert.equal(agentUsage('codex', { type: 'item.completed' }, 'gpt-5'), null);
+});
+
+test('attached pictures reach the agent as pictures: Codex with --image, Claude Code in a stream-json first message', () => {
+  const config = { url: 'http://127.0.0.1:8798/mcp', token: 'tok12345', dir: '/jobs/job-1', prompt: 'Use this as the background' };
+  const images = [{ path: '/jobs/job-1/picture-1.png', mime: 'image/png', data: 'iVBORw0KGgo=' }];
+  const codex = launchSpec({ name: 'codex', binary: '/a/codex' }, { ...config, images });
+  const at = codex.args.indexOf('--image');
+  assert(at > 0 && codex.args[at + 1] === images[0].path && at < codex.args.indexOf('--json'));
+  assert.equal(codex.args.at(-1), '-'); assert.equal(codex.input, config.prompt);
+  assert(!launchSpec({ name: 'codex', binary: '/a/codex' }, config).args.includes('--image'));
+  const claude = launchSpec({ name: 'claude', binary: '/a/claude' }, { ...config, images });
+  assert.deepEqual(claude.args.slice(0, 6), ['-p', '--output-format', 'stream-json', '--verbose', '--input-format', 'stream-json']);
+  const message = JSON.parse(claude.input);
+  assert.equal(message.type, 'user');
+  assert.deepEqual(message.message.content, [{ type: 'text', text: config.prompt }, { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'iVBORw0KGgo=' } }]);
+  const plain = launchSpec({ name: 'claude', binary: '/a/claude' }, config);
+  assert(!plain.args.includes('--input-format')); assert.equal(plain.input, config.prompt);
 });
