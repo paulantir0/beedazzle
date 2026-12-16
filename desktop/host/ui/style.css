@@ -1,7 +1,7 @@
 /* BeeDazzle for Linux and Windows, built on Beautiful UI's foundation (beautifului.dev, MIT, © 2026 Shane
    Levine): its neutrals, hairline-ring shadows, radii (chips 6, controls 8, cards 10, windows 14), strong
    easing curves, one gliding hover layer per menu, and its prompt bar. BeeDazzle's own look sits on top:
-   honey yellow is the accent, only ever as a fill (the app you're in, send, saved changes, listening),
+   honey yellow is the accent, only ever as a fill (the app you're in, send, saved changes); dictation's mic is Claude Code's blue,
    Fraunces for names and headings, Inter for everything else. Light and dark follow the system. */
 @font-face { font-family: Fraunces; src: url('/fonts/fraunces.woff2') format('woff2'); font-weight: 400 700; font-display: swap; }
 @font-face { font-family: Inter; src: url('/fonts/inter.woff2') format('woff2'); font-weight: 400 700; font-display: swap; }
@@ -28,6 +28,10 @@
   --honey-hover: light-dark(#f6cd2c, #ffe066);
   --honey-tint: light-dark(oklch(.972 .055 96), oklch(.88 .17 95 / .16));
   --honey-ring: light-dark(oklch(.86 .14 92), oklch(.88 .17 95 / .45));
+  /* The listening mic, in Claude Code's blue. */
+  /* The chat you have open, under the honey app: a quiet neutral, a step past the hover layer. */
+  --select: light-dark(oklch(.922 .004 258), oklch(.338 .008 272));
+  --listen-tint: light-dark(#e2effa, rgb(64 138 220 / .24)); --listen-ink: light-dark(#0b56a9, #9cc7f5);
 
   /* Hairline ring + soft layered shadow; dark mode swaps the ring for a faint light edge. */
   --ring: light-dark(oklch(.946 .003 264.542), oklch(1 0 0 / .11));
@@ -92,21 +96,24 @@ kbd { font: 500 11px/1 Inter, sans-serif; color: var(--ink-3); padding: 3px 5px;
 /* One hover layer per menu or list that glides to the row under the pointer (app.js adds it). */
 .glide { position: relative; }
 .glide > .glider {
-  position: absolute; left: 0; right: 0; top: 0; height: 0; border-radius: var(--control); background: var(--hover-2);
+  position: absolute; left: 0; top: 0; width: 0; height: 0; border-radius: var(--control); background: var(--hover-2);
   opacity: 0; pointer-events: none; z-index: 0;
-  transition: top 220ms var(--ease-out), height 220ms var(--ease-out), opacity 150ms ease;
+  transition: top 220ms var(--ease-out), height 220ms var(--ease-out), left 220ms var(--ease-out), width 220ms var(--ease-out), opacity 150ms ease;
 }
 .glide > .glider.on { opacity: 1; }
+.glide > .glider.soft { background: var(--hover); }
 .glide > .glider.snap { transition: opacity 150ms ease; }
 
 /* ---------- frame ---------- */
 .frame { display: grid; grid-template-columns: 252px minmax(0, 1fr); height: 100vh; }
 
-.side { display: flex; flex-direction: column; min-height: 0; padding: 12px 8px 8px; gap: 6px; }
-.brand { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; font: 600 17px/1 var(--serif); letter-spacing: -.01em; }
+/* The brand row is as tall as the pane's header, so the two read as one line and the search field starts on the header's rule. */
+.side { display: flex; flex-direction: column; min-height: 0; padding: 8px; gap: 6px; }
+.brand { display: flex; align-items: center; gap: 8px; height: 52px; margin-bottom: -6px; padding: 0 8px; font: 600 17px/1 var(--serif); letter-spacing: -.01em; }
 .brand img { border-radius: 6px; }
+.brand-version { margin-left: -2px; font: 500 12px/1 Inter, sans-serif; letter-spacing: 0; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .find {
-  display: flex; align-items: center; gap: 7px; height: 32px; margin: 2px 0 6px; padding: 0 6px 0 9px; border-radius: var(--control);
+  display: flex; align-items: center; gap: 7px; height: 32px; margin: 0 0 6px; padding: 0 6px 0 9px; border-radius: var(--control);
   background: var(--field); color: var(--ink-3); transition: box-shadow 150ms var(--ease-out);
 }
 .find input { flex: 1; min-width: 0; border: 0; background: none; font: inherit; color: var(--ink); outline: none; }
@@ -147,6 +154,51 @@ button.group-title[aria-expanded=false] svg { transform: rotate(-90deg); }
 .row.unsupported[aria-current=true] { color: var(--honey-ink); }
 .row-icon { display: inline-grid; place-items: center; width: 20px; height: 20px; color: var(--ink-3); }
 .row[aria-current=true] .row-icon { color: var(--honey-ink); }
+
+/* An app's chats hang off a guide line that runs down from under its icon. The app you're in stays
+   honey; its open chat gets a quiet fill and a short ink mark on the line. A chat shows when it last
+   changed, and on hover a delete button in the same place. The chevron shows on hover and while open. */
+.line { position: relative; display: flex; align-items: center; }
+.line > .row { flex: 1; min-width: 0; }
+.line-action {
+  position: absolute; z-index: 2; top: 50%; right: 5px; translate: 0 -50%; display: inline-grid; place-items: center;
+  width: 22px; height: 22px; border-radius: 6px; color: var(--ink-3);
+  transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out), opacity 150ms ease;
+}
+.line-action:hover { background: var(--select); color: var(--ink); }
+.row[aria-current=true] + .line-action { color: var(--honey-ink); }
+.row[aria-current=true] + .line-action:hover { background: rgb(0 0 0 / .08); }
+.line-action svg { width: 13px; height: 13px; stroke-width: 2; }
+.fold-toggle { opacity: 0; }
+.line:hover > .fold-toggle, .line:focus-within > .fold-toggle, .row[aria-expanded=true] + .fold-toggle { opacity: 1; }
+.line:hover > .row.folds :is(.count, .spin), .line:focus-within > .row.folds :is(.count, .spin), .row.folds[aria-expanded=true] :is(.count, .spin) { visibility: hidden; }
+.fold-toggle svg { transition: transform 240ms var(--ease-out); }
+.row[aria-expanded=false] + .fold-toggle svg { transform: rotate(-90deg); }
+.fold-toggle.turn svg { animation: turn-down 240ms var(--ease-out); }
+@keyframes turn-down { from { transform: rotate(-90deg); } }
+
+.convos { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 190ms var(--ease-out), opacity 150ms ease; }
+.convos > div { position: relative; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 1px; padding: 1px 0 6px; }
+.convos > div::before { content: ''; position: absolute; left: 17px; top: 0; bottom: 19px; width: 1px; background: var(--line-strong); }
+.convos.opening { animation: fold-open 260ms var(--ease-out) both; }
+.convos.closing { grid-template-rows: 0fr; opacity: 0; }
+@keyframes fold-open { from { grid-template-rows: 0fr; opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .convos { transition: none; } .convos.opening, .fold-toggle.turn svg { animation: none; } }
+
+.row.convo { width: auto; height: 28px; margin-left: 26px; padding: 0 8px 0 10px; font-size: 13px; font-weight: 400; color: var(--ink-2); }
+.row.convo[aria-current=true] { background: var(--select); color: var(--ink); font-weight: 500; }
+.row.convo[aria-current=true]::before { content: ''; position: absolute; left: -10px; top: 7px; bottom: 7px; width: 3px; border-radius: 2px; background: var(--ink); }
+.row.convo[aria-current=true] .spin { border-color: color-mix(in srgb, var(--honey) 35%, transparent); border-top-color: var(--honey); }
+.row.convo .ago { flex: none; font-size: 11.5px; font-variant-numeric: tabular-nums; color: var(--ink-3); }
+.line-action.delete { opacity: 0; }
+.line:hover > .line-action.delete, .line:focus-within > .line-action.delete, .line-action.delete.confirm { opacity: 1; }
+.line:hover > .row.convo .ago, .line:focus-within > .row.convo .ago { visibility: hidden; }
+.line-action.delete.confirm { width: auto; padding: 0 8px; background: var(--red-tint); color: var(--red); font-size: 12px; font-weight: 500; }
+.row.convo.new, .row.convo.more { color: var(--ink-3); }
+.row.convo.new:hover, .row.convo.more:hover { color: var(--ink); }
+/* New chat's plus sits on the guide line, where the line starts. */
+.row.convo.new .node { position: absolute; left: -16px; top: 7px; width: 14px; height: 14px; padding: 1px; border-radius: 50%; background: var(--page); stroke-width: 2.2; }
+.row.convo.more { height: 26px; font-size: 12.5px; }
 
 .app-icon {
   position: relative; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 5px; flex: none;
@@ -189,7 +241,7 @@ button.group-title[aria-expanded=false] svg { transform: rotate(-90deg); }
 .menu-item.danger { color: var(--red); }
 .menu-item svg { color: var(--ink-3); }
 .menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 2px; }
-.menu > .glider { left: 4px; right: 4px; border-radius: var(--chip); background: var(--hover-2); }
+.menu > .glider { border-radius: var(--chip); background: var(--hover-2); }
 /* In lists and menus the gliding layer is the focus mark; the honey row, which hides it, gets a ring. */
 .glide .row:focus-visible, .glide .menu-item:focus-visible { outline: none; }
 .glide .row[aria-current=true]:focus-visible { box-shadow: inset 0 0 0 1.5px var(--honey-ink); }
@@ -205,7 +257,7 @@ button.group-title[aria-expanded=false] svg { transform: rotate(-90deg); }
 .banner .icon-button { color: inherit; }
 
 /* ---------- thread ---------- */
-.thread { flex: 1; min-height: 0; overflow-y: auto; padding: 28px 24px 16px; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+.thread { flex: 1; min-height: 0; overflow-y: auto; padding: 28px 24px 16px; scrollbar-gutter: stable both-edges; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 .thread > .column { max-width: 680px; margin: 0 auto; display: flex; flex-direction: column; }
 .enter { animation: fade-up 400ms var(--ease-out) both; }
 .msg { margin-top: 16px; }
@@ -244,7 +296,7 @@ button.group-title[aria-expanded=false] svg { transform: rotate(-90deg); }
   font-size: 13px; font-weight: 500; color: transparent; background: linear-gradient(90deg, var(--ink-3) 35%, var(--ink) 50%, var(--ink-3) 65%) 0 0 / 200% 100%;
   -webkit-background-clip: text; background-clip: text; animation: shimmer-text 1.6s linear infinite;
 }
-.working time { font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.working .top time { font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 
 /* What the agent did: one quiet line that opens into its steps; a step with details opens too. */
 .trace { margin: 14px 0 0 30px; max-width: 600px; }
@@ -281,6 +333,27 @@ button.step-head:hover { background: var(--hover); color: var(--ink); }
 }
 .step-note { display: none; margin: 0 0 6px 20px; max-width: 60ch; font-size: 12.5px; line-height: 1.5; color: var(--ink-3); }
 .step.open > .step-detail, .step.open > .step-note { display: block; animation: fade-in 160ms ease-out both; }
+/* What came back, under what it was given. */
+.step-detail.result::before { content: 'Result'; display: block; margin-bottom: 3px; font: 500 11px/1.4 Inter, system-ui, sans-serif; letter-spacing: 0; color: var(--ink-3); }
+/* The step running now: in ink, with its own clock, and the first line of what it runs. */
+.trace-head .count[data-since] { font-variant-numeric: tabular-nums; }
+.step.running .what { color: var(--ink); }
+.step.running .ms { color: var(--ink-2); }
+.step-peek {
+  display: block; margin: -3px 0 4px 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: 11.5px/1.5 ui-monospace, 'SF Mono', Menlo, Consolas, monospace; color: var(--ink-3);
+}
+/* What the agent said between its steps, in its own words; its thinking quieter, in italics. Long
+   ones show three lines and open to all of it. */
+.step.said { padding: 4px 0 5px; }
+.said-text {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; max-width: 62ch; margin: 0 0 0 -6px; padding: 2px 6px;
+  border-radius: var(--chip); text-align: left; font-size: 12.5px; line-height: 1.5; color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text;
+}
+button.said-text { cursor: pointer; transition: background-color 150ms var(--ease-out); }
+button.said-text:hover { background: var(--hover); }
+.step.said.open .said-text { display: block; }
+.step.said.think .said-text { font-style: italic; color: var(--ink-3); }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .step .spin { animation-duration: 2.4s; } .trace .chev { transition: none; } }
 
@@ -359,15 +432,26 @@ button.step-head:hover { background: var(--hover); color: var(--ink); }
 .send.stop:hover { background: var(--ink-2); }
 .send.stop svg { fill: currentColor; stroke: none; width: 14px; height: 14px; }
 
-/* Dictation: the mic turns into three bars that follow your voice. */
-#dictate .bars { display: none; height: 14px; align-items: center; gap: 2.5px; }
-#dictate .bars i { width: 2.5px; height: 100%; border-radius: 9px; background: currentColor; transform: scaleY(.3); transition: transform 90ms linear; }
-#dictate[aria-pressed=true] { background: var(--honey-tint); color: var(--ink); box-shadow: 0 0 0 1px var(--honey-ring); }
-#dictate[aria-pressed=true] .mic { display: none; }
-#dictate[aria-pressed=true] .bars { display: flex; }
-#dictate.waiting .bars i { animation: eq-bounce 900ms ease-in-out infinite; }
-#dictate.waiting .bars i:nth-child(2) { animation-delay: 150ms; }
-#dictate.waiting .bars i:nth-child(3) { animation-delay: 300ms; }
+/* Dictation, as in Claude Code: while you speak, the row becomes a live waveform of your voice (dots
+   where it's quiet), the mic sits in a blue square with its microphone menu beside it, and the words
+   being heard show in italics until you stop. */
+.wave, .voice { display: none; }
+.composer.listening .hide-listening { display: none !important; }
+.composer.listening .wave { display: block; flex: 1; min-width: 0; height: 28px; margin: 0 4px 0 8px; color: var(--ink-2); }
+.composer.listening .voice { display: inline-grid; place-items: center; width: 26px; height: 28px; color: var(--ink-3); }
+.voice svg { width: 15px; height: 15px; stroke-width: 1.7; }
+.composer.listening textarea { font-style: italic; color: var(--ink-2); }
+.mic-group { display: inline-flex; align-items: center; gap: 1px; }
+.mic-choose { width: 18px; }
+.mic-choose svg { width: 12px; height: 12px; stroke-width: 2.2; }
+.mic-choose[aria-expanded=true] { background: var(--hover); color: var(--ink); }
+#dictate[aria-pressed=true] { background: var(--listen-tint); color: var(--listen-ink); }
+#dictate[aria-pressed=true] .mic { stroke-width: 2; }
+#dictate.waiting .mic { animation: mic-wait 1.1s ease-in-out infinite; }
+@keyframes mic-wait { 50% { opacity: .4; } }
+@media (prefers-reduced-motion: reduce) { #dictate.waiting .mic { animation: none; opacity: .6; } }
+.mic-menu { width: 260px; }
+.mic-menu .menu-hint { position: relative; z-index: 1; padding: 6px 8px 4px; font-size: 11.5px; color: var(--ink-3); }
 
 /* The model menu: Beautiful UI's, grouped by agent. */
 .model-menu { position: absolute; bottom: calc(100% + 6px); left: 0; z-index: 5; width: 300px; max-width: calc(100vw - 24px); max-height: min(62vh, 460px); overflow-y: auto; overscroll-behavior: contain; padding: 4px; transform-origin: bottom left; box-shadow: var(--shadow-raised); }

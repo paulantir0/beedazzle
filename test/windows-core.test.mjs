@@ -5,7 +5,7 @@ import { PassThrough } from 'node:stream';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { detectAgents, parseCmdShim, runAgent, launchSpec, subscriptionEnvironment } from '../desktop/agents.mjs';
+import { detectAgents, parseCmdShim, runAgent, launchSpec, subscriptionEnvironment, agentNotes } from '../desktop/agents.mjs';
 import { parseNetstat, windowsOwnsListener, splitEndpoint } from '../desktop/listeners-windows.mjs';
 
 // ---- netstat ---------------------------------------------------------------------------------
@@ -188,7 +188,7 @@ test('launcher prefix is applied to launchSpec, the sign-in check and the spawne
     assert.deepEqual([runs[0].file, runs[0].args], ['C:\\node\\node.exe', [`${NPM}\\${CLAUDE_JS}`, 'auth', 'status']]);
     assert.equal(spawns[0].file, 'C:\\node\\node.exe');
     assert.equal(spawns[0].args[0], `${NPM}\\${CLAUDE_JS}`);
-    assert.deepEqual(spawns[0].args.slice(1, 4), ['-p', '--output-format', 'text']);
+    assert.deepEqual(spawns[0].args.slice(1, 5), ['-p', '--output-format', 'stream-json', '--verbose']);
     // JSON travels as one argv item; no shell, hidden console.
     assert(spawns[0].args.includes(JSON.stringify({ forceLoginMethod: 'claudeai', disableAllHooks: true })));
     assert(spawns[0].opts.windowsHide && !spawns[0].opts.shell);
@@ -228,5 +228,22 @@ test('Windows: Stop ends the agent tree and settles even if a grandchild keeps i
     assert.deepEqual(trees, [[4242, 'D:\\Win', []]]);
     assert.deepEqual(child.killed, ['SIGTERM']);
     assert.deepEqual(await fs.readdir(dir), []);
+  } finally { await fs.rm(dir, { recursive: true, force: true }); }
+});
+
+test('the agent’s own words between steps come from its JSON lines, and Claude Code’s reply is its result', async () => {
+  assert.deepEqual(agentNotes('codex', { type: 'item.completed', item: { type: 'reasoning', text: '**Checking the sidebar**' } }), [['think', '**Checking the sidebar**']]);
+  assert.deepEqual(agentNotes('codex', { type: 'item.completed', item: { type: 'agent_message', text: 'Looking at the layout first.' } }), [['say', 'Looking at the layout first.']]);
+  assert.deepEqual(agentNotes('codex', { type: 'item.started', item: { type: 'agent_message', text: 'x' } }), []);
+  assert.deepEqual(agentNotes('claude', { type: 'assistant', message: { content: [{ type: 'thinking', thinking: 'Hmm.' }, { type: 'text', text: 'I’ll check it.' }, { type: 'tool_use', name: 'run_js' }] } }), [['think', 'Hmm.'], ['say', 'I’ll check it.']]);
+  const config = { url: 'http://127.0.0.1:8798/mcp', token: 'tok12345', prompt: 'x' };
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'beedazzle-notes-'));
+  try {
+    const lines = [{ type: 'system', subtype: 'init' }, { type: 'assistant', message: { content: [{ type: 'text', text: 'Checking the page.' }] } }, { type: 'result', subtype: 'success', result: 'Done: it is bigger.' }];
+    const notes = [];
+    const reply = await runAgent({ name: 'claude', binary: '/a/claude' }, { ...config, jobsDir: dir, platform: 'linux', env: {}, run: signedIn([]), onNote: (kind, text) => notes.push([kind, text]),
+      spawn: () => fakeChild({ reply: lines.map(l => JSON.stringify(l)).join('\n') + '\n' }) });
+    assert.equal(reply, 'Done: it is bigger.');
+    assert.deepEqual(notes, [['say', 'Checking the page.']]);
   } finally { await fs.rm(dir, { recursive: true, force: true }); }
 });

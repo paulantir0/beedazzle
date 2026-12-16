@@ -23,14 +23,32 @@ const LINKS = { setup: 'https://beedazzle.app/docs', extension: 'https://beedazz
 export const CHROME_STORE = 'https://chromewebstore.google.com/detail/beedazzle/jmoopafffmkmfelghfnokdpeinhifgba';
 const UPLOAD_LIMIT = 10 * 1024 * 1024, UPLOAD_COUNT = 6, UPLOAD_SLOTS = 24;
 const UPLOAD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const CHAT_LIMIT = 200;
+const CHAT_LIMIT = 200, CHATS_PER_APP = 50;
 const fail = text => Object.assign(new Error(text), { expected: true });
+// A chat's name in the list: its first request, on one line.
+const chatTitle = chat => {
+  const first = chat.messages.find(m => m.role === 'you') || chat.messages[0];
+  return String(first?.text || first?.title || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+};
+// The chat's last few requests and their answers, for the agent: each chat remembers only its own.
+const historyOf = chat => {
+  const pairs = [];
+  for (const m of chat.messages) {
+    if (m.role === 'you') pairs.push({ request: String(m.text || '').slice(0, 2000) });
+    else if ((m.role === 'bee' || m.role === 'error') && pairs.length && !('reply' in pairs.at(-1))) pairs.at(-1).reply = String(m.text || '').slice(0, 2000);
+  }
+  return pairs.filter(p => 'reply' in p).slice(-4);
+};
 // The companion's tool-call trace (desktop/progress.mjs), kept to plain fields and sizes before it is
 // shown and saved with the chat.
+// A run's steps as the window shows them: each tool call (what, its input, its result or error, when it
+// started and how long it took) and what the agent said or thought between them (note).
 const cleanSteps = list => (Array.isArray(list) ? list : []).slice(-60).filter(s => s && typeof s.what === 'string').map(s => ({
-  what: s.what.slice(0, 200), ...(typeof s.detail === 'string' && s.detail ? { detail: s.detail.slice(0, 2100) } : {}),
+  what: s.what.slice(0, s.note ? 640 : 200), ...(s.note === 'say' || s.note === 'think' ? { note: s.note } : {}),
+  ...(typeof s.detail === 'string' && s.detail ? { detail: s.detail.slice(0, 4200) } : {}),
   ok: s.ok === true ? true : s.ok === false ? false : null, ...(typeof s.error === 'string' && s.error ? { error: s.error.slice(0, 420) } : {}),
-  ms: Math.max(0, Math.min(36e5, Number(s.ms) || 0)),
+  ...(typeof s.result === 'string' && s.result ? { result: s.result.slice(0, 640) } : {}),
+  ms: Math.max(0, Math.min(36e5, Number(s.ms) || 0)), ...(Number.isFinite(s.at) && s.at > 0 ? { at: Math.round(s.at) } : {}),
 }));
 
 export { codexModels } from '../models.mjs';
@@ -94,6 +112,9 @@ export class Shell {
     this.catalog = { ...Object.fromEntries(Object.entries(AGENTS).map(([n, a]) => [n, a.models])) };
     // Per app: the saved changes last seen (id -> updatedAt), a request in flight, change cards held until its reply.
     this.mods = new Map(); this.asking = new Map(); this.held = new Map(); this.undoing = new Map(); this.focus = null;
+    // The chat each window page shows (page id -> { app, chat }), and per app the one last opened or
+    // asked in, where answers nobody asked for (an undo's, a change saved from elsewhere) go.
+    this.viewing = new Map(); this.focusChat = new Map();
     this.account = new Account({ dataDir, api, fetch, name: `BeeDazzle on ${adapter.label}`, openUrl: url => adapter.openExternal(url), onChange: () => this.publish() });
     this.dictation = new Dictation({ account: this.account, api, ...(connect ? { connect } : {}), userAgent: `BeeDazzle (${adapter.label})` });
   }
@@ -118,7 +139,7 @@ export class Shell {
       agents: s.agents.map(({ plan, ...a }) => ({ ...a, label: AGENTS[a.name]?.label || a.name, models: modelChoices(this.modelsOf(a.name)) })),
       selectedAgent: s.selectedAgent, selectedModel: Object.fromEntries(Object.keys(AGENTS).map(n => [n, this.modelOf(n)])),
       selectedEffort: Object.fromEntries(Object.keys(AGENTS).map(n => [n, this.effortOf(n)])),
-      apps: this.apps(), suggestions: this.ideas(), chats: this.chats, runs: s.runs, focus: this.focus,
+      apps: this.apps(), suggestions: this.ideas(), chats: this.chatIndex(), messages: this.openMessages(), lastChange: this.lastChanges(), runs: s.runs, focus: this.focus,
       pairing: s.pairing ? { id: s.pairing.id, code: s.pairing.code } : null,
       browserConnected: s.browserConnected, connections: s.connections, connectionExport: s.connectionExport,
       externalActivity: s.externalActivity, autostart: s.autostart, account: this.account.view(),
@@ -181,16 +202,83 @@ export class Shell {
   }
 
   // ---- chats, kept in the data folder ----
-  push(app, ...items) {
-    const list = [...(this.chats[app] || []), ...items.map(i => ({ id: randomUUID(), at: Date.now(), ...i }))].slice(-CHAT_LIMIT);
+  // Per app (and Another app, and Websites): its conversations, each { id, at, updated, messages }.
+  chatsOf(app) { return this.chats[app] || []; }
+  chatIn(app, id) { return typeof id === 'string' && this.chatsOf(app).find(c => c.id === id) || null; }
+  newestChat(app) { return this.chatsOf(app).reduce((a, c) => !a || c.updated >= a.updated ? c : a, null); }
+  // Where an answer nobody asked for goes: the chat last opened or asked in, else the newest, else a new one.
+  chatFor(app) { return this.chatIn(app, this.focusChat.get(app)) || this.newestChat(app) || this.newChat(app); }
+  // An empty chat is reused rather than adding another; past the limit the oldest one goes.
+  newChat(app) {
+    const empty = this.chatsOf(app).find(c => !c.messages.length);
+    if (empty) return empty;
+    const now = Date.now(), chat = { id: randomUUID(), at: now, updated: now, messages: [] };
+    const list = [...this.chatsOf(app), chat], working = this.asking.get(app)?.chat;
+    while (list.length > CHATS_PER_APP) list.splice(list.indexOf(list.filter(c => c.id !== working && c !== chat).sort((a, b) => a.updated - b.updated)[0]), 1);
     this.chats = { ...this.chats, [app]: list };
-    this.saveChats(); this.publish();
+    return chat;
   }
-  edit(app, fn) { if (!this.chats[app]) return; this.chats = { ...this.chats, [app]: this.chats[app].map(m => fn(m) || m) }; this.saveChats(); this.publish(); }
+  push(app, chatId, ...items) {
+    const chat = this.chatIn(app, chatId) || this.chatFor(app), now = Date.now();
+    chat.messages = [...chat.messages, ...items.map(i => ({ id: randomUUID(), at: now, ...i }))].slice(-CHAT_LIMIT);
+    chat.updated = now;
+    this.saveChats(); this.publish();
+    return chat;
+  }
+  // Marks messages in whichever of the app's chats holds them (change cards are undone app-wide).
+  edit(app, fn) {
+    let changed = false;
+    for (const c of this.chatsOf(app)) c.messages = c.messages.map(m => { const next = fn(m); if (next) changed = true; return next || m; });
+    if (changed) { this.saveChats(); this.publish(); }
+  }
+  look(app, chatId, page) {
+    this.focusChat.set(app, chatId);
+    if (typeof page !== 'string' || !UPLOAD_ID.test(page)) return;
+    this.viewing.delete(page); this.viewing.set(page, { app, chat: chatId });
+    if (this.viewing.size > 20) this.viewing.delete(this.viewing.keys().next().value);
+  }
+  // The list the window shows under each app, newest first; an empty chat only while a window has it open.
+  chatIndex() {
+    const open = new Set([...this.viewing.values()].map(v => v.chat)), out = {};
+    for (const [app, list] of Object.entries(this.chats)) {
+      const shown = list.filter(c => c.messages.length || open.has(c.id)).sort((a, b) => b.updated - a.updated);
+      if (shown.length) out[app] = shown.map(c => ({ id: c.id, title: chatTitle(c), at: c.at, updated: c.updated }));
+    }
+    return out;
+  }
+  // Messages only of the chats a window can be showing: each app's newest, the ones open, the ones working.
+  openMessages() {
+    const ids = new Set([...this.viewing.values()].map(v => v.chat));
+    for (const asked of this.asking.values()) ids.add(asked.chat);
+    const out = {};
+    for (const [app, list] of Object.entries(this.chats)) {
+      const newest = this.newestChat(app);
+      for (const c of list) if (c === newest || ids.has(c.id)) out[c.id] = c.messages;
+    }
+    return out;
+  }
+  // Per app, the change card Undo takes back (its newest), in whichever chat it is: only that card offers Undo.
+  newestChange(app) { return this.chatsOf(app).flatMap(c => c.messages).filter(m => m.role === 'change' && !m.undone).reduce((a, m) => !a || m.at >= a.at ? m : a, null); }
+  lastChanges() { return Object.fromEntries(Object.keys(this.chats).map(app => [app, this.newestChange(app)?.id]).filter(([, id]) => id)); }
   saveChats() {
     clearTimeout(this.chatTimer);
-    this.chatTimer = setTimeout(() => this.writeJson(this.chatsFile, this.chats).catch(() => {}), 400);
+    this.chatTimer = setTimeout(() => this.writeChats().catch(() => {}), 400);
     this.chatTimer.unref?.();
+  }
+  writeChats() { return this.writeJson(this.chatsFile, Object.fromEntries(Object.entries(this.chats).map(([app, list]) => [app, list.filter(c => c.messages.length)]))); }
+  // Older versions kept one conversation per app, a plain list of messages: it becomes that app's first chat.
+  readChats(saved) {
+    const chats = {};
+    for (const [app, list] of Object.entries(saved)) {
+      if (!Array.isArray(list)) continue;
+      const kept = list.length && list.every(c => c && Array.isArray(c.messages)) ? list : [{ messages: list }];
+      chats[app] = kept.map(c => {
+        const messages = c.messages.filter(m => m && typeof m === 'object').slice(-CHAT_LIMIT);
+        const at = Number(c.at) || Number(messages[0]?.at) || Date.now();
+        return { id: typeof c.id === 'string' && UPLOAD_ID.test(c.id) ? c.id : randomUUID(), at, updated: Number(c.updated) || Number(messages.at(-1)?.at) || at, messages };
+      }).filter(c => c.messages.length);
+    }
+    return chats;
   }
   async writeJson(file, value) {
     const temp = `${file}.${process.pid}.tmp`;
@@ -203,8 +291,7 @@ export class Shell {
   async start() {
     await fs.mkdir(this.dataDir, { recursive: true, mode: 0o700 });
     await fs.rm(this.uploadsDir, { recursive: true, force: true });
-    this.chats = await this.readJson(this.chatsFile, {});
-    for (const [app, list] of Object.entries(this.chats)) if (!Array.isArray(list)) delete this.chats[app];
+    this.chats = this.readChats(await this.readJson(this.chatsFile, {}));
     const prefs = await this.readJson(this.prefsFile, {});
     this.prefs = { models: prefs.models && typeof prefs.models === 'object' ? prefs.models : {}, efforts: prefs.efforts && typeof prefs.efforts === 'object' ? prefs.efforts : {} };
     await this.loadModels();
@@ -317,9 +404,10 @@ export class Shell {
         text: String(progress.text || before?.text || 'Working').replace(/ · \d+(?:m \d+)?s$/, '').slice(0, 200),
         since: Number(r.started) || before?.since || Date.now(), steps: cleanSteps(progress.steps),
         ...(before?.handoff || (asked && !r.chat) ? { handoff: before?.handoff || asked.handoff } : {}),
+        ...(asked && !r.chat ? { chat: asked.chat } : {}),
       };
     });
-    for (const [app, asked] of this.asking) if (!runs.some(r => r.app === app && !r.panel)) runs.push({ id: `asked:${app}`, app, text: `Starting ${asked.handoff.agent}`, since: asked.since, steps: [], handoff: asked.handoff });
+    for (const [app, asked] of this.asking) if (!runs.some(r => r.app === app && !r.panel)) runs.push({ id: `asked:${app}`, app, chat: asked.chat, text: `Starting ${asked.handoff.agent}`, since: asked.since, steps: [], handoff: asked.handoff });
     return runs;
   }
   // A request's answer becomes the bee's message, followed by the changes it saved. Answers nobody
@@ -333,11 +421,11 @@ export class Shell {
       // What the agent did, kept above its answer so it can be opened later.
       const work = { role: 'work', seconds: Math.max(0, Math.round((Date.now() - asked.since) / 1000)), handoff: asked.handoff, steps: cleanSteps(steps ?? (this.state.runs.find(r => r.app === app && !r.panel)?.steps || [])) };
       // A refusal before the agent did anything (not signed in, app closed) needs no trace.
-      this.push(app, ...(work.steps.length || !error ? [work] : []), { role: error ? 'error' : 'bee', text: answer }, ...held);
+      this.push(app, asked.chat, ...(work.steps.length || !error ? [work] : []), { role: error ? 'error' : 'bee', text: answer }, ...held);
       this.activity({ done: { app, name: app === WEB ? 'Websites in Chrome' : this.apps().find(a => a.id === app)?.name || NAMES[app] || app.replace(/^app:/, ''), text: answer, error: !!error, changes: held.length } });
     } else {
       if (error || app === WEB) this.undoing.delete(app);
-      if (text) this.push(app, { role: error ? 'error' : 'note', text });
+      if (text) this.push(app, null, { role: error ? 'error' : 'note', text });
     }
     if (this.state.runs.some(r => r.id === `asked:${app}`)) this.change({ runs: this.state.runs.filter(r => r.id !== `asked:${app}`) });
   }
@@ -363,7 +451,7 @@ export class Shell {
     if (!fresh.length && !gone.length) return;
     if (Date.now() - (this.undoing.get(app) || 0) < 15000) {
       this.undoing.delete(app);
-      const last = [...(this.chats[app] || [])].reverse().find(m => m.role === 'change' && !m.undone);
+      const last = this.newestChange(app);
       if (last) this.edit(app, m => m === last ? { ...m, undone: true } : null);
       return;
     }
@@ -371,7 +459,7 @@ export class Shell {
     const cards = fresh.map(m => ({ role: 'change', title: m.name, detail: m.description, mod: m.id }));
     if (!cards.length) return;
     if (this.asking.has(app)) this.held.set(app, [...(this.held.get(app) || []), ...cards]);
-    else this.push(app, ...cards);
+    else this.push(app, null, ...cards);
   }
   async host({ id, name, input = {} }) {
     let result;
@@ -401,6 +489,7 @@ export class Shell {
     const known = id => APP_ID.test(id || '') && (APPS.includes(id) || this.listed.some(a => a.id === id) || this.installed.has(id));
     const app = () => { if (!known(body.app)) throw fail('Choose an app from the list.'); return body.app; };
     const appOrWeb = () => body.app === WEB ? WEB : app();
+    const chatApp = () => body.app === ANOTHER ? ANOTHER : appOrWeb();
     const id = () => { if (typeof body.id !== 'string' || !/^[\w-]{1,80}$/.test(body.id)) throw fail('Unknown item.'); return body.id; };
     switch (body?.type) {
       case 'agents': this.send({ type: 'agents' }); await this.loadModels(); return;
@@ -448,7 +537,23 @@ export class Shell {
         else this.edit(a, m => m.role === 'change' && !m.undone ? { ...m, undone: true } : null);
         this.send({ type: body.type, target: targetOf(a) }); return;
       }
-      case 'ask': return this.ask(body.app, body.text, body.uploads);
+      case 'ask': return this.ask(body.app, body.text, body.uploads, body.chat, body.page);
+      // Chats: start one (an empty one is reused), open one, or delete one.
+      case 'new-chat': { const a = chatApp(), chat = this.newChat(a); this.look(a, chat.id, body.page); this.publish(); return { chat: chat.id }; }
+      case 'view-chat': {
+        const a = chatApp(), chat = this.chatIn(a, body.chat);
+        if (!chat) throw fail('This chat was deleted.');
+        this.look(a, chat.id, body.page); this.publish(); return;
+      }
+      case 'delete-chat': {
+        const a = chatApp(), chat = this.chatIn(a, body.chat);
+        if (!chat) return;
+        if (this.asking.get(a)?.chat === chat.id) throw fail('This chat is still working. Stop it or wait for it to finish.');
+        this.chats = { ...this.chats, [a]: this.chatsOf(a).filter(c => c !== chat) };
+        if (this.focusChat.get(a) === chat.id) this.focusChat.delete(a);
+        for (const [page, v] of [...this.viewing]) if (v.chat === chat.id) this.viewing.delete(page);
+        this.saveChats(); this.publish(); return;
+      }
       // The window removed an attached file before sending it.
       case 'drop-upload': {
         if (typeof body.id !== 'string' || !UPLOAD_ID.test(body.id)) throw fail('Unknown item.');
@@ -486,32 +591,48 @@ export class Shell {
     const candidates = this.apps().filter(a => a.id !== WEB).sort((a, b) => b.name.length - a.name.length);
     return candidates.find(a => [a.name, ...(aliases[a.id] || [])].some(n => { const w = n.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(); return w && words.includes(` ${w} `); }));
   }
-  async ask(appId, text, uploads = []) {
+  // The request goes to the chat the window has open (chatId), or the app's newest one. Answers
+  // { app, chat } so a window that had none open follows the one it started.
+  async ask(appId, text, uploads = [], chatId = null, page = null) {
     const ids = Array.isArray(uploads) ? [...new Set(uploads.slice(0, UPLOAD_SLOTS).filter(u => typeof u === 'string' && this.uploads.has(u) && !this.sending.has(u)))] : [];
+    const pick = app => {
+      if (chatId == null) return this.chatFor(app);
+      const chat = this.chatIn(app, chatId);
+      if (!chat) throw fail('This chat was deleted. Start a new one.');
+      return chat;
+    };
     try {
       if (typeof text !== 'string' || !text.trim() || text.length > 8000) throw fail('Write a request up to 8,000 characters.');
+      let chat;
       if (appId === ANOTHER) {
         const hit = this.findApp(text);
         const answer = !hit ? 'BeeDazzle couldn’t find that app on this computer. Name it as it appears in your apps menu, or pick it from the list.'
           : hit.group === 'other' ? `${hit.name} isn’t built on web technology, so BeeDazzle can’t change it yet.` : null;
-        if (answer) return this.push(ANOTHER, { role: 'you', text: text.trim() }, { role: 'bee', text: answer });
-        this.focus = { app: hit.id, nonce: randomUUID() };
-        if (hit.state !== 'ready') return this.push(hit.id, { role: 'you', text: text.trim() }, { role: 'bee', text: hit.state === 'closed' ? `Open ${hit.name}, then send this again.` : `To change ${hit.name}, BeeDazzle has to restart it. Click Restart ${hit.name}, then send this again.` });
+        if (answer) { const here = this.push(ANOTHER, pick(ANOTHER).id, { role: 'you', text: text.trim() }, { role: 'bee', text: answer }); return { app: ANOTHER, chat: here.id }; }
+        // The request starts a new chat in the app it names, and the window follows it there.
+        chat = this.newChat(hit.id);
+        this.focusChat.set(hit.id, chat.id);
+        this.focus = { app: hit.id, chat: chat.id, nonce: randomUUID() };
+        if (hit.state !== 'ready') { this.push(hit.id, chat.id, { role: 'you', text: text.trim() }, { role: 'bee', text: hit.state === 'closed' ? `Open ${hit.name}, then send this again.` : `To change ${hit.name}, BeeDazzle has to restart it. Click Restart ${hit.name}, then send this again.` }); return { app: hit.id, chat: chat.id }; }
         appId = hit.id;
       }
       if (appId !== WEB && !APP_ID.test(appId || '')) throw fail('Choose an app from the list.');
       if (!Array.isArray(uploads) || uploads.length > UPLOAD_COUNT) throw fail(`Attach up to ${UPLOAD_COUNT} files.`);
       const files = uploads.map(u => { const f = this.uploads.get(u); if (!f) throw fail('Attach the file again.'); return f; });
       if (this.asking.has(appId) || this.state.runs.some(r => r.app === appId && !r.panel)) throw fail('This one is still working. Stop it or wait for it to finish.');
+      chat ||= pick(appId);
+      this.look(appId, chat.id, page);
+      const history = historyOf(chat);
       for (const u of ids) this.sending.add(u);
       const agent = this.state.selectedAgent, model = this.modelOf(agent), effort = this.effortOf(agent);
-      this.push(appId, { role: 'you', text: text.trim(), ...(files.length ? { files: files.map(f => f.name) } : {}) });
+      this.push(appId, chat.id, { role: 'you', text: text.trim(), ...(files.length ? { files: files.map(f => f.name) } : {}) });
       const chosen = this.modelsOf(agent).find(m => m.id === model);
       const handoff = { agent: AGENTS[agent]?.label || 'your agent', ...(model && chosen ? { model: chosen.label } : {}), ...(effort ? { effort: EFFORT_LABELS[effort] } : {}), ...(files.length ? { files: files.length } : {}) };
-      this.asking.set(appId, { since: Date.now(), handoff });
+      this.asking.set(appId, { since: Date.now(), handoff, chat: chat.id });
       this.change({ runs: this.runsFrom(this.lastRuns), error: '' });
       try {
-        const message = { text: text.trim(), files: files.map(f => f.path), agent, ...(model ? { model } : {}), ...(effort ? { effort } : {}) };
+        // The chat's id and its last few requests and answers: the agent remembers this chat only.
+        const message = { text: text.trim(), files: files.map(f => f.path), agent, ...(model ? { model } : {}), ...(effort ? { effort } : {}), chat: chat.id, history };
         if (appId === WEB) await this.submit({ type: 'ask-browser', ...message });
         else { await this.adapter.focus(appId).catch(() => {}); await this.submit({ type: 'ask', target: targetOf(appId), ...message }); }
       } catch (e) {
@@ -519,6 +640,7 @@ export class Shell {
         if (!this.asking.has(appId)) throw e;
         this.reply(appId, e.message, true);
       }
+      return { app: appId, chat: chat.id };
     } finally {
       // Sent or refused, the files attached to a request are removed (the window clears them either
       // way); the companion has read them into memory once it acknowledges the request.
@@ -541,6 +663,7 @@ export class Shell {
   // request is sending right now.
   async releaseUploads(owner) {
     if (!owner) return;
+    if (this.viewing.delete(owner)) this.publish();
     for (const [id, f] of [...this.uploads]) if (f.owner === owner && !this.sending.has(id)) await this.dropUpload(id);
   }
   async dropUpload(id) {
@@ -556,7 +679,7 @@ export class Shell {
     // Its windows close themselves; the next start (an update, or the person) opens a new one.
     for (const write of this.subscribers) { try { write(QUIT); } catch {} }
     this.dictation.closeAll(); this.account.cancel();
-    clearTimeout(this.chatTimer); await this.writeJson(this.chatsFile, this.chats).catch(() => {});
+    clearTimeout(this.chatTimer); await this.writeChats().catch(() => {});
     const child = this.child;
     if (child) {
       // Closing stdin is the companion's signal to clean up its renderer hooks and exit.
