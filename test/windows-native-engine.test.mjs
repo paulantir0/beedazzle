@@ -12,6 +12,7 @@ import os from 'node:os';
 import zlib from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { prepareFrida } from '../desktop/windows-native/engine/binding.mjs';
+import { Shell } from '../desktop/host/shell.mjs';
 import { readPe } from '../desktop/windows-native/engine/pe.mjs';
 import { frameworkOf, refusal, antiCheatIn, elevatedOf, ANTI_CHEAT_SERVICES } from '../desktop/windows-native/engine/policy.mjs';
 import { createInspector } from '../desktop/windows-native/engine/inspect.mjs';
@@ -680,4 +681,17 @@ test('the bundled Frida binary is unpacked once, checked against its pinned hash
 test('process rows from constrained language mode carry the start time PowerShell serialized', () => {
   assert.deepEqual(parseProcesses(JSON.stringify([{ ProcessId: 5, CreationDate: '/Date(1797445864842)/' }, { ProcessId: 6, CreationDate: { value: '/Date(1797445864000)/', DateTime: 'Wednesday' } }, { ProcessId: 7, CreationDate: 1797445860000 }])).map(p => p.CreationDate),
     [1797445864842, 1797445864000, 1797445860000]);
+});
+
+test('the shell answers native-capture through the adapter, and says why where there is none', async () => {
+  const calls = [];
+  const make = adapter => { const shell = new Shell({ adapter, desktopDir: '/b/desktop', bundleDir: '/b', dataDir: os.tmpdir(), env: {}, launcher: { command: '/b/BeeDazzle', args: [] } }); const sent = []; shell.send = m => sent.push(m); return { shell, sent }; };
+  const windows = make({ label: 'Windows', capture: async (app, options) => { calls.push([app, options]); return { windows: [], image: 'iVBOR' }; } });
+  await windows.shell.host({ id: 'c1', name: 'native-capture', input: { app: 'app:example', pid: 4242, window: '77', list: false } });
+  await windows.shell.host({ id: 'c2', name: 'native-capture', input: { app: 'app:example', pid: '4242; x', window: 5, list: 'yes' } });
+  assert.deepEqual(calls, [['app:example', { pid: 4242, window: '77', list: false }], ['app:example', { pid: 0, window: '', list: false }]]);
+  assert.deepEqual(windows.sent[0], { type: 'host-result', id: 'c1', result: { windows: [], image: 'iVBOR' } });
+  const linux = make({ label: 'Linux' });
+  await linux.shell.host({ id: 'c3', name: 'native-capture', input: { app: 'app:example', pid: 1 } });
+  assert.match(linux.sent[0].error, /Windows only/);
 });
