@@ -179,14 +179,14 @@
     if (!spec || typeof spec !== 'object') throw new Error('style() takes an object, e.g. { background: "#1E3A5F" }.');
     for (const key of Object.keys(spec)) if (!['background', 'foreground', 'set', 'resources'].includes(key)) throw new Error('style() does not know ' + JSON.stringify(key) + '. It takes background, foreground, set, resources.');
     load();
-    const undo = [];
+    const undo = [], coloured = [];
     let count = 0;
     try {
       const { roots, byId } = snapshot();
       if (spec.background !== undefined || spec.foreground !== undefined) {
         const layers = windowLayers(byId, roots);
         if (!layers.length) throw new Error('Found no window content to colour.');
-        if (spec.background !== undefined) for (const n of layers) { try { undo.push(setProp(n, 'Background', lib.color(spec.background).hex)); count++; } catch (e) {} }
+        if (spec.background !== undefined) for (const n of layers) { try { undo.push(setProp(n, 'Background', lib.color(spec.background).hex)); count++; coloured.push(shortType(n.t)); } catch (e) {} }
         if (spec.foreground !== undefined) {
           const color = lib.color(spec.foreground).hex;
           for (const n of byId.values()) {
@@ -215,7 +215,7 @@
       try { lib.undoAll(undo); } catch (ignored) {}
       throw e;
     }
-    return lib.handle('xaml.style', { changes: count }, () => lib.undoAll(undo));
+    return lib.handle('xaml.style', { changes: count, coloured }, () => lib.undoAll(undo));
   }
 
   // The window UI Automation starts from for an element: WinUI 3's top-level window, or a UWP app's CoreWindow.

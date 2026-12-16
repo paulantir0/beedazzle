@@ -293,7 +293,7 @@ test('xaml kit: BeeDazzle Fixture WinUI', { skip: !on || !testrig, timeout: 3000
     const seen = (await uia.find(child.pid, { text: 'Pressed 1' }))[0];
     const spot = { x: seen.bounds.x + 224, y: seen.bounds.y + 136 + 96 };
     const before = await probe(child.pid, spot, 'winui-before');
-    await host.run('style', `return ctx.kit.xaml.style({ background: '#1E3A5F' });`);
+    console.log('  xaml style:', JSON.stringify(await host.run('style', `return ctx.kit.xaml.style({ background: '#1E3A5F' });`)));
     await until('the swatch to turn #1E3A5F', async () => near((await probe(child.pid, spot)).color, '#1E3A5F'));
     await probe(child.pid, spot, 'winui-background');
     await host.run('size', `return ctx.kit.xaml.style({ set: [{ match: { name: 'fixtureLabel' }, props: { FontSize: 24 } }] });`);

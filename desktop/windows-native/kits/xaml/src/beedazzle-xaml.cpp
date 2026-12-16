@@ -472,11 +472,21 @@ extern "C" HRESULT __cdecl BdXamlRestore(int token) {
     changes[token - 1].element = 0;
     if (nodes.find(change.element) == nodes.end()) return S_FALSE;  // the element is gone
   }
-  if (change.local) return service->SetProperty(change.element, change.previous, change.index);
-  HRESULT hr = service->ClearProperty(change.element, change.index);
-  // WinUI 3 refuses to clear some properties it let us set (Panel.Background); set the old value.
-  // A null value (an unset Background) has no handle: handle 0 stands for null.
-  if (FAILED(hr)) hr = service->SetProperty(change.element, change.effective, change.index);
+  HRESULT hr = S_OK, cleared = S_OK;
+  if (change.local) hr = service->SetProperty(change.element, change.previous, change.index);
+  else {
+    hr = cleared = service->ClearProperty(change.element, change.index);
+    // WinUI 3 refuses to clear some properties it let us set; then set the value that was in effect
+    // (handle 0 stands for null, an unset Background).
+    if (FAILED(hr)) hr = service->SetProperty(change.element, change.effective, change.index);
+  }
+  if (FAILED(hr)) {
+    std::lock_guard<std::mutex> guard(lock);
+    auto it = nodes.find(change.element);
+    wchar_t detail[160];
+    swprintf_s(detail, L" (%s, property %u, local %d, clear 0x%08X, value %llu)", it == nodes.end() ? L"gone" : it->second.type.c_str(), change.index, change.local ? 1 : 0, static_cast<unsigned>(cleared), change.effective);
+    fail(std::wstring(L"Could not put the value back") + detail, hr);
+  }
   return hr;
 }
 
