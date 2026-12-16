@@ -161,13 +161,23 @@ function publish(target, text, error = false, steps) {
   if (isExtension(target)) relay.commands.push({ kind: 'reply', text, error, ...(target.memory ? { chat: target.memory.replace(/^chat:/, '') } : {}) });
   emit('reply', { target: target.displayKey || target.key, text, error, ...(steps ? { steps } : {}) });
 }
+// The Linux/Windows window keeps several chats per app. It sends the chat's id and its last few
+// requests and answers, so each chat remembers only its own, also after a restart. A browser target
+// keeps its own key (its memory names an extension panel chat), so only the history goes with it.
+function windowChat(m, native) {
+  if (typeof m.chat !== 'string' || !/^[\w-]{1,80}$/.test(m.chat)) return {};
+  const history = (Array.isArray(m.history) ? m.history : []).slice(-4).filter(h => h && typeof h.request === 'string' && typeof h.reply === 'string').map(h => ({ request: h.request.slice(0, 2000), reply: h.reply.slice(0, 2000) }));
+  return { history, ...(native ? { memory: `${m.target}#${m.chat}` } : {}) };
+}
+// The app's name for the steps people read ("Ran code in Discord"), when BeeDazzle knows it.
+const appName = target => target.kind === 'browser' ? '' : installed.info[target.key]?.name || macApps.list().find(a => a.app === target.key)?.name || '';
 async function ask(target, text, agentName, files = [], model, effort) {
   if ([...jobs].some(j => runKey(j.target) === runKey(target))) throw new Error('This chat is still working. Stop it or wait for it to finish.');
   if (typeof text !== 'string' || !text.trim() || text.length > 8000) throw new Error('Write a request up to 8,000 characters.');
   const agent = agentName ? agents.find(a => a.name === agentName && a.ready) : agents.find(a => a.name === state.agent && a.ready) || agents.find(a => a.ready);
   if (!agent) throw new Error('Sign in to Claude Code or Codex, then click Refresh agents in BeeDazzle.');
   const token = secret(), controller = new AbortController();
-  const current = { id: randomUUID(), token, target, controller, started: Date.now(), progress: new RunProgress({ target: target.displayKey || target.key, notify: emitStatus }) }; jobs.add(current); emitStatus();
+  const current = { id: randomUUID(), token, target, controller, started: Date.now(), progress: new RunProgress({ target: target.displayKey || target.key, app: appName(target), page: target.kind === 'browser', notify: emitStatus }) }; jobs.add(current); emitStatus();
   try {
     current.progress.stage('Checking app access');
     current.nativeContext = await nativeRequestContext(target, app => engines.discover(app), async app => {
@@ -180,10 +190,10 @@ async function ask(target, text, agentName, files = [], model, effort) {
   }
   catch (e) { jobs.delete(current); emitStatus(); throw e; }
   if (controller.signal.aborted) { attachments.release(current.attachmentBatch); jobs.delete(current); emitStatus(); throw new Error('Request cancelled.'); }
-  const memory = target.memory || target.key, history = conversations.get(memory) || [];
-  const prompt = `Target: ${JSON.stringify({ ...target, memory: undefined })}\nRecent requests and replies: ${JSON.stringify(history)}\n${isDirect(target) ? DIRECT_INSTRUCTIONS : isExtension(target) ? BROWSER_INSTRUCTIONS : ''}\n${current.nativeContext ? JSON.stringify(current.nativeContext) : ''}\nUser request: ${text}\nAttached files: ${JSON.stringify(attachments.list(current.attachmentBatch))}`;
-  runAgent(agent, { url: `http://127.0.0.1:${PORT}/mcp`, token, prompt, jobsDir: path.join(dataDir, 'jobs'), signal: controller.signal, ...(validModel(model) ? { model } : {}), ...(validEffort(effort) ? { effort } : {}), onProgress: phase => { if (jobs.has(current)) current.progress.stage(phase); } }).then(reply => {
-    conversations.set(memory, [...history, { request: text, reply }].slice(-4)); publish(target, reply, false, current.progress.steps());
+  const memory = target.memory || target.key, history = target.history || conversations.get(memory) || [];
+  const prompt = `Target: ${JSON.stringify({ ...target, memory: undefined, history: undefined })}\nRecent requests and replies: ${JSON.stringify(history)}\n${isDirect(target) ? DIRECT_INSTRUCTIONS : isExtension(target) ? BROWSER_INSTRUCTIONS : ''}\n${current.nativeContext ? JSON.stringify(current.nativeContext) : ''}\nUser request: ${text}\nAttached files: ${JSON.stringify(attachments.list(current.attachmentBatch))}`;
+  runAgent(agent, { url: `http://127.0.0.1:${PORT}/mcp`, token, prompt, jobsDir: path.join(dataDir, 'jobs'), signal: controller.signal, ...(validModel(model) ? { model } : {}), ...(validEffort(effort) ? { effort } : {}), onProgress: phase => { if (jobs.has(current)) current.progress.stage(phase); }, onNote: (kind, note) => { if (jobs.has(current)) current.progress.note(kind, note); } }).then(reply => {
+    conversations.set(memory, [...history, { request: text, reply }].slice(-4)); current.progress.finish(reply); publish(target, reply, false, current.progress.steps());
   }, e => {
     // A request the user stopped (to send another, say) stays in the chat's memory as stopped.
     if (controller.signal.aborted) conversations.set(memory, [...history, { request: text, reply: '(Stopped by the user before it finished. Changes made until then stay.)' }].slice(-4));
@@ -202,7 +212,7 @@ const server = http.createServer(async (req, res) => {
   if (!validHost(req.headers.host) || !allowedOrigin(origin)) return json(res, 403, { error: 'Local companion access only.' });
   try {
     const url = new URL(req.url, `http://127.0.0.1:${PORT}`);
-    if (url.pathname === '/health' && req.method === 'GET') return json(res, 200, { name: 'BeeDazzle', version: '0.16.2' });
+    if (url.pathname === '/health' && req.method === 'GET') return json(res, 200, { name: 'BeeDazzle', version: '0.16.3' });
     if (url.pathname === '/agent/mcp') {
       const response = await connectedRequest({ method: req.method, host: req.headers.host, origin, authorization: req.headers.authorization, protocol: req.headers['mcp-protocol-version'], message: req.method === 'POST' ? await readJSON(req) : undefined }, connections, async (name, args, connection) => {
         const result = await connectedCall(name, args, connection);
@@ -230,12 +240,12 @@ const server = http.createServer(async (req, res) => {
       if (req.method !== 'POST') return json(res, 405, { error: 'POST required.' });
       const message = await readJSON(req);
       if (message?.method === 'initialize') active.progress.stage('Agent connected; preparing the change');
-      const result = await rpc(message, (name, args) => active.progress.tool(name, () => {
+      const result = await rpc(message, (name, args, about) => active.progress.tool(name, () => {
         if (!jobs.has(active) || active.controller.signal.aborted) throw new Error('This job has ended.');
         if (ATTACHMENT_TOOLS.some(t => t.name === name)) return attachments.invoke(active.attachmentBatch, name, args);
         if (name === IMAGE_BACKGROUND_TOOL.name) return saveAttachedBackground(active.target, args, active.attachmentBatch);
         return scopedCall(active.target, name, args);
-      }, args), isDirect(active.target)
+      }, { ...args, ...about }), isDirect(active.target)
         ? { tools: [...DIRECT_TOOLS, ...ATTACHMENT_TOOLS], instructions: DIRECT_INSTRUCTIONS + ' ' + ATTACHMENT_INSTRUCTIONS }
         : isMacApp(active.target.key) ? { tools: pinnedMacTools(active.nativeContext?.runtime), instructions: active.nativeContext?.runtime === 'jvm' ? active.nativeContext.instructions + ' ' + ATTACHMENT_INSTRUCTIONS : CONNECTED_INSTRUCTIONS } : isGenericApp(active.target.key) || active.target.key.endsWith(':installed') ? { tools: PINNED_TOOLS, instructions: CONNECTED_INSTRUCTIONS } : { tools: [...TOOLS, ...(active.target.kind === 'browser' ? BROWSER_TOOLS : []), ...ATTACHMENT_TOOLS, ...(active.target.kind === 'browser' ? [] : [IMAGE_BACKGROUND_TOOL])], instructions: ATTACHMENT_INSTRUCTIONS });
       return json(res, result ? 200 : 202, result);
@@ -323,9 +333,9 @@ lines.on('line', async line => {
       // Background attempts must never open setup, launch a browser or interrupt another request.
       await direct.restore(m.browser, m.browserPID).catch(() => {});
     }
-    else if (m.type === 'ask-browser') { await ask(await resolveBrowser(m.browser, m.browserPID), m.text, m.agent, m.files, m.model, m.effort); if (m.requestID) emit('request-result', { id: m.requestID }); }
+    else if (m.type === 'ask-browser') { await ask({ ...await resolveBrowser(m.browser, m.browserPID), ...windowChat(m, false) }, m.text, m.agent, m.files, m.model, m.effort); if (m.requestID) emit('request-result', { id: m.requestID }); }
     else if (m.type === 'undo-browser') { const target = await resolveBrowser(m.browser, m.browserPID), result = await pageCall(target, 'undo', {}); if (result.isError) throw new Error(result.content); emit('reply', { target: target.displayKey, text: result.content }); }
-    else if (m.type === 'ask') { requireBrowserExtension(m.target); assertTarget(m.target); await ask({ kind: 'native', key: m.target }, m.text, m.agent, m.files, m.model, m.effort); if (m.requestID) emit('request-result', { id: m.requestID }); }
+    else if (m.type === 'ask') { requireBrowserExtension(m.target); assertTarget(m.target); await ask({ kind: 'native', key: m.target, ...windowChat(m, true) }, m.text, m.agent, m.files, m.model, m.effort); if (m.requestID) emit('request-result', { id: m.requestID }); }
     else if (m.type === 'queue-request') {
       connections.active(m.connection, isMacApp(m.target) || isGenericApp(m.target) ? m.target : m.target.split(':')[0]);
       const browserTarget = isBrowserApp(m.target) ? await resolveBrowser(m.target, m.browserPID) : null;

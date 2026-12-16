@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { Attachments } from '../desktop/attachments.mjs';
-import { NativeMods } from '../desktop/core.mjs';
+import { NativeMods, rpc } from '../desktop/core.mjs';
 import { IMAGE_MARKER, retainedImages } from '../desktop/image-background.mjs';
 import { RunProgress } from '../desktop/progress.mjs';
 
@@ -64,16 +64,16 @@ test('progress reports active work, tool failures and long silence without endin
   assert.equal(progress.snapshot().calls, 2); assert(notifications >= 4);
 });
 test('progress keeps a plain-words trace of each tool call, with what it was given and what went wrong', async () => {
-  let now = 0; const progress = new RunProgress({ target: 'discord:installed', now: () => now });
+  let now = 0; const progress = new RunProgress({ target: 'discord:installed', app: 'Discord', now: () => now });
   await progress.tool('query_page', async () => { now += 300; return { content: 'ok' }; }, { selector: '.member-list' });
   await progress.tool('run_js', async () => ({ isError: true, content: [{ type: 'text', text: 'The window went away.' }] }), { code: 'return 1' });
   await assert.rejects(progress.tool('save_mod', async () => { throw new Error('Saving failed.'); }, { name: 'Hide it', css: '.x{display:none}', js: 'x()' }));
   await progress.tool('some_new_tool', async () => ({}));
   assert.deepEqual(progress.snapshot().steps.map(({ what, detail, ok, ms, error }) => [what, detail, ok, ms, error]), [
-    ['Looked for parts of the screen', '.member-list', true, 300, undefined],
-    ['Ran code in the app to check or try something', 'return 1', false, 0, 'The window went away.'],
+    ['Looked for things on Discord’s screen', '.member-list', true, 300, undefined],
+    ['Looked inside Discord', 'return 1', false, 0, 'The window went away.'],
     ['Saved the change “Hide it”', '.x{display:none}\n\nx()', false, 0, 'Saving failed.'],
-    ['Used “some new tool”', undefined, true, 0, undefined],
+    ['Used one of BeeDazzle’s tools in Discord', undefined, true, 0, undefined],
   ]);
   // A running call shows as not finished yet, and long details are cut short.
   let release; const work = progress.tool('run_js', () => new Promise(done => { release = done; }), { code: 'x'.repeat(5000) });
@@ -81,4 +81,56 @@ test('progress keeps a plain-words trace of each tool call, with what it was giv
   assert.deepEqual([running.ok, running.detail.length < 2100], [null, true]);
   release({ content: 'done' }); await work;
   assert.equal(progress.steps().at(-1).ok, true);
+});
+test('a step says what the agent meant it for, guesses from its code without that, and folds repeats', async () => {
+  const ok = async () => ({ content: 'ok' }), progress = new RunProgress({ target: 'app:obsidian', app: 'Obsidian' });
+  await progress.tool('list_windows', ok, {});
+  for (const c of ['return document.title', 'return document.querySelectorAll("nav").length', 'return 1']) await progress.tool('run_js', ok, { code: c });
+  await progress.tool('run_js', ok, { code: 'document.body.style.fontSize = "18px"' });
+  await progress.tool('run_js', ok, { code: 'document.querySelector("button").click()' });
+  await progress.tool('run_js', ok, { code: 'x', summary: '  find the  message box. ' });
+  await progress.tool('act', ok, { operation: 'press', key: 'Escape' });
+  await progress.tool('run_js', async () => ({ isError: true }), { code: 'return 2' });
+  await progress.tool('run_js', ok, { code: 'return 3' });
+  const steps = progress.steps();
+  assert.deepEqual(steps.map(s => [s.what, s.ok]), [
+    ['Found Obsidian’s windows', true], ['Looked inside Obsidian 3 times', true], ['Tried a change in Obsidian', true],
+    ['Tried something out in Obsidian', true], ['Find the message box', true], ['Pressed Escape in Obsidian', true],
+    ['Looked inside Obsidian', false], ['Looked inside Obsidian', true],
+  ]);
+  // A folded step keeps every call's code, and nothing beyond the shape the windows read.
+  assert.equal(steps[1].detail, 'return document.title\n\nreturn document.querySelectorAll("nav").length\n\nreturn 1');
+  assert.deepEqual(Object.keys(steps[1]).sort(), ['at', 'detail', 'id', 'ms', 'ok', 'result', 'what']);
+  const page = new RunProgress({ target: 'browser:1:https://example.com', page: true }), nameless = new RunProgress({ target: 'app:x' });
+  await page.tool('act', ok, { steps: [{ action: 'click', selector: 'a' }, { action: 'type', text: 'hi' }, { action: 'click' }] });
+  await page.tool('run_js', ok, { code: 'return 1' });
+  await nameless.tool('run_js', ok, { code: 'return 1' });
+  assert.deepEqual([...page.steps(), ...nameless.steps()].map(s => s.what), ['Clicked and typed on the page', 'Looked through the page', 'Looked inside the app']);
+});
+test('code-running tools take an optional summary that the tool never sees', async () => {
+  const tools = [{ name: 'run_js', description: '', inputSchema: { type: 'object', properties: { code: { type: 'string' } }, required: ['code'], additionalProperties: false } },
+    { name: 'list_mods', description: '', inputSchema: { type: 'object', properties: {}, required: [], additionalProperties: false } }];
+  const listed = (await rpc({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, null, { tools })).result.tools;
+  assert.deepEqual(listed.map(t => Object.keys(t.inputSchema.properties)), [['code', 'summary'], []]);
+  assert.deepEqual(Object.keys(tools[0].inputSchema.properties), ['code']);
+  const calls = [];
+  const call = async (name, args, about) => { calls.push([name, args, about]); return { content: 'ok' }; };
+  await rpc({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'run_js', arguments: { code: 'return 1', summary: 'Measure the sidebar' } } }, call, { tools });
+  const refused = await rpc({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'list_mods', arguments: { summary: 'x' } } }, call, { tools });
+  assert.deepEqual(calls, [['run_js', { code: 'return 1' }, { summary: 'Measure the sidebar' }]]);
+  assert.deepEqual([refused.result.isError, refused.result.content[0].text], [true, 'Unexpected argument: summary.']);
+});
+test('a running step says what it is doing now; notes sit between steps; the reply is not a note too', async () => {
+  let now = 1000; const progress = new RunProgress({ target: 'discord', app: 'Discord', now: () => now });
+  let release; const work = progress.tool('run_js', () => new Promise(done => { release = done; }), { code: 'return 1' });
+  assert.deepEqual(['what', 'ok', 'at'].map(k => progress.steps()[0][k]), ['Looking inside Discord', null, 1000]);
+  now = 1400; release({ content: [{ type: 'text', text: '42' }] }); await work;
+  assert.deepEqual(['what', 'ok', 'ms', 'result'].map(k => progress.steps()[0][k]), ['Looked inside Discord', true, 400, '42']);
+  let press; const pressing = progress.tool('act', () => new Promise(done => { press = done; }), { steps: [{ action: 'click' }, { action: 'type' }] });
+  assert.equal(progress.steps()[1].what, 'Clicking and typing in Discord'); press({ content: 'ok' }); await pressing;
+  progress.note('think', '**Planning**\n\n\n\nThe sidebar is a nav.'); progress.note('think', '**Planning**\n\n\n\nThe sidebar is a nav.');
+  progress.note('say', 'I made the text bigger.'); progress.note('shout', 'x');
+  assert.deepEqual(progress.steps().slice(2).map(s => [s.note, s.what]), [['think', 'Planning\n\nThe sidebar is a nav.'], ['say', 'I made the text bigger.']]);
+  progress.finish('I made the text bigger. It stays when Discord reopens.');
+  assert.deepEqual(progress.steps().map(s => s.note || s.what), ['Looked inside Discord', 'Clicked and typed in Discord', 'think']);
 });

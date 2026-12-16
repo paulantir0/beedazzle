@@ -1,18 +1,18 @@
 # BeeDazzle
 
-Change any website, and some desktop apps, by asking. BeeDazzle gives the AI agent you already use
-(Claude Code, Codex and others) a way to read, operate and permanently restyle what you see, in
-your own signed-in browser and apps, with every change saved and undoable.
+Change any website, and desktop apps like Discord, Slack or VS Code, by asking. BeeDazzle gives the AI
+agent you already use (Claude Code, Codex and others) a way to read, operate and permanently restyle what
+you see, in your own signed-in browser and apps, with every change saved and undoable.
 
-![beedazzle.app fixing itself: it loads as an ugly old site, and a swarm of cursors led by five little Clawds restyles it](docs/screenshots/landing.png)
+![The beedazzle.app homepage: the BeeDazzle title between two bee-cats, above before-and-after cards of Discord, ChatGPT and a government form](docs/screenshots/landing.png)
 
 - **Ask from anywhere.** Press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd> on any page for a small
   menu: ask for a change, or switch this site's changes on and off. The side panel has the full
-  conversation.
+  conversation, and the app's window keeps a chat per app. Type or dictate.
 - **Changes stick.** Each change is a *mod*: CSS and/or JavaScript that runs on that site, or in
   that app, every time until you turn it off. **Undo** steps back.
 - **Your agent, your subscription.** The BeeDazzle app runs your signed-in Claude Code or Codex
-  CLI. No BeeDazzle account and no API key.
+  CLI. No API key, and no BeeDazzle account unless you want dictation.
 - **Real control, for debugging too.** Agents can read pages, click and type with real input
   events, take screenshots, read network requests and console errors, and send DevTools commands.
 - **Locked down.** Local pairing codes and per-connection tokens. The hosted mode adds email sign-in,
@@ -20,7 +20,8 @@ your own signed-in browser and apps, with every change saved and undoable.
 
 ## Get it
 
-Install the [BeeDazzle app](https://beedazzle.app/docs) for your computer. The Mac app styles Safari and Chrome directly. The Chrome extension is optional on Mac and required for websites on Windows and Linux.
+Install the [BeeDazzle app](https://beedazzle.app/docs) for your computer. On a Mac it changes Safari
+and Chrome pages by itself; on Windows and Linux, websites go through the Chrome extension.
 
 | | Download | Or install from a terminal |
 |---|---|---|
@@ -28,17 +29,19 @@ Install the [BeeDazzle app](https://beedazzle.app/docs) for your computer. The M
 | **Linux** desktop, x86-64, glibc 2.28+ | [beedazzle.app](https://beedazzle.app/docs#linux) | `curl -fsSL https://beedazzle.app/install-linux.sh \| bash` |
 | **Windows** 10/11, x64 | [beedazzle.app](https://beedazzle.app/docs#windows) | `irm https://beedazzle.app/install-windows.ps1 \| iex` (PowerShell) |
 
-All three are previews. The Mac app is not notarized yet, and the Windows build is not code-signed.
+All three are previews: the Mac app is not notarized yet and the Windows build is not code-signed.
 Each installer checks the download's SHA-256 against the release manifest, installs for your user
-only, keeps the previous copy as a backup and never force-quits anything. Each bundles what it runs
+only, keeps the previous copy as a backup and never force-quits anything. Each app brings what it runs
 on (Node.js on macOS, Electron on Linux and Windows), so there is nothing else to install.
 
-On Mac, open Safari settings → Developer or Chrome → View → Developer. Turn on **Allow JavaScript from Apple Events** for your chosen browser. Click the bee on a website and approve BeeDazzle’s Automation request. See [browser setup and permissions](desktop/README.md#safari-and-chrome).
+**Safari or Chrome on a Mac, without the extension:** turn on **Allow JavaScript from Apple Events**
+(Safari settings → Developer, or Chrome → View → Developer), click the bee on a website and approve
+BeeDazzle's Automation request. See [browser setup and permissions](desktop/README.md#safari-and-chrome).
 
-For the Chrome extension, open [BeeDazzle in the Chrome Web Store](https://chromewebstore.google.com/detail/beedazzle/jmoopafffmkmfelghfnokdpeinhifgba) and
-click **Add to Chrome** with the BeeDazzle app open: the setup page Chrome opens connects to the app by
-itself (a copy not from the store shows a code to allow in the app). For JavaScript changes, also turn
-on **Allow User Scripts**; the setup page has the button.
+**The Chrome extension:** with the BeeDazzle app open, click **Add to Chrome** on
+[BeeDazzle in the Chrome Web Store](https://chromewebstore.google.com/detail/beedazzle/jmoopafffmkmfelghfnokdpeinhifgba).
+The setup page Chrome opens connects to the app by itself (a copy not from the store shows a code to
+allow in the app). For JavaScript changes, also turn on **Allow User Scripts**; the setup page has the button.
 
 ### What works where
 
@@ -48,16 +51,16 @@ on **Allow User Scripts**; the setup page has the button.
 | Websites, through the Chrome extension | ✓ | ✓ | ✓ |
 | The installed Discord app | ✓ | ✓ (deb, tar and snap; Flatpak not yet tested) | ✓ |
 | The installed Notion app | ✓ | Notion has no Linux app | ✓ |
+| Other apps built on Electron, Chromium or CEF (Slack, VS Code, Obsidian, Spotify…) | ✓ | ✓ | ✓ |
+| Native apps: Accessibility mappings, the side toggle, Java runtime injection | ✓ | – | – (being built) |
 | Connect any MCP agent to the app (stdio or HTTP) | ✓ | ✓ | ✓ |
-| Other apps: shared Electron/CEF engines, Accessibility mappings, the side toggle, JVM runtime injection | ✓ | – | – |
 | The app's window | menu bar app (SwiftUI) | its own window (Electron) | its own window (Electron) |
 | Open at login | ✓ | ✓ | ✓ |
 
-To change an installed app, BeeDazzle reopens it once with a debugging port bound to
-`127.0.0.1`, checks that the port really belongs to that app, and connects. It asks the app to quit
-normally and never force-quits: if an app hides in the tray instead, quit it there and click
-**Reconnect**. Changes are reapplied whenever the app reopens while BeeDazzle is running; the app on
-disk is never modified.
+To change an installed app, BeeDazzle reopens it once with a debugging port bound to `127.0.0.1`,
+checks that the port really belongs to that app, and connects. It asks the app to quit normally and
+never force-quits: if an app hides in the tray instead, quit it there and click **Reconnect**. Changes
+come back whenever the app reopens while BeeDazzle is running, and the app on disk is never modified.
 
 ## How it works
 
@@ -87,14 +90,17 @@ your computer (Claude.ai, ChatGPT) or several agents at once:
                       beedazzle.app: your dashboard
 ```
 
-Sign in at [beedazzle.app](https://beedazzle.app) with your email. The dashboard's **Setup**
-checklist links the extension to your account, and **Copy setup prompt** creates a token and a
-prompt that tells Claude Code, Codex, Gemini CLI or Cursor how to add BeeDazzle to its own config.
+Sign in at [beedazzle.app](https://beedazzle.app) with your email or Google. The dashboard's
+**Setup** checklist links the extension to your account, and **Copy setup prompt** creates a token
+and a prompt that tells Claude Code, Codex, Gemini CLI or Cursor how to add BeeDazzle to its config.
 Claude.ai and ChatGPT add a custom connector with the URL `https://api.beedazzle.app/mcp` and sign in
-with OAuth. No agent session open? The **launcher** (`launcher/beedazzle-launcher.mjs`, also at
-beedazzle.app/download/beedazzle-launcher.mjs) listens for your messages and starts your agent CLI
-in the background for each one. Settings also offer **your own API key** (Anthropic, OpenAI, Google
-Gemini or OpenRouter, called directly from the panel) and a **local bridge** for offline development.
+with OAuth.
+
+- No agent session open? The **launcher** (`launcher/beedazzle-launcher.mjs`, also at
+  beedazzle.app/download/beedazzle-launcher.mjs) waits for your messages and starts your agent CLI
+  in the background for each one.
+- The extension's settings also offer **your own API key** (Anthropic, OpenAI, Google Gemini or
+  OpenRouter, called straight from the panel) and a **local bridge** for offline development.
 
 | Sites you've changed | Activity, with addresses |
 |---|---|
@@ -129,6 +135,8 @@ The app adds its own tools for installed apps (`list_apps`, `screenshot_app`, `u
 | `desktop/` | The BeeDazzle app: the shared companion (`*.mjs`), the macOS shell (`*.swift`) and the Linux/Windows shell (`host/`) |
 | `server/` | The hosted API: Node 24, SQLite via `node:sqlite`, MCP, OAuth 2.1, browser relay, audit log |
 | `web/` | beedazzle.app, the docs and the dashboard (Vite + React) |
+| `store/` | The Chrome Web Store listing (`LISTING.md`) and its images |
+| `docs/` | The API contract, the security model, deployment and distribution notes, screenshots |
 | `launcher/` | One-file launcher that answers hosted-mode messages with your agent CLI |
 | `bridge/` | A local MCP bridge for offline development |
 | `scripts/` | Builds, staging and checks for the three app downloads, the extension zip, icons and fonts |
@@ -142,8 +150,12 @@ npm install && npm --prefix server install && npm --prefix web install
 npm test                       # companion, shells, packaging, extension, cloud end-to-end and server tests
 npm --prefix server run dev    # API on 127.0.0.1:8787, emails printed to the console
 npm --prefix web run dev:mock  # the site on demo data, no server needed
+npm run dev:window             # the Linux/Windows app window on demo data: http://127.0.0.1:8797/start
 node desktop/host/host.mjs     # run the Linux/Windows app from the checkout (Node 22+)
 ```
+
+A running BeeDazzle app owns `127.0.0.1:8798`; the tests run their own companion on a spare port and
+a temporary data folder, so they are safe to run beside it.
 
 Building the app (macOS bundles Node.js 22.13.1, Linux and Windows Electron 45.6.1, each checked
 against pinned SHA-256 values; the Windows build needs `npm install` for `resedit`):
@@ -171,17 +183,22 @@ copy, checks it end to end and quits it.
   manifests, downloads and installers byte for byte. `npm run deploy` does the same from a laptop
   once the downloads are staged. See [docs/WEBSITE-DEPLOYMENT.md](docs/WEBSITE-DEPLOYMENT.md) and
   [docs/MACOS-DISTRIBUTION.md](docs/MACOS-DISTRIBUTION.md).
+- **Publish extension** (`.github/workflows/publish-extension.yml`, pushes to `main` that touch
+  `extension/`) sends a new extension version to the Chrome Web Store for review. A release is a
+  version bump in `extension/manifest.json` plus its zip name in `store/LISTING.md`.
 
-Change logs: [3 December](docs/CHANGES-2026-12-03.md), [4 December](docs/CHANGES-2026-12-04.md).
+Older change logs: [3 December](docs/CHANGES-2026-12-03.md), [4 December](docs/CHANGES-2026-12-04.md).
 
 ## Credits
 
-The mascot is the bee-cat, selected by di4rm4d4 (`web/src/assets/beedazzle/bee-cat.png`): the homepage's
-draggable bee-cats, the small ones on the site, in the extension and the app window, and the extension's icons.
-The earlier 3D bee and its sprite sheets came from the scripts in `scripts/bees/` (the landing design is by
-di4rm4d4; headings use Fraunces, OFL). The older landing's cursor swarm was inspired by
-Joel Califa's [Swarm](https://github.com/califa/swarm-site), a site that builds itself with a flock
-of cursors; the choreography and code here are our own. Design passes used Anthropic's
-[frontend-design](https://github.com/anthropics/skills) skill, [unslop](https://github.com/heydamir/unslop)
-by Damir Sokolovsky (CC BY 4.0), Vercel's [Web Interface Guidelines](https://github.com/vercel-labs/web-interface-guidelines)
-and Apple's Human Interface Guidelines via [apple-hig-skills](https://github.com/raintree-technology/apple-hig-skills).
+- **Design:** the site and the look of the app and extension are by di4rm4d4. Headings use Fraunces
+  (OFL) and the interface Inter (OFL).
+- **Mascot:** the bee-cat, selected by di4rm4d4 (`web/src/assets/beedazzle/bee-cat.png`), is the
+  homepage's draggable bee-cats, the small ones on the site, in the extension and the app window, and
+  the extension's icons. The earlier 3D bee came from the scripts in `scripts/bees/`.
+- **Earlier landing:** its cursor swarm was inspired by Joel Califa's
+  [Swarm](https://github.com/califa/swarm-site); the choreography and code were our own.
+- **Design passes** used Anthropic's [frontend-design](https://github.com/anthropics/skills) skill,
+  [unslop](https://github.com/heydamir/unslop) by Damir Sokolovsky (CC BY 4.0), Vercel's
+  [Web Interface Guidelines](https://github.com/vercel-labs/web-interface-guidelines) and Apple's Human
+  Interface Guidelines via [apple-hig-skills](https://github.com/raintree-technology/apple-hig-skills).

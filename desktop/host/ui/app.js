@@ -8,9 +8,25 @@ let view = localStorage.getItem('bd-view') === 'settings' ? 'settings' : 'chat';
 let current = localStorage.getItem('bd-app') || '';
 let pendingCopy = false;
 let otherOpen = false;
+let toggled = null; // the app whose chats just opened, to slide them in
+let folding = 0; // until when a closing list is sliding up; the sidebar waits for it before redrawing
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const ANOTHER = '__another';
-const drafts = new Map(); // app id -> { text, files }
-const draft = id => { if (!drafts.has(id)) drafts.set(id, { text: '', files: [] }); return drafts.get(id); };
+// Each app has its chats; the window remembers which one is open per app (picks) and which apps
+// show their chats in the sidebar (opened). made: chats this page started, kept until the state lists them.
+const stored = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
+const picks = stored('bd-chats', {}), opened = new Set(stored('bd-open', [])), showAll = new Set(), made = new Set();
+const savePicks = () => localStorage.setItem('bd-chats', JSON.stringify(picks));
+const saveOpened = () => localStorage.setItem('bd-open', JSON.stringify([...opened]));
+const chatsOf = id => state?.chats?.[id] || [];
+function chatOf(id) {
+  const p = picks[id];
+  if (p && (made.has(p) || chatsOf(id).some(c => c.id === p))) return p;
+  return chatsOf(id)[0]?.id || null;
+}
+const drafts = new Map(); // app|chat -> { text, files }
+const draftFor = (id, chat) => { const k = `${id}|${chat || ''}`; if (!drafts.has(k)) drafts.set(k, { text: '', files: [] }); return drafts.get(k); };
+const draft = id => draftFor(id, chatOf(id));
 // This page instance: the shell frees the files it attached once it is gone (a reload is a new page).
 const pageId = crypto.randomUUID();
 
@@ -111,7 +127,18 @@ const ICONS = {
   plug: '<path d="M7 3v4M13 3v4M5 7h10v2.5a5 5 0 0 1-10 0V7ZM10 14.5V17"/>',
   restore: '<path d="M3.5 10a6.5 6.5 0 1 0 2-4.7L3.5 7.2"/><path d="M3.5 3.5v3.7h3.7"/>',
   off: '<circle cx="10" cy="10" r="6.5"/><path d="m5.4 5.4 9.2 9.2"/>',
+  compose: '<path d="M9.25 4H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-3.25"/><path d="m8.5 11.5.5-2.5 6-6a1.4 1.4 0 0 1 2 2l-6 6Z"/>',
+  trash: '<path d="M4 6h12M8.5 6V4.5h3V6M5.5 6l.75 9.5a1.5 1.5 0 0 0 1.5 1.5h4.5a1.5 1.5 0 0 0 1.5-1.5L14.5 6"/>',
 };
+// How long ago a chat last changed, as the sidebar shows it.
+function ago(t) {
+  const s = Math.max(0, (Date.now() - t) / 1000);
+  if (s < 60) return 'now';
+  if (s < 3600) return `${Math.floor(s / 60)}m`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h`;
+  if (s < 7 * 86400) return `${Math.floor(s / 86400)}d`;
+  return new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
 
 // One hover layer per list or menu that glides to the row under the pointer or focus (Beautiful UI).
 function glide(container, selector = '.row, .menu-item') {
@@ -120,11 +147,15 @@ function glide(container, selector = '.row, .menu-item') {
   container.glider = g; container.prepend(g); container.classList.add('glide');
   const hide = () => g.classList.remove('on');
   const move = target => {
-    const row = target instanceof Element ? target.closest(selector) : null;
+    // A row's side button (a chat's delete, an app's fold) keeps the hover on its row.
+    const row = target instanceof Element ? target.closest(selector) || target.closest('.line')?.querySelector(selector) : null;
     if (!row || !container.contains(row) || row.disabled) return hide();
     const first = !g.classList.contains('on');
     g.classList.toggle('snap', first);
-    g.style.top = `${row.offsetTop}px`; g.style.height = `${row.offsetHeight}px`;
+    let top = 0, left = 0;
+    for (let n = row; n && n !== container; n = n.offsetParent) { top += n.offsetTop; left += n.offsetLeft; }
+    g.classList.toggle('soft', row.classList.contains('convo')); // a chat's hover is lighter than its app's
+    g.style.top = `${top}px`; g.style.left = `${left}px`; g.style.height = `${row.offsetHeight}px`; g.style.width = `${row.offsetWidth}px`;
     if (first) { void g.offsetHeight; g.classList.add('on'); }
   };
   container.addEventListener('mouseover', e => move(e.target));
@@ -164,37 +195,82 @@ function render(next) {
   if (first) focusSeen = state.focus?.nonce;
   else if (state.focus?.nonce && state.focus.nonce !== focusSeen) {
     focusSeen = state.focus.nonce;
-    if (current === ANOTHER && view === 'chat' && appById(state.focus.app)) { const to = state.focus.app; queueMicrotask(() => pick(to)); }
+    if (current === ANOTHER && view === 'chat' && appById(state.focus.app)) { const to = state.focus.app, chat = state.focus.chat; queueMicrotask(() => pick(to, chat)); }
   }
   paintError();
   $('restart').hidden = state.companion !== 'stopped';
   $('pairing').hidden = !state.pairing;
   if (state.pairing) $('pair-code').textContent = state.pairing.code;
+  $('brand-version').textContent = state.version || '';
   renderSide();
   if (view === 'settings') renderSettings(); else renderChat(first);
   renderDictateCard();
+  syncViewed();
+}
+// Tells the shell which chat this page shows, so it sends that chat's messages (it sends only each
+// app's newest otherwise) and files answers nobody asked for there. Sent again if they don't come.
+let viewed = '', viewedAt = 0;
+function syncViewed() {
+  if (view !== 'chat') return;
+  const chat = chatOf(current), key = `${current}|${chat}`;
+  if (!chat || (key === viewed && (state.messages?.[chat] || Date.now() - viewedAt < 2000))) return;
+  viewed = key; viewedAt = Date.now();
+  const app = current;
+  command('view-chat', { app, chat, page: pageId }).catch(() => {
+    // Deleted meanwhile (in another window, say): fall back to the app's newest.
+    if (picks[app] === chat) { delete picks[app]; savePicks(); }
+    made.delete(chat); viewed = '';
+    if (state) render(state);
+  });
 }
 
 let sideKey = '';
 function renderSide() {
   const q = $('find').value.trim().toLowerCase();
-  const key = JSON.stringify([q, current, view, otherOpen, state.browserConnected, state.apps.map(a => [a.id, a.name, a.state, a.changes, a.icon ? 1 : 0, a.group]), runs().map(r => [r.id, r.app, r.site])]);
+  const key = JSON.stringify([q, current, view, otherOpen, state.browserConnected, state.apps.map(a => [a.id, a.name, a.state, a.changes, a.icon ? 1 : 0, a.group]), runs().map(r => [r.id, r.app, r.site, r.chat]),
+    state.chats, Object.keys(state.chats || {}).map(chatOf), [...opened], [...showAll], Math.floor(Date.now() / 60000)]);
   $('settings-dot').hidden = state.browserConnected && state.agents.some(a => a.ready);
   $('another').setAttribute('aria-current', String(view === 'chat' && current === ANOTHER));
   $('open-settings').setAttribute('aria-current', String(view === 'settings'));
-  if (key === sideKey) return;
-  const focused = document.activeElement?.closest?.('#apps .row')?.dataset.id;
+  if (key === sideKey || folding > Date.now()) return;
+  const focused = document.activeElement?.closest?.('#apps .row')?.dataset.key;
   sideKey = key;
   const match = a => !q || a.name.toLowerCase().includes(q);
-  const row = a => el('button', {
-    class: 'row' + (a.group === 'other' ? ' unsupported' : ''), type: 'button', 'data-id': a.id, 'aria-current': String(view === 'chat' && current === a.id),
-    title: a.group === 'other' ? `${a.name} can’t be changed yet` : a.note || '',
-    onclick: () => pick(a.id),
-  }, appIcon(a), el('span', { class: 'name', text: a.name }), runFor(a.id) ? el('span', { class: 'spin', 'aria-label': 'Working' }) : a.changes ? el('span', { class: 'count', text: String(a.changes), 'aria-label': `${a.changes} saved changes` }) : null);
+  // An app, and when it is open its chats hanging off a guide line under its icon: New chat, the
+  // newest five (or all), then Show more. The app you're in stays honey; its open chat is marked on the line.
+  const row = a => {
+    const list = a.group === 'other' ? [] : chatsOf(a.id), here = view === 'chat' && current === a.id;
+    const open = list.length > 0 && opened.has(a.id), chat = here ? chatOf(a.id) : null;
+    const shown = !open ? [] : showAll.has(a.id) ? list : list.filter((c, i) => i < 5 || c.id === chat);
+    const turned = toggled === a.id;
+    const main = el('button', {
+      class: 'row' + (a.group === 'other' ? ' unsupported' : '') + (list.length ? ' folds' : ''), type: 'button', 'data-id': a.id, 'data-key': a.id,
+      'aria-current': String(here), 'aria-expanded': list.length ? String(open) : null,
+      title: a.group === 'other' ? `${a.name} can’t be changed yet` : a.note || '',
+      onclick: () => here && list.length ? toggleChats(a.id) : pick(a.id),
+    }, appIcon(a), el('span', { class: 'name', text: a.name }), runFor(a.id) ? el('span', { class: 'spin', 'aria-label': 'Working' }) : a.changes ? el('span', { class: 'count', text: String(a.changes), 'aria-label': `${a.changes} saved changes` }) : null);
+    if (!list.length) return [main];
+    const fold = el('button', { class: 'line-action fold-toggle' + (turned && open ? ' turn' : ''), type: 'button', tabindex: '-1', 'aria-label': `${open ? 'Hide' : 'Show'} ${a.name} chats`, title: open ? 'Hide chats' : 'Show chats', onclick: () => toggleChats(a.id) }, svg(ICONS.chevron));
+    const line = el('div', { class: 'line' }, main, fold);
+    if (!open) return [line];
+    const working = ownRun(a.id)?.chat;
+    const chatRow = c => {
+      const title = c.title || 'New chat';
+      const btn = el('button', { class: 'row convo', type: 'button', 'data-id': a.id, 'data-key': `${a.id}|${c.id}`, 'aria-current': String(chat === c.id), title, onclick: () => pick(a.id, c.id) },
+        el('span', { class: 'name', text: title }), working === c.id ? el('span', { class: 'spin', 'aria-label': 'Working' }) : el('span', { class: 'ago', text: ago(c.updated) }));
+      return el('div', { class: 'line' }, btn, working === c.id ? null : el('button', { class: 'line-action delete', type: 'button', tabindex: '-1', 'aria-label': `Delete the chat “${title}”`, title: 'Delete chat', onclick: e => deleteChat(e.currentTarget, a.id, c.id) }, svg(ICONS.trash)));
+    };
+    const more = list.length - shown.length;
+    return [line, el('div', { class: 'convos' + (turned ? ' opening' : ''), 'data-app': a.id, role: 'group', 'aria-label': `${a.name} chats` }, el('div', {},
+      el('button', { class: 'row convo new', type: 'button', 'data-id': a.id, 'data-key': `${a.id}|new`, onclick: () => startChat(a.id) }, svg(ICONS.plus, 'node'), el('span', { class: 'name', text: 'New chat' })),
+      ...shown.map(chatRow),
+      more > 0 || showAll.has(a.id) && list.length > 5 ? el('button', { class: 'row convo more', type: 'button', 'data-id': a.id, 'data-key': `${a.id}|more`, onclick: () => { showAll.has(a.id) ? showAll.delete(a.id) : showAll.add(a.id); renderSide(); } },
+        el('span', { class: 'name', text: more > 0 ? `Show ${more} more` : 'Show fewer' })) : null))];
+  };
   // Working now: every request in flight, to watch or open.
   const runRow = r => {
     const a = appById(r.app), name = r.site ? `${r.site}${r.panel ? ' · Chrome panel' : ''}` : a?.name || 'An app';
-    return el('button', { class: 'row run', type: 'button', 'data-id': r.app, 'aria-current': 'false', title: `${name}: ${r.text}`, onclick: () => pick(r.app) },
+    return el('button', { class: 'row run', type: 'button', 'data-id': r.app, 'aria-current': 'false', title: `${name}: ${r.text}`, onclick: () => pick(r.app, r.chat) },
       a ? appIcon(a) : el('span', { class: 'row-icon' }), el('span', { class: 'name', text: name }), el('time', { class: 'run-time', 'data-since': String(r.since) }), el('span', { class: 'spin', 'aria-hidden': 'true' }));
   };
   const ready = state.apps.filter(a => a.group === 'ready' && match(a));
@@ -202,28 +278,63 @@ function renderSide() {
   const other = state.apps.filter(a => a.group === 'other' && match(a));
   const groups = [];
   if (runs().length && !q) groups.push(el('div', { class: 'group' }, el('div', { class: 'group-title', text: `Working now (${runs().length})` }), ...runs().map(runRow)));
-  if (ready.length) groups.push(el('div', { class: 'group' }, el('div', { class: 'group-title', text: 'Apps you can change' }), ...ready.map(row)));
-  if (web.length) groups.push(el('div', { class: 'group' }, el('div', { class: 'group-title', text: 'Websites' }), ...web.map(row)));
+  if (ready.length) groups.push(el('div', { class: 'group' }, el('div', { class: 'group-title', text: 'Apps you can change' }), ...ready.flatMap(row)));
+  if (web.length) groups.push(el('div', { class: 'group' }, el('div', { class: 'group-title', text: 'Websites' }), ...web.flatMap(row)));
   if (other.length) {
     const open = !!q || otherOpen || other.some(a => a.id === current);
     groups.push(el('div', { class: 'group' },
       el('button', { class: 'group-title', type: 'button', 'aria-expanded': String(open), 'aria-controls': 'other-apps', onclick: () => { otherOpen = !open; renderSide(); } },
-        svg(ICONS.chevron), document.createTextNode(`Other apps (${other.length})`)),
+        document.createTextNode(`Other apps (${other.length})`), svg(ICONS.chevron)),
       el('div', { id: 'other-apps', class: 'fold' + (open ? '' : ' closed'), inert: !open },
-        el('div', {}, el('p', { class: 'group-hint', text: 'Not built on web technology, so BeeDazzle can’t change them yet.' }), ...other.map(row)))));
+        el('div', {}, el('p', { class: 'group-hint', text: 'Not built on web technology, so BeeDazzle can’t change them yet.' }), ...other.flatMap(row)))));
   }
   if (!groups.length) groups.push(el('p', { class: 'group-hint', text: `No app called “${$('find').value.trim()}”. Try Another app.` }));
   const apps = $('apps'), scroll = apps.scrollTop;
   glide(apps);
   fill(apps, ...groups);
   apps.scrollTop = scroll;
-  if (focused) apps.querySelector(`.row[data-id="${CSS.escape(focused)}"]`)?.focus();
+  toggled = null;
+  if (focused) apps.querySelector(`.row[data-key="${CSS.escape(focused)}"]`)?.focus();
+}
+// Opening slides an app's chats down; closing slides the open list up first, then redraws.
+function toggleChats(id) {
+  if (!opened.has(id)) { opened.add(id); saveOpened(); toggled = id; return renderSide(); }
+  opened.delete(id); saveOpened();
+  const list = $('apps').querySelector(`.convos[data-app="${CSS.escape(id)}"]`);
+  if (!list || calm()) return renderSide();
+  list.classList.remove('opening'); list.classList.add('closing'); list.inert = true;
+  list.previousElementSibling?.querySelector('.row')?.setAttribute('aria-expanded', 'false');
+  folding = Date.now() + 190;
+  setTimeout(() => { folding = 0; renderSide(); }, 190);
+}
+// A new chat for the app (an empty one is reused), opened at once.
+async function startChat(id) {
+  if (dict.on) finishDictation();
+  saveDraft();
+  let chat;
+  try { chat = (await command('new-chat', { app: id, page: pageId })).value.chat; } catch (e) { return showError(e.message); }
+  made.add(chat); viewed = `${id}|${chat}`; viewedAt = Date.now();
+  pick(id, chat);
+}
+// Delete asks once more on the button itself: a second click within a few seconds deletes.
+function deleteChat(button, id, chat) {
+  if (!button.classList.contains('confirm')) {
+    button.classList.add('confirm'); button.title = 'Click again to delete';
+    button.replaceChildren(el('span', { text: 'Delete' }));
+    setTimeout(() => { if (button.isConnected) { sideKey = ''; renderSide(); } }, 3000);
+    return;
+  }
+  if (picks[id] === chat) { delete picks[id]; savePicks(); }
+  made.delete(chat);
+  act('delete-chat', { app: id, chat });
 }
 
-function pick(id) {
+function pick(id, chat) {
   if (dict.on) finishDictation();
   saveDraft();
   closeMenus();
+  if (chat) { picks[id] = chat; savePicks(); }
+  if ((chatsOf(id).length || chat) && !opened.has(id)) { opened.add(id); saveOpened(); toggled = id; }
   current = id; view = 'chat';
   localStorage.setItem('bd-app', id); localStorage.setItem('bd-view', view);
   $('chat').hidden = false; $('settings').hidden = true;
@@ -248,6 +359,8 @@ function renderChat(first) {
   if (first) { $('prompt').value = draft(current).text; grow(); renderFiles(); syncSend(); }
 }
 
+// An app BeeDazzle starts itself is restarted once; a native one (Windows) is joined while it runs.
+const turnOn = app => app.native ? `Turn on for ${app.name}` : `Restart ${app.name}`;
 function headNote(app) {
   if (app.group === 'other') return 'Can’t be changed yet';
   if (app.group === 'web') return state.browserConnected ? 'Changes the tab you have open in Chrome' : 'Chrome isn’t connected';
@@ -260,8 +373,8 @@ function renderHeadActions(app) {
   const menu = $('app-menu');
   glide(menu);
   if (app && app.group === 'ready') {
-    const empty = !(state.chats[app.id] || []).length;
-    if (app.state === 'enable' && !empty) actions.push(el('button', { class: 'button small primary', type: 'button', text: `Restart ${app.name}`, disabled: !!runFor(app.id), onclick: () => act('enable-app', { app: app.id }) }));
+    const empty = !(state.messages?.[chatOf(app.id)] || []).length;
+    if (app.state === 'enable' && !empty) actions.push(el('button', { class: 'button small primary', type: 'button', text: turnOn(app), disabled: !!runFor(app.id), onclick: () => act('enable-app', { app: app.id }) }));
     if (app.state === 'closed' && !empty) actions.push(el('button', { class: 'button small', type: 'button', text: `Open ${app.name}`, onclick: () => act('open-app', { app: app.id }) }));
     if (app.state === 'missing' && app.download) actions.push(el('button', { class: 'button small', type: 'button', text: `Get ${app.name}`, onclick: () => act('open-link', { link: app.id }) }));
     if (app.changes) actions.push(el('button', { class: 'button small quiet', type: 'button', disabled: !!runFor(app.id), onclick: () => act('undo', { app: app.id }) }, svg(ICONS.undo), document.createTextNode('Undo')));
@@ -278,6 +391,9 @@ function renderHeadActions(app) {
     }
   }
   if (app && app.group === 'web' && app.changes) actions.push(el('button', { class: 'button small quiet', type: 'button', onclick: () => act('undo', { app: app.id }) }, svg(ICONS.undo), document.createTextNode('Undo')));
+  // A new chat about this app, once the open one has something in it.
+  const id = app?.id || ANOTHER;
+  if ((!app || app.group !== 'other') && (state.messages?.[chatOf(id)] || []).length) actions.unshift(el('button', { class: 'icon-button', type: 'button', 'aria-label': 'New chat', title: 'New chat', onclick: () => startChat(id) }, svg(ICONS.compose)));
   $('head-actions').replaceChildren(...actions);
   const more = $('head-actions').querySelector('[popovertarget]');
   menu.onbeforetoggle = e => {
@@ -305,72 +421,102 @@ function handoffText(h) {
 function handoffDetail(h, appName) {
   return `Along with your message, BeeDazzle told ${h.agent} which app to change (${appName || 'this one'}), your last few requests here${h.files ? `, the ${h.files === 1 ? 'file' : `${h.files} files`} you attached` : ''}, and its rules: change only this app, keep your changes undoable, and never send messages or edit your documents.`;
 }
-function traceStep(key, i, { what, detail, note, error, ok, ms }) {
-  const id = `${key}:${i}`, more = !!(detail || note), open = openSteps.has(id);
-  const icon = ok === false ? svg(ICONS.close, 'state') : ok === null ? el('span', { class: 'state spin', 'aria-hidden': 'true' }) : svg(ICONS.check, 'state');
-  const head = [icon, el('span', { class: 'what', text: what }), ms ? el('span', { class: 'ms', text: fmtSpan(ms) }) : null, more ? svg(ICONS.chevron, 'chev') : null];
-  const li = el('li', { class: 'step' + (ok === false ? ' failed' : ok === null ? ' running' : '') + (open ? ' open' : '') },
-    more ? el('button', { class: 'step-head', type: 'button', 'aria-expanded': String(open), onclick: e => {
-      const on = !openSteps.has(id); on ? openSteps.add(id) : openSteps.delete(id);
-      li.classList.toggle('open', on); e.currentTarget.setAttribute('aria-expanded', String(on));
-    } }, ...head) : el('div', { class: 'step-head' }, ...head),
+// One step of the work. A tool call: what it did (while it runs, what it is doing, with its own clock
+// and the first line of the code it runs), how long it took, and opened, what it was given and what
+// came back or went wrong. What the agent said between steps is a plain line; its thinking a quieter one.
+const peek = text => (String(text).split('\n').map(l => l.trim()).find(Boolean) || '').slice(0, 160);
+function traceStep(key, i, { what, detail, about, note, error, ok, ms, at, result }) {
+  const id = `${key}:${i}`, open = openSteps.has(id);
+  const toggle = li => e => {
+    const on = !openSteps.has(id); on ? openSteps.add(id) : openSteps.delete(id);
+    li.classList.toggle('open', on); e.currentTarget.setAttribute('aria-expanded', String(on));
+  };
+  if (note) {
+    if (note === 'think') what = what.replace(/\n\s*\n/g, '\n');
+    const long = what.length > 180 || what.split('\n').length > 3;
+    const li = el('li', { class: `step said ${note}` + (open ? ' open' : '') });
+    li.append(el(long ? 'button' : 'p', { class: 'said-text', text: what, ...(long ? { type: 'button', 'aria-expanded': String(open), title: 'Show all', onclick: toggle(li) } : {}), ...(note === 'think' ? { 'aria-label': `Thinking: ${what}` } : {}) }));
+    return li;
+  }
+  const running = ok === null, more = !!(detail || about || result);
+  const icon = ok === false ? svg(ICONS.close, 'state') : running ? el('span', { class: 'state spin', 'aria-hidden': 'true' }) : svg(ICONS.check, 'state');
+  const clock = running && at ? el('time', { class: 'ms', 'data-since': String(at), 'data-span': '' }) : ms ? el('span', { class: 'ms', text: fmtSpan(ms) }) : null;
+  const head = [icon, el('span', { class: 'what', text: what }), clock, more ? svg(ICONS.chevron, 'chev') : null];
+  const li = el('li', { class: 'step' + (ok === false ? ' failed' : running ? ' running' : '') + (open ? ' open' : '') });
+  li.append(...[more ? el('button', { class: 'step-head', type: 'button', 'aria-expanded': String(open), onclick: toggle(li) }, ...head) : el('div', { class: 'step-head' }, ...head),
+    running && detail && peek(detail) ? el('code', { class: 'step-peek', text: peek(detail) }) : null,
     error ? el('p', { class: 'step-error', text: `Didn’t work: ${error}` }) : null,
     detail ? el('pre', { class: 'step-detail' }, el('code', { text: detail })) : null,
-    note ? el('p', { class: 'step-note', text: note }) : null);
+    result ? el('pre', { class: 'step-detail result' }, el('code', { text: result })) : null,
+    about ? el('p', { class: 'step-note', text: about }) : null].filter(Boolean));
   return li;
 }
-function trace(key, { handoff, steps = [], seconds, live, appName }) {
+function trace(key, { handoff, steps = [], seconds, live, since, appName }) {
   const open = live ? !closedTraces.has(key) : openTraces.has(key);
-  const n = steps.length, who = handoff?.agent || 'The agent';
+  const n = steps.filter(st => !st.note).length, who = handoff?.agent || 'The agent';
   const title = live ? `${who} is working` : `${who} worked for ${fmtSeconds(seconds || 0)}`;
   const box = el('div', { class: 'trace' + (open ? ' open' : '') + (live ? ' live' : '') });
   const list = el('ol', { class: 'trace-steps' },
-    handoff ? traceStep(key, 'h', { what: handoffText(handoff), note: handoffDetail(handoff, appName), ok: true }) : null,
+    handoff ? traceStep(key, 'h', { what: handoffText(handoff), about: handoffDetail(handoff, appName), ok: true }) : null,
     ...steps.map((st, i) => traceStep(key, i, st)));
   box.append(el('button', { class: 'trace-head', type: 'button', 'aria-expanded': String(open), onclick: e => {
     const on = !box.classList.contains('open');
     if (live) on ? closedTraces.delete(key) : closedTraces.add(key); else on ? openTraces.add(key) : openTraces.delete(key);
     box.classList.toggle('open', on); e.currentTarget.setAttribute('aria-expanded', String(on));
-  } }, el('span', { class: 'title', text: title }), n ? el('span', { class: 'count', text: `${n} step${n === 1 ? '' : 's'}` }) : null, svg(ICONS.chevron, 'chev')), list);
+  } }, el('span', { class: 'title', text: title }), live && since ? el('time', { class: 'count', 'data-since': String(since), 'data-span': '' }) : null,
+    n ? el('span', { class: 'count', text: `${n} step${n === 1 ? '' : 's'}` }) : null, svg(ICONS.chevron, 'chev')), list);
   return box;
+}
+// The request working in the chat on screen: this window's (in the chat it was sent from), or else
+// one from elsewhere, like a Chrome panel chat on the Websites row.
+function runHere() {
+  const own = ownRun(current);
+  if (own) return !own.chat || own.chat === chatOf(current) ? own : null;
+  return runFor(current);
 }
 function renderThread(app, another) {
   const thread = $('thread');
-  const chat = state.chats[current] || [];
-  const run = runFor(current);
-  const key = JSON.stringify([current, app?.state, app?.changes, state.browserConnected, chat.map(m => [m.id, m.undone])]);
+  const chatId = chatOf(current), loading = !!chatId && !state.messages?.[chatId];
+  const chat = state.messages?.[chatId] || [];
+  const run = runHere();
+  const key = JSON.stringify([current, chatId, loading, app?.state, app?.changes, state.browserConnected, state.lastChange?.[current], chat.map(m => [m.id, m.undone])]);
   if (key !== threadKey) {
-    const fresh = !threadKey.startsWith(JSON.stringify([current]).slice(0, -1) + ',');
+    const fresh = !threadKey.startsWith(JSON.stringify([current, chatId]).slice(0, -1) + ',');
     threadKey = key;
     const near = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 120;
-    const lastChange = [...chat].reverse().find(m => m.role === 'change' && !m.undone);
-    const items = chat.length ? chat.map(m => { const node = message(m, app, m === lastChange); if (!fresh && !seen.has(m.id)) node.classList.add('enter'); seen.add(m.id); return node; }) : [welcome(app, another)];
+    const lastChange = chat.find(m => m.id === state.lastChange?.[current]);
+    const items = chat.length ? chat.map(m => { const node = message(m, app, m === lastChange); if (!fresh && !seen.has(m.id)) node.classList.add('enter'); seen.add(m.id); return node; }) : loading ? [] : [welcome(app, another)];
     thread.replaceChildren(el('div', { class: 'column' }, ...items, el('div', { id: 'working', class: 'working', hidden: true })));
     if (near || fresh || !chat.length) thread.scrollTop = thread.scrollHeight;
   }
   const working = $('working');
   working.hidden = !run;
   if (!run) { working.replaceChildren(); return; }
-  // While it works: the steps so far (open unless closed), then the bee with what it's doing now.
+  // While it works: every step so far (open unless closed), the one running now with its own clock,
+  // then the bee: working, or thinking and how long since its last step finished.
   const { text = '', steps = [], handoff } = run;
-  const running = steps.find(st => st.ok === null);
+  const running = steps.some(st => !st.note && st.ok === null), last = steps.findLast(st => !st.note);
   const connected = steps.length || /^(Agent connected|Waiting for the agent|Change saved|Agent is handling)/.test(text);
-  const live = running ? running.what : connected ? 'Thinking' : handoff ? `Starting ${handoff.agent}` : 'Starting';
-  const stepsKey = JSON.stringify([live, steps, handoff]);
+  const live = running ? 'Working' : connected ? 'Thinking' : handoff ? `Starting ${handoff.agent}` : 'Starting';
+  const lastEnd = !running && last?.at ? last.at + (last.ms || 0) : 0;
+  const stepsKey = JSON.stringify([live, steps, handoff, lastEnd]);
   if (working.dataset.key !== stepsKey) {
     const atBottom = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 120 || !working.dataset.key;
     working.dataset.key = stepsKey;
     working.replaceChildren(
-      trace(`live:${run.since}`, { handoff, steps: steps.filter(st => st.ok !== null), live: true, appName: app?.name }),
-      el('div', { class: 'top', role: 'status' }, el('div', { class: 'crew', role: 'img', 'aria-label': 'Working' }), el('span', { class: 'shimmer', text: live }), el('time')));
+      trace(`live:${run.since}`, { handoff, steps, live: true, since: run.since, appName: app?.name }),
+      el('div', { class: 'top', role: 'status' }, el('div', { class: 'crew', role: 'img', 'aria-label': 'Working' }), el('span', { class: 'shimmer', text: live }),
+        lastEnd ? el('time', { 'data-ago': String(lastEnd) }) : running ? null : el('time', { 'data-since': String(run.since) })));
     if (atBottom) thread.scrollTop = thread.scrollHeight;
   }
   tick();
 }
+// Live clocks: how long a run or a step has been going, and how long since the last step finished.
 function tick() {
-  const t = document.querySelector('#working time'), run = state && runFor(current);
-  if (t && run?.since) t.textContent = fmtElapsed(Math.max(0, Math.round((Date.now() - run.since) / 1000)));
-  for (const r of document.querySelectorAll('#apps time[data-since]')) r.textContent = fmtElapsed(Math.max(0, Math.round((Date.now() - Number(r.dataset.since)) / 1000)));
+  if (state && Math.floor(Date.now() / 1000) % 60 === 0) renderSide();
+  const secs = t => Math.max(0, Math.round((Date.now() - Number(t)) / 1000));
+  for (const t of document.querySelectorAll('time[data-since]')) t.textContent = 'span' in t.dataset ? fmtSeconds(secs(t.dataset.since)) : fmtElapsed(secs(t.dataset.since));
+  for (const t of document.querySelectorAll('#working time[data-ago]')) t.textContent = `last step ${fmtSeconds(secs(t.dataset.ago))} ago`;
 }
 setInterval(tick, 1000);
 
@@ -421,21 +567,22 @@ function welcome(app, another) {
       el('button', { class: 'button primary', type: 'button', text: 'Add to Chrome', onclick: () => act('open-extension-store') }),
       el('button', { class: 'button', type: 'button', text: 'Show the steps', onclick: () => openSettings() })));
   const intro = {
-    enable: state.os === 'Linux'
+    enable: app.native ? `BeeDazzle changes ${app.name} while it runs, without restarting it. Your saved changes come back each time it starts.`
+      : state.os === 'Linux'
       ? `BeeDazzle can only change apps it started itself. Restarting closes ${app.name} and opens it again, so anything running in it stops. You only do this once: after it, ${app.name} opens ready for your changes from its menu, its dock icon or at login.`
       : `BeeDazzle can only change apps it started itself. Restarting closes ${app.name} and opens it again, so anything running in it stops. BeeDazzle never closes ${app.name} on its own: if you open it yourself later, click Restart here to bring your changes back.`,
     closed: `Open ${app.name} to change it. Your saved changes come back when it opens.`,
     missing: `BeeDazzle can’t find ${app.name} on this computer. Install it, then it shows up here.`,
-    connecting: `Restarting ${app.name}…`,
+    connecting: app.native ? `Connecting to ${app.name}…` : `Restarting ${app.name}…`,
   }[app.state] || (app.group === 'web' ? 'Say what should change on the page you have open. The change stays for that site until you undo it.' : 'Describe it in your own words. Changes stay until you undo them, and come back whenever the app reopens.');
   const canAsk = app.state === 'ready';
   const ideas = canAsk ? (state.suggestions?.[app.id] || []) : [];
   const next = app.group !== 'ready' ? null
-    : app.state === 'enable' ? el('button', { class: 'button primary', type: 'button', text: `Restart ${app.name}`, disabled: !!runFor(app.id), onclick: () => act('enable-app', { app: app.id }) })
+    : app.state === 'enable' ? el('button', { class: 'button primary', type: 'button', text: turnOn(app), disabled: !!runFor(app.id), onclick: () => act('enable-app', { app: app.id }) })
     : app.state === 'closed' ? el('button', { class: 'button', type: 'button', text: `Open ${app.name}`, onclick: () => act('open-app', { app: app.id }) })
     : null;
   return el('div', { class: 'welcome' }, appIcon(app, 'huge'),
-    el('h2', { text: app.group === 'web' ? 'What should change on this site?' : app.state === 'enable' ? `Restart ${app.name} to change it` : `What should change in ${app.name}?` }),
+    el('h2', { text: app.group === 'web' ? 'What should change on this site?' : app.state === 'enable' ? (app.native ? `Turn on BeeDazzle for ${app.name}` : `Restart ${app.name} to change it`) : `What should change in ${app.name}?` }),
     el('p', { text: intro }),
     next ? el('div', { class: 'actions' }, next) : null,
     ideas.length ? el('div', { class: 'actions' }, ...ideas.map(idea => el('button', { class: 'button', type: 'button', text: idea, onclick: () => { $('prompt').value = idea; grow(); $('prompt').focus(); syncSend(); } }))) : null);
@@ -446,9 +593,10 @@ function renderComposer(app, another) {
   const agent = agentOf(state.selectedAgent), anyReady = state.agents.some(a => a.ready);
   const usable = another || (app.group === 'ready' && app.state === 'ready') || (app.group === 'web' && state.browserConnected);
   $('composer').hidden = !another && app.group === 'other';
-  const busyHere = !!ownRun(current);
+  const busyHere = !!ownRun(current), elsewhere = busyHere && ownRun(current).chat && ownRun(current).chat !== chatOf(current);
   let note = '';
-  if (!anyReady) note = 'Sign in to Claude Code or Codex first (Settings)';
+  if (elsewhere) note = 'Working in another chat about this app';
+  else if (!anyReady) note = 'Sign in to Claude Code or Codex first (Settings)';
   else if (!agent?.ready) note = `${agent?.label || 'This agent'} isn’t signed in`;
   else if (!usable && app?.state === 'enable') note = `Enable ${app.name} first`;
   else if (!usable && app?.state === 'closed') note = `Open ${app.name} first`;
@@ -548,14 +696,16 @@ function chooseEffort(effort) {
   closeMenus(); renderModels();
   act('select-agent', { name, effort });
 }
-const MENUS = { model: ['model-menu', 'model'] };
+// Each menu: its element, its trigger, and what fills it as it opens.
+const MENUS = { model: ['model-menu', 'model'], mic: ['mic-menu', 'mic-choose', () => fillMicMenu()] };
 const menuItems = menu => [...menu.querySelectorAll('.menu-item:not(:disabled)')];
-function openMenu(name) {
+async function openMenu(name) {
   closeMenus();
-  const [menuId, triggerId] = MENUS[name], menu = $(menuId), trigger = $(triggerId);
-  const left = trigger.getBoundingClientRect().left - $('composer').getBoundingClientRect().left - 4;
-  menu.style.left = `${Math.max(0, left)}px`;
+  const [menuId, triggerId, prepare] = MENUS[name], menu = $(menuId), trigger = $(triggerId);
+  if (prepare) await prepare();
   menu.hidden = false; menu.classList.add('open');
+  const box = $('composer').getBoundingClientRect(), left = trigger.getBoundingClientRect().left - box.left - 4;
+  menu.style.left = `${Math.max(0, Math.min(left, box.width - menu.offsetWidth - 4))}px`;
   trigger.setAttribute('aria-expanded', 'true');
   (menu.querySelector('[aria-checked=true]:not(:disabled)') || menuItems(menu)[0])?.focus({ focusVisible: true });
 }
@@ -614,8 +764,10 @@ async function send() {
   const id = current, d = draft(id);
   const sent = { text: $('prompt').value, files: d.files.slice() };
   try {
-    await command('ask', { app: id, text: sent.text, uploads: sent.files.map(f => f.id) });
+    const answer = (await command('ask', { app: id, chat: chatOf(id), page: pageId, text: sent.text, uploads: sent.files.map(f => f.id) })).value;
     if (current === id && $('prompt').value === sent.text) { $('prompt').value = ''; d.text = ''; grow(); }
+    // A first request starts a chat: this window opens it.
+    if (answer?.chat && answer.app === id && picks[id] !== answer.chat) { made.add(answer.chat); picks[id] = answer.chat; savePicks(); if (current === id) { threadKey = ''; render(state); } }
   } catch (e) { showError(e.message); }
   // The shell drops attached files once a request is sent or refused.
   d.files = d.files.filter(f => !sent.files.includes(f));
@@ -636,6 +788,37 @@ function renderDictate() {
   $('composer').classList.toggle('listening', dict.on);
   $('prompt').readOnly = dict.on;
   $('prompt').placeholder = dict.on ? 'Listening…' : placeholder;
+  if (dict.on) drawWave();
+}
+// The waveform across the tool row: a thin bar per moment, newest on the right, a dot where it's quiet.
+const wave = { bars: [] };
+function drawWave() {
+  const c = $('wave'), dpr = devicePixelRatio || 1, w = Math.round(c.clientWidth * dpr), h = Math.round(c.clientHeight * dpr);
+  if (!w || !h) return;
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  const ctx = c.getContext('2d'), pitch = 5 * dpr, n = Math.floor(w / pitch), mid = h / 2, max = h - 8 * dpr;
+  const bars = wave.bars.slice(-n), empty = n - bars.length;
+  ctx.clearRect(0, 0, w, h);
+  ctx.strokeStyle = getComputedStyle(c).color; ctx.lineWidth = 2 * dpr; ctx.lineCap = 'round';
+  ctx.beginPath();
+  for (let i = 0; i < n; i++) {
+    const x = w - (n - i - .5) * pitch, half = Math.max(.25, (i < empty ? 0 : bars[i - empty]) * max / 2);
+    ctx.moveTo(x, mid - half); ctx.lineTo(x, mid + half);
+  }
+  ctx.stroke();
+}
+// The microphone dictation uses: the system's, or one picked in the menu beside the mic.
+const micId = () => localStorage.getItem('bd-mic') || '';
+async function fillMicMenu() {
+  let inputs = [];
+  try { inputs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput' && d.deviceId && !['default', 'communications'].includes(d.deviceId)); } catch {}
+  const chosen = inputs.some(d => d.deviceId === micId()) ? micId() : '', menu = $('mic-menu');
+  glide(menu);
+  const item = (id, label) => el('button', { class: 'menu-item', type: 'button', role: 'menuitemradio', tabindex: '-1', 'aria-checked': String(chosen === id),
+    onclick: () => { if (id) localStorage.setItem('bd-mic', id); else localStorage.removeItem('bd-mic'); closeMenu('mic', true); } }, el('span', { class: 'n', text: label }), svg(ICONS.check, 'c'));
+  fill(menu, el('div', { class: 'label', role: 'presentation' }, el('span', { text: 'Microphone' })), item('', 'System default'),
+    ...inputs.map((d, i) => item(d.deviceId, d.label || `Microphone ${i + 1}`)),
+    inputs.length && !inputs.some(d => d.label) ? el('p', { class: 'menu-hint', text: 'Their names show once you have dictated here.' }) : null);
 }
 async function startDictation() {
   if (dict.on) return;
@@ -644,11 +827,14 @@ async function startDictation() {
   // Each start is its own run: a stop or a newer start while the mic or the server is still answering wins.
   const run = {};
   Object.assign(dict, { run, on: true, live: false, stopping: false, stopSent: false, app: current, id: null, finals: '', interim: '' });
+  wave.bars = [];
   const t = $('prompt'); dict.prefix = t.value.replace(/\s+$/, ''); if (dict.prefix) dict.prefix += ' ';
   renderDictate(); syncSend(); $('composer-note').textContent = '';
   let media, id;
+  const ask = mic => navigator.mediaDevices.getUserMedia({ audio: { ...(mic ? { deviceId: { exact: mic } } : {}), echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
   try {
-    media = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    // A picked microphone that is gone falls back to the system's.
+    media = await ask(micId()).catch(e => { if (!micId() || !['OverconstrainedError', 'NotFoundError'].includes(e.name)) throw e; localStorage.removeItem('bd-mic'); return ask(''); });
   } catch (e) {
     if (dict.run === run) finishDictation(e.name === 'NotAllowedError' ? 'BeeDazzle isn’t allowed to use the microphone. Allow it for this window, then try again.'
       : e.name === 'NotFoundError' ? 'No microphone found. Connect one, then try again.' : `The microphone didn’t start: ${e.message}`);
@@ -700,22 +886,31 @@ function paintDictation() {
   t.value = dict.prefix + [dict.finals, dict.interim].filter(Boolean).join(' ');
   grow(); t.scrollTop = t.scrollHeight;
 }
+// The microphone's loudness: the loudest moment of each short slice becomes the next bar.
 function levels() {
   const ctx = new AudioContext(), analyser = ctx.createAnalyser();
   analyser.fftSize = 512;
   ctx.createMediaStreamSource(dict.media).connect(analyser);
-  dict.ctx = ctx;
-  const data = new Uint8Array(analyser.fftSize), bars = [...$('dictate').querySelectorAll('.bars i')];
-  let level = 0;
-  const step = () => {
+  dict.ctx = ctx; ctx.resume().catch(() => {});
+  const data = new Uint8Array(analyser.fftSize), every = matchMedia('(prefers-reduced-motion: reduce)').matches ? 180 : 70;
+  let peak = 0, last = performance.now();
+  const step = now => {
     if (!dict.on || dict.ctx !== ctx) return;
     analyser.getByteTimeDomainData(data);
     let sum = 0; for (const v of data) { const x = (v - 128) / 128; sum += x * x; }
-    level = Math.max(Math.min(1, Math.sqrt(sum / data.length) * 5), level * .82);
-    [.7, 1, .55].forEach((k, i) => { bars[i].style.transform = `scaleY(${(.3 + .7 * level * k).toFixed(3)})`; });
+    peak = Math.max(peak, Math.min(1, Math.sqrt(sum / data.length) * 6));
+    // One bar per slice of time, however often frames come (a busy or hidden window draws fewer).
+    const slices = Math.min(40, Math.floor((now - last) / every));
+    if (slices) {
+      last += slices * every; if (now - last > every) last = now;
+      for (let i = 0; i < slices; i++) wave.bars.push(peak < .05 ? 0 : peak);
+      peak = 0;
+      if (wave.bars.length > 600) wave.bars.splice(0, wave.bars.length - 400);
+      drawWave();
+    }
     dict.raf = requestAnimationFrame(step);
   };
-  step();
+  dict.raf = requestAnimationFrame(step);
 }
 // Stop listening: the last piece is sent, the server settles the last words, then it closes.
 function stopDictation() {
@@ -740,7 +935,6 @@ function finishDictation(error) {
   const text = dict.prefix + dict.finals;
   draft(dict.app).text = sameApp ? $('prompt').value : text;
   Object.assign(dict, { run: null, on: false, live: false, stopping: false, rec: null, media: null, ctx: null, id: null });
-  $('dictate').querySelectorAll('.bars i').forEach(b => { b.style.transform = ''; });
   renderDictate();
   if (state && view === 'chat') renderComposer(appById(current), current === ANOTHER);
   if (error) showError(error);
@@ -819,6 +1013,14 @@ $('find').addEventListener('keydown', e => {
   if (e.key === 'ArrowDown') { e.preventDefault(); $('apps').querySelector('button.row')?.focus(); }
 });
 $('apps').addEventListener('keydown', e => {
+  const row = document.activeElement?.closest?.('#apps .row');
+  if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && row) {
+    const id = row.dataset.id, isApp = row.dataset.key === id;
+    if (e.key === 'ArrowRight' && isApp && row.getAttribute('aria-expanded') === 'false') { e.preventDefault(); toggleChats(id); }
+    else if (e.key === 'ArrowLeft' && isApp && row.getAttribute('aria-expanded') === 'true') { e.preventDefault(); toggleChats(id); }
+    else if (e.key === 'ArrowLeft' && !isApp) { e.preventDefault(); $('apps').querySelector(`.row[data-key="${CSS.escape(id)}"]`)?.focus(); }
+    return;
+  }
   if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
   const rows = [...$('apps').querySelectorAll('button.row, button.group-title')].filter(r => !r.closest('[inert]'));
   const i = rows.indexOf(document.activeElement); if (i < 0) return;
@@ -832,7 +1034,7 @@ addEventListener('keydown', e => {
   else if (e.key === 'Escape' && dictateCard) { dictateCard = false; renderDictateCard(); }
 });
 addEventListener('pointerdown', e => {
-  if (!e.target.closest('#model-menu, #model')) closeMenus();
+  if (!e.target.closest('#model-menu, #model, #mic-menu, #mic-choose')) closeMenus();
   if (dictateCard && !state?.account?.linking && !e.target.closest('#dictate-card, #dictate')) { dictateCard = false; renderDictateCard(); }
 });
 $('another').addEventListener('click', () => pick(ANOTHER));
