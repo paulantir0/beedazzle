@@ -32,9 +32,11 @@ const script = name => fs.readFile(path.join(root, 'desktop', name), 'utf8').the
 // The way host/windows.mjs runs its programs. `constrained` runs the same text in constrained
 // language mode, as on a computer whose policy enforces it (AppLocker, WDAC).
 const CONSTRAINED = "$ExecutionContext.SessionState.LanguageMode = 'ConstrainedLanguage'\nif ($ExecutionContext.SessionState.LanguageMode -ne 'ConstrainedLanguage') { throw 'not constrained' }\n";
+// Like the adapter, without PSModulePath (the runner's comes from PowerShell 7).
+const winEnv = (extra = {}) => { const e = { ...process.env, ...extra }; for (const k of Object.keys(e)) if (k.toLowerCase() === 'psmodulepath') delete e[k]; return e; };
 async function ps(text, env = {}, timeout = 120000, { constrained = false } = {}) {
   const body = (constrained ? CONSTRAINED : '') + text;
-  const { stdout } = await exec(powershell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(body, 'utf16le').toString('base64')], { env: { ...process.env, ...env }, windowsHide: true, timeout, maxBuffer: 64 << 20 });
+  const { stdout } = await exec(powershell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(body, 'utf16le').toString('base64')], { env: winEnv(env), windowsHide: true, timeout, maxBuffer: 64 << 20 });
   return String(stdout);
 }
 const json = text => JSON.parse(String(text).replace(/^\uFEFF/, '').trim().replace(/^[^[{]*/, ''));
@@ -136,7 +138,7 @@ test('packaged apps: listed, opened through their Start menu id, attached with F
   const work = await fs.mkdtemp(path.join(os.tmpdir(), 'bee-packaged-'));
   const fridaDir = process.env.BEEDAZZLE_FRIDA_DIR || await layoutFrida(root, path.join(work, 'frida'), 'win32-x64');
   const env = { ...process.env, BEEDAZZLE_FRIDA_DIR: fridaDir };
-  const fixtures = json((await exec(powershell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(root, 'test', 'windows-native-engine-windows', 'packaged.ps1'), '-Out', path.join(work, 'packages')], { timeout: 600000, maxBuffer: 16 << 20 })).stdout);
+  const fixtures = json((await exec(powershell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(root, 'test', 'windows-native-engine-windows', 'packaged.ps1'), '-Out', path.join(work, 'packages')], { env: winEnv(), timeout: 600000, maxBuffer: 16 << 20 })).stdout);
   const adapter = createAdapter({ env });
   const opened = [];
   try {
@@ -181,7 +183,7 @@ test('packaged apps: listed, opened through their Start menu id, attached with F
   } finally {
     for (const pid of opened) await exec(path.join(process.env.SystemRoot, 'System32', 'taskkill.exe'), ['/PID', String(pid)]).catch(() => {});
     await delay(2000);
-    await exec(powershell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(root, 'test', 'windows-native-engine-windows', 'packaged.ps1'), '-Remove'], { timeout: 120000 }).catch(() => {});
+    await exec(powershell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(root, 'test', 'windows-native-engine-windows', 'packaged.ps1'), '-Remove'], { env: winEnv(), timeout: 120000 }).catch(() => {});
     await fs.rm(work, { recursive: true, force: true }).catch(() => {});
   }
 });

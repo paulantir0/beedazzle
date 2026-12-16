@@ -180,10 +180,12 @@ const HOSTS = new Set(['explorer.exe', 'hh.exe', 'rundll32.exe', 'msiexec.exe', 
 export const PS_PROCESSES = `$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
 $utf8 = $true; try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false } catch { $utf8 = $false }
 function Out-Json([string]$text) { if ($utf8) { return $text }; -join ($text.ToCharArray() | ForEach-Object { if ([int]$_ -lt 128) { [string]$_ } else { '\\u{0:x4}' -f [int]$_ } }) }
+# Milliseconds since 1970 with DateTime only (constrained language mode refuses DateTimeOffset).
+$epoch = (Get-Date -Date '1970-01-01T00:00:00Z').ToUniversalTime()
 $rows = @(Get-CimInstance -ClassName Win32_Process -Filter ("Name='" + $env:BEEDAZZLE_IMAGE + "'") | ForEach-Object {
   $window = $false; try { $window = (Get-Process -Id $_.ProcessId -ErrorAction Stop).MainWindowHandle -ne [IntPtr]::Zero } catch {}
   [pscustomobject]@{ ProcessId = [int]$_.ProcessId; ParentProcessId = [int]$_.ParentProcessId; ExecutablePath = $_.ExecutablePath; CommandLine = $_.CommandLine; HasWindow = $window
-    CreationDate = $(if ($_.CreationDate) { [DateTimeOffset]::new($_.CreationDate).ToUnixTimeMilliseconds() } else { 0 }) }
+    CreationDate = $(if ($_.CreationDate) { [long][math]::Floor(($_.CreationDate.ToUniversalTime() - $epoch).TotalMilliseconds) } else { 0 }) }
 })
 if ($rows.Count) { Out-Json (ConvertTo-Json -InputObject $(if ($rows.Count -eq 1) { $rows[0] } else { $rows }) -Compress) }`;
 // The same, for one process id (the one listening on a debugging port).
@@ -233,8 +235,12 @@ export function createAdapter(options = {}) {
   const exists = async file => { try { await fs.stat(file); return true; } catch { return false; } };
   const firstExisting = async files => { for (const f of files) if (await exists(f)) return f; return null; };
 
+  // Windows PowerShell with its own module path: one inherited from PowerShell 7 (BeeDazzle started
+  // from a pwsh terminal) makes it load modules it cannot use (no Cert: drive, no Get-StartApps).
   async function ps(script, extra = {}, timeout = 15000, maxBuffer = 4 << 20) {
-    const { stdout } = await run(powershell(), ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', encoded(script)], { env: { ...env, ...extra }, windowsHide: true, timeout, maxBuffer });
+    const childEnv = { ...env, ...extra };
+    for (const key of Object.keys(childEnv)) if (key.toLowerCase() === 'psmodulepath') delete childEnv[key];
+    const { stdout } = await run(powershell(), ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', encoded(script)], { env: childEnv, windowsHide: true, timeout, maxBuffer });
     return String(stdout);
   }
 

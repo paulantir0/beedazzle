@@ -612,7 +612,9 @@ test('the Windows adapter captures only the process it identifies as the app', a
   const root = 'C:\\Program Files\\Example', exe = root + '\\example.exe', USER_MENU = 'C:\\Users\\Example User\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs';
   const shortcuts = [{ Link: USER_MENU + '\\Example.lnk', Name: 'Example', Target: exe, Arguments: '', WorkingDirectory: '', Icon: '' }];
   let rows = [{ ProcessId: 4242, ParentProcessId: 1, ExecutablePath: exe, CommandLine: null, CreationDate: 1000, HasWindow: true }];
+  const seen = [];
   const run = async (file, args, opts) => {
+    seen.push(opts.env);
     if (/tasklist/i.test(file)) return { stdout: rows.map(r => `"example.exe","${r.ProcessId}","Console","1","10 K"`).join('\r\n') };
     if (opts.env.BEEDAZZLE_FOLDERS) return { stdout: JSON.stringify(shortcuts) };
     if (opts.env.BEEDAZZLE_IMAGE) return { stdout: JSON.stringify(rows) };
@@ -620,8 +622,9 @@ test('the Windows adapter captures only the process it identifies as the app', a
   };
   const captured = [];
   const inspector = { available: async () => false, describe: async () => ({}), capture: async (pid, options) => { captured.push([pid, options]); return { windows: [], image: 'x' }; } };
-  const adapter = createAdapter({ env: { USERPROFILE: 'C:\\Users\\Example User', APPDATA: 'C:\\Users\\Example User\\AppData\\Roaming', SystemRoot: 'C:\\Windows' }, home: 'C:\\Users\\Example User', fs: fakeFs({ [exe]: 'MZ' }), run, readScript: async n => n, inspector, scriptDir: 'C:\\BeeDazzle\\desktop\\host' });
+  const adapter = createAdapter({ env: { USERPROFILE: 'C:\\Users\\Example User', APPDATA: 'C:\\Users\\Example User\\AppData\\Roaming', SystemRoot: 'C:\\Windows', PSModulePath: 'C:\\Program Files\\PowerShell\\7\\Modules' }, home: 'C:\\Users\\Example User', fs: fakeFs({ [exe]: 'MZ' }), run, readScript: async n => n, inspector, scriptDir: 'C:\\BeeDazzle\\desktop\\host' });
   assert.equal((await adapter.capture('app:example', { pid: 4242, window: '5' })).image, 'x');
+  assert.ok(seen.some(e => e?.BEEDAZZLE_IMAGE) && seen.filter(e => e?.BEEDAZZLE_IMAGE || e?.BEEDAZZLE_FOLDERS).every(e => !('PSModulePath' in e)), 'Windows PowerShell gets its own module path');
   assert.deepEqual(captured, [[4242, { window: '5', list: false }]]);
   await assert.rejects(adapter.capture('app:example', { pid: 4243 }), /restarted/);
   rows = [{ ...rows[0], ProcessId: 4300, ExecutablePath: null }];

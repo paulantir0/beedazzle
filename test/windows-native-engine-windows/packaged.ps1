@@ -12,7 +12,6 @@
 param([string]$Out = '', [switch]$Remove)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-Import-Module Microsoft.PowerShell.Security # the Cert: drive
 $subject = 'CN=BeeDazzle Test Fixtures'
 $packages = @(
   @{ Name = 'BeeDazzle.Fixture.Packaged'; Display = 'BeeDazzle Fixture Packaged'; Container = $false },
