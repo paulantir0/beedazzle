@@ -16,7 +16,7 @@ import zlib from 'node:zlib';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
-import { createAdapter } from '../desktop/host/windows.mjs';
+import { createAdapter, PS_PROCESSES, parseProcesses } from '../desktop/host/windows.mjs';
 import { createInspector } from '../desktop/windows-native/engine/inspect.mjs';
 import { RuntimeInjection } from '../desktop/injection.mjs';
 import { NativeInjection } from '../desktop/native-injection.mjs';
@@ -86,14 +86,26 @@ test('probe.ps1 tells the same in full and in constrained language mode', { skip
   } finally { target.kill(); }
 });
 
-test('the Start menu scan and the capture behave under constrained language mode too', { skip, timeout: 300000 }, async () => {
-  const folders = [path.join(process.env.APPDATA, 'Microsoft', 'Windows', 'Start Menu', 'Programs'), path.join(process.env.ProgramData, 'Microsoft', 'Windows', 'Start Menu', 'Programs')].join('|');
-  const apps = await ps(await script('host/windows-apps.ps1'), { BEEDAZZLE_FOLDERS: folders, BEEDAZZLE_ICONS: '1' }, 240000, { constrained: true });
-  const rows = json(apps);
-  assert.ok(Array.isArray(rows) && rows.length > 0, 'the scan lists shortcuts');
-  const packaged = json(await ps(await script('host/windows-packaged.ps1'), { BEEDAZZLE_ICONS: '1' }, 240000, { constrained: true }));
-  assert.ok(Array.isArray(packaged));
-  await assert.rejects(ps(await script('windows-native/engine/capture.ps1'), { BEEDAZZLE_PID: String(process.pid) }, 60000, { constrained: true }), /Add-Type, which this computer's policy does not allow/);
+test('under constrained language mode: processes and paths come through intact, packaged apps are listed, the rest says why not', { skip, timeout: 300000 }, async () => {
+  // A program in a folder whose name is not ASCII: its path must survive without UTF-8 output.
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'Bëe Prüfung-'));
+  const copy = path.join(dir, 'bee-node-copy.exe');
+  await fs.copyFile(process.execPath, copy);
+  const target = spawn(copy, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+  try {
+    await delay(1000);
+    for (const constrained of [false, true]) {
+      const rows = parseProcesses(await ps(PS_PROCESSES, { BEEDAZZLE_IMAGE: 'bee-node-copy.exe' }, 60000, { constrained }));
+      assert.deepEqual(rows.map(r => [r.ProcessId, r.ExecutablePath]), [[target.pid, copy]], `constrained: ${constrained}`);
+    }
+    const probe = json(await ps(await script('windows-native/engine/probe.ps1'), { BEEDAZZLE_PID: String(target.pid) }, 60000, { constrained: true }));
+    assert.equal(probe.target.path, copy);
+    const packaged = json(await ps(await script('host/windows-packaged.ps1'), { BEEDAZZLE_ICONS: '1' }, 240000, { constrained: true }));
+    assert.ok(Array.isArray(packaged));
+    await assert.rejects(ps(await script('host/windows-apps.ps1'), { BEEDAZZLE_FOLDERS: path.join(process.env.ProgramData, 'Microsoft', 'Windows', 'Start Menu', 'Programs'), BEEDAZZLE_ICONS: '0' }, 120000, { constrained: true }),
+      /constrained language mode\) does not let BeeDazzle read the Start menu's shortcuts/);
+    await assert.rejects(ps(await script('windows-native/engine/capture.ps1'), { BEEDAZZLE_PID: String(target.pid) }, 60000, { constrained: true }), /Add-Type, which this computer's policy does not allow/);
+  } finally { target.kill(); await delay(500); await fs.rm(dir, { recursive: true, force: true }).catch(() => {}); }
 });
 
 test('capture.ps1 draws a window as the app shows it, at its real size, and lists the windows', { skip, timeout: 300000 }, async () => {

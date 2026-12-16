@@ -177,17 +177,19 @@ const HOSTS = new Set(['explorer.exe', 'hh.exe', 'rundll32.exe', 'msiexec.exe', 
 
 // Fixed PowerShell programs, sent with -EncodedCommand so no quoting is involved. Values reach
 // them only through environment variables.
-const PS_PROCESSES = `$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
-[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
-@(Get-CimInstance -ClassName Win32_Process -Filter ("Name='" + $env:BEEDAZZLE_IMAGE + "'") | ForEach-Object {
+export const PS_PROCESSES = `$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
+$utf8 = $true; try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false } catch { $utf8 = $false }
+function Out-Json([string]$text) { if ($utf8) { return $text }; -join ($text.ToCharArray() | ForEach-Object { if ([int]$_ -lt 128) { [string]$_ } else { '\\u{0:x4}' -f [int]$_ } }) }
+$rows = @(Get-CimInstance -ClassName Win32_Process -Filter ("Name='" + $env:BEEDAZZLE_IMAGE + "'") | ForEach-Object {
   $window = $false; try { $window = (Get-Process -Id $_.ProcessId -ErrorAction Stop).MainWindowHandle -ne [IntPtr]::Zero } catch {}
   [pscustomobject]@{ ProcessId = [int]$_.ProcessId; ParentProcessId = [int]$_.ParentProcessId; ExecutablePath = $_.ExecutablePath; CommandLine = $_.CommandLine; HasWindow = $window
     CreationDate = $(if ($_.CreationDate) { [DateTimeOffset]::new($_.CreationDate).ToUnixTimeMilliseconds() } else { 0 }) }
-}) | ConvertTo-Json -Compress`;
+})
+if ($rows.Count) { Out-Json (ConvertTo-Json -InputObject $(if ($rows.Count -eq 1) { $rows[0] } else { $rows }) -Compress) }`;
 // The same, for one process id (the one listening on a debugging port).
 const PS_PROCESS_ID = PS_PROCESSES.replace(`("Name='" + $env:BEEDAZZLE_IMAGE + "'")`, `("ProcessId=" + [int]$env:BEEDAZZLE_PID)`);
 const PS_ACTIVATE = `$ProgressPreference = 'SilentlyContinue'; (New-Object -ComObject WScript.Shell).AppActivate([int]$env:BEEDAZZLE_PID)`;
-const PS_VERSION = `$ProgressPreference = 'SilentlyContinue'; [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
+const PS_VERSION = `$ProgressPreference = 'SilentlyContinue'; try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false } catch {}
 (Get-Item -LiteralPath $env:BEEDAZZLE_EXE).VersionInfo.ProductVersion`;
 const encoded = script => Buffer.from(script, 'utf16le').toString('base64');
 

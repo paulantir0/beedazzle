@@ -7,7 +7,10 @@
 # its program file, protection, architecture and module names. Only reads: the process is opened for query and read
 # access, never for writing or debugging.
 $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
-try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false } catch {}
+# Without UTF-8 output (constrained language mode refuses it) the JSON goes out as ASCII, other
+# characters escaped as \uXXXX, so names and paths still arrive intact.
+$utf8 = $true; try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false } catch { $utf8 = $false }
+function Out-Json([string]$text) { if ($utf8) { return $text }; -join ($text.ToCharArray() | ForEach-Object { if ([int]$_ -lt 128) { [string]$_ } else { '\u{0:x4}' -f [int]$_ } }) }
 $out = [ordered]@{ method = 'full'; self = $null; target = $null; services = @() }
 $source = @'
 using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Security.Principal; using System.Text;
@@ -121,4 +124,4 @@ if ($env:BEEDAZZLE_ANTICHEAT) {
     $out.services = @($names | Where-Object { $_ -match $env:BEEDAZZLE_ANTICHEAT } | Select-Object -Unique)
   } catch {}
 }
-$out | ConvertTo-Json -Compress -Depth 4
+Out-Json ($out | ConvertTo-Json -Compress -Depth 4)

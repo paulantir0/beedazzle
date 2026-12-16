@@ -10,7 +10,10 @@
 # Works in constrained language mode too (cmdlets and [xml] only), without logos there.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false } catch {}
+# Without UTF-8 output (constrained language mode refuses it) the JSON goes out as ASCII, other
+# characters escaped as \uXXXX, so names and paths still arrive intact.
+$utf8 = $true; try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false } catch { $utf8 = $false }
+function Out-Json([string]$text) { if ($utf8) { return $text }; -join ($text.ToCharArray() | ForEach-Object { if ([int]$_ -lt 128) { [string]$_ } else { '\u{0:x4}' -f [int]$_ } }) }
 $withIcons = [string]$env:BEEDAZZLE_ICONS -eq '1'
 $size = 64
 if ($withIcons) { try { Add-Type -AssemblyName System.Drawing } catch { $withIcons = $false } }
@@ -50,7 +53,7 @@ $packages = @{}
 foreach ($package in @(Get-AppxPackage -PackageTypeFilter Main -ErrorAction SilentlyContinue)) {
   if ($package.InstallLocation -and -not $package.IsFramework) { $packages[[string]$package.PackageFamilyName] = $package }
 }
-$rows = New-Object System.Collections.Generic.List[object]
+$rows = @()
 foreach ($app in @(Get-StartApps)) {
   $id = [string]$app.AppID
   if ($id -notmatch '^([^!\\/]+)!([^!\\/]+)$') { continue }
@@ -65,7 +68,7 @@ foreach ($app in @(Get-StartApps)) {
     if (-not $application -or -not $application.Executable) { continue }
     $icon = ''
     if ($withIcons) { $icon = Get-Logo $root ([string]$application.VisualElements.Square44x44Logo) }
-    $rows.Add([pscustomobject]@{ AppId = $id; Name = [string]$app.Name; Family = $family; Root = $root; Executable = [string]$application.Executable; Version = [string]$package.Version; Icon = $icon })
+    $rows += [pscustomobject]@{ AppId = $id; Name = [string]$app.Name; Family = $family; Root = $root; Executable = [string]$application.Executable; Version = [string]$package.Version; Icon = $icon }
   } catch {}
 }
-ConvertTo-Json -InputObject @($rows.ToArray()) -Compress -Depth 2
+Out-Json (ConvertTo-Json -InputObject @($rows) -Compress -Depth 2)

@@ -9,11 +9,15 @@
 # shortcuts and icons, and never starts what they point to.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
+# Without UTF-8 output (constrained language mode refuses it) the JSON goes out as ASCII, other
+# characters escaped as \uXXXX, so names and paths still arrive intact.
+$utf8 = $true; try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false } catch { $utf8 = $false }
+function Out-Json([string]$text) { if ($utf8) { return $text }; -join ($text.ToCharArray() | ForEach-Object { if ([int]$_ -lt 128) { [string]$_ } else { '\u{0:x4}' -f [int]$_ } }) }
 $folders = @(([string]$env:BEEDAZZLE_FOLDERS).Split('|') | Where-Object { $_ })
 $withIcons = [string]$env:BEEDAZZLE_ICONS -eq '1'
 $size = 64
-$shell = New-Object -ComObject WScript.Shell
+# Constrained language mode does not allow this COM object, so shortcuts cannot be read there.
+try { $shell = New-Object -ComObject WScript.Shell } catch { throw "This computer's PowerShell policy (constrained language mode) does not let BeeDazzle read the Start menu's shortcuts." }
 
 # PrivateExtractIcons reads an exe's icon at 64 px; where Add-Type is not allowed (constrained
 # language mode), ExtractAssociatedIcon's 32 px icon is used instead.
@@ -107,4 +111,4 @@ foreach ($folder in $folders) {
     } catch {}
   }
 }
-ConvertTo-Json -InputObject @($rows.ToArray()) -Compress -Depth 2
+Out-Json (ConvertTo-Json -InputObject @($rows.ToArray()) -Compress -Depth 2)
