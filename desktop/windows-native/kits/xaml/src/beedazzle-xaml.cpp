@@ -222,12 +222,19 @@ DWORD WINAPI Start(LPVOID) {
   auto initialize = findInitialize();
   if (!initialize) { startResult = HRESULT_FROM_WIN32(ERROR_PROC_NOT_FOUND); fail(L"This XAML framework has no InitializeXamlDiagnosticsEx", startResult); state = -1; return 0; }
   HRESULT hr = E_FAIL;
-  // Another tool (Visual Studio, say) may hold a connection name; try fresh ones.
-  for (int n = 0; n < 32; n++) {
-    wchar_t endpoint[64];
-    swprintf_s(endpoint, L"BeeDazzleXaml%lu_%d", GetCurrentProcessId(), n);
-    hr = initialize(endpoint, GetCurrentProcessId(), L"", helperPath.c_str(), CLSID_BeeTap, nullptr);
-    if (hr != HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS) && hr != HRESULT_FROM_WIN32(ERROR_PIPE_BUSY)) break;
+  // The end point names the framework's diagnostics port: VisualDiagConnection<n> for system XAML,
+  // WinUIVisualDiagConnection<n> for WinUI 3. A number another tool (Visual Studio, say) holds, or
+  // one with no port, gives an error; try the next.
+  const wchar_t *families[] = { xamlModule == L"Microsoft.UI.Xaml.dll" ? L"WinUIVisualDiagConnection" : L"VisualDiagConnection",
+                                xamlModule == L"Microsoft.UI.Xaml.dll" ? L"VisualDiagConnection" : L"WinUIVisualDiagConnection" };
+  for (const wchar_t *family : families) {
+    for (int n = 1; n <= 16; n++) {
+      wchar_t endpoint[64];
+      swprintf_s(endpoint, L"%s%d", family, n);
+      hr = initialize(endpoint, GetCurrentProcessId(), L"", helperPath.c_str(), CLSID_BeeTap, nullptr);
+      if (SUCCEEDED(hr)) break;
+    }
+    if (SUCCEEDED(hr)) break;
   }
   if (FAILED(hr)) { startResult = hr; fail(L"XAML diagnostics refused to start", hr); state = -1; }
   return 0;

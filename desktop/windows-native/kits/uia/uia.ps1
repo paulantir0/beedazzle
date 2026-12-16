@@ -8,10 +8,14 @@
 #   BEEDAZZLE_UIA_ID, BEEDAZZLE_UIA_ACTION, BEEDAZZLE_UIA_VALUE                  act
 $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
-$work = {
-$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 $A = [System.Windows.Automation.AutomationElement]
+# The managed client replaces UI Automation's own proxies for classic Win32 and MSAA controls with
+# its client-side ones, which do not load in Windows PowerShell: buttons, check boxes and edit boxes
+# then show up as bare panes. Once it has started, hand that job back to UI Automation itself.
+$null = $A::RootElement
+Add-Type -Namespace BeeDazzleUia -Name Core -MemberDefinition '[DllImport("UIAutomationCore.dll")] public static extern void UiaRegisterProviderCallback(IntPtr callback);'
+[BeeDazzleUia.Core]::UiaRegisterProviderCallback([IntPtr]::Zero)
 $appPid = [int]$env:BEEDAZZLE_UIA_PID
 if ($appPid -le 0) { throw 'No process id.' }
 
@@ -91,7 +95,7 @@ if ($op -eq 'tree' -or $op -eq 'find') {
     Add-Children $root $node 0 $depth $limit
     [void]$roots.Add($node)
   }
-  if ($op -eq 'tree') { ConvertTo-Json -InputObject $roots -Depth 100 -Compress; return }
+  if ($op -eq 'tree') { ConvertTo-Json -InputObject $roots -Depth 100 -Compress; exit 0 }
   $match = $env:BEEDAZZLE_UIA_MATCH | ConvertFrom-Json
   $found = New-Object System.Collections.ArrayList
   $queue = New-Object System.Collections.Queue
@@ -103,7 +107,7 @@ if ($op -eq 'tree' -or $op -eq 'find') {
     if ($ok) { $copy = [ordered]@{}; foreach ($k in $n.Keys) { if ($k -ne 'children') { $copy[$k] = $n[$k] } }; [void]$found.Add($copy) }
     foreach ($c in $n.children) { $queue.Enqueue($c) }
   }
-  ConvertTo-Json -InputObject $found -Depth 10 -Compress; return
+  ConvertTo-Json -InputObject $found -Depth 10 -Compress; exit 0
 }
 if ($op -eq 'act') {
   $element = Find-Element $env:BEEDAZZLE_UIA_ID
@@ -127,19 +131,6 @@ if ($op -eq 'act') {
     }
     default { throw "Unknown action $action. UI Automation can invoke, toggle, set-value, select, expand, collapse, focus and bounds (windows)." }
   }
-  ConvertTo-Json -InputObject $result -Compress; return
+  ConvertTo-Json -InputObject $result -Compress; exit 0
 }
 throw "Unknown operation $op."
-}
-# Windows PowerShell runs single-threaded (STA); there the managed client's Win32 proxies fail to
-# load and classic controls show up as bare panes without patterns. The work runs in an MTA runspace.
-if ([Threading.Thread]::CurrentThread.ApartmentState -eq 'MTA') { & $work; exit 0 }
-$runspace = [runspacefactory]::CreateRunspace()
-$runspace.ApartmentState = 'MTA'
-$runspace.Open()
-$shell = [powershell]::Create()
-$shell.Runspace = $runspace
-[void]$shell.AddScript($work.ToString())
-try { $shell.Invoke() | ForEach-Object { $_ } }
-catch { $e = $_.Exception; while ($e.InnerException) { $e = $e.InnerException }; throw $e.Message }
-finally { $runspace.Close() }

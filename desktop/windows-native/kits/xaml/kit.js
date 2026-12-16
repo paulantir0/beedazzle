@@ -69,20 +69,27 @@
     return { roots: data.roots.map(String).filter(h => byId.has(h)), byId };
   }
   function shortType(type) { return type.slice(type.lastIndexOf('.') + 1); }
-  // Effective property values as strings, on the element's thread: { Text: '…', 'Text@type': 'String' }.
-  function getProps(node, names) {
-    const run = () => {
-      const size = 16384, buffer = Memory.alloc(size * 2);
-      const n = helper.get(uint64(node.h), wide(names.join('|')), buffer, size);
-      return n > 0 && n <= size ? JSON.parse(buffer.readUtf16String()) : {};
-    };
-    return lib.onThreadId(node.th, run);
+  // Effective property values as strings: { Text: '…', 'Text@type': 'String' }. Must run on the
+  // element's thread; getProps gets there itself.
+  function readProps(node, names) {
+    const size = 16384, buffer = Memory.alloc(size * 2);
+    const n = helper.get(uint64(node.h), wide(names.join('|')), buffer, size);
+    return n > 0 && n <= size ? JSON.parse(buffer.readUtf16String()) : {};
   }
-  function textOf(node) {
-    if (!TEXT_TYPES.test(shortType(node.t))) return '';
-    const props = getProps(node, ['Text', 'Content', 'Header', 'Title', 'IsChecked']);
-    for (const key of ['Text', 'Content', 'Header', 'Title']) if (props[key] !== undefined && /String$/i.test(props[key + '@type'] || '')) return props[key];
+  function getProps(node, names) { return lib.onThreadId(node.th, () => readProps(node, names)); }
+  const TEXT_PROPS = ['Text', 'Content', 'Header', 'Title'];
+  function textFrom(props) {
+    for (const key of TEXT_PROPS) if (props[key] !== undefined && /String$/i.test(props[key + '@type'] || '')) return props[key];
     return '';
+  }
+  function textOf(node) { return TEXT_TYPES.test(shortType(node.t)) ? textFrom(getProps(node, TEXT_PROPS)) : ''; }
+  // Texts of many elements: one trip to each UI thread.
+  function fillTexts(pairs) {
+    const byThread = new Map();
+    for (const pair of pairs) { if (!byThread.has(pair[0].th)) byThread.set(pair[0].th, []); byThread.get(pair[0].th).push(pair); }
+    for (const [thread, list] of byThread) {
+      try { lib.onThreadId(thread, () => { for (const [n, node] of list) { try { node.text = lib.clip(textFrom(readProps(n, TEXT_PROPS))); } catch (e) {} } }, 15000); } catch (e) {}
+    }
   }
   // tree({ depth = 12, limit = 500, text = true }): the visual tree. type is the short XAML type
   // ("Button"), fullType the whole name; name is x:Name; bounds come from UI Automation when the
@@ -92,16 +99,18 @@
     const { depth, limit } = lib.limits(Object.assign({ depth: 12 }, options));
     const { roots, byId } = snapshot();
     let count = 0;
+    const texts = [];
     const walk = (h, level) => {
       const n = byId.get(h);
       count++;
       const node = { id: h, type: shortType(n.t), fullType: n.t, name: n.n, text: '', bounds: null, children: [] };
-      if (options.text !== false) { try { node.text = lib.clip(textOf(n)); } catch (e) {} }
+      if (options.text !== false && TEXT_TYPES.test(node.type)) texts.push([n, node]);
       if (level < depth) for (const c of n.c) { if (count >= limit) break; if (byId.has(c)) node.children.push(walk(c, level + 1)); }
       return node;
     };
     const out = [];
     for (const r of roots) { if (count >= limit) break; out.push(walk(r, 0)); }
+    fillTexts(texts);
     return out;
   }
   function find(selector) {
@@ -149,7 +158,14 @@
       for (const c of n.c) walk(c, level + 1);
     };
     roots.forEach(r => walk(r, 0));
-    const sized = found.map(n => { let p = {}; try { p = getProps(n, ['ActualWidth', 'ActualHeight']); } catch (e) {} return { n, w: Number(p.ActualWidth) || 0, h: Number(p.ActualHeight) || 0 }; });
+    const sized = found.map(n => ({ n, w: 0, h: 0 }));
+    for (const thread of new Set(found.map(n => n.th))) {
+      try {
+        lib.onThreadId(thread, () => {
+          for (const s of sized) if (s.n.th === thread) { const p = readProps(s.n, ['ActualWidth', 'ActualHeight']); s.w = Number(p.ActualWidth) || 0; s.h = Number(p.ActualHeight) || 0; }
+        }, 15000);
+      } catch (e) {}
+    }
     const byThread = new Map();
     for (const s of sized) byThread.set(s.n.th, Math.max(byThread.get(s.n.th) || 0, s.w * s.h));
     return sized.filter(s => s.w > 0 && s.h > 0 && s.w * s.h >= 0.8 * byThread.get(s.n.th)).map(s => s.n);

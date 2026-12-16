@@ -25,7 +25,7 @@ export const KIT_RULES = {
 // beside them and committed. build-windows.mjs refuses a bundle whose copies differ.
 // name: what the kit asks for (env.helpers[name]); arch: only for that Process.arch.
 export const KIT_HELPERS = [
-  { name: 'dotnet', file: 'dotnet/bin/BeeDazzle.DotnetKit.dll', sha256: 'f76671124cdbb537b64628bfb9db6b031554bd5ea6c2bbcc76831f3242b4f01e' },
+  { name: 'dotnet', file: 'dotnet/bin/BeeDazzle.DotnetKit.dll', sha256: 'aacef69b2c99d52fa7a0079eeeba9ec81ce741acc17b8c7ea53660ceca788df7' },
   { name: 'dotnet-config', file: 'dotnet/bin/BeeDazzle.DotnetKit.runtimeconfig.json', sha256: 'e9ed66284d119834daa3814b2260d71557053cb44438cbe8d92aa08e74ff3326' },
 ];
 
