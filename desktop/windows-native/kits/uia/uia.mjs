@@ -19,8 +19,18 @@ export function powershellRunner({ env = process.env } = {}) {
   return (script, vars, timeout = 60000) => new Promise((resolve, reject) => {
     execFile(exe, ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')],
       { env: { ...env, ...vars }, windowsHide: true, timeout, maxBuffer: 32 << 20 },
-      (error, stdout, stderr) => error ? reject(new Error((String(stderr).trim().split(/\r?\n/).find(l => l && !/^\s*(At |\+|CategoryInfo|FullyQualifiedErrorId)/.test(l)) || error.message).replace(/^.*?: /, ''))) : resolve(String(stdout)));
+      (error, stdout, stderr) => error ? reject(new Error(powershellError(String(stderr)) || error.message)) : resolve(String(stdout)));
   });
+}
+// The first error line PowerShell wrote. With stderr redirected it writes CLIXML: the errors are
+// <S S="Error"> elements with _xHHHH_ escapes.
+export function powershellError(stderr) {
+  let lines = stderr.split(/\r?\n/);
+  if (/^#< CLIXML/.test(stderr)) {
+    lines = [...stderr.matchAll(/<S S="Error">([^<]*)<\/S>/g)].map(m => m[1].replace(/_x([0-9A-F]{4})_/g, (_, h) => String.fromCharCode(parseInt(h, 16))).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')).join('').split(/\r?\n/);
+  }
+  const line = lines.map(l => l.trim()).find(l => l && !/^(At |\+|CategoryInfo|FullyQualifiedErrorId|#< CLIXML)/.test(l));
+  return line ? line.replace(/^[\w-]+ : /, '') : '';
 }
 
 function checkPid(pid) { if (!Number.isInteger(pid) || pid <= 0) throw new Error('UI Automation needs the app\'s verified process id.'); }

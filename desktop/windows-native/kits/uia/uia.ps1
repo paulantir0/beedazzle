@@ -15,11 +15,8 @@ if ($appPid -le 0) { throw 'No process id.' }
 
 $cache = New-Object System.Windows.Automation.CacheRequest
 foreach ($p in @($A::NameProperty, $A::AutomationIdProperty, $A::ControlTypeProperty, $A::BoundingRectangleProperty,
-  $A::IsEnabledProperty, $A::ProcessIdProperty, $A::ClassNameProperty, $A::IsOffscreenProperty)) { $cache.Add($p) }
-$cache.Add([System.Windows.Automation.ValuePattern]::Pattern)
-$cache.Add([System.Windows.Automation.TogglePattern]::Pattern)
-$cache.Add([System.Windows.Automation.ValuePattern]::ValueProperty)
-$cache.Add([System.Windows.Automation.TogglePattern]::ToggleStateProperty)
+  $A::IsEnabledProperty, $A::ProcessIdProperty, $A::ClassNameProperty, $A::IsOffscreenProperty,
+  $A::IsValuePatternAvailableProperty, $A::IsTogglePatternAvailableProperty)) { $cache.Add($p) }
 $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
 
 function Get-Roots {
@@ -31,10 +28,9 @@ function Get-Roots {
 function Get-Id($element) { ($element.GetRuntimeId() | ForEach-Object { [string]$_ }) -join '.' }
 function Get-Text($element) {
   $text = [string]$element.Cached.Name
-  try {
-    $value = $element.GetCachedPropertyValue([System.Windows.Automation.ValuePattern]::ValueProperty, $true)
-    if ($value -is [string] -and @('ControlType.Edit', 'ControlType.Document', 'ControlType.ComboBox') -contains $element.Cached.ControlType.ProgrammaticName) { $text = $value }
-  } catch {}
+  if ($element.GetCachedPropertyValue($A::IsValuePatternAvailableProperty) -eq $true -and @('ControlType.Edit', 'ControlType.Document', 'ControlType.ComboBox') -contains $element.Cached.ControlType.ProgrammaticName) {
+    try { $value = $element.GetCurrentPropertyValue([System.Windows.Automation.ValuePattern]::ValueProperty); if ($value -is [string]) { $text = $value } } catch {}
+  }
   if ($text.Length -gt 500) { $text = $text.Substring(0, 500) + [char]0x2026 }
   return $text
 }
@@ -47,7 +43,9 @@ function Get-Node($element) {
     text = Get-Text $element; bounds = $bounds; enabled = [bool]$element.Cached.IsEnabled; className = [string]$element.Cached.ClassName
     children = (New-Object System.Collections.ArrayList)
   }
-  try { $state = $element.GetCachedPropertyValue([System.Windows.Automation.TogglePattern]::ToggleStateProperty, $true); if ($state -is [System.Windows.Automation.ToggleState]) { $node.checked = ($state -eq 'On') } } catch {}
+  if ($element.GetCachedPropertyValue($A::IsTogglePatternAvailableProperty) -eq $true) {
+    try { $node.checked = ([string]$element.GetCurrentPropertyValue([System.Windows.Automation.TogglePattern]::ToggleStateProperty) -eq 'On') } catch {}
+  }
   return $node
 }
 $script:count = 0
