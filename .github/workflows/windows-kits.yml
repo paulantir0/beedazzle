@@ -55,6 +55,17 @@ jobs:
             Get-ChildItem $out -Exclude *.dll | Remove-Item
           }
           Get-ChildItem out -Recurse -File | ForEach-Object { '{0}  {1}' -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.FullName.Substring((Resolve-Path out).Path.Length + 1) } | Tee-Object out\SHA256SUMS.txt
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 8.0.x }
+      - name: Build the .NET helper
+        shell: pwsh
+        run: |
+          dotnet build desktop\windows-native\kits\dotnet\src\BeeDazzle.DotnetKit.csproj -c Release -o out\dotnet\bin --nologo
+          if ($LASTEXITCODE -ne 0) { throw 'The .NET helper did not build.' }
+          Copy-Item desktop\windows-native\kits\dotnet\src\BeeDazzle.DotnetKit.runtimeconfig.json out\dotnet\bin\
+          Get-ChildItem out\dotnet\bin -Exclude BeeDazzle.DotnetKit.dll, BeeDazzle.DotnetKit.runtimeconfig.json | Remove-Item
+          Get-ChildItem out -Recurse -File -Exclude SHA256SUMS.txt | ForEach-Object { '{0}  {1}' -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.FullName.Substring((Resolve-Path out).Path.Length + 1).Replace('\', '/') } | Set-Content out\SHA256SUMS.txt
+          Get-Content out\SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
           name: windows-kit-helpers
@@ -75,7 +86,9 @@ jobs:
         with:
           ref: windows-native-testrig
           path: testrig
-          sparse-checkout: test/windows-native-e2e/targets
+          sparse-checkout: |
+            test/windows-native-e2e/targets
+            test/windows-native-e2e/probe.cs
       - uses: actions/setup-dotnet@v4
         with: { dotnet-version: 8.0.x }
       - uses: actions/cache@v4
@@ -109,6 +122,7 @@ jobs:
           BEEDAZZLE_KITS_TARGETS: ${{ runner.temp }}\fixtures
           BEEDAZZLE_KITS_TESTRIG: ${{ runner.temp }}\testrig-fixtures
           BEEDAZZLE_KITS_HELPERS: ${{ runner.temp }}\kit-helpers
+          BEEDAZZLE_KITS_PROBE_CS: ${{ github.workspace }}\testrig\test\windows-native-e2e\probe.cs
           BEEDAZZLE_KITS_SHOTS: ${{ runner.temp }}\shots
         run: node --test --test-reporter=spec test/windows-kits.windows.test.mjs
       - uses: actions/upload-artifact@v4

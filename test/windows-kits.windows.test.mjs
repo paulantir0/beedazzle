@@ -21,7 +21,7 @@ import { createUia, powershellRunner } from '../desktop/windows-native/kits/uia/
 const on = process.platform === 'win32' && process.env.BEEDAZZLE_KITS_WINDOWS === '1';
 const targets = process.env.BEEDAZZLE_KITS_TARGETS || '';
 const shots = process.env.BEEDAZZLE_KITS_SHOTS || '';
-const python = process.env.BEEDAZZLE_KITS_PYTHON || 'python';
+const python = process.env.BEEDAZZLE_KITS_PYTHON || (process.env.pythonLocation ? path.join(process.env.pythonLocation, 'python.exe') : 'python');
 const testrig = process.env.BEEDAZZLE_KITS_TESTRIG || ''; // win-testrig's fixtures: winforms\, wpf\, winui\
 const helperDir = process.env.BEEDAZZLE_KITS_HELPERS || '';
 const here = import.meta.dirname;
@@ -45,7 +45,7 @@ class Host {
     for (const arch of ['x64', 'ia32']) {
       // Freshly built helpers when the workflow gives them (its helpers job), else the committed ones.
       const bin = arch === 'ia32' ? 'x86' : arch;
-      const helpers = helperDir ? { xaml: path.join(helperDir, 'xaml', 'bin', bin, 'beedazzle-xaml.dll') } : {};
+      const helpers = helperDir ? { xaml: path.join(helperDir, 'xaml', 'bin', bin, 'beedazzle-xaml.dll'), dotnet: path.join(helperDir, 'dotnet', 'bin', 'BeeDazzle.DotnetKit.dll') } : {};
       files[arch] = path.join(dir, `prelude-${arch}.js`);
       await fsp.writeFile(files[arch], await kitPrelude({ arch, helpers }));
     }
@@ -79,13 +79,38 @@ function near(hex, want, tolerance = 10) {
   return [16, 8, 0].every(s => Math.abs(((a >> s) & 255) - ((b >> s) & 255)) <= tolerance);
 }
 
-async function startFixture(command, args, env, title) {
-  const child = spawn(command, args, { env: { ...process.env, ...env }, stdio: 'ignore' });
-  await until(`the window "${title}"`, async () => (await uia.tree(child.pid, { depth: 0, limit: 5 })).some(n => n.text === title), 30000);
-  return child;
+// The CI runner is elevated; a person's apps run at medium integrity, so fixtures start through
+// win-testrig's probe.exe (test/windows-native-e2e/probe.cs) with the normal-user token when it is
+// there, else directly.
+const testrigProbe = process.env.BEEDAZZLE_KITS_PROBE_CS || '';
+let probeExe = null;
+async function probeTool() {
+  if (!testrigProbe) return null;
+  if (probeExe) return probeExe;
+  const windir = process.env.SystemRoot || 'C:\\Windows';
+  const framework = path.join(windir, 'Microsoft.NET', 'Framework64', 'v4.0.30319');
+  const ref = name => [path.join(framework, 'WPF', name), path.join(windir, 'Microsoft.NET', 'assembly', 'GAC_MSIL', name.replace(/\.dll$/, ''), 'v4.0_4.0.0.0__31bf3856ad364e35', name)].find(f => fs.existsSync(f));
+  const out = path.join(await fsp.mkdtemp(path.join(os.tmpdir(), 'bd-probe-')), 'probe.exe');
+  await new Promise((resolve, reject) => execFile(path.join(framework, 'csc.exe'), ['/nologo', '/optimize+', '/target:exe', `/out:${out}`, '/r:System.Drawing.dll',
+    ...['UIAutomationClient.dll', 'UIAutomationTypes.dll', 'WindowsBase.dll'].map(n => `/r:${ref(n)}`), testrigProbe], { windowsHide: true }, (e, so, se) => e ? reject(new Error(String(so) + se)) : resolve()));
+  return probeExe = out;
 }
-function closeFixture(child) {
+async function startFixture(command, args, env, title) {
+  const probe = await probeTool();
+  let pid;
+  if (probe) {
+    const stdout = await new Promise((resolve, reject) => execFile(probe, ['start', 'medium', 'nowait', '-', command, ...args], { env: { ...process.env, ...env }, windowsHide: true }, (e, so, se) => e ? reject(new Error(String(se) || e.message)) : resolve(so)));
+    pid = JSON.parse(stdout).pid;
+  } else {
+    pid = spawn(command, args, { env: { ...process.env, ...env }, stdio: 'ignore' }).pid;
+  }
+  await until(`the window "${title}"`, async () => (await uia.tree(pid, { depth: 0, limit: 5 })).some(n => n.text === title), 45000);
+  return { pid };
+}
+async function closeFixture(child) {
   // Asked to close like a person would (WM_CLOSE); never force-quit.
+  const probe = await probeTool().catch(() => null);
+  if (probe) return new Promise(resolve => execFile(probe, ['close', String(child.pid), '10000'], { windowsHide: true }, () => resolve()));
   return new Promise(resolve => execFile('taskkill', ['/PID', String(child.pid)], () => resolve()));
 }
 
@@ -117,6 +142,7 @@ for (const [exe, title] of win32Fixtures) {
       const toggled = await host.run('probe', `return ctx.kit.win32.act(${JSON.stringify(check.id)}, 'toggle');`);
       assert.equal(toggled.checked, true);
       assert.equal(flatten(await host.run('probe', 'return ctx.kit.win32.tree();')).find(n => n.text === 'Fixture check').checked, true);
+      console.log(await ps(await fsp.readFile(path.join(here, 'windows-kits', 'uia-diagnose.ps1'), 'utf8'), { PROBE_PID: String(child.pid) }).catch(e => 'diagnostic failed: ' + e.message));
       await until('the check box checked in UI Automation', async () => {
         const seen = await uia.find(child.pid, { text: 'Fixture check' });
         if (seen[0]?.checked !== true) throw new Error(JSON.stringify(seen));
@@ -267,3 +293,54 @@ test('xaml kit: BeeDazzle Fixture WinUI', { skip: !on || !testrig, timeout: 3000
     await closeFixture(child);
   }
 });
+
+for (const [kind, title, framework] of [['winforms', 'BeeDazzle Fixture WinForms', 'winforms'], ['wpf', 'BeeDazzle Fixture WPF', 'wpf']]) {
+  test(`dotnet kit: ${title}`, { skip: !on || !testrig, timeout: 240000 }, async () => {
+    const exe = path.join(testrig, kind, kind === 'wpf' ? 'BeeDazzleFixtureWpf.exe' : 'BeeDazzleFixtureWinForms.exe');
+    const child = await startFixture(exe, [], {}, title);
+    const host = await Host.start();
+    try {
+      await host.send({ op: 'attach', pid: child.pid });
+      const available = await host.run('probe', 'return ctx.kit.available();');
+      assert.deepEqual(available, ['dotnet', 'win32']);
+      assert.equal(await host.run('probe', 'return ctx.kit.dotnet.runtime();'), 'core');
+      assert.deepEqual(await host.run('probe', 'return ctx.kit.dotnet.frameworks();'), [framework]);
+      const tree = await host.run('probe', 'return ctx.kit.dotnet.tree({ depth: 30, limit: 1000 });');
+      const nodes = flatten(tree);
+      const byName = name => nodes.find(n => n.name === name);
+      const label = byName('fixtureLabel'), button = byName('fixtureButton'), edit = byName('fixtureText'), check = byName('fixtureCheck'), swatch = byName('fixtureSwatch');
+      assert.ok(label && button && edit && check && swatch, JSON.stringify(nodes.map(n => [n.type, n.name, n.text])));
+      assert.equal(label.text, 'Fixture label');
+      assert.equal(tree[0].text, title);
+      assert.ok(swatch.bounds && swatch.bounds.width >= 400, JSON.stringify(swatch.bounds));
+
+      await host.run('probe', `return ctx.kit.dotnet.act(${JSON.stringify(button.id)}, 'invoke');`);
+      await until('Pressed 1', async () => (await uia.find(child.pid, { text: 'Pressed 1' })).length);
+      assert.equal((await host.run('probe', `return ctx.kit.dotnet.act(${JSON.stringify(check.id)}, 'toggle');`)).checked, true);
+      await host.run('probe', `return ctx.kit.dotnet.act(${JSON.stringify(edit.id)}, 'set-value', 'Typed by BeeDazzle');`);
+      assert.equal((await host.run('probe', `return ctx.kit.dotnet.props(${JSON.stringify(edit.id)}, ['Text']);`)).Text, 'Typed by BeeDazzle');
+
+      const spot = center(swatch.bounds);
+      const before = await probe(child.pid, spot, `${kind}-before`);
+      await host.run('style', `return ctx.kit.dotnet.style({ background: '#1E3A5F', foreground: '#FFFFFF' });`);
+      await until('the swatch to turn #1E3A5F', async () => near((await probe(child.pid, spot)).color, '#1E3A5F'));
+      await probe(child.pid, spot, `${kind}-background`);
+      const size = kind === 'wpf' ? 'FontSize' : 'Font';
+      const value = kind === 'wpf' ? 24 : 'Segoe UI, 18pt';
+      const was = (await host.run('probe', `return ctx.kit.dotnet.props(${JSON.stringify(label.id)}, [${JSON.stringify(size)}]);`))[size];
+      await host.run('size', `return ctx.kit.dotnet.style({ set: [{ match: { name: 'fixtureLabel' }, props: { ${size}: ${JSON.stringify(value)} } }] });`);
+      assert.notEqual((await host.run('probe', `return ctx.kit.dotnet.props(${JSON.stringify(label.id)}, [${JSON.stringify(size)}]);`))[size], was);
+      if (kind === 'wpf') {
+        await host.run('xaml', `return ctx.kit.dotnet.style({ xaml: '<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><SolidColorBrush x:Key="BeeBrush" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Color="#FFB000"/></ResourceDictionary>', resources: { BeeAccent: '#2E7D32' } });`);
+      }
+      await host.send({ op: 'reset' });
+      await until('the original swatch colour', async () => near((await probe(child.pid, spot)).color, before.color, 3));
+      assert.equal((await host.run('probe', `return ctx.kit.dotnet.props(${JSON.stringify(label.id)}, [${JSON.stringify(size)}]);`))[size], was);
+      await host.run('probe', `return ctx.kit.dotnet.act(${JSON.stringify(button.id)}, 'invoke');`);
+      await until('Pressed 2', async () => (await uia.find(child.pid, { text: 'Pressed 2' })).length);
+    } finally {
+      await host.close().catch(() => {});
+      await closeFixture(child);
+    }
+  });
+}
