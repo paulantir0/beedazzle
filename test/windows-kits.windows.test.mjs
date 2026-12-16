@@ -152,7 +152,6 @@ for (const [exe, title] of win32Fixtures) {
       const toggled = await host.run('probe', `return ctx.kit.win32.act(${JSON.stringify(check.id)}, 'toggle');`);
       assert.equal(toggled.checked, true);
       assert.equal(flatten(await host.run('probe', 'return ctx.kit.win32.tree();')).find(n => n.text === 'Fixture check').checked, true);
-      console.log(await ps(await fsp.readFile(path.join(here, 'windows-kits', 'uia-diagnose.ps1'), 'utf8'), { PROBE_PID: String(child.pid) }).catch(e => 'diagnostic failed: ' + e.message));
       await until('the check box checked in UI Automation', async () => {
         const seen = await uia.find(child.pid, { text: 'Fixture check' });
         if (seen[0]?.checked !== true) throw new Error(JSON.stringify(seen));

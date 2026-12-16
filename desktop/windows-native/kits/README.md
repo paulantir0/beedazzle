@@ -68,9 +68,11 @@ helper. The committed copies under `*/bin/` are what ships; their hashes are `KI
 - `node --test test/windows-kits.test.mjs`: index.mjs, uia.mjs, and (with a Python that has frida,
   `BEEDAZZLE_FRIDA_PYTHON`) the prelude inside a real Frida script and the window-procedure stubs.
 - `test/windows-kits.windows.test.mjs` runs in the workflow on windows-latest: every kit on real
-  apps (this folder's Win32 and Qt fixtures, win-testrig's WinForms, WPF and WinUI 3 ones), checked
-  from outside with UI Automation and PrintWindow pixels; screenshots are the `windows-kits-shots`
-  artifact.
+  apps (test/windows-kits/targets' Win32 x64/x86 and Qt 6/5 fixtures, win-testrig's WinForms, WPF
+  and WinUI 3 ones, all started at medium integrity), with the helpers just built from source,
+  checked from outside with UI Automation and PrintWindow pixels; screenshots are the
+  `windows-kits-shots` artifact. The `helpers` job prints whether each rebuild is byte for byte
+  the pinned copy.
 
 ## Limits (honest)
 
@@ -79,9 +81,17 @@ helper. The committed copies under `*/bin/` are what ships; their hashes are `KI
   Restoring a control's theme sets it back to the default (an app that had chosen "Explorer" for a
   list view gets the default look back).
 - qt: Qt Quick/QML apps have no widgets (use win32 for their window); 32-bit MinGW builds are refused.
-- xaml: needs the app's XAML framework to accept diagnostics (most do; some locked-down system
-  processes refuse); acting goes through UI Automation, so it needs an x:Name or text to find an
-  element; resources added later do not change values already resolved with StaticResource.
+- xaml: connects through the framework's own diagnostics port (system XAML: Windows.UI.Xaml.dll,
+  `VisualDiagConnectionN`; WinUI 3: Microsoft.Internal.FrameworkUdk.dll, `WinUIVisualDiagConnectionN`);
+  some locked-down system processes refuse. Acting goes through UI Automation, so it needs an x:Name
+  or text to find an element. `background` colours the full-window layers that have no background of
+  their own (the framework's root keeps its theme brush), because a theme-resource value cannot
+  always be recreated: if one cannot be put back, undo removes BeeDazzle's value and the element
+  falls back to its default. Property values read back as the framework writes them (IsChecked
+  is "1"/"0"). Resources added later do not change values already resolved with StaticResource.
+- uia: Windows PowerShell's managed UI Automation client cannot load its Win32 client-side
+  providers, so uia.ps1 hands classic Win32/MSAA controls back to UI Automation's own proxies
+  (`UiaRegisterProviderCallback(NULL)`); without that, buttons and check boxes are bare panes.
 - dotnet: single-file .NET apps (no hostfxr.dll) and .NET Framework 2.0/3.5 are refused; a helper
   file carrying the internet zone mark (downloaded, extracted by Explorer) is refused by .NET
   Framework, so the installer must not leave that mark on it.
