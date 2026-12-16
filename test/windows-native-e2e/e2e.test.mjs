@@ -369,7 +369,8 @@ for (const f of FIXTURES) {
       assert(before, `read_app_controls has no Fixture label: ${JSON.stringify(nodes.map((n) => n.text || n.name)).slice(0, 800)}`);
       const button = nodes.find((n) => n.text === 'Fixture button' || n.name === 'fixtureButton');
       assert(button, 'read_app_controls has no Fixture button');
-      await mcp.ok('use_app_control', { app: f.app, id: button.id, action: 'invoke' });
+      const pressed = await mcp.call('use_app_control', { app: f.app, id: button.id, action: 'invoke' });
+      if (pressed.isError) throw new Error(`use_app_control could not press ${JSON.stringify({ ...button, children: undefined })}: ${pressed.text}`);
       const after = await until(async () => (await read()).map((n) => n.text).find((t) => /^Pressed \d+$/.test(t || '') && t !== before), 10000, `The label still says ${before}`);
       return `${before} → ${after}`;
     });
