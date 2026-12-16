@@ -428,13 +428,22 @@ extern "C" int __cdecl BdXamlGet(unsigned __int64 element, const wchar_t *names,
 // Run on the element's UI thread.
 extern "C" HRESULT __cdecl BdXamlSet(unsigned __int64 element, const wchar_t *name, const wchar_t *value, int *token) {
   if (state != 2) return E_NOT_VALID_STATE;
-  unsigned index = 0;
-  HRESULT hr = service->GetPropertyIndex(element, name, &index);
-  if (FAILED(hr)) { std::lock_guard<std::mutex> guard(lock); fail(std::wstring(L"This element has no property ") + name, hr); return hr; }
   Chain chain;
-  hr = service->GetPropertyValuesChain(element, &chain.sourceCount, &chain.sources, &chain.valueCount, &chain.values);
+  HRESULT hr = service->GetPropertyValuesChain(element, &chain.sourceCount, &chain.sources, &chain.valueCount, &chain.values);
   if (FAILED(hr)) { std::lock_guard<std::mutex> guard(lock); fail(L"Could not read the element's properties", hr); return hr; }
+  // The chain lists the element's properties with their indexes; GetPropertyIndex does not know
+  // every property (WinUI 3 refuses Panel.Background, for one).
   const PropertyChainValue *current = chain.effective(name);
+  unsigned index = 0;
+  if (current) index = current->Index;
+  else if (FAILED(hr = service->GetPropertyIndex(element, name, &index))) {
+    std::wstring known;
+    for (unsigned i = 0; i < chain.valueCount && known.size() < 400; i++)
+      if (chain.values[i].PropertyName && !chain.values[i].Overridden) known += (known.empty() ? L"" : L", ") + std::wstring(chain.values[i].PropertyName);
+    std::lock_guard<std::mutex> guard(lock);
+    fail(std::wstring(L"This element has no property ") + name + L"; it has " + (known.empty() ? L"none listed" : known), hr);
+    return hr;
+  }
   if (!current) { std::lock_guard<std::mutex> guard(lock); fail(std::wstring(L"Could not find the type of ") + name, E_FAIL); return E_FAIL; }
   const bool local = current->PropertyChainIndex < chain.sourceCount && chain.sources[current->PropertyChainIndex].Source == BaseValueSourceLocal;
   InstanceHandle previous = 0;
@@ -474,7 +483,13 @@ extern "C" HRESULT __cdecl BdXamlAddResource(const wchar_t *key, const wchar_t *
   unsigned index = 0;
   if (SUCCEEDED(hr) && app) hr = diagnostics->GetHandleFromIInspectable(app, &appHandle);
   if (app) app->Release();
-  if (SUCCEEDED(hr)) hr = service->GetPropertyIndex(appHandle, L"Resources", &index);
+  if (SUCCEEDED(hr)) {
+    Chain chain;
+    const PropertyChainValue *resourcesValue = nullptr;
+    if (SUCCEEDED(service->GetPropertyValuesChain(appHandle, &chain.sourceCount, &chain.sources, &chain.valueCount, &chain.values)) && (resourcesValue = chain.effective(L"Resources")))
+      index = resourcesValue->Index;
+    else hr = service->GetPropertyIndex(appHandle, L"Resources", &index);
+  }
   if (SUCCEEDED(hr)) hr = service->GetProperty(appHandle, index, &dictionary);
   if (FAILED(hr) || !dictionary) { std::lock_guard<std::mutex> guard(lock); fail(L"This app has no resources to add to", FAILED(hr) ? hr : E_FAIL); return FAILED(hr) ? hr : E_FAIL; }
   for (const wchar_t *keyType : { L"String", L"Windows.Foundation.String", L"System.String" }) {
