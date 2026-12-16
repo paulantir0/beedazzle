@@ -158,17 +158,25 @@
       for (const c of n.c) walk(c, level + 1);
     };
     roots.forEach(r => walk(r, 0));
-    const sized = found.map(n => ({ n, w: 0, h: 0 }));
+    const sized = found.map(n => ({ n, w: 0, h: 0, local: false }));
     for (const thread of new Set(found.map(n => n.th))) {
       try {
         lib.onThreadId(thread, () => {
-          for (const s of sized) if (s.n.th === thread) { const p = readProps(s.n, ['ActualWidth', 'ActualHeight']); s.w = Number(p.ActualWidth) || 0; s.h = Number(p.ActualHeight) || 0; }
+          for (const s of sized) {
+            if (s.n.th !== thread) continue;
+            const p = readProps(s.n, ['ActualWidth', 'ActualHeight', 'Background']);
+            s.w = Number(p.ActualWidth) || 0; s.h = Number(p.ActualHeight) || 0; s.local = p['Background@source'] === 'local';
+          }
         }, 15000);
       } catch (e) {}
     }
     const byThread = new Map();
     for (const s of sized) byThread.set(s.n.th, Math.max(byThread.get(s.n.th) || 0, s.w * s.h));
-    return sized.filter(s => s.w > 0 && s.h > 0 && s.w * s.h >= 0.8 * byThread.get(s.n.th)).map(s => s.n);
+    const full = sized.filter(s => s.w > 0 && s.h > 0 && s.w * s.h >= 0.8 * byThread.get(s.n.th));
+    // Layers whose background the framework or the app set themselves (a theme resource, often) are
+    // left alone when others can carry the colour: those come back exactly on undo.
+    const free = full.filter(s => !s.local);
+    return (free.length ? free : full).map(s => s.n);
   }
 
   // style(spec): XAML properties and app resources, all restored on remove().

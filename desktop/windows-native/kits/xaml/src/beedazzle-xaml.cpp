@@ -419,6 +419,11 @@ extern "C" int __cdecl BdXamlGet(unsigned __int64 element, const wchar_t *names,
       json(out, name + L"@type");
       out += L":";
       json(out, value->ValueType ? value->ValueType : L"");
+      // Where the value comes from: "local" when set on the element itself.
+      const bool local = value->PropertyChainIndex < chain.sourceCount && chain.sources[value->PropertyChainIndex].Source == BaseValueSourceLocal;
+      out += L",";
+      json(out, name + L"@source");
+      out += local ? L":\"local\"" : L":\"other\"";
     }
     name.clear();
   }
@@ -484,8 +489,16 @@ extern "C" HRESULT __cdecl BdXamlRestore(int token) {
     change.keep->Release();
     if (again) { change.previous = change.local ? again : 0; change.effective = again; }
   }
-  if (change.local) hr = service->SetProperty(change.element, change.previous, change.index);
-  else {
+  if (change.local) {
+    hr = service->SetProperty(change.element, change.previous, change.index);
+    // A value the framework set from a theme resource cannot always be recreated; then at least
+    // take ours away (S_FALSE: the element is left with its default).
+    if (FAILED(hr) && SUCCEEDED(cleared = service->ClearProperty(change.element, change.index))) {
+      std::lock_guard<std::mutex> guard(lock);
+      fail(L"Could not put the original value back; the element has its default now", hr);
+      return S_FALSE;
+    }
+  } else {
     hr = cleared = service->ClearProperty(change.element, change.index);
     // WinUI 3 refuses to clear some properties it let us set; then set the value that was in effect
     // (handle 0 stands for null, an unset Background).
