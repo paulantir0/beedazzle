@@ -76,6 +76,7 @@ const status = async (app) => mcp.ok('runtime_status', { app });
 
 async function startFixture(f, { full = false } = {}) {
   const { pid } = await probe('start', full || !medium ? 'normal' : 'medium', 'nowait', path.dirname(f.path), f.path);
+  f.launched = pid;
   try {
     return await until(async () => {
       if ((await probe('windows', pid)).some((w) => w.title)) return pid;
@@ -219,7 +220,9 @@ test('the fixtures run and the test can see them', { skip }, async (t) => {
         assert(!c.error, c.error);
         assert.equal(c.title, f.title);
         f.swatch = c.swatch;
-        let detail = `${token.integrity}, swatch ${c.swatch} (${c.method})`;
+        // Which process has the window, when a launcher starts another one (jpackage's does).
+        const pids = await probe('pids', path.basename(f.path));
+        let detail = `${token.integrity}, swatch ${c.swatch} (${c.method}); started ${f.launched}, window in ${f.pid}, ${path.basename(f.path)} pids ${pids.join(' ')}`;
         if (f.uia && !f.elevated) {
           const tree = await probe('uia', f.pid);
           assert(tree.some((e) => e.name === 'Fixture label'), `UI Automation does not see Fixture label: ${JSON.stringify(tree.map((e) => e.name)).slice(0, 800)}`);

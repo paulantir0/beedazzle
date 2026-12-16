@@ -18,8 +18,13 @@ $env:BEEDAZZLE_E2E_OUT = "$PSScriptRoot\results"
 $env:BEEDAZZLE_E2E_ONLY = '__ONLY__'
 $env:ELECTRON_RUN_AS_NODE = '1'
 $ErrorActionPreference = 'Continue'
-& "$PSScriptRoot\app\BeeDazzle\BeeDazzle.exe" --test --test-reporter=spec "$PSScriptRoot\e2e\e2e.test.mjs"
-$code = $LASTEXITCODE
+# BeeDazzle.exe is a window program, so PowerShell would neither wait for it nor see its output.
+$test = Start-Process "$PSScriptRoot\app\BeeDazzle\BeeDazzle.exe" -ArgumentList '--test', '--test-reporter=spec', "`"$PSScriptRoot\e2e\e2e.test.mjs`"" `
+  -NoNewWindow -PassThru -RedirectStandardOutput results\test-output.log -RedirectStandardError results\test-error.log
+$null = $test.Handle # keeps the exit code readable
+$test.WaitForExit() # the test only, not the apps it starts (-Wait would wait for those too)
+$code = $test.ExitCode
+Get-Content results\test-output.log, results\test-error.log -ErrorAction SilentlyContinue
 # Defender's view of the run (a native-injection engine is what it watches for).
 Get-MpThreatDetection -ErrorAction SilentlyContinue | Where-Object { $_.InitialDetectionTime -gt (Get-Date).AddHours(-2) } | Format-List | Out-String | Set-Content results\defender.txt
 exit $code

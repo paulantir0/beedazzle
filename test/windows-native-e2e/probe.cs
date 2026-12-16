@@ -9,6 +9,7 @@
 //   probe invoke <pid> <automation id|name>   invoke (or toggle) one element
 //   probe close <pid> <timeout ms>            WM_CLOSE to its windows, wait for it to exit (never terminates)
 //   probe wait <pid> <timeout ms>             wait for a process to exit on its own
+//   probe pids <image name>                   the ids of the processes running that program
 //   probe start <medium|normal> <wait|nowait> <folder|-> <exe> [args...]
 //       starts a program; `medium` with this account's normal-user token at medium integrity (what
 //       a person's apps get when the test itself runs elevated). `wait` passes on this process's
@@ -39,6 +40,7 @@ static class Probe
             if (command == "uia") { Print(Tree(int.Parse(args[1]))); return 0; }
             if (command == "invoke") { Print(Invoke(int.Parse(args[1]), args[2])); return 0; }
             if (command == "close") { Print(Close(int.Parse(args[1]), int.Parse(args[2]))); return 0; }
+            if (command == "pids") { Print(Pids(args[1])); return 0; }
             if (command == "wait") { Print(Wait(int.Parse(args[1]), int.Parse(args[2]))); return 0; }
             if (command == "start") return Start(args);
             Console.Error.WriteLine("Unknown probe command: " + command);
@@ -276,6 +278,7 @@ static class Probe
         try { p = Process.GetProcessById(pid); } catch (ArgumentException) { return Obj("exited", true, "code", null); }
         using (p)
         {
+            Hold(p);
             var windows = TopWindows(pid);
             foreach (var hwnd in windows) PostMessageW(hwnd, WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
             var exited = p.WaitForExit(timeout);
@@ -285,12 +288,23 @@ static class Probe
         }
     }
 
+    // A Process from GetProcessById only reads ExitCode if it opened a handle before the exit.
+    static void Hold(Process p) { try { var h = p.Handle; } catch (Exception) { } }
+
+    static List<object> Pids(string image)
+    {
+        var list = new List<object>();
+        foreach (var p in Process.GetProcessesByName(image.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? image.Substring(0, image.Length - 4) : image)) { list.Add(p.Id); p.Dispose(); }
+        return list;
+    }
+
     static Dictionary<string, object> Wait(int pid, int timeout)
     {
         Process p;
         try { p = Process.GetProcessById(pid); } catch (ArgumentException) { return Obj("exited", true, "code", null); }
         using (p)
         {
+            Hold(p);
             var exited = p.WaitForExit(timeout);
             object code = null;
             if (exited) { try { code = p.ExitCode; } catch (Exception) { } }
