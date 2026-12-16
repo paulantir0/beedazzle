@@ -1,0 +1,96 @@
+// The kits: one Frida JavaScript module per Windows UI framework, which the native engine puts into
+// every script it runs inside an app, so the agent's code can call ctx.kit.<name>. See README.md.
+// Importing this module does no I/O; kitPrelude reads the kit files once and keeps them.
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+
+// In-process kits, most specific first. uia is not here: it runs outside the app (uia/uia.mjs).
+export const KITS = ['xaml', 'qt', 'dotnet', 'win32'];
+
+// Which loaded modules (DLL names, matched without regard to case) make a kit apply. The kits'
+// own detect() uses the same rules inside the process.
+export const KIT_RULES = {
+  xaml: ['^windows\\.ui\\.xaml\\.dll$', '^microsoft\\.ui\\.xaml\\.dll$'],
+  qt: ['^qt[56]widgets(d)?([._-]\\w+)?\\.dll$'],
+  dotnet: ['^(clr|coreclr|mscorwks)\\.dll$'],
+  win32: ['^user32\\.dll$'],
+};
+
+// Binaries the kits load into apps, built by .github/workflows/windows-kits.yml from the sources
+// beside them and committed. build-windows.mjs refuses a bundle whose copies differ.
+export const KIT_HELPERS = [];
+
+export const KIT_GUIDE = {
+  win32: 'ctx.kit.win32 works on any classic Windows window (dialogs, buttons, edit boxes, lists; MFC, Delphi/VCL, wxWidgets, plain C). Start with ctx.kit.win32.tree({ depth: 8, limit: 300 }) to see the windows (id, type = window class, name = control id, text, bounds in screen pixels). Change looks with const h = ctx.kit.win32.style({ background, foreground, fields: { background, foreground }, dark: true, colors: { window, windowText, btnFace, btnText, highlight }, font: { face, size, weight, italic, everywhere }, controls: [{ match: { type, name, text }, hide, show, bounds, text, enabled }] }); it also reaches windows that open later, and cleanup undoes it. Drive controls with ctx.kit.win32.act(id, "invoke" | "toggle" | "set-value" | "select" | "focus" | "show" | "hide" | "bounds", value). Themed push buttons and check boxes keep the system look for their own text; dark: true covers title bars, scroll bars, lists, edit boxes and buttons.',
+  qt: 'ctx.kit.qt works on Qt 5 and Qt 6 Widgets apps. Qt style sheets are the main tool: const h = ctx.kit.qt.style({ css: "QPushButton { border-radius: 6px; }" }) adds rules to the app-wide style sheet (they reach windows that open later; cleanup takes them out again, leaving the app\'s own rules); style({ css, match: { type, name } }) sets them on matching widgets only; style({ background, foreground }) colours window backgrounds and text. ctx.kit.qt.tree({ depth: 8, limit: 300 }) lists widgets (type = class name, name = objectName, text, bounds in Qt\'s logical pixels). ctx.kit.qt.act(id, "invoke" | "toggle" | "set-value" | "focus" | "show" | "hide" | "bounds", value) drives buttons, check boxes and line edits. Qt Quick / QML apps have no widgets; use ctx.kit.win32 for their window.',
+  xaml: 'ctx.kit.xaml works on UWP, WinUI 2 and WinUI 3 apps (Windows 11 inbox apps included) through XAML diagnostics, the way Visual Studio\'s Live Visual Tree does. ctx.kit.xaml.tree({ depth: 12, limit: 400 }) lists elements (type = XAML type, name = x:Name, text, bounds). const h = ctx.kit.xaml.style({ background, foreground }) colours the window\'s root; style({ set: [{ match: { type, name }, props: { Background: "#1E3A5F", FontSize: "16", Visibility: "Collapsed" } }] }) sets properties from strings; style({ resources: { SystemAccentColor: "#FFB000" } }) adds app resources. Cleanup restores every value. act(id, "invoke" | "toggle" | "set-value" | "focus") drives controls.',
+  dotnet: 'ctx.kit.dotnet works on WPF and Windows Forms apps (.NET Framework 4.x and .NET 6+). It loads a small BeeDazzle helper into the app\'s .NET runtime and runs on the app\'s UI thread. ctx.kit.dotnet.frameworks() says which of "wpf" and "winforms" the app uses. ctx.kit.dotnet.tree({ depth: 12, limit: 400 }) lists the visual tree (WPF) or controls (WinForms): type = .NET type name, name = Name / x:Name, text, bounds in screen pixels. const h = ctx.kit.dotnet.style({ background, foreground }) colours windows; style({ set: [{ match: { type, name }, props: { Background: "#1E3A5F", FontSize: "14", Margin: "8" } }] }) sets properties from strings (WinForms: BackColor, ForeColor, Font, Visible, …); WPF also takes style({ xaml: "<ResourceDictionary …>…</ResourceDictionary>" }) and style({ resources: { key: value } }). Cleanup restores every value. act(id, "invoke" | "toggle" | "set-value" | "select" | "focus" | "show" | "hide") drives controls.',
+};
+
+// Which in-process kits apply to an app, from its loaded module names, most specific first.
+// win32 comes last and applies to everything with windows.
+export function kitsFor(moduleNames) {
+  const names = (moduleNames || []).map(n => String(typeof n === 'string' ? n : n && n.name || '').split(/[\\/]/).pop().toLowerCase()).filter(Boolean);
+  return KITS.filter(kit => KIT_RULES[kit].some(rule => names.some(name => new RegExp(rule, 'i').test(name))));
+}
+
+const ARCHES = new Set(['x64', 'ia32', 'arm64']);
+let sources = null;
+async function readSources() {
+  const read = name => fs.readFile(path.join(here, name), 'utf8');
+  const [common, ...kits] = await Promise.all(['common.js', ...KITS.map(k => `${k}/kit.js`)].map(read));
+  return { common, kits: Object.fromEntries(KITS.map((k, n) => [k, kits[n]])) };
+}
+// Absolute paths of the helper binaries for this architecture, as the kits load them.
+function helperPaths(arch) {
+  const out = {};
+  for (const helper of KIT_HELPERS) {
+    if (helper.arch && helper.arch !== arch) continue;
+    out[helper.name] = path.join(here, ...helper.file.split('/'));
+  }
+  return out;
+}
+const body = source => source.trim().replace(/;\s*$/, '');
+
+// The JavaScript that goes between `const ctx = …` and the agent's code in every script. It adds
+// ctx.kit with one lazy getter per kit: a kit is only built when the code first uses it, and a kit
+// that cannot be built throws then, never while the script loads.
+export async function kitPrelude({ arch = 'x64', dir } = {}) {
+  if (!ARCHES.has(arch)) throw new Error(`Unknown architecture ${arch}.`);
+  sources ||= await readSources();
+  const env = { arch, rules: KIT_RULES, helpers: helperPaths(arch), dir: dir || here };
+  const factories = KITS.map(k => `    ${JSON.stringify(k)}: ${body(sources.kits[k])},`).join('\n');
+  return `(function (ctx) {
+  'use strict';
+  const env = ${JSON.stringify(env)};
+  for (const name of Object.keys(env.rules)) env.rules[name] = env.rules[name].map(rule => new RegExp(rule, 'i'));
+  let lib = null;
+  const common = ${body(sources.common)};
+  const library = () => lib || (lib = common(ctx, env));
+  const factories = {
+${factories}
+  };
+  const built = {};
+  const kit = {};
+  for (const name of Object.keys(factories)) {
+    Object.defineProperty(kit, name, {
+      enumerable: true,
+      get() {
+        if (built[name]) return built[name];
+        try { return built[name] = factories[name](library(), ctx); }
+        catch (error) { throw new Error('The ' + name + ' kit could not start: ' + (error && error.message || error)); }
+      },
+    });
+  }
+  // The kits that apply to this process, most specific first.
+  Object.defineProperty(kit, 'available', { value() {
+    const modules = Process.enumerateModules();
+    return Object.keys(factories).filter(name => { try { return kit[name].detect(modules); } catch (error) { return false; } });
+  } });
+  ctx.kit = kit;
+})(ctx);
+`;
+}

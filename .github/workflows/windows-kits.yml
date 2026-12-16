@@ -1,0 +1,67 @@
+# The native Windows kits (desktop/windows-native/kits/): their Node side and the prelude inside
+# Frida on Linux, then every kit on real Windows apps on windows-latest. Builds the fixtures (and,
+# once they exist, the kits' helper binaries) from source. Runs on pushes to the kits branch and by hand.
+name: Windows kits
+on:
+  push:
+    branches: [windows-native-kits]
+    paths:
+      - desktop/windows-native/kits/**
+      - test/windows-kits*
+      - test/windows-kits/**
+      - .github/workflows/windows-kits.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: windows-kits-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  FRIDA_VERSION: 17.32.1
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: python3 -m pip install --break-system-packages frida==${{ env.FRIDA_VERSION }}
+      - run: node --test test/windows-kits.test.mjs
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: Python for the Frida host and the Qt fixtures
+        run: python -m pip install frida==${{ env.FRIDA_VERSION }} PySide6==6.8.1 PyQt5==5.15.11
+      - name: Build the Win32 fixtures (MSVC, x64 and x86)
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'fixtures'; New-Item -ItemType Directory -Force $out | Out-Null
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          $src = (Resolve-Path test\windows-kits\targets\win32.c).Path
+          foreach ($pair in @(@('vcvars64.bat', 'BeeDazzleFixtureWin32.exe'), @('vcvars32.bat', 'BeeDazzleFixtureWin32x86.exe'))) {
+            $vcvars = Join-Path $vs "VC\Auxiliary\Build\$($pair[0])"
+            cmd /c "`"$vcvars`" >nul && cl /nologo /O2 /W3 `"$src`" /Fo`"$out\\`" /Fe`"$out\$($pair[1])`" user32.lib gdi32.lib"
+            if ($LASTEXITCODE -ne 0) { throw "cl failed for $($pair[1])" }
+          }
+          Get-ChildItem $out
+      - name: Kits on real apps
+        env:
+          BEEDAZZLE_KITS_WINDOWS: '1'
+          BEEDAZZLE_KITS_TARGETS: ${{ runner.temp }}\fixtures
+          BEEDAZZLE_KITS_SHOTS: ${{ runner.temp }}\shots
+        run: node --test --test-reporter=spec test/windows-kits.windows.test.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-kits-shots
+          path: ${{ runner.temp }}\shots
+          if-no-files-found: ignore
