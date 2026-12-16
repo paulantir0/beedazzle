@@ -45,7 +45,9 @@ std::atomic<HRESULT> startResult{S_OK};
 std::wstring lastError;
 std::wstring helperPath, xamlModule;
 
-struct Change { InstanceHandle element; unsigned index; InstanceHandle previous; bool local; InstanceHandle effective; };
+// keep holds the previous value object: diagnostics handles are weak, and a value we replaced can
+// lose its handle before we put it back.
+struct Change { InstanceHandle element; unsigned index; InstanceHandle previous; bool local; InstanceHandle effective; IInspectable *keep; };
 std::vector<Change> changes;  // token = position + 1
 struct Resource { InstanceHandle dictionary; InstanceHandle key; };
 std::vector<Resource> resources;
@@ -455,7 +457,9 @@ extern "C" HRESULT __cdecl BdXamlSet(unsigned __int64 element, const wchar_t *na
   hr = service->SetProperty(element, created, index);
   if (FAILED(hr)) { std::lock_guard<std::mutex> guard(lock); fail(std::wstring(L"Could not set ") + name, hr); return hr; }
   std::lock_guard<std::mutex> guard(lock);
-  changes.push_back({ element, index, local ? previous : 0, local && previous != 0, previous });
+  IInspectable *keep = nullptr;
+  if (previous && diagnostics && FAILED(diagnostics->GetIInspectableFromHandle(previous, &keep))) keep = nullptr;
+  changes.push_back({ element, index, local ? previous : 0, local && previous != 0, previous, keep });
   *token = static_cast<int>(changes.size());
   return S_OK;
 }
@@ -470,9 +474,16 @@ extern "C" HRESULT __cdecl BdXamlRestore(int token) {
     change = changes[token - 1];
     if (!change.element) return S_FALSE;
     changes[token - 1].element = 0;
-    if (nodes.find(change.element) == nodes.end()) return S_FALSE;  // the element is gone
+    if (nodes.find(change.element) == nodes.end()) { if (change.keep) change.keep->Release(); return S_FALSE; }  // the element is gone
   }
   HRESULT hr = S_OK, cleared = S_OK;
+  // The previous value's handle, registered again from the object we kept alive.
+  InstanceHandle again = 0;
+  if (change.keep) {
+    if (FAILED(diagnostics->GetHandleFromIInspectable(change.keep, &again)) || !again) diagnostics->RegisterInstance(change.keep, &again);
+    change.keep->Release();
+    if (again) { change.previous = change.local ? again : 0; change.effective = again; }
+  }
   if (change.local) hr = service->SetProperty(change.element, change.previous, change.index);
   else {
     hr = cleared = service->ClearProperty(change.element, change.index);
