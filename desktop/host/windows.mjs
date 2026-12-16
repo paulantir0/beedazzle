@@ -148,6 +148,18 @@ export function parseShortcuts(stdout) {
     .map(r => ({ link: r.Link, name: str(r.Name), target: r.Target, arguments: str(r.Arguments), workingDirectory: str(r.WorkingDirectory), icon: str(r.Icon) }));
 }
 
+// The rows windows-packaged.ps1 prints: Start menu apps from packages (Store apps, Windows' own
+// Notepad, Paint, Terminal…). Only well-formed ids, absolute install folders and relative program
+// files are kept.
+export function parsePackaged(stdout) {
+  const text = String(stdout).replace(/^\uFEFF/, '').trim();
+  if (!text) return [];
+  const value = JSON.parse(text);
+  const str = v => typeof v === 'string' ? v : '';
+  return (Array.isArray(value) ? value : [value]).filter(r => r && /^[\w.-]{1,200}![\w.-]{1,200}$/.test(str(r.AppId)) && win.isAbsolute(str(r.Root)) && /^[^:*?"<>|]+\.exe$/i.test(str(r.Executable)) && !str(r.Executable).split(/[\\/]/).some(p => p === '..' || p === '.'))
+    .map(r => ({ aumid: r.AppId, name: str(r.Name), root: r.Root, executable: r.Executable, version: /^[\d.]{1,40}$/.test(str(r.Version)) ? r.Version : null, icon: str(r.Icon) }));
+}
+
 // Every image name in `tasklist /FO CSV /NH` output, lower case.
 export function tasklistImages(stdout) {
   const out = new Set();
@@ -317,6 +329,8 @@ export function createAdapter(options = {}) {
   // How an install starts: Squirrel apps (and Discord, Notion) as their exe, others through the
   // shortcut's target with its arguments.
   const command = (install, flags = []) => {
+    // A packaged app starts through its Start menu id; it takes no flags (it has no engine).
+    if (install.aumid) return { file: explorer(), args: [`shell:AppsFolder\\${install.aumid}`], cwd: systemRoot() };
     const file = install.target || install.exe;
     return { file, args: withFlags([file, ...(install.args || [])], 0, flags).slice(1), cwd: install.cwd || win.dirname(file) };
   };
@@ -350,7 +364,11 @@ export function createAdapter(options = {}) {
   // are apps, where Squirrel's Update.exe leads, which are Discord or Notion, and the engine.
   async function scan(icons) {
     const folders = startMenus();
-    const stdout = await ps(await shipped('windows-apps.ps1'), { BEEDAZZLE_FOLDERS: folders.join('|'), BEEDAZZLE_ICONS: icons ? '1' : '0' }, icons ? 120000 : 60000, 64 << 20);
+    // Packaged apps have no engine BeeDazzle can reach, only the native engine: listed when it is here.
+    const [stdout, packaged] = await Promise.all([
+      ps(await shipped('windows-apps.ps1'), { BEEDAZZLE_FOLDERS: folders.join('|'), BEEDAZZLE_ICONS: icons ? '1' : '0' }, icons ? 120000 : 60000, 64 << 20),
+      inspector.available().then(on => on ? shipped('windows-packaged.ps1').then(script => ps(script, { BEEDAZZLE_ICONS: icons ? '1' : '0' }, icons ? 120000 : 60000, 64 << 20)).then(parsePackaged) : []).catch(() => []),
+    ]);
     const order = link => { const i = folders.findIndex(f => inside(link, f)); return i < 0 ? folders.length : i; };
     const rows = parseShortcuts(stdout).sort((a, b) => order(a.link) - order(b.link) || (a.link.toLowerCase() < b.link.toLowerCase() ? -1 : 1));
     const known = { discord: await locate('discord'), notion: await locate('notion') };
@@ -381,6 +399,16 @@ export function createAdapter(options = {}) {
       if (app) { if (!mapped.has(app)) mapped.set(app, { ...item, app, engine: 'electron' }); continue; }
       item.engine = await engineOf(win.dirname(item.exe));
       items.push(item);
+    }
+    // After the shortcuts, so an app that has both keeps the shortcut's id.
+    for (const row of packaged) {
+      const name = row.name.trim(), exe = win.join(row.root, row.executable), image = win.basename(exe);
+      if (!name || NOT_AN_APP.test(name) || !IMAGE.test(image) || HOSTS.has(image.toLowerCase())) continue;
+      const key = exe.toLowerCase() + '\0';
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const icon = row.icon ? iconUrl(Buffer.from(row.icon, 'base64')) : null;
+      items.push({ squirrel: false, packaged: true, aumid: row.aumid, root: row.root, exe, image, version: row.version, target: null, args: [], cwd: '', name, link: null, icon: icon?.startsWith('data:image/png;') ? icon : null, engine: null });
     }
     assignIds(items, i => slug(i.name) || slug(i.image.replace(/\.exe$/i, '')));
     return { icons, apps: new Map([...mapped, ...items.map(i => [i.app, i])]) };

@@ -45,12 +45,13 @@ export function createInspector(options = {}) {
 
   // The program file and its folder, kept until the file changes (size or time).
   async function program(exe) {
-    const stat = await fs.stat(exe);
+    const stat = await fs.stat(exe).catch(() => ({ size: -1, mtimeMs: 0 }));
     const key = `${exe.toLowerCase()}|${stat.size}|${Number(stat.mtimeMs)}`;
     if (programs.get(exe.toLowerCase())?.key === key) return programs.get(exe.toLowerCase()).value;
     let pe = { arch: null, imports: [], delayImports: [], references: [], rcdata: [], level: null };
-    const handle = await fs.open(exe, 'r');
-    try { pe = await readPe(fileReader(handle)); } catch {} finally { await handle.close(); }
+    // A program BeeDazzle may not read (some packaged apps) is described from its folder alone.
+    const handle = await fs.open(exe, 'r').catch(() => null);
+    if (handle) { try { pe = await readPe(fileReader(handle)); } catch {} finally { await handle.close(); } }
     const folder = win.dirname(exe), listed = await names(folder);
     // A .NET (Core) program: the managed code is <name>.dll beside the small launcher.
     const stem = win.basename(exe).replace(/\.exe$/i, '');

@@ -47,7 +47,7 @@ export const SYSTEM = new Set(['system', 'registry', 'smss.exe', 'csrss.exe', 'w
   'logonui.exe', 'userinit.exe', 'consent.exe', 'werfault.exe', 'wermgr.exe', 'applicationframehost.exe', 'smartscreen.exe', 'sgrmbroker.exe', 'taskmgr.exe',
   'widgets.exe', 'widgetservice.exe', 'systemsettings.exe', 'securityhealthsystray.exe', 'mmc.exe', 'regedit.exe', 'msiexec.exe', 'rundll32.exe', 'explorer.exe']);
 // Security software: its own processes, which also protect themselves.
-const SECURITY = /^(msmpeng|nissrv|mpcmdrun|mpdefendercoreservice|mssense|securityhealth\w*|avp|avpui|avgui|avastui|avastsvc|mbam\w*|bdagent|vsserv|ekrn|egui|mcshield|mcuicnt|ccsvchst|norton\w*|sophos\w*|savservice|csfalconservice|sentinel\w*|cyserver|cytray)\.exe$/;
+const SECURITY = /^(msmpeng|nissrv|mpcmdrun|mpdefendercoreservice|mssense|securityhealth\w*|sechealthui|avp|avpui|avgui|avastui|avastsvc|mbam\w*|bdagent|vsserv|ekrn|egui|mcshield|mcuicnt|ccsvchst|norton\w*|sophos\w*|savservice|csfalconservice|sentinel\w*|cyserver|cytray)\.exe$/;
 // Web browsers: websites are the extension's.
 const BROWSERS = /^(chrome|msedge|firefox|brave|opera|opera_gx|launcher|vivaldi|iexplore|arc|librewolf|waterfox|chromium|thorium|floorp|zen|palemoon|seamonkey|whale|yandex|browser|tor)\.exe$/;
 const BROWSER_PATH = /\\(mozilla firefox|firefox|opera( gx)?|vivaldi|yandex|tor browser|librewolf|waterfox|floorp|zen browser|pale moon|seamonkey)\\/i;

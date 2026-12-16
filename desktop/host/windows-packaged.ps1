@@ -1,0 +1,70 @@
+# Lists the Start menu's packaged apps (Microsoft Store apps and Windows' own, such as Notepad, Paint
+# and Terminal) for the Windows shell (desktop/host/windows.mjs), which runs this text with
+# powershell.exe -EncodedCommand, like windows-apps.ps1. They have no shortcut to an .exe, so
+# windows-apps.ps1 does not see them; BeeDazzle's native engine changes them while they run.
+# Values come from environment variables:
+#   BEEDAZZLE_ICONS    1: add each app's logo as a PNG of at most 64 px, base64 (else empty)
+# Prints one JSON array of { AppId, Name, Family, Root, Executable, Version, Icon }: the app's id in
+# the Start menu (family!entry), its name, its package family, install folder, program file
+# (relative to the folder), package version and logo. Only reads; never starts an app.
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
+$withIcons = [string]$env:BEEDAZZLE_ICONS -eq '1'
+$size = 64
+if ($withIcons) { Add-Type -AssemblyName System.Drawing }
+
+# The logo the Start menu shows: Square44x44Logo, at the size closest to 64 px that exists
+# (targetsize-*, then scale-*), scaled down to 64 px.
+function Get-Logo([string]$root, [string]$logo) {
+  if (-not $logo) { return '' }
+  try {
+    $folder = [System.IO.Path]::Combine($root, [System.IO.Path]::GetDirectoryName($logo))
+    $stem = [System.IO.Path]::GetFileNameWithoutExtension($logo)
+    if (-not [System.IO.Directory]::Exists($folder)) { return '' }
+    $files = @([System.IO.Directory]::GetFiles($folder, $stem + '*.png') | Where-Object { $_ -notmatch 'contrast-' })
+    $pick = $null
+    foreach ($want in @('targetsize-64.png', 'targetsize-64_altform-unplated.png', 'targetsize-48.png', 'targetsize-48_altform-unplated.png', 'scale-200.png', 'targetsize-256.png', 'scale-100.png')) {
+      $pick = $files | Where-Object { $_.EndsWith('.' + $want, [StringComparison]::OrdinalIgnoreCase) } | Select-Object -First 1
+      if ($pick) { break }
+    }
+    if (-not $pick) { $pick = $files | Select-Object -First 1 }
+    if (-not $pick) { return '' }
+    $image = [System.Drawing.Image]::FromFile($pick)
+    try {
+      $side = [Math]::Min($size, [Math]::Max($image.Width, $image.Height))
+      $bitmap = New-Object System.Drawing.Bitmap $side, $side
+      try {
+        $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+        try { $graphics.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic; $graphics.DrawImage($image, 0, 0, $side, $side) } finally { $graphics.Dispose() }
+        $stream = New-Object System.IO.MemoryStream
+        try { $bitmap.Save($stream, [System.Drawing.Imaging.ImageFormat]::Png); return [Convert]::ToBase64String($stream.ToArray()) } finally { $stream.Dispose() }
+      } finally { $bitmap.Dispose() }
+    } finally { $image.Dispose() }
+  } catch {}
+  return ''
+}
+
+$packages = @{}
+foreach ($package in @(Get-AppxPackage -PackageTypeFilter Main -ErrorAction SilentlyContinue)) {
+  if ($package.InstallLocation -and -not $package.IsFramework) { $packages[[string]$package.PackageFamilyName] = $package }
+}
+$rows = New-Object System.Collections.Generic.List[object]
+foreach ($app in @(Get-StartApps)) {
+  $id = [string]$app.AppID
+  if ($id -notmatch '^([^!\\/]+)!([^!\\/]+)$') { continue }
+  $family = $Matches[1]
+  $entry = $Matches[2]
+  $package = $packages[$family]
+  if (-not $package) { continue }
+  try {
+    $root = [string]$package.InstallLocation
+    [xml]$manifest = [System.IO.File]::ReadAllText([System.IO.Path]::Combine($root, 'AppxManifest.xml'))
+    $application = @($manifest.Package.Applications.Application | Where-Object { $_.Id -eq $entry })[0]
+    if (-not $application -or -not $application.Executable) { continue }
+    $icon = ''
+    if ($withIcons) { $icon = Get-Logo $root ([string]$application.VisualElements.Square44x44Logo) }
+    $rows.Add([pscustomobject]@{ AppId = $id; Name = [string]$app.Name; Family = $family; Root = $root; Executable = [string]$application.Executable; Version = [string]$package.Version; Icon = $icon })
+  } catch {}
+}
+ConvertTo-Json -InputObject @($rows.ToArray()) -Compress -Depth 2

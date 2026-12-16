@@ -10,7 +10,8 @@ import { readFileSync } from 'node:fs';
 import { readPe } from '../desktop/windows-native/engine/pe.mjs';
 import { frameworkOf, refusal, antiCheatIn, elevatedOf, ANTI_CHEAT_SERVICES } from '../desktop/windows-native/engine/policy.mjs';
 import { createInspector } from '../desktop/windows-native/engine/inspect.mjs';
-import { pickMain, createAdapter } from '../desktop/host/windows.mjs';
+import { pickMain, createAdapter, parsePackaged } from '../desktop/host/windows.mjs';
+import { EventEmitter } from 'node:events';
 import { RuntimeInjection, INJECTION_TOOLS } from '../desktop/injection.mjs';
 import { InstalledApps } from '../desktop/installed.mjs';
 import { SharedEngines } from '../desktop/engines.mjs';
@@ -490,4 +491,53 @@ test('UI Automation tools reach only an enabled native app, through the process 
   meta = { ...META, pid: 0 };
   await assert.rejects(engines.invoke('read_app_controls', { app: 'app:example' }), /Open Example first/);
   assert.equal(calls.length, 1);
+});
+
+test('packaged apps (Store and Windows’ own) are listed for the native engine and open through their Start menu id', async () => {
+  const script = readFileSync(new URL('../desktop/host/windows-packaged.ps1', import.meta.url), 'utf8');
+  for (const forbidden of [/Start-Process|Invoke-Item|Add-AppxPackage|Remove-AppxPackage|Reset-AppxPackage|Set-|New-Item|Remove-Item|Invoke-Expression|DownloadString/i]) assert.doesNotMatch(script, forbidden);
+  assert.match(script, /Get-StartApps/); assert.match(script, /Get-AppxPackage -PackageTypeFilter Main/);
+  assert.doesNotMatch(script, /\?\?|\?\./, 'Windows PowerShell 5.1 syntax');
+  const NOTEPAD = 'C:\\Program Files\\WindowsApps\\Microsoft.WindowsNotepad_11.2508.38.0_x64__8wekyb3d8bbwe';
+  const rows = [
+    { AppId: 'Microsoft.WindowsNotepad_8wekyb3d8bbwe!App', Name: 'Notepad', Family: 'Microsoft.WindowsNotepad_8wekyb3d8bbwe', Root: NOTEPAD, Executable: 'Notepad\\Notepad.exe', Version: '11.2508.38.0', Icon: '' },
+    { AppId: 'bad id', Name: 'Bad', Root: NOTEPAD, Executable: 'x.exe' },
+    { AppId: 'Example.App_1234567890abc!App', Name: 'Escape', Root: NOTEPAD, Executable: '..\\..\\evil.exe' },
+    { AppId: 'Example.App_1234567890abc!App', Name: 'Relative', Root: 'WindowsApps\\x', Executable: 'x.exe' },
+  ];
+  assert.deepEqual(parsePackaged(JSON.stringify(rows)).map(r => r.name), ['Notepad']);
+  const exe = NOTEPAD + '\\Notepad\\Notepad.exe';
+  const fs = fakeFs({ [exe]: 'MZ' });
+  const ps1 = [];
+  const run = async (file, args, opts) => {
+    if (/tasklist/i.test(file)) return { stdout: '"Notepad.exe","4300","Console","1","10 K"\r\n' };
+    if (/powershell/i.test(file)) {
+      if (opts.env.BEEDAZZLE_FOLDERS) return { stdout: '[]' };
+      if (opts.env.BEEDAZZLE_IMAGE) return { stdout: JSON.stringify([{ ProcessId: 4300, ParentProcessId: 1, ExecutablePath: exe, CommandLine: `"${exe}"`, CreationDate: 2000 }]) };
+      ps1.push(opts.env); return { stdout: JSON.stringify(rows) };
+    }
+    throw new Error('unexpected ' + file);
+  };
+  const started = [];
+  const spawn = (file, args, opts) => { started.push([file, args, opts.cwd]); const child = new EventEmitter(); child.unref = () => {}; setImmediate(() => child.emit('spawn')); return child; };
+  let engine = true;
+  const inspector = { available: async () => engine, describe: async app => ({ runtime: 'native', framework: 'xaml', arch: 'x64', elevated: false, kits: ['xaml', 'win32'], native: { available: true, note: 'WinUI app · changed while it runs' }, seen: app }) };
+  const adapter = createAdapter({ env: { USERPROFILE: 'C:\\Users\\Example User', APPDATA: 'C:\\Users\\Example User\\AppData\\Roaming', LOCALAPPDATA: 'C:\\Users\\Example User\\AppData\\Local', SystemRoot: 'C:\\Windows', ProgramData: 'C:\\ProgramData' },
+    home: 'C:\\Users\\Example User', fs, run, spawn, readScript: async name => name, inspector, scriptDir: 'C:\\BeeDazzle\\desktop\\host' });
+  const apps = await adapter.listApps();
+  assert.deepEqual(apps.map(a => [a.id, a.engine, a.path, a.native?.framework]), [['app:notepad', null, NOTEPAD, 'xaml']]);
+  assert.equal(ps1.length, 1); assert.equal(ps1[0].BEEDAZZLE_ICONS, '1');
+  const meta = await adapter.metadata('app:notepad');
+  assert.deepEqual([meta.runtime, meta.pid, meta.startedAt, meta.version, meta.framework], ['native', 4300, 2000, '11.2508.38.0', 'xaml']);
+  await assert.rejects(adapter.launch({ app: 'app:notepad', port: 9555 }), /isn’t built on Electron or Chromium/);
+  // Opening it when it is closed goes through its Start menu id, never its program file.
+  const closed = createAdapter({ env: { USERPROFILE: 'C:\\Users\\Example User', SystemRoot: 'C:\\Windows' }, home: 'C:\\Users\\Example User', fs, spawn, readScript: async name => name, inspector, scriptDir: 'C:\\BeeDazzle\\desktop\\host',
+    run: async (file, args, opts) => /tasklist/i.test(file) ? { stdout: '' } : opts.env.BEEDAZZLE_FOLDERS ? { stdout: '[]' } : { stdout: JSON.stringify(rows) } });
+  await closed.focus('app:notepad');
+  assert.deepEqual(started.at(-1), ['C:\\Windows\\explorer.exe', ['shell:AppsFolder\\Microsoft.WindowsNotepad_8wekyb3d8bbwe!App'], 'C:\\Windows']);
+  // No native engine in this copy: packaged apps are not even looked for.
+  engine = false;
+  const none = createAdapter({ env: { SystemRoot: 'C:\\Windows' }, home: 'C:\\Users\\Example User', fs, run, readScript: async name => name, inspector, scriptDir: 'C:\\BeeDazzle\\desktop\\host' });
+  assert.deepEqual(await none.listApps(), []);
+  assert.equal(ps1.length, 1);
 });
