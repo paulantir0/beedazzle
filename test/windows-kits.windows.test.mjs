@@ -15,7 +15,7 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { spawn, execFile } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
-import { kitPrelude } from '../desktop/windows-native/kits/index.mjs';
+import { kitPrelude, KIT_HELPERS } from '../desktop/windows-native/kits/index.mjs';
 import { createUia, powershellRunner } from '../desktop/windows-native/kits/uia/uia.mjs';
 
 const on = process.platform === 'win32' && process.env.BEEDAZZLE_KITS_WINDOWS === '1';
@@ -27,7 +27,8 @@ const helperDir = process.env.BEEDAZZLE_KITS_HELPERS || '';
 const here = import.meta.dirname;
 if (on && shots) fs.mkdirSync(shots, { recursive: true });
 const ps = powershellRunner();
-const uia = createUia({ run: ps });
+// UI Automation calls get 25 s each, so a window that stops answering fails the test instead of hanging it.
+const uia = createUia({ run: (script, vars) => ps(script, vars, 25000) });
 const flatten = (nodes, out = []) => { for (const n of nodes || []) { out.push(n); flatten(n.children, out); } return out; };
 const center = b => ({ x: Math.round(b.x + b.width / 2), y: Math.round(b.y + b.height / 2) });
 
@@ -43,9 +44,12 @@ class Host {
     const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'bd-kits-'));
     const files = {};
     for (const arch of ['x64', 'ia32']) {
-      // Freshly built helpers when the workflow gives them (its helpers job), else the committed ones.
+      // The committed (pinned) helpers; a fresh build from the workflow's helpers job for those not pinned yet.
       const bin = arch === 'ia32' ? 'x86' : arch;
-      const helpers = helperDir ? { xaml: path.join(helperDir, 'xaml', 'bin', bin, 'beedazzle-xaml.dll'), dotnet: path.join(helperDir, 'dotnet', 'bin', 'BeeDazzle.DotnetKit.dll') } : {};
+      const pinned = name => KIT_HELPERS.some(h => h.name === name && (!h.arch || h.arch === arch));
+      const helpers = {};
+      if (helperDir && !pinned('xaml')) helpers.xaml = path.join(helperDir, 'xaml', 'bin', bin, 'beedazzle-xaml.dll');
+      if (helperDir && !pinned('dotnet')) helpers.dotnet = path.join(helperDir, 'dotnet', 'bin', 'BeeDazzle.DotnetKit.dll');
       files[arch] = path.join(dir, `prelude-${arch}.js`);
       await fsp.writeFile(files[arch], await kitPrelude({ arch, helpers }));
     }
@@ -62,7 +66,13 @@ class Host {
   }
   send(request) {
     const seq = ++this.seq;
-    return new Promise((resolve, reject) => { this.pending.set(seq, { resolve, reject }); this.child.stdin.write(JSON.stringify({ ...request, seq }) + '\n'); });
+    const what = request.op + (request.id ? ' ' + request.id : '') + (request.code ? ': ' + request.code.slice(0, 80) : '');
+    console.log(`  frida ${what}`);
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { this.pending.delete(seq); reject(new Error(`The Frida host did not answer in 90 s: ${what}`)); }, 90000);
+      this.pending.set(seq, { resolve: v => { clearTimeout(timer); resolve(v); }, reject: e => { clearTimeout(timer); reject(e); } });
+      this.child.stdin.write(JSON.stringify({ ...request, seq }) + '\n');
+    });
   }
   run(id, code) { return this.send({ op: 'run', id, code }); }
   async close() { try { await this.send({ op: 'reset' }); } finally { this.child.stdin.end(); } }
@@ -104,7 +114,9 @@ async function startFixture(command, args, env, title) {
   } else {
     pid = spawn(command, args, { env: { ...process.env, ...env }, stdio: 'ignore' }).pid;
   }
+  console.log(`  started ${title}: pid ${pid}`);
   await until(`the window "${title}"`, async () => (await uia.tree(pid, { depth: 0, limit: 5 })).some(n => n.text === title), 45000);
+  console.log(`  ${title} has its window`);
   return { pid };
 }
 async function closeFixture(child) {

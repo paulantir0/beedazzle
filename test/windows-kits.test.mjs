@@ -129,3 +129,12 @@ finally: script.unload(); session.detach(); child.terminate()
     assert.ok(out.arm64.endsWith('4444333322221111' + '8888777766665555' + 'ccccbbbbaaaa9999'));
   } finally { await fs.rm(dir, { recursive: true, force: true }); }
 });
+
+test('the committed helper binaries are the ones KIT_HELPERS pins', async () => {
+  const { createHash } = await import('node:crypto');
+  for (const helper of KIT_HELPERS) {
+    const bytes = await fs.readFile(path.join(root, 'desktop/windows-native/kits', ...helper.file.split('/')));
+    assert.equal(createHash('sha256').update(bytes).digest('hex'), helper.sha256, helper.file);
+  }
+  assert.ok(KIT_HELPERS.some(h => h.name === 'dotnet'));
+});

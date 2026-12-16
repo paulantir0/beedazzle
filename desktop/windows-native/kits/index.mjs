@@ -23,7 +23,11 @@ export const KIT_RULES = {
 
 // Binaries the kits load into apps, built by .github/workflows/windows-kits.yml from the sources
 // beside them and committed. build-windows.mjs refuses a bundle whose copies differ.
-export const KIT_HELPERS = [];
+// name: what the kit asks for (env.helpers[name]); arch: only for that Process.arch.
+export const KIT_HELPERS = [
+  { name: 'dotnet', file: 'dotnet/bin/BeeDazzle.DotnetKit.dll', sha256: 'f76671124cdbb537b64628bfb9db6b031554bd5ea6c2bbcc76831f3242b4f01e' },
+  { name: 'dotnet-config', file: 'dotnet/bin/BeeDazzle.DotnetKit.runtimeconfig.json', sha256: 'e9ed66284d119834daa3814b2260d71557053cb44438cbe8d92aa08e74ff3326' },
+];
 
 export const KIT_GUIDE = {
   win32: 'ctx.kit.win32 works on any classic Windows window (dialogs, buttons, edit boxes, lists; MFC, Delphi/VCL, wxWidgets, plain C). Start with ctx.kit.win32.tree({ depth: 8, limit: 300 }) to see the windows (id, type = window class, name = control id, text, bounds in screen pixels). Change looks with const h = ctx.kit.win32.style({ background, foreground, fields: { background, foreground }, dark: true, colors: { window, windowText, btnFace, btnText, highlight }, font: { face, size, weight, italic, everywhere }, controls: [{ match: { type, name, text }, hide, show, bounds, text, enabled }] }); it also reaches windows that open later, and cleanup undoes it. Drive controls with ctx.kit.win32.act(id, "invoke" | "toggle" | "set-value" | "select" | "focus" | "show" | "hide" | "bounds", value). Themed push buttons and check boxes keep the system look for their own text; dark: true covers title bars, scroll bars, lists, edit boxes and buttons.',

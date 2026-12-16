@@ -66,6 +66,12 @@ jobs:
           Get-ChildItem out\dotnet\bin -Exclude BeeDazzle.DotnetKit.dll, BeeDazzle.DotnetKit.runtimeconfig.json | Remove-Item
           Get-ChildItem out -Recurse -File -Exclude SHA256SUMS.txt | ForEach-Object { '{0}  {1}' -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.FullName.Substring((Resolve-Path out).Path.Length + 1).Replace('\', '/') } | Set-Content out\SHA256SUMS.txt
           Get-Content out\SHA256SUMS.txt
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - name: Compare with the pinned helpers (KIT_HELPERS)
+        shell: pwsh
+        run: |
+          node -e "import('./desktop/windows-native/kits/index.mjs').then(({ KIT_HELPERS }) => { const fs = require('fs'); const built = Object.fromEntries(fs.readFileSync('out/SHA256SUMS.txt', 'utf8').trim().split(/\r?\n/).map(l => l.trim().split(/\s+/).reverse())); for (const h of KIT_HELPERS) console.log((built[h.file] === h.sha256 ? 'same     ' : 'DIFFERENT') + '  ' + h.file); })"
       - uses: actions/upload-artifact@v4
         with:
           name: windows-kit-helpers
@@ -98,6 +104,17 @@ jobs:
       - name: Build the .NET and WinUI fixtures
         shell: pwsh
         run: powershell -NoProfile -ExecutionPolicy Bypass -File testrig\test\windows-native-e2e\targets\build.ps1 -Out "$env:RUNNER_TEMP\testrig-fixtures" -Only winforms,wpf,winui
+      - name: Where XAML diagnostics start (exports of the WinUI 3 fixture's DLLs and of system XAML)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvarsall.bat'
+          $dlls = @(Get-ChildItem "$env:RUNNER_TEMP\testrig-fixtures\winui" -Filter *.dll | ForEach-Object FullName) + "$env:SystemRoot\System32\Windows.UI.Xaml.dll"
+          foreach ($dll in $dlls) {
+            $hits = cmd /c "call `"$vcvars`" x64 >nul && dumpbin /nologo /exports `"$dll`"" | Select-String -Pattern 'Diagnostic|InitializeXaml'
+            if ($hits) { "== $dll"; $hits | ForEach-Object { '   ' + $_.Line.Trim() } }
+          }
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
       - uses: actions/setup-python@v5
