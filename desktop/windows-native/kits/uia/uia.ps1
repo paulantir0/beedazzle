@@ -9,6 +9,12 @@
 $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+# Without its client-side providers the managed client sees classic Win32 controls (check boxes,
+# lists) as bare panes.
+try {
+  $providers = [System.Reflection.Assembly]::Load('UIAutomationClientsideProviders, Version=4.0.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35')
+  [System.Windows.Automation.ClientSettings]::RegisterClientSideProviderAssembly($providers.GetName())
+} catch {}
 $A = [System.Windows.Automation.AutomationElement]
 $appPid = [int]$env:BEEDAZZLE_UIA_PID
 if ($appPid -le 0) { throw 'No process id.' }

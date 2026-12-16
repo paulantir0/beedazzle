@@ -22,6 +22,8 @@ const on = process.platform === 'win32' && process.env.BEEDAZZLE_KITS_WINDOWS ==
 const targets = process.env.BEEDAZZLE_KITS_TARGETS || '';
 const shots = process.env.BEEDAZZLE_KITS_SHOTS || '';
 const python = process.env.BEEDAZZLE_KITS_PYTHON || 'python';
+const testrig = process.env.BEEDAZZLE_KITS_TESTRIG || ''; // win-testrig's fixtures: winforms\, wpf\, winui\
+const helperDir = process.env.BEEDAZZLE_KITS_HELPERS || '';
 const here = import.meta.dirname;
 if (on && shots) fs.mkdirSync(shots, { recursive: true });
 const ps = powershellRunner();
@@ -40,7 +42,13 @@ class Host {
   static async start() {
     const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'bd-kits-'));
     const files = {};
-    for (const arch of ['x64', 'ia32']) { files[arch] = path.join(dir, `prelude-${arch}.js`); await fsp.writeFile(files[arch], await kitPrelude({ arch })); }
+    for (const arch of ['x64', 'ia32']) {
+      // Freshly built helpers when the workflow gives them (its helpers job), else the committed ones.
+      const bin = arch === 'ia32' ? 'x86' : arch;
+      const helpers = helperDir ? { xaml: path.join(helperDir, 'xaml', 'bin', bin, 'beedazzle-xaml.dll') } : {};
+      files[arch] = path.join(dir, `prelude-${arch}.js`);
+      await fsp.writeFile(files[arch], await kitPrelude({ arch, helpers }));
+    }
     await fsp.writeFile(path.join(dir, 'preludes.json'), JSON.stringify(files));
     return new Host(path.join(dir, 'preludes.json'));
   }
@@ -220,3 +228,42 @@ for (const [qt, title] of qtFixtures) {
     }
   });
 }
+
+test('xaml kit: BeeDazzle Fixture WinUI', { skip: !on || !testrig, timeout: 300000 }, async () => {
+  const title = 'BeeDazzle Fixture WinUI';
+  const child = await startFixture(path.join(testrig, 'winui', 'BeeDazzleFixtureWinUI.exe'), [], {}, title);
+  const host = await Host.start();
+  try {
+    await host.send({ op: 'attach', pid: child.pid });
+    const available = await host.run('probe', 'return ctx.kit.available();');
+    assert.equal(available[0], 'xaml', JSON.stringify(available));
+    assert.equal(await host.run('probe', 'return ctx.kit.xaml.framework();'), 'winui3');
+    const tree = await host.run('probe', 'return ctx.kit.xaml.tree({ depth: 40, limit: 2000 });');
+    const nodes = flatten(tree);
+    const byName = name => nodes.find(n => n.name === name);
+    const label = byName('fixtureLabel'), button = byName('fixtureButton'), check = byName('fixtureCheck'), swatch = byName('fixtureSwatch');
+    assert.ok(label && button && check && swatch, JSON.stringify(nodes.map(n => [n.type, n.name, n.text])));
+    assert.equal(label.type, 'TextBlock');
+    assert.equal(label.text, 'Fixture label');
+
+    await host.run('probe', `return ctx.kit.xaml.act(${JSON.stringify(button.id)}, 'invoke');`);
+    await until('Pressed 1', async () => (await uia.find(child.pid, { text: 'Pressed 1' })).length);
+    assert.equal((await host.run('probe', `return ctx.kit.xaml.act(${JSON.stringify(check.id)}, 'toggle');`)).checked, true);
+
+    // The swatch is a Grid with no automation peer; it sits 136 px below the label (the fixture's Canvas layout).
+    const seen = (await uia.find(child.pid, { text: 'Pressed 1' }))[0];
+    const spot = { x: seen.bounds.x + 224, y: seen.bounds.y + 136 + 96 };
+    const before = await probe(child.pid, spot, 'winui-before');
+    await host.run('style', `return ctx.kit.xaml.style({ background: '#1E3A5F' });`);
+    await until('the swatch to turn #1E3A5F', async () => near((await probe(child.pid, spot)).color, '#1E3A5F'));
+    await probe(child.pid, spot, 'winui-background');
+    await host.run('size', `return ctx.kit.xaml.style({ set: [{ match: { name: 'fixtureLabel' }, props: { FontSize: 24 } }] });`);
+    assert.equal((await host.run('probe', `return ctx.kit.xaml.props(${JSON.stringify(label.id)}, ['FontSize']);`)).FontSize, '24');
+    await host.send({ op: 'reset' });
+    await until('the original swatch colour', async () => near((await probe(child.pid, spot)).color, before.color, 3));
+    assert.notEqual((await host.run('probe', `return ctx.kit.xaml.props(${JSON.stringify(label.id)}, ['FontSize']);`)).FontSize, '24');
+  } finally {
+    await host.close().catch(() => {});
+    await closeFixture(child);
+  }
+});

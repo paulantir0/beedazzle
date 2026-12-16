@@ -4,6 +4,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -53,15 +55,27 @@ function helperPaths(arch) {
   }
   return out;
 }
+
+// UWP apps (Calculator, say) run in an AppContainer that cannot read the user's folders, where
+// BeeDazzle is installed. The engine calls this once before attaching: it opens the helper folders
+// to ALL APPLICATION PACKAGES, read and run only, the way Frida treats its own agent. Windows only.
+export async function prepareHelpers({ run = promisify(execFile), env = process.env } = {}) {
+  if (process.platform !== 'win32') return [];
+  const icacls = path.win32.join(env.SystemRoot || 'C:\\Windows', 'System32', 'icacls.exe');
+  const dirs = [...new Set(KIT_HELPERS.map(h => path.dirname(path.join(here, ...h.file.split('/')))))];
+  for (const dir of dirs) await run(icacls, [dir, '/grant', '*S-1-15-2-1:(OI)(CI)(RX)', '/Q'], { windowsHide: true, timeout: 30000 });
+  return dirs;
+}
 const body = source => source.trim().replace(/;\s*$/, '');
 
 // The JavaScript that goes between `const ctx = …` and the agent's code in every script. It adds
 // ctx.kit with one lazy getter per kit: a kit is only built when the code first uses it, and a kit
 // that cannot be built throws then, never while the script loads.
-export async function kitPrelude({ arch = 'x64', dir } = {}) {
+// helpers overrides the helper paths ({ xaml: 'C:\\…\\beedazzle-xaml.dll' }), for tests of fresh builds.
+export async function kitPrelude({ arch = 'x64', helpers } = {}) {
   if (!ARCHES.has(arch)) throw new Error(`Unknown architecture ${arch}.`);
   sources ||= await readSources();
-  const env = { arch, rules: KIT_RULES, helpers: helperPaths(arch), dir: dir || here };
+  const env = { arch, rules: KIT_RULES, helpers: { ...helperPaths(arch), ...helpers } };
   const factories = KITS.map(k => `    ${JSON.stringify(k)}: ${body(sources.kits[k])},`).join('\n');
   return `(function (ctx) {
   'use strict';

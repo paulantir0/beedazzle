@@ -33,11 +33,58 @@ jobs:
       - run: node --test test/windows-kits.test.mjs
         env: { BEEDAZZLE_FRIDA_PYTHON: python }
 
-  windows:
+  # The helper binaries the kits load into apps, from the sources beside them: deterministic
+  # (/Brepro) builds, static C runtime, x64, x86 and arm64. Their SHA-256 values are compared with
+  # the copies committed under desktop/windows-native/kits/*/bin (KIT_HELPERS in index.mjs).
+  helpers:
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - name: Build the XAML helper
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvarsall.bat'
+          $src = (Resolve-Path desktop\windows-native\kits\xaml\src).Path
+          foreach ($arch in 'x64', 'x86', 'arm64') {
+            $tool = @{ x64 = 'x64'; x86 = 'x64_x86'; arm64 = 'x64_arm64' }[$arch]
+            $out = New-Item -ItemType Directory -Force "out\xaml\bin\$arch"; $obj = New-Item -ItemType Directory -Force "obj\xaml\$arch"
+            cmd /c "call `"$vcvars`" $tool >nul && cl /nologo /LD /EHsc /O2 /MT /std:c++17 /W3 /DUNICODE /D_UNICODE /Brepro `"$src\beedazzle-xaml.cpp`" /Fo`"$obj\\`" /Fe`"$out\beedazzle-xaml.dll`" /link /DEF:`"$src\beedazzle-xaml.def`" /Brepro /NOLOGO"
+            if ($LASTEXITCODE -ne 0) { throw "The XAML helper did not build for $arch." }
+            Get-ChildItem $out -Exclude *.dll | Remove-Item
+          }
+          Get-ChildItem out -Recurse -File | ForEach-Object { '{0}  {1}' -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.FullName.Substring((Resolve-Path out).Path.Length + 1) } | Tee-Object out\SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-kit-helpers
+          path: out
+
+  windows:
+    needs: helpers
+    runs-on: windows-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-kit-helpers
+          path: ${{ runner.temp }}\kit-helpers
+      # win-testrig's WinForms, WPF and WinUI 3 fixtures, built from its branch.
+      - uses: actions/checkout@v4
+        with:
+          ref: windows-native-testrig
+          path: testrig
+          sparse-checkout: test/windows-native-e2e/targets
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 8.0.x }
+      - uses: actions/cache@v4
+        with:
+          path: ~\.nuget\packages
+          key: nuget-${{ hashFiles('testrig/test/windows-native-e2e/targets/**/*.csproj') }}
+      - name: Build the .NET and WinUI fixtures
+        shell: pwsh
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File testrig\test\windows-native-e2e\targets\build.ps1 -Out "$env:RUNNER_TEMP\testrig-fixtures" -Only winforms,wpf,winui
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
       - uses: actions/setup-python@v5
@@ -60,6 +107,8 @@ jobs:
         env:
           BEEDAZZLE_KITS_WINDOWS: '1'
           BEEDAZZLE_KITS_TARGETS: ${{ runner.temp }}\fixtures
+          BEEDAZZLE_KITS_TESTRIG: ${{ runner.temp }}\testrig-fixtures
+          BEEDAZZLE_KITS_HELPERS: ${{ runner.temp }}\kit-helpers
           BEEDAZZLE_KITS_SHOTS: ${{ runner.temp }}\shots
         run: node --test --test-reporter=spec test/windows-kits.windows.test.mjs
       - uses: actions/upload-artifact@v4

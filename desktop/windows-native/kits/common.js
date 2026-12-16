@@ -25,7 +25,7 @@
       MapWindowPoints: [i, [p, p, p, u]], FillRect: [i, [p, p, p]], InvalidateRect: [i, [p, p, i]],
       RedrawWindow: [i, [p, p, p, u]], GetSysColor: [u, [i]], GetSysColorBrush: [p, [i]],
       GetDpiForWindow: [u, [p]], SetThreadDpiAwarenessContext: [p, [p]], GetWindowLongW: [i, [p, i]],
-      GetParent: [p, [p]],
+      GetParent: [p, [p]], FindWindowExW: [p, [p, p, p, p]],
     },
     'gdi32.dll': {
       CreateSolidBrush: [p, [u]], DeleteObject: [i, [p]], SetTextColor: [u, [p, u]], SetBkColor: [u, [p, u]],
@@ -164,6 +164,35 @@
     if (job.state === 1) throw new Error('The change is still running on the app’s UI thread (a dialog may be open).');
     if (job.error) throw job.error;
     return job.result;
+  }
+
+  // A window owned by a thread: one of its top-level windows, a message-only window, or a child of
+  // another process's window (a UWP app's CoreWindow sits inside ApplicationFrameHost's frame).
+  // With wanted (a window class), only a window of that class.
+  function threadWindow(thread, wanted) {
+    const fits = (hwnd) => threadOf(hwnd) === thread && (!wanted || className(hwnd) === wanted);
+    for (const hwnd of topWindows({ all: true })) if (fits(hwnd)) return hwnd;
+    const messageOnly = ptr(x86 ? '0xfffffffd' : '0xfffffffffffffffd'); // HWND_MESSAGE
+    let hwnd = NULL;
+    for (let n = 0; n < 10000; n++) {
+      hwnd = user32.FindWindowExW(messageOnly, hwnd, NULL, NULL);
+      if (hwnd.isNull()) break;
+      if (fits(hwnd)) return hwnd;
+    }
+    let found = null;
+    const callback = new NativeCallback((top) => {
+      for (const child of descendants(top)) if (fits(child)) { found = child; return 0; }
+      return 1;
+    }, 'int', ['pointer', 'pointer'], abi);
+    user32.EnumWindows(callback, NULL);
+    return found;
+  }
+  // onThread for a thread id (for frameworks that report the thread of each element).
+  function onThreadId(thread, work, timeout) {
+    if (thread === Process.getCurrentThreadId()) return work();
+    const hwnd = threadWindow(thread);
+    if (!hwnd) throw new Error('Could not reach that UI thread: it owns no window.');
+    return onThread(hwnd, work, timeout);
   }
 
   // ---- window procedures that outlive the script --------------------------------------------------
@@ -313,7 +342,7 @@
 
   return {
     P, x86, abi, NULL, env, api, fn, has, module, wide, lresult, windowsBuild, ordinal,
-    className, storedText, threadOf, ownProcess, rect, topWindows, descendants, physicalPixels, onThread,
+    className, storedText, threadOf, ownProcess, rect, topWindows, descendants, physicalPixels, onThread, onThreadId, threadWindow,
     guardedSubclassProc, assemble, color, matches, flatten, handle, undoAll, action, limits, clip, moduleNames, detect,
   };
 })
