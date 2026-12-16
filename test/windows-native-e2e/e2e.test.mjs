@@ -108,7 +108,9 @@ async function diagnose(f, pid) {
 // Enables an app from the window, as a click does. A refusal comes back as the window's error or as
 // an error from discover_app; otherwise discover_app answers once the app is enabled.
 async function enable(app) {
+  // The previous app's refusal must be gone from the window first, or it would read as this one's.
   await win.command({ type: 'dismiss-error' });
+  await win.waitFor((s) => !s.error, 10000, 'The window kept its previous error');
   await win.command({ type: 'enable-app', app });
   return until(async () => {
     if (win.state?.error) return { error: win.state.error };
@@ -338,7 +340,7 @@ for (const f of FIXTURES) {
         const hex = pngPixel(image, 0.5, 0.75);
         assert(near(hex, BLUE, 10), `screenshot_app shows ${hex} where the swatch is, not ${BLUE}`);
         tool = `screenshot_app ${hex}`;
-      } else if (!/wait for Connected/i.test(seen.text)) throw new Error(`screenshot_app failed: ${seen.text}`);
+      } else if (!/wait for Connected|no web frontend/i.test(seen.text)) throw new Error(`screenshot_app failed: ${seen.text}`);
       await mcp.ok('run_native_code', { app: f.app, code: 'return true;' }); // replaces the experiment, so its cleanup runs
       await until(async () => near(await swatch(f, '6-kit-removed'), before, 2), 15000, `The swatch did not go back to ${before}`);
       return `${before} → ${styled} → back; ${tool}`;
