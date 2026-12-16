@@ -1,0 +1,137 @@
+name: Native Windows apps
+# Changing native Windows apps (docs/WINDOWS-NATIVE.md, part 3): builds the fixture apps (Win32 x64
+# and x86, WinForms, WPF, Qt 6, Swing, WinUI 3) and the BeeDazzle Windows bundle, then runs
+# test/windows-native-e2e on real Windows: attach, change, restart, undo, the refusals. Screenshots,
+# BeeDazzle's log and results.json are uploaded, and the fixtures and the bundle too, for the local
+# test VM (ops/windows-test-vm). Nothing is published or deployed.
+on:
+  push:
+    branches: ['windows-native*']
+  workflow_dispatch:
+    inputs:
+      merge:
+        description: Branches to merge in before building the bundle, space-separated (e.g. windows-native-engine windows-native-kits), to test them together without pushing a merge
+        required: false
+        default: ''
+permissions:
+  contents: read
+concurrency:
+  group: windows-native-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+jobs:
+  targets:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      QT_VERSION: '6.8.3'
+      OUT: dist/windows-native-targets
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Win32 (x64, x86, the AntiCheat and Elevated copies)
+        run: test/windows-native-e2e/targets/build.ps1 -Out $env:OUT -Only win32
+      - name: WinForms and WPF (.NET 8)
+        run: test/windows-native-e2e/targets/build.ps1 -Out $env:OUT -Only winforms,wpf
+      - name: Swing (jpackage, with its own runtime)
+        run: test/windows-native-e2e/targets/build.ps1 -Out $env:OUT -Only swing
+      - uses: actions/cache@v4
+        id: qt
+        with:
+          path: ${{ runner.temp }}/Qt
+          key: qt-${{ env.QT_VERSION }}-win64_msvc2022_64
+      - uses: actions/setup-python@v5
+        if: steps.qt.outputs.cache-hit != 'true'
+        with:
+          python-version: '3.12'
+      - name: Qt ${{ env.QT_VERSION }}
+        if: steps.qt.outputs.cache-hit != 'true'
+        run: |
+          python -m pip install --disable-pip-version-check aqtinstall==3.2.1
+          python -m aqt install-qt windows desktop $env:QT_VERSION win64_msvc2022_64 --outputdir "$env:RUNNER_TEMP\Qt"
+      - name: Qt 6 Widgets
+        run: test/windows-native-e2e/targets/build.ps1 -Out $env:OUT -Only qt -QtDir "$env:RUNNER_TEMP\Qt\$env:QT_VERSION\msvc2022_64"
+      # WinUI 3 unpackaged and code-only is the least certain build; the e2e skips it when it is missing.
+      - name: WinUI 3 (Windows App SDK, self-contained)
+        continue-on-error: true
+        run: test/windows-native-e2e/targets/build.ps1 -Out $env:OUT -Only winui
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-native-targets
+          path: dist/windows-native-targets/
+          if-no-files-found: error
+          retention-days: 14
+
+  e2e:
+    needs: targets
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Merge ${{ inputs.merge }}
+        if: inputs.merge != ''
+        env:
+          MERGE: ${{ inputs.merge }}
+        run: |
+          git config user.name 'BeeDazzle CI'; git config user.email 'ci@example.com'
+          foreach ($b in $env:MERGE -split '\s+' | Where-Object { $_ }) {
+            if ($b -notmatch '^[\w./-]+$') { throw "Not a branch name: $b" }
+            git fetch origin $b; if ($LASTEXITCODE) { throw "fetching $b failed" }
+            git merge --no-edit FETCH_HEAD; if ($LASTEXITCODE) { throw "merging $b failed" }
+          }
+          git log --oneline -8
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24' # the Node inside Electron 45.6.1
+      - uses: actions/setup-dotnet@v4 # the .NET 8 runtime the WinForms and WPF fixtures run on
+        with:
+          dotnet-version: '8.0.x'
+      - run: npm ci # resedit, for BeeDazzle.exe's icon and version information
+      - run: node --test test/windows-native-e2e/lib.test.mjs
+      - name: Build the BeeDazzle Windows bundle
+        run: node scripts/build-windows.mjs
+      - name: Unzip it
+        run: Expand-Archive dist/BeeDazzle-windows-x64.zip -DestinationPath "$env:RUNNER_TEMP\app"
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-native-targets
+          path: ${{ runner.temp }}/targets
+      - name: The runner (elevation, UAC, session, screen)
+        run: |
+          whoami /groups /fo csv | Select-String 'Mandatory Level'
+          Get-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System | Select-Object EnableLUA, ConsentPromptBehaviorAdmin | Format-List
+          "Session $((Get-Process -Id $PID).SessionId)"
+          Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          Get-ChildItem -Recurse "$env:RUNNER_TEMP\targets" -Filter 'BeeDazzleFixture*.exe' | ForEach-Object FullName
+      - name: End to end
+        env:
+          BEEDAZZLE_WINDOWS_NATIVE_E2E: '1'
+          BEEDAZZLE_E2E_APP: ${{ runner.temp }}\app\BeeDazzle
+          BEEDAZZLE_E2E_TARGETS: ${{ runner.temp }}\targets
+          BEEDAZZLE_E2E_OUT: ${{ runner.temp }}\e2e
+        run: node --test --test-reporter=spec test/windows-native-e2e/e2e.test.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-native-e2e-results
+          path: ${{ runner.temp }}/e2e/
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-native-bundle
+          path: dist/BeeDazzle-windows-x64.zip
+          retention-days: 14
