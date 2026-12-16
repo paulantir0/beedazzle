@@ -337,12 +337,12 @@ extern "C" int __cdecl BdXamlState() { return state; }
 
 extern "C" int __cdecl BdXamlError(wchar_t *buffer, int capacity) { std::lock_guard<std::mutex> guard(lock); return copyOut(lastError, buffer, capacity); }
 
-// The whole tree as JSON: [{"h":"id","p":"parent id or 0","t":type,"n":x:Name,"th":thread,"c":[child ids]}].
+// The whole tree as JSON: {"roots":["id"],"nodes":[{"h":"id","p":"parent id or 0","t":type,"n":x:Name,"th":thread,"c":["child id"]}]}.
 // Returns the length needed (with the terminating zero); copies only when it fits.
 extern "C" int __cdecl BdXamlTree(wchar_t *buffer, int capacity) {
   std::lock_guard<std::mutex> guard(lock);
   std::wstring out = L"{\"roots\":[";
-  for (size_t i = 0; i < roots.size(); i++) out += (i ? L"," : L"") + std::to_wstring(roots[i]);
+  for (size_t i = 0; i < roots.size(); i++) out += (i ? L",\"" : L"\"") + std::to_wstring(roots[i]) + L"\"";  // quoted: 64-bit ids
   out += L"],\"nodes\":[";
   bool first = true;
   for (auto &entry : nodes) {

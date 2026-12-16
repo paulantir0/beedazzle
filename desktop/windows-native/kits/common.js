@@ -242,7 +242,15 @@
     });
     jump([0xe9], 'pass');
     labels.call = bytes.length; movAddress(target); emit(0xff, 0xe0); // jmp rax
-    labels.pass = bytes.length; movAddress(pass); emit(0xff, 0xe0);
+    labels.pass = bytes.length;
+    if (P === 8) { movAddress(pass); emit(0xff, 0xe0); } // jmp: the caller cleans the stack on x64
+    else {
+      // stdcall: a SUBCLASSPROC pops 6 arguments, DefSubclassProc only 4, so no tail jump. Push
+      // hwnd, msg, wParam, lParam again, call it, and return popping our 24 bytes.
+      for (let n = 0; n < 4; n++) emit(0xff, 0x74, 0x24, 0x10); // push dword [esp+16]
+      movAddress(pass); emit(0xff, 0xd0);                       // call eax
+      emit(0xc2, 0x18, 0x00);                                   // ret 24
+    }
     for (const [at, label] of fixups) {
       const rel = labels[label] - (at + 4);
       bytes[at] = rel & 0xff; bytes[at + 1] = (rel >>> 8) & 0xff; bytes[at + 2] = (rel >>> 16) & 0xff; bytes[at + 3] = (rel >>> 24) & 0xff;

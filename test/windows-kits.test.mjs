@@ -124,7 +124,7 @@ finally: script.unload(); session.detach(); child.terminate()
     assert.equal(out.x64, '48b84444333322221111' + '803800' + '0f8429000000' + '81fa14000000' + '0f820c000000' + '81fa14000000' + '0f8605000000' +
       'e90c000000' + '48b88888777766665555' + 'ffe0' + '48b8ccccbbbbaaaa9999' + 'ffe0');
     assert.equal(out.ia32, 'b822221111' + '803800' + '0f8426000000' + '8b442408' + '3d14000000' + '0f820b000000' + '3d14000000' + '0f8605000000' +
-      'e907000000' + 'b866665555' + 'ffe0' + 'b8aaaa9999' + 'ffe0');
+      'e907000000' + 'b866665555' + 'ffe0' + 'ff742410'.repeat(4) + 'b8aaaa9999' + 'ffd0' + 'c21800');
     assert.equal(out.arm64.length, 2 * 4 * 20); // 14 instructions (an even count, so no padding) and 3 eight-byte literals
     assert.ok(out.arm64.endsWith('4444333322221111' + '8888777766665555' + 'ccccbbbbaaaa9999'));
   } finally { await fs.rm(dir, { recursive: true, force: true }); }
