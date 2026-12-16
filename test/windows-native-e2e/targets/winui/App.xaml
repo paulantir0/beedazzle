@@ -1,0 +1,13 @@
+<!-- The one XAML file: it makes the build produce resources.pri, which an unpackaged WinUI app needs
+     for the controls' own styles (XamlControlsResources). The window is built in Program.cs. -->
+<Application x:Class="BeeDazzleFixture.App"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </Application.Resources>
+</Application>
