@@ -28,7 +28,7 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
@@ -77,6 +77,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24' # the Node inside Electron 45.6.1
+      - uses: actions/setup-dotnet@v4 # the .NET 8 runtime the WinForms and WPF fixtures run on
+        with:
+          dotnet-version: '8.0.x'
       - run: npm ci # resedit, for BeeDazzle.exe's icon and version information
       - run: node --test test/windows-native-e2e/lib.test.mjs
       - name: Build the BeeDazzle Windows bundle

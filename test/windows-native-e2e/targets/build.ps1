@@ -70,12 +70,13 @@ if ($Only -contains 'winui') {
 if ($Only -contains 'qt') {
   if (-not $QtDir -or -not (Test-Path (Join-Path $QtDir 'bin\windeployqt.exe'))) { throw 'Pass -QtDir: a Qt 6 for MSVC x64 folder (with bin\windeployqt.exe).' }
   $d = Fresh 'qt'; $build = Join-Path $work 'qt'
-  cmake -S (Join-Path $here 'qt') -B $build -G 'Visual Studio 17 2022' -A x64 "-DCMAKE_PREFIX_PATH=$QtDir"; Check 'qt configure'
+  # CMake's default generator: the newest Visual Studio on the machine.
+  cmake -S (Join-Path $here 'qt') -B $build -A x64 "-DCMAKE_PREFIX_PATH=$QtDir"; Check 'qt configure'
   cmake --build $build --config Release; Check 'qt build'
   Copy-Item (Join-Path $build 'Release\BeeDazzleFixtureQt.exe') $d
   & (Join-Path $QtDir 'bin\windeployqt.exe') --release --no-translations --no-system-d3d-compiler --no-opengl-sw --no-compiler-runtime (Join-Path $d 'BeeDazzleFixtureQt.exe'); Check 'windeployqt'
   # The C++ runtime beside the exe (app-local), so a clean Windows needs no redistributable.
-  $crt = Get-ChildItem (Join-Path (VisualStudio) 'VC\Redist\MSVC') -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'x64') } | Sort-Object { [version]($_.Name -replace '[^\d.]', '') } -Descending | Select-Object -First 1
+  $crt = Get-ChildItem (Join-Path (VisualStudio) 'VC\Redist\MSVC') -Directory | Where-Object { $_.Name -match '^\d+(\.\d+)+$' -and (Test-Path (Join-Path $_.FullName 'x64')) } | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
   Copy-Item (Join-Path $crt.FullName 'x64\Microsoft.VC14*.CRT\*.dll') $d
 }
 

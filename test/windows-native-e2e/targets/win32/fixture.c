@@ -3,8 +3,12 @@
 // Fixture <Kind>" (Win32x86 → "Win32 x86"), so the AntiCheat and Elevated copies need no other
 // build. If EasyAntiCheat_x64.dll sits beside it, it loads it at start: the stand-in anti-cheat
 // module BeeDazzle must refuse. WM_CLOSE ends it with exit code 0.
+#ifndef UNICODE
 #define UNICODE
+#endif
+#ifndef _UNICODE
 #define _UNICODE
+#endif
 #include <windows.h>
 #include <wchar.h>
 
