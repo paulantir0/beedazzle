@@ -17,11 +17,12 @@ const windir = process.env.SystemRoot || 'C:\\Windows';
 export const powershell = path.join(windir, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 
 // Polls fn until it returns something truthy; throws `what` with the last value or error after ms.
+// An error with `fatal: true` (the app is gone, say) ends the wait at once.
 export async function until(fn, ms, what) {
   const end = Date.now() + ms;
   let last;
   for (;;) {
-    try { const value = await fn(); if (value) return value; last = value; } catch (e) { last = e; }
+    try { const value = await fn(); if (value) return value; last = value; } catch (e) { if (e.fatal) throw e; last = e; }
     if (Date.now() > end) throw new Error(`${what} (after ${ms / 1000} s${last instanceof Error ? `: ${last.message}` : last !== undefined ? `: ${JSON.stringify(last)?.slice(0, 500)}` : ''})`);
     await sleep(500);
   }

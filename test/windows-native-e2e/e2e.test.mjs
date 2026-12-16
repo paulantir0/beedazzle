@@ -71,6 +71,13 @@ const findNode = (want) => `const find = nodes => { for (const n of nodes || [])
 
 const record = (kind, step, outcome, detail = '') => results.push({ kind, step, outcome, detail: String(detail).slice(0, 2000) });
 const shot = async (f, name) => { try { return await probe('capture', f.pid, path.join(OUT, 'screens', `${f.kind}-${name}.png`)); } catch (e) { return { error: e.message }; } };
+// The swatch colour now; if the app has gone, a fatal error that says how it ended.
+const swatch = async (f, name) => {
+  const c = await shot(f, name);
+  if (!c.error) return c.swatch;
+  if ((await probe('wait', f.pid, 0)).exited) throw Object.assign(new Error(`${f.title} is gone. ${await diagnose(f, f.pid)}`), { fatal: true });
+  throw new Error(c.error);
+};
 const title = async (pid) => (await probe('windows', pid)).map((w) => w.title).find(Boolean);
 const status = async (app) => mcp.ok('runtime_status', { app });
 
@@ -116,7 +123,12 @@ async function enable(app) {
 async function step(t, f, name, fn, { essential = false } = {}) {
   await t.test(name, { skip: f.broken && `an earlier step failed: ${f.broken}` }, async () => {
     try { const detail = await fn(); record(f.kind, name, 'pass', detail ?? ''); }
-    catch (e) { record(f.kind, name, 'fail', e.message); if (essential) f.broken = name; throw e; }
+    catch (e) {
+      record(f.kind, name, 'fail', e.message);
+      if (essential) f.broken = name;
+      else if (f.pid && (await probe('wait', f.pid, 0).catch(() => ({}))).exited) f.broken = `${name} (the app ended)`;
+      throw e;
+    }
   });
 }
 
@@ -276,7 +288,7 @@ for (const f of FIXTURES) {
       const read = await mcp.ok('run_native_code', { app: f.app, code: READ_TITLE });
       assert.equal(read.result.title, f.title);
       assert.equal(read.result.pid, f.pid);
-      return `pid ${f.pid}, ${read.result.arch}`;
+      return `pid ${f.pid}, ${read.result.arch}, timing ${JSON.stringify(r.timing)}`;
     }, { essential: true });
     // The title Windows shows (GetWindowText, and the title bar in the -window.png screenshots).
     await step(t, f, 'save a change: the window title', async () => {
@@ -314,12 +326,12 @@ for (const f of FIXTURES) {
       return `${nodes.length} bytes`;
     });
     await kitStep(`${kit || 'kit'}: style the background, then take it off`, async () => {
-      const before = (await shot(f, '4-kit-before')).swatch;
+      const before = await swatch(f, '4-kit-before');
       await mcp.ok('run_native_code', { app: f.app, code: `ctx.kit.${kit}.style({ background: '${BLUE}' }); return true;` });
-      const styled = await until(async () => { const c = await shot(f, '5-kit-styled'); return near(c.swatch, BLUE) && c; }, 15000, `The swatch did not turn ${BLUE}`);
+      const styled = await until(async () => { const c = await swatch(f, '5-kit-styled'); return near(c, BLUE) && c; }, 15000, `The swatch did not turn ${BLUE}`);
       await mcp.ok('run_native_code', { app: f.app, code: 'return true;' }); // replaces the experiment, so its cleanup runs
-      await until(async () => near((await shot(f, '6-kit-removed')).swatch, before, 2), 15000, `The swatch did not go back to ${before}`);
-      return `${before} → ${styled.swatch} → back`;
+      await until(async () => near(await swatch(f, '6-kit-removed'), before, 2), 15000, `The swatch did not go back to ${before}`);
+      return `${before} → ${styled} → back`;
     });
     await kitStep(`${kit || 'kit'}: press the button`, async () => {
       const label = async () => (await probe('uia', f.pid)).map((e) => e.name).find((n) => /^(Fixture label|Pressed \d+)$/.test(n || ''));
