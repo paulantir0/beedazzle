@@ -217,6 +217,15 @@ test('inspect.mjs: framework from the program, its folder and the running module
   assert.equal(none.native.available, false); assert.match(none.native.reason, /no native engine/);
 });
 
+test('inspect.mjs: a Java app with its own runtime is java even before (or without) jvm.dll in its modules', async () => {
+  const exe = 'C:\\Program Files\\Example Swing\\Example Swing.exe';
+  const fs = fakeFs({ [exe]: makePe({ imports: ['KERNEL32.dll', 'USER32.dll'] }), 'C:\\Program Files\\Example Swing\\runtime\\bin\\server\\jvm.dll': 'MZ', 'C:\\Program Files\\Example Swing\\app\\Example Swing.cfg': '[Application]', [BINDING]: 'MZ' });
+  const ps = async (script, env) => JSON.stringify({ self: SELF, target: env.BEEDAZZLE_PID ? { ...TARGET, modules: ['Example Swing.exe', 'KERNEL32.dll'] } : null, services: [] });
+  const inspector = createInspector({ fs, ps, readScript: () => probeScript, fridaDir: FRIDA, kits: async () => null });
+  assert.equal((await inspector.describe({ name: 'Example Swing', exe, pid: 0, startedAt: 0 })).framework, 'java');
+  assert.equal((await inspector.describe({ name: 'Example Swing', exe, pid: 77, startedAt: 1 })).framework, 'java');
+});
+
 test('inspect.mjs: anti-cheat beside or above the game, elevated targets and unconfirmed processes are refused', async () => {
   const game = 'C:\\Games\\Example Game\\Game\\Binaries\\Win64\\Example-Win64-Shipping.exe';
   const exe = 'C:\\Program Files\\Example Tool\\tool.exe';
@@ -248,6 +257,10 @@ test('the Windows adapter: a native app’s process is found without a command l
   assert.deepEqual(pickMain(rows, root, 0, { native: true }), { ...rows[1], unverified: true });
   const mine = { ProcessId: 12, ParentProcessId: 1, ExecutablePath: root + '\\example.exe', CommandLine: null, CreationDate: 9 };
   assert.equal(pickMain([...rows, mine], root, 0, { native: true }).ProcessId, 12);
+  // A launcher that starts itself again: the process with the window is the app.
+  const child = { ProcessId: 13, ParentProcessId: 12, ExecutablePath: root + '\\example.exe', CommandLine: null, CreationDate: 10, HasWindow: true };
+  assert.equal(pickMain([mine, child], root, 0, { native: true }).ProcessId, 13);
+  assert.equal(pickMain([mine, { ...child, HasWindow: false }], root, 0, { native: true }).ProcessId, 12);
 
   // listApps and metadata with the scan and the inspector faked.
   const exe = root + '\\example.exe', USER_MENU = 'C:\\Users\\Example User\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs';

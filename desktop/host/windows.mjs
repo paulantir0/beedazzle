@@ -72,6 +72,9 @@ export function pickMain(rows, root, port = 0, { native = false } = {}) {
     && (!port || [...p.CommandLine.matchAll(/--remote-debugging-port=(\d+)/g)].some(m => Number(m[1]) === port)));
   if (native && !candidates.length && !port) candidates = rows.filter(p => !p.ExecutablePath).map(p => ({ ...p, unverified: true }));
   if (!candidates.length) return null;
+  // Several processes of one native program (a launcher that starts itself again, as a Java app's
+  // can): the one with a window is the app.
+  if (native && candidates.length > 1 && candidates.some(p => p.HasWindow)) candidates = candidates.filter(p => p.HasWindow);
   const pids = new Set(candidates.map(p => p.ProcessId));
   const roots = candidates.filter(p => !pids.has(p.ParentProcessId));
   return (roots.length ? roots : candidates).sort((a, b) => (a.CreationDate || 0) - (b.CreationDate || 0) || a.ProcessId - b.ProcessId)[0];
@@ -177,7 +180,8 @@ const HOSTS = new Set(['explorer.exe', 'hh.exe', 'rundll32.exe', 'msiexec.exe', 
 const PS_PROCESSES = `$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
 @(Get-CimInstance -ClassName Win32_Process -Filter ("Name='" + $env:BEEDAZZLE_IMAGE + "'") | ForEach-Object {
-  [pscustomobject]@{ ProcessId = [int]$_.ProcessId; ParentProcessId = [int]$_.ParentProcessId; ExecutablePath = $_.ExecutablePath; CommandLine = $_.CommandLine
+  $window = $false; try { $window = (Get-Process -Id $_.ProcessId -ErrorAction Stop).MainWindowHandle -ne [IntPtr]::Zero } catch {}
+  [pscustomobject]@{ ProcessId = [int]$_.ProcessId; ParentProcessId = [int]$_.ParentProcessId; ExecutablePath = $_.ExecutablePath; CommandLine = $_.CommandLine; HasWindow = $window
     CreationDate = $(if ($_.CreationDate) { [DateTimeOffset]::new($_.CreationDate).ToUnixTimeMilliseconds() } else { 0 }) }
 }) | ConvertTo-Json -Compress`;
 // The same, for one process id (the one listening on a debugging port).
@@ -301,9 +305,12 @@ export function createAdapter(options = {}) {
     try { pids = parseTasklist(await byImage(image), image); }
     catch (e) { if (previous?.root === install.root) return previous.main; throw e; }
     const key = install.root.toLowerCase() + '|' + image.toLowerCase() + '|' + pids.join(',');
-    if (previous?.key === key) return previous.main;
+    if (previous?.key === key && !(previous.unsettled > 0)) return previous.main;
     const main = pids.length ? pickMain(await processes(image), install.root, 0, { native: !install.engine }) : null;
-    cache.set(app, { key, root: install.root, main });
+    // A native app with several processes and no window yet is looked at again for 30 s, until
+    // the one that opens its window can be told apart.
+    const unsettled = !install.engine && pids.length > 1 && main && !main.HasWindow ? (previous?.key === key ? previous.unsettled - 1 : 15) : 0;
+    cache.set(app, { key, root: install.root, main, unsettled });
     return main;
   }
 

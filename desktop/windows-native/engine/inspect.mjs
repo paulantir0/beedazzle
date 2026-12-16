@@ -69,7 +69,12 @@ export function createInspector(options = {}) {
       above.push(...(await names(parent)).filter(n => antiCheatIn([n])));
       dir = parent;
     }
-    const value = { ...pe, references, folder: listed.filter(n => /\.(dll|bpl|sys|exe)$/i.test(n) || antiCheatIn([n])), above };
+    // A Java app with its own runtime (jpackage, launch4j…) loads jvm.dll only from that runtime.
+    const markers = [];
+    for (const jvm of ['runtime\\bin\\server\\jvm.dll', 'runtime\\bin\\client\\jvm.dll', 'jre\\bin\\server\\jvm.dll', 'jre\\bin\\client\\jvm.dll']) {
+      if (await exists(win.join(folder, jvm))) { markers.push('jvm.dll'); break; }
+    }
+    const value = { ...pe, references, markers, folder: listed.filter(n => /\.(dll|bpl|sys|exe)$/i.test(n) || antiCheatIn([n])), above };
     programs.set(exe.toLowerCase(), { key, value });
     return value;
   }
@@ -100,7 +105,7 @@ export function createInspector(options = {}) {
     try { seen = running ? await processInfo(app.pid, app.startedAt, { fresh, antiCheat: true }) : { self: await selfInfo() }; }
     catch (e) { probeError = e.message; }
     const loaded = seen?.target?.modules || null;
-    const moduleNames = [...new Set([...(loaded || info.folder.filter(n => /\.(dll|bpl)$/i.test(n))), ...info.imports, ...info.delayImports])];
+    const moduleNames = [...new Set([...(loaded || info.folder.filter(n => /\.(dll|bpl)$/i.test(n))), ...info.imports, ...info.delayImports, ...(info.markers || [])])];
     const { framework, evidence } = frameworkOf({ names: moduleNames, references: info.references, rcdata: info.rcdata, exe: app.exe });
     let refused = refusal({ app: { name: app.name, exe: app.exe, arch: info.arch, framework, level: info.level }, place: { systemRoot, bundleDir }, seen: { names: moduleNames, files: [...info.folder, ...info.above] }, probe: seen });
     // A process whose program file CIM could not read (one above BeeDazzle) is this app only if
