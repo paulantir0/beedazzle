@@ -44,7 +44,7 @@ function attachError(message, meta) {
 }
 
 export class RuntimeInjection {
-  constructor({ state, persist, host, dataDir, execute = exec, request = fetch, native = new NativeInjection(), notify = () => {}, now = Date.now }) {
+  constructor({ state, persist, host, dataDir, execute = exec, request = fetch, native = new NativeInjection({ dataDir }), notify = () => {}, now = Date.now }) {
     Object.assign(this, { state, persist, host, dataDir, execute, request, native, notify, now });
     state.runtimeMods ||= {}; this.sessions = new Map(); this.watch = new Map(); this.tail = Promise.resolve();
     this.jar = path.join(path.dirname(fileURLToPath(import.meta.url)), 'injection/runtime/beedazzle-agent.jar');

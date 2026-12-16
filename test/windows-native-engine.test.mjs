@@ -7,6 +7,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
+import fsp from 'node:fs/promises';
+import os from 'node:os';
+import zlib from 'node:zlib';
+import { createHash } from 'node:crypto';
+import { prepareFrida } from '../desktop/windows-native/engine/binding.mjs';
 import { readPe } from '../desktop/windows-native/engine/pe.mjs';
 import { frameworkOf, refusal, antiCheatIn, elevatedOf, ANTI_CHEAT_SERVICES } from '../desktop/windows-native/engine/policy.mjs';
 import { createInspector } from '../desktop/windows-native/engine/inspect.mjs';
@@ -630,4 +635,42 @@ test('the Windows adapter captures only the process it identifies as the app', a
   rows = [{ ...rows[0], ProcessId: 4300, ExecutablePath: null }];
   await assert.rejects(adapter.capture('app:example', { pid: 4300 }), /Open Example first/, 'an unconfirmed process is never captured');
   assert.equal(captured.length, 1);
+});
+
+test('the bundled Frida binary is unpacked once, checked against its pinned hash, or copied to the data folder when the install is read-only', { skip: process.getuid?.() === 0 && 'root ignores read-only folders' }, async () => {
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'bee-binding-'));
+  try {
+    const binary = Buffer.from('MZ a stand-in for frida_binding.node '.repeat(5000));
+    const layout = async (folder, packed = zlib.brotliCompressSync(binary)) => {
+      await fsp.mkdir(path.join(folder, 'node_modules', 'frida', 'build'), { recursive: true });
+      await fsp.writeFile(path.join(folder, 'node_modules', 'frida', 'build', 'frida_binding.node.br'), packed);
+      await fsp.writeFile(path.join(folder, 'node_modules', 'frida', 'package.json'), '{"name":"frida"}');
+      await fsp.writeFile(path.join(folder, 'binding.json'), JSON.stringify({ file: 'node_modules/frida/build/frida_binding.node', size: binary.length, sha256: createHash('sha256').update(binary).digest('hex') }));
+      return folder;
+    };
+    const target = folder => path.join(folder, 'node_modules', 'frida', 'build', 'frida_binding.node');
+    const frida = await layout(path.join(dir, 'frida'));
+    assert.deepEqual(await prepareFrida(frida), { dir: frida, unpacked: true });
+    assert.deepEqual(await fsp.readFile(target(frida)), binary);
+    assert.deepEqual(await prepareFrida(frida), { dir: frida }, 'only once');
+    assert.deepEqual((await fsp.readdir(path.dirname(target(frida)))).filter(n => n.endsWith('.part')), []);
+    // Damaged: nothing is left behind and nothing loads.
+    const bad = await layout(path.join(dir, 'bad'), zlib.brotliCompressSync(Buffer.concat([binary, Buffer.from('!')])));
+    assert.match((await prepareFrida(bad)).reason, /damaged/);
+    assert.deepEqual((await fsp.readdir(path.dirname(target(bad)))).sort(), ['frida_binding.node.br']);
+    // No engine at all.
+    assert.match((await prepareFrida(path.join(dir, 'none'))).reason, /no native engine/);
+    // A read-only install: the same folder, unpacked, in the data folder.
+    const locked = await layout(path.join(dir, 'locked'));
+    await fsp.chmod(path.dirname(target(locked)), 0o555);
+    try {
+      const data = path.join(dir, 'data');
+      const ready = await prepareFrida(locked, { dataDir: data });
+      assert.equal(path.dirname(ready.dir), path.join(data, 'engine')); assert.equal(ready.unpacked, true);
+      assert.deepEqual(await fsp.readFile(target(ready.dir)), binary);
+      assert.equal(await fsp.readFile(path.join(ready.dir, 'node_modules', 'frida', 'package.json'), 'utf8'), '{"name":"frida"}');
+      assert.deepEqual(await prepareFrida(locked, { dataDir: data }), { dir: ready.dir });
+      await assert.rejects(prepareFrida(locked), { code: 'EACCES' }, 'without a data folder the error stays');
+    } finally { await fsp.chmod(path.dirname(target(locked)), 0o755); }
+  } finally { await fsp.rm(dir, { recursive: true, force: true }); }
 });

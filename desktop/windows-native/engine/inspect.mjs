@@ -43,7 +43,9 @@ export function createInspector(options = {}) {
   const names = async dir => { try { return (await fs.readdir(dir)).map(String); } catch { return []; } };
   async function available() {
     if (env.BEEDAZZLE_NATIVE_ENGINE === '0') return false;
-    return exists(path.join(fridaDir, ...FRIDA_BINDING));
+    // Unpacked, or still compressed as the download carries it (binding.mjs unpacks it on first use).
+    const binding = path.join(fridaDir, ...FRIDA_BINDING);
+    return await exists(binding) || exists(binding + '.br');
   }
   // The engine's PowerShell programs, read once. A failure says the script's own message.
   const scripts = new Map();

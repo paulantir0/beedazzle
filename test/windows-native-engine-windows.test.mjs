@@ -136,7 +136,8 @@ test('capture.ps1 draws a window as the app shows it, at its real size, and list
 
 test('packaged apps: listed, opened through their Start menu id, attached with Frida (full trust and AppContainer), changed and captured', { skip: skip || (process.env.BEEDAZZLE_SKIP_PACKAGED === '1' && 'BEEDAZZLE_SKIP_PACKAGED=1'), timeout: 900000 }, async (t) => {
   const work = await fs.mkdtemp(path.join(os.tmpdir(), 'bee-packaged-'));
-  const fridaDir = process.env.BEEDAZZLE_FRIDA_DIR || await layoutFrida(root, path.join(work, 'frida'), 'win32-x64');
+  // As the download carries it (the binary compressed, here at quality 1): the first attach unpacks it.
+  const fridaDir = process.env.BEEDAZZLE_FRIDA_DIR || await layoutFrida(root, path.join(work, 'frida'), 'win32-x64', { compressed: { quality: 1 } });
   const env = { ...process.env, BEEDAZZLE_FRIDA_DIR: fridaDir };
   const fixtures = json((await exec(powershell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(root, 'test', 'windows-native-engine-windows', 'packaged.ps1'), '-Out', path.join(work, 'packages')], { env: winEnv(), timeout: 600000, maxBuffer: 16 << 20 })).stdout);
   const adapter = createAdapter({ env });

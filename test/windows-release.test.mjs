@@ -119,7 +119,7 @@ test('builds one BeeDazzle folder with BeeDazzle.exe, Electron\'s runtime, the e
     assert.ok(names.every((n) => n.startsWith('BeeDazzle/') && !n.includes('\\')));
     for (const n of ['BeeDazzle.exe', 'ffmpeg.dll', 'icudtl.dat', 'resources.pak', 'locales/en-US.pak', 'LICENSES.chromium.html', 'resources/app/package.json', 'resources/app/main.mjs',
       'VERSION', 'beedazzle.ico', 'THIRD_PARTY_LICENSES.txt', 'desktop/host/host.mjs', 'desktop/companion.mjs', 'desktop/injection/native-host.py', 'extension/manifest.json', 'extension/icons/icon-16.png',
-      'frida/node_modules/frida/package.json', 'frida/node_modules/frida/build/src/frida.js', 'frida/node_modules/frida/build/frida_binding.node',
+      'frida/node_modules/frida/package.json', 'frida/node_modules/frida/build/src/frida.js', 'frida/node_modules/frida/build/frida_binding.node.br', 'frida/binding.json',
       'frida/node_modules/bindings/index.js', 'frida/node_modules/minimatch/index.js']) {
       assert.ok(names.includes(`BeeDazzle/${n}`), n);
     }
@@ -130,9 +130,12 @@ test('builds one BeeDazzle folder with BeeDazzle.exe, Electron\'s runtime, the e
     assert.deepEqual(names.filter((n) => n.includes('/kits/xaml/src/')), [], 'kit sources stay out');
     assert.equal(file('ffmpeg.dll').toString(), 'MZ ffmpeg');
     // Frida exactly as published, nothing else of its package.
-    assert.deepEqual(file('frida/node_modules/frida/build/frida_binding.node'), FRIDA_BINDING);
+    // The binary compressed, unpacking to exactly the published bytes, with its size and hash beside it.
+    assert.deepEqual(zlib.brotliDecompressSync(file('frida/node_modules/frida/build/frida_binding.node.br')), FRIDA_BINDING);
+    assert.deepEqual(JSON.parse(file('frida/binding.json')), { file: 'node_modules/frida/build/frida_binding.node', size: FRIDA_BINDING.length, sha256: sha(FRIDA_BINDING) });
+    assert.ok(!names.includes('BeeDazzle/frida/node_modules/frida/build/frida_binding.node'));
     assert.deepEqual(file('frida/node_modules/frida/build/src/frida.js'), FRIDA_JS);
-    assert.deepEqual(names.filter((n) => n.startsWith('BeeDazzle/frida/')).sort(), ['build/frida_binding.node', 'build/src/frida.js', 'package.json'].map((n) => `BeeDazzle/frida/node_modules/frida/${n}`).concat(FRIDA_SHIMS.map((f) => `BeeDazzle/frida/${f.name}`)).sort());
+    assert.deepEqual(names.filter((n) => n.startsWith('BeeDazzle/frida/')).sort(), ['build/frida_binding.node.br', 'build/src/frida.js', 'package.json'].map((n) => `BeeDazzle/frida/node_modules/frida/${n}`).concat(['BeeDazzle/frida/binding.json']).concat(FRIDA_SHIMS.map((f) => `BeeDazzle/frida/${f.name}`)).sort());
     assert.equal(file('VERSION').toString(), `${VERSION}\r\n`);
     assert.deepEqual(JSON.parse(file('resources/app/package.json')), { name: 'beedazzle', productName: 'BeeDazzle', version: VERSION, private: true, type: 'module', main: 'main.mjs', desktopName: 'beedazzle.desktop' });
     assert.ok(file('resources/app/main.mjs').toString().split('\n').includes("import '../../desktop/host/host.mjs';"));
@@ -257,7 +260,9 @@ test('staging refuses a changed BeeDazzle.exe or Electron file, leftovers, Mac-o
     await stage(swap('BeeDazzle.exe', ELECTRON_EXE), /BeeDazzle\.exe in the archive is not the pinned official electron\.exe with BeeDazzle's icon and version/);
     await stage(swap('BeeDazzle.exe', flipped), /not the pinned official electron\.exe/);
     await stage(swap('ffmpeg.dll', Buffer.from('MZ other')), /ffmpeg\.dll in the archive is not the official Electron file/);
-    await stage(swap('frida/node_modules/frida/build/frida_binding.node', Buffer.from('MZ other')), /frida_binding\.node in the archive is not the pinned Frida/);
+    await stage(swap('frida/node_modules/frida/build/frida_binding.node.br', zlib.brotliCompressSync(Buffer.from('MZ other'))), /frida_binding\.node\.br in the archive is not the pinned Frida/);
+    await stage(swap('frida/node_modules/frida/build/frida_binding.node.br', Buffer.from('not brotli')), /frida_binding\.node\.br in the archive is not the pinned Frida/);
+    await stage(swap('frida/binding.json', Buffer.from('{"sha256":"0"}')), /binding\.json in the archive is not the pinned Frida/);
     await stage(swap('frida/node_modules/bindings/index.js', Buffer.from('export default () => process;\n')), /bindings\/index\.js in the archive is not the pinned Frida/);
     await stage(good.filter((e) => !e.name.endsWith('/minimatch/index.js')), /minimatch\/index\.js in the archive is not the pinned Frida \(missing\)/);
     await stage([...good, { name: 'BeeDazzle/frida/node_modules/extra/index.js', data: Buffer.from('x') }], /files this build does not make/);

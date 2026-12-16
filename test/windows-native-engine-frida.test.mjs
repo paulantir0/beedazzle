@@ -22,7 +22,9 @@ const run = !!process.env.BEEDAZZLE_NATIVE_TEST && process.platform === 'linux' 
 
 test('the bundled Frida attaches, saves, reapplies on start, guards against a crash loop and tells a normal exit apart', { skip: !run, timeout: 300000 }, async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bee-native-engine-'));
-  const fridaDir = process.env.BEEDAZZLE_FRIDA_DIR || await layoutFrida(root, path.join(dir, 'frida'), 'linux-x64');
+  // Laid out as the bundle carries it (the binary compressed; quality 1 here, for speed): the first
+  // availability check unpacks it.
+  const fridaDir = process.env.BEEDAZZLE_FRIDA_DIR || await layoutFrida(root, path.join(dir, 'frida'), 'linux-x64', { compressed: { quality: 1 } });
   const executable = path.join(dir, 'fixture');
   await exec('cc', ['-O0', '-rdynamic', 'test/NativeRuntimeFixture.c', '-o', executable], { cwd: root });
   const children = [];
