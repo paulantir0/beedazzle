@@ -174,6 +174,8 @@ function fakeCompanion() {
 }
 const tick = () => new Promise(r => setTimeout(r, 20));
 
+// The messages of an app's newest chat.
+const said = (shell, app) => shell.newestChat(app)?.messages || [];
 async function shellFixture(extra = {}, dir = null, env = {}) {
   const dataDir = dir || await tmp(), calls = [], companion = fakeCompanion();
   let spawnArgs;
@@ -251,13 +253,13 @@ test('requests carry uploaded files by path and the files are removed once the c
     assert.equal(await fs.readFile(ask.files[0], 'utf8'), 'png');
     companion.emit({ type: 'request-result', id: ask.requestID }); await pending;
     await assert.rejects(fs.access(ask.files[0]));
-    assert.deepEqual(shell.chats.discord.at(-1).files, ['secret.png']);
+    assert.deepEqual(said(shell, 'discord').at(-1).files, ['secret.png']);
     companion.emit({ type: 'reply', target: 'discord:installed', text: 'Blue now.' }); await tick();
     // A refusal after the request shows in the conversation, where it was asked.
     const failing = shell.command({ type: 'ask', app: 'discord', text: 'again' }); await tick();
     companion.emit({ type: 'request-result', id: companion.sent.filter(m => m.type === 'ask')[1].requestID, error: 'Sign in to Claude Code or Codex' });
     await failing;
-    assert.deepEqual(shell.chats.discord.slice(-2).map(m => [m.role, m.text]), [['you', 'again'], ['error', 'Sign in to Claude Code or Codex']]);
+    assert.deepEqual(said(shell, 'discord').slice(-2).map(m => [m.role, m.text]), [['you', 'again'], ['error', 'Sign in to Claude Code or Codex']]);
     assert.deepEqual(shell.view().runs, []);
     await assert.rejects(shell.upload('big', Buffer.alloc(10 * 1024 * 1024 + 1)), /10 MB/);
   } finally { await fs.rm(dataDir, { recursive: true, force: true }); }
@@ -374,7 +376,7 @@ test('companion state reaches the window without secrets it should not show', as
     assert.equal(last.selectedModel.claude, 'opus');
     assert.deepEqual(last.apps.filter(a => a.group === 'ready').map(a => [a.id, a.state, a.changes]), [['discord', 'ready', 2]]);
     assert.ok(!last.apps.some(a => a.id.startsWith('mac:')));
-    assert.deepEqual(last.chats.discord.map(m => [m.role, m.text]), [['note', '<img src=x onerror=alert(1)>']]);
+    assert.deepEqual(last.messages[last.chats.discord[0].id].map(m => [m.role, m.text]), [['note', '<img src=x onerror=alert(1)>']]);
     assert.deepEqual(last.pairing, { id: 'p1', code: '123456' });
     assert.ok(!JSON.stringify(last).includes('.local/bin/claude'));
   } finally { await fs.rm(dataDir, { recursive: true, force: true }); }
@@ -423,23 +425,23 @@ test('a request: the chosen model goes along, progress shows as working, the ans
     await assert.rejects(shell.command({ type: 'ask', app: 'app:slack', text: 'And this' }), /still working/);
     companion.emit({ type: 'request-result', id: ask.requestID }); await pending;
     // The companion's own clock is dropped from the text; its steps come through, kept to plain fields.
-    const step = { what: 'Looked for parts of the screen', detail: '.huddle', ok: true, ms: 40, secret: 'x' };
-    companion.emit({ type: 'status', agents: [{ name: 'claude', installed: true, ready: true }], selectedAgent: 'claude', busy: true, runs: [{ id: 'run-1', kind: 'native', target: 'app:slack', started: 1000, progress: { target: 'app:slack', text: 'Reading the page · 2s', elapsed_seconds: 2, steps: [step, { what: 'Ran code in the app', ok: null, ms: 0 }] } }, { id: 'run-2', kind: 'browser', target: 'browser:7:https://www.example.com', chat: 'chat-x', origin: 'https://www.example.com', started: 2000, progress: { text: 'Thinking' } }] });
+    const step = { what: 'Looked for things on Slack’s screen', detail: '.huddle', ok: true, ms: 40, secret: 'x' };
+    companion.emit({ type: 'status', agents: [{ name: 'claude', installed: true, ready: true }], selectedAgent: 'claude', busy: true, runs: [{ id: 'run-1', kind: 'native', target: 'app:slack', started: 1000, progress: { target: 'app:slack', text: 'Reading the page · 2s', elapsed_seconds: 2, steps: [step, { what: 'Looked inside Slack', ok: null, ms: 0 }] } }, { id: 'run-2', kind: 'browser', target: 'browser:7:https://www.example.com', chat: 'chat-x', origin: 'https://www.example.com', started: 2000, progress: { text: 'Thinking' } }] });
     await tick();
     // Every request working now is listed: this window's, and a Chrome panel chat's on its own site.
     assert.deepEqual(shell.view().runs.map(r => [r.id, r.app, r.text, r.since, r.site, r.panel]), [['run-1', 'app:slack', 'Reading the page', 1000, undefined, undefined], ['run-2', 'web', 'Thinking', 2000, 'example.com', true]]);
     assert.deepEqual(shell.view().runs[0].handoff, { agent: 'Claude Code', model: 'Opus 5.5', effort: 'High' });
     assert.equal(shell.view().runs[1].handoff, undefined);
-    assert.deepEqual(shell.view().runs[0].steps, [{ what: 'Looked for parts of the screen', detail: '.huddle', ok: true, ms: 40 }, { what: 'Ran code in the app', ok: null, ms: 0 }]);
+    assert.deepEqual(shell.view().runs[0].steps, [{ what: 'Looked for things on Slack’s screen', detail: '.huddle', ok: true, ms: 40 }, { what: 'Looked inside Slack', ok: null, ms: 0 }]);
     // The saved change can land before the answer; it still shows after it.
     companion.emit({ type: 'installed-status', apps: [{ app: 'app:slack', status: 'ready', enabled: true, changes: 1, mods: [{ id: 'm0', name: 'Old', updatedAt: 1 }, { id: 'm1', name: 'Hide Huddles', description: 'The headphones button', updatedAt: 5 }] }] });
-    companion.emit({ type: 'reply', target: 'app:slack', text: 'Hidden.', steps: [step, { what: 'Ran code in the app', ok: false, error: 'Window reloading', ms: 9 }] });
+    companion.emit({ type: 'reply', target: 'app:slack', text: 'Hidden.', steps: [step, { what: 'Looked inside Slack', ok: false, error: 'Window reloading', ms: 9 }] });
     companion.emit({ type: 'status', agents: [{ name: 'claude', installed: true, ready: true }], selectedAgent: 'claude', busy: false });
     await tick();
     // What the agent did is kept above its answer.
-    assert.deepEqual(shell.chats['app:slack'].map(m => [m.role, m.text || m.title]), [['you', 'Hide huddles'], ['work', undefined], ['bee', 'Hidden.'], ['change', 'Hide Huddles']]);
-    const work = shell.chats['app:slack'][1];
-    assert.deepEqual([work.handoff.agent, work.steps.map(s => [s.what, s.ok, s.error])], ['Claude Code', [['Looked for parts of the screen', true, undefined], ['Ran code in the app', false, 'Window reloading']]]);
+    assert.deepEqual(said(shell, 'app:slack').map(m => [m.role, m.text || m.title]), [['you', 'Hide huddles'], ['work', undefined], ['bee', 'Hidden.'], ['change', 'Hide Huddles']]);
+    const work = said(shell, 'app:slack')[1];
+    assert.deepEqual([work.handoff.agent, work.steps.map(s => [s.what, s.ok, s.error])], ['Claude Code', [['Looked for things on Slack’s screen', true, undefined], ['Looked inside Slack', false, 'Window reloading']]]);
     assert.deepEqual(shell.view().runs, []);
     // Undo marks the newest card undone, and the companion's reply is a note.
     await shell.command({ type: 'undo', app: 'app:slack' });
@@ -447,13 +449,64 @@ test('a request: the chosen model goes along, progress shows as working, the ans
     companion.emit({ type: 'installed-status', apps: [{ app: 'app:slack', status: 'ready', enabled: true, changes: 0, mods: [{ id: 'm0', name: 'Old', updatedAt: 1 }] }] });
     companion.emit({ type: 'reply', target: 'app:slack', text: 'Undid the last change.' });
     await tick();
-    assert.deepEqual(shell.chats['app:slack'].slice(-2).map(m => [m.role, m.undone || m.text]), [['change', true], ['note', 'Undid the last change.']]);
+    assert.deepEqual(said(shell, 'app:slack').slice(-2).map(m => [m.role, m.undone || m.text]), [['change', true], ['note', 'Undid the last change.']]);
     // Conversations and the model choice survive a restart.
     await shell.quit();
     const again = await shellFixture({ listApps: async () => LISTED }, dataDir);
-    assert.equal(again.shell.chats['app:slack'].length, 5);
+    assert.equal(said(again.shell, 'app:slack').length, 5);
     assert.equal(again.shell.view().selectedModel.claude, 'opus');
     await again.shell.quit();
+  } finally { await fs.rm(dataDir, { recursive: true, force: true }); }
+});
+
+test('each app keeps several chats: a request goes to the open one with only its history, and old chats.json moves into a first chat', async () => {
+  const dataDir = await tmp();
+  // An older version's chats.json: one list of messages per app.
+  await fs.writeFile(path.join(dataDir, 'chats.json'), JSON.stringify({ discord: [{ id: 'a', at: 10, role: 'you', text: 'Hide the\n member list' }, { id: 'b', at: 11, role: 'bee', text: 'Hidden.' }] }));
+  const { shell, companion } = await shellFixture({}, dataDir);
+  try {
+    companion.emit({ type: 'status', agents: [{ name: 'claude', installed: true, ready: true }], selectedAgent: 'claude', busy: false });
+    companion.emit({ type: 'installed-status', apps: [{ app: 'discord', status: 'ready', enabled: true, mods: [] }] });
+    await tick();
+    const [first] = shell.view().chats.discord;
+    assert.equal(first.title, 'Hide the member list');
+    assert.equal(shell.view().messages[first.id].length, 2);
+    const page = '00000000-0000-4000-8000-000000000001';
+    // A new chat is listed while a window has it open; asking for another reuses the empty one.
+    const { chat } = await shell.command({ type: 'new-chat', app: 'discord', page });
+    assert.deepEqual(shell.view().chats.discord.map(c => c.id), [chat, first.id]);
+    assert.equal((await shell.command({ type: 'new-chat', app: 'discord', page })).chat, chat);
+    const pending = shell.command({ type: 'ask', app: 'discord', chat, page, text: 'Bigger text' }); await tick();
+    const ask = companion.sent.find(m => m.type === 'ask');
+    assert.deepEqual([ask.chat, ask.history], [chat, []]);
+    assert.equal(shell.view().runs[0].chat, chat);
+    await assert.rejects(shell.command({ type: 'delete-chat', app: 'discord', chat }), /still working/);
+    companion.emit({ type: 'request-result', id: ask.requestID });
+    assert.deepEqual(await pending, { app: 'discord', chat });
+    companion.emit({ type: 'reply', target: 'discord:installed', text: 'Bigger.' }); await tick();
+    assert.deepEqual(shell.chatIn('discord', chat).messages.map(m => m.text || m.role), ['Bigger text', 'work', 'Bigger.']);
+    // Back in the first chat, the agent is told that chat's requests and answers.
+    await shell.command({ type: 'view-chat', app: 'discord', chat: first.id, page });
+    const again = shell.command({ type: 'ask', app: 'discord', chat: first.id, page, text: 'And the server list' }); await tick();
+    const second = companion.sent.filter(m => m.type === 'ask')[1];
+    assert.deepEqual(second.history, [{ request: 'Hide the\n member list', reply: 'Hidden.' }]);
+    companion.emit({ type: 'request-result', id: second.requestID }); await again;
+    companion.emit({ type: 'reply', target: 'discord:installed', text: 'Done.' });
+    // An answer nobody asked for lands in the chat last opened.
+    companion.emit({ type: 'reply', target: 'discord:installed', text: 'Undid the last change.' }); await tick();
+    assert.equal(shell.chatIn('discord', first.id).messages.at(-1).text, 'Undid the last change.');
+    // The window gets the messages of the chats it can be showing, not every chat's.
+    await shell.releaseUploads(page);
+    assert.deepEqual(Object.keys(shell.view().messages), [first.id]);
+    await shell.command({ type: 'delete-chat', app: 'discord', chat });
+    assert.deepEqual(shell.view().chats.discord.map(c => c.id), [first.id]);
+    await assert.rejects(shell.command({ type: 'ask', app: 'discord', chat, text: 'x' }), /deleted/);
+    await assert.rejects(shell.command({ type: 'view-chat', app: 'discord', chat }), /deleted/);
+    await shell.command({ type: 'new-chat', app: 'discord', page });
+    await shell.quit();
+    // Saved as chats, without the empty one.
+    const saved = JSON.parse(await fs.readFile(path.join(dataDir, 'chats.json'), 'utf8'));
+    assert.deepEqual(saved.discord.map(c => [c.id, c.messages.length]), [[first.id, 6]]);
   } finally { await fs.rm(dataDir, { recursive: true, force: true }); }
 });
 
@@ -464,12 +517,12 @@ test('Another app: a request naming an app goes to it, and one naming no app get
     companion.emit({ type: 'installed-status', apps: [{ app: 'discord', status: 'ready', enabled: true, mods: [] }] });
     await tick();
     await shell.command({ type: 'ask', app: '__another', text: 'In my Photoshop make the panels darker' });
-    assert.match(shell.chats.__another.at(-1).text, /couldn’t find/);
+    assert.match(said(shell, '__another').at(-1).text, /couldn’t find/);
     await shell.command({ type: 'ask', app: '__another', text: 'gimp: bigger icons' });
-    assert.match(shell.chats.__another.at(-1).text, /isn’t built on web technology/);
+    assert.match(said(shell, '__another').at(-1).text, /isn’t built on web technology/);
     await shell.command({ type: 'ask', app: '__another', text: 'Slack, hide the sidebar' });
     assert.equal(shell.view().focus.app, 'app:slack');
-    assert.match(shell.chats['app:slack'].at(-1).text, /Click Restart Slack/);
+    assert.match(said(shell, 'app:slack').at(-1).text, /Click Restart Slack/);
     const pending = shell.command({ type: 'ask', app: '__another', text: 'Make discord calmer' }); await tick();
     assert.equal(shell.view().focus.app, 'discord');
     const ask = companion.sent.find(m => m.type === 'ask');
