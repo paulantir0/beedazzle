@@ -341,6 +341,7 @@ test('attach checks the process from inside: program file, start time and anti-c
   try {
     const attached = await e.call('attach_runtime');
     assert.deepEqual([attached.pid, attached.inProcess, attached.verified, attached.framework, attached.kits, attached.reapplied], [4242, true, true, 'qt6', ['qt'], 0]);
+    assert.deepEqual(Object.keys(attached.timing), ['discover', 'attach', 'verify', 'window', 'reapply']);
     e.set({ native: { available: true }, pid: 0, startedAt: 0 });
     e.runtime.sessions.clear();
     await assert.rejects(e.call('attach_runtime'), /Open Example first: BeeDazzle changes it while it runs/);

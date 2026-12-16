@@ -81,16 +81,17 @@ export class RuntimeInjection {
     if (this.sessions.has(app)) { try { session = await this.call(app, 'status'); } catch (error) { this.sessions.get(app)?.native?.close(); this.sessions.delete(app); capabilities.attached = false; capabilities.error = error.message; } }
     const watch = this.watch.get(app);
     return { ...capabilities, session, version: record.version, mods: record.mods, ui_mode: 'original_window',
-      ...(watch ? { watch: { pid: watch.pid || 0, at: watch.at || 0, reapplied: watch.reapplied || 0, ...(watch.failed?.length ? { failed: watch.failed } : {}), ...(watch.error ? { error: watch.error } : {}), ...(watch.disabled ? { disabled: watch.disabled } : {}) } } : {}) };
+      ...(watch ? { watch: { pid: watch.pid || 0, at: watch.at || 0, reapplied: watch.reapplied || 0, ...(watch.timing ? { timing: watch.timing } : {}), ...(watch.failed?.length ? { failed: watch.failed } : {}), ...(watch.error ? { error: watch.error } : {}), ...(watch.disabled ? { disabled: watch.disabled } : {}) } } : {}) };
   }
   async attach(app, { auto = false } = {}) {
+    const started = this.now();
     const meta = await this.metadata(app, { fresh: true });
     const capabilities = await this.capabilities(meta);
     if (!capabilities.available) throw Object.assign(new Error(capabilities.reason || capabilities.status || 'No in-process provider is available for this runtime. Attachment has not been attempted.'), capabilities.code ? { code: capabilities.code } : {});
     const previous = this.sessions.get(app);
     if (previous && sameProcess(previous.meta, meta)) { try { return await this.call(app, 'status'); } catch { previous.native?.close(); this.sessions.delete(app); } }
     else if (previous) { previous.native?.close(); this.sessions.delete(app); }
-    if (meta.runtime === 'native') return windowsNative(meta) ? this.attachWindows(app, meta, { auto }) : this.attachNative(app, meta);
+    if (meta.runtime === 'native') return windowsNative(meta) ? this.attachWindows(app, meta, { auto, started }) : this.attachNative(app, meta);
     await fs.access(this.jar);
     await fs.mkdir(path.join(this.dataDir, 'runtime'), { recursive: true, mode: 0o700 });
     const directory = await fs.mkdtemp(path.join(this.dataDir, 'runtime/attach-')); await fs.chmod(directory, 0o700);
@@ -131,14 +132,19 @@ export class RuntimeInjection {
   // A Windows app through the bundled Frida: the process is checked from inside (pid, program file,
   // start time, no anti-cheat module) before anything is applied. `auto` (the app just started):
   // wait for its first window, then reapply every saved change that still applies.
-  async attachWindows(app, meta, { auto }) {
+  async attachWindows(app, meta, { auto, started = this.now() }) {
     const name = meta.name || 'This app';
     if (!meta.pid) throw new Error(`Open ${name} first: BeeDazzle changes it while it runs.`);
     const session = { meta, native: null, exit: null, appliedAt: 0, experimentAt: 0 };
+    // Where the time goes (ms), for runtime_status: looking at the process, Frida's attach, the
+    // checks from inside, waiting for the first window, putting the saved changes back.
+    const timing = {}, mark = (what, since) => { timing[what] = this.now() - since; return this.now(); };
+    let at = mark('discover', started);
     let native;
     try { native = await this.native.attach(meta, { onEvent: event => this.event(app, session, event) }); }
     catch (error) { throw new Error(attachError(error.message.replace(/^Native attachment failed: /, ''), meta)); }
     session.native = native;
+    at = mark('attach', at);
     const fail = message => { native.close(); throw new Error(message); };
     const status = native.status;
     if (status.executable && !samePath(status.executable, meta.executable)) fail(`The process BeeDazzle reached is not ${name}. Nothing was changed.`);
@@ -147,12 +153,16 @@ export class RuntimeInjection {
     if (cheat) fail(`${name} uses anti-cheat (${cheat.label}). Changing it could get your account banned, so BeeDazzle doesn’t change games with anti-cheat. Nothing was changed.`);
     if (!sameProcess(meta, await this.metadata(app))) fail(`${name} restarted while BeeDazzle was connecting. Nothing was changed.`);
     this.sessions.set(app, session);
+    at = mark('verify', at);
+    // An app that just started may not have its window yet. A look that does not answer within 3 s
+    // ends the wait (the changes go in anyway).
     if (auto) {
       for (const deadline = this.now() + WINDOW_WAIT; this.now() < deadline;) {
-        if (await native.call('ready').catch(() => true)) break;
+        if (await native.call('ready', '', 'experiment', { timeout: 3000 }).catch(() => true)) break;
         await new Promise(resolve => setTimeout(resolve, 250));
       }
     }
+    at = mark('window', at);
     // Saved changes come back. An app updated since they were saved gets them too (the crash
     // guard covers a change that no longer fits); one that fails now is skipped and reported.
     const record = this.record(app), failed = [];
@@ -162,9 +172,10 @@ export class RuntimeInjection {
       catch (error) { if (!this.sessions.has(app)) throw new Error(attachError(error.message, meta)); failed.push({ id: mod.id, name: mod.name, error: error.message.slice(0, 500) }); }
     }
     if (reapplied) session.appliedAt = this.now();
+    mark('reapply', at);
     if (record.mods.length && record.identity !== identity(meta)) { record.identity = identity(meta); await this.persist().catch(() => {}); }
     const { kits = [], ...rest } = status;
-    return { ...rest, kits, framework: meta.framework, verified: true, reapplied, ...(failed.length ? { failed } : {}) };
+    return { ...rest, kits, framework: meta.framework, verified: true, reapplied, timing, ...(failed.length ? { failed } : {}) };
   }
   // Events from the bundled helper: an exit through ExitProcess is announced (with its code) before
   // the session ends. A process that ends without one (a crash, or ended from Task Manager) or with a
@@ -296,7 +307,7 @@ export class RuntimeInjection {
     if (watch.failedPid === item.pid) return { status: 'blocked', message: watch.error };
     if (!watch.attaching) {
       watch.attaching = this.serial(() => this.attach(app, { auto: true })).then(result => {
-        Object.assign(watch, { pid: item.pid, at: this.now(), reapplied: result.reapplied || 0, failed: result.failed || [], error: null, failedPid: 0, attaching: null });
+        Object.assign(watch, { pid: item.pid, at: this.now(), reapplied: result.reapplied || 0, failed: result.failed || [], timing: result.timing, error: null, failedPid: 0, attaching: null });
         for (const failure of result.failed || []) this.notify(app, `“${failure.name}” didn’t apply when ${name} started: ${failure.error}`);
       }, error => { Object.assign(watch, { failedPid: item.pid, error: error.message, attaching: null }); });
     }
