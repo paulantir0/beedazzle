@@ -182,12 +182,13 @@ const HOSTS = new Set(['explorer.exe', 'hh.exe', 'rundll32.exe', 'msiexec.exe', 
 export const PS_PROCESSES = `$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
 $utf8 = $true; try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false } catch { $utf8 = $false }
 function Out-Json([string]$text) { if ($utf8) { return $text }; -join ($text.ToCharArray() | ForEach-Object { if ([int]$_ -lt 128) { [string]$_ } else { '\\u{0:x4}' -f [int]$_ } }) }
-# Constrained language mode refuses the date methods: there the DateTime itself goes out and
+# Plain ordered hashtables: constrained language mode refuses [pscustomobject] and the date methods;
+# there the DateTime itself goes out and
 # ConvertTo-Json writes it as /Date(milliseconds since 1970)/ (parseProcesses reads both).
 $full = $ExecutionContext.SessionState.LanguageMode -eq 'FullLanguage'
 $rows = @(Get-CimInstance -ClassName Win32_Process -Filter ("Name='" + $env:BEEDAZZLE_IMAGE + "'") | ForEach-Object {
   $window = $false; try { $window = (Get-Process -Id $_.ProcessId -ErrorAction Stop).MainWindowHandle -ne [IntPtr]::Zero } catch {}
-  [pscustomobject]@{ ProcessId = [int]$_.ProcessId; ParentProcessId = [int]$_.ParentProcessId; ExecutablePath = $_.ExecutablePath; CommandLine = $_.CommandLine; HasWindow = $window
+  [ordered]@{ ProcessId = [int]$_.ProcessId; ParentProcessId = [int]$_.ParentProcessId; ExecutablePath = $_.ExecutablePath; CommandLine = $_.CommandLine; HasWindow = $window
     CreationDate = $(if (-not $_.CreationDate) { 0 } elseif ($full) { [DateTimeOffset]::new($_.CreationDate).ToUnixTimeMilliseconds() } else { $_.CreationDate }) }
 })
 if ($rows.Count) { Out-Json (ConvertTo-Json -InputObject $(if ($rows.Count -eq 1) { $rows[0] } else { $rows }) -Compress) }`;

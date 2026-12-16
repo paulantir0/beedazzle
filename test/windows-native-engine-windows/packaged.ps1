@@ -69,7 +69,7 @@ foreach ($p in $packages) {
   cmd /c "call `"$vcvars`" x64 >nul && cl /nologo /O2 /W4 /MT /DUNICODE /D_UNICODE `"$source`" /Fo`"$Out\\`" /Fe`"$dir\Fixture.exe`" /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib"
   Check "Compiling $($p.Display)"
   Logo (Join-Path $dir 'logo44.png') 44; Logo (Join-Path $dir 'logo150.png') 150; Logo (Join-Path $dir 'store.png') 50
-  $application = if ($p.Container) { '<Application Id="App" Executable="Fixture.exe" uap10:RuntimeBehavior="win32App" uap10:TrustLevel="appContainer">' }
+  $application = if ($p.Container) { '<Application Id="App" Executable="Fixture.exe" uap10:RuntimeBehavior="packagedClassicApp" uap10:TrustLevel="appContainer">' }
     else { '<Application Id="App" Executable="Fixture.exe" EntryPoint="Windows.FullTrustApplication">' }
   $capabilities = if ($p.Container) { '' } else { '<Capabilities><rescap:Capability Name="runFullTrust" /></Capabilities>' }
   @"
