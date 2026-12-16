@@ -22,6 +22,11 @@ function mime(bytes, name) {
   return 'application/octet-stream';
 }
 const metadata = file => ({ id: file.id, name: file.name, bytes: file.data.length, mime: file.mime });
+// Pictures every agent and model reads as they are, small enough to send whole (the Claude API takes
+// up to 5 MB an image, base64 included): those go on unconverted, so no image tool has to be installed.
+const DIRECT = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
+export const DIRECT_IMAGE_BYTES = 3.5 * 1024 * 1024;
+const direct = file => DIRECT.has(file.mime) && file.data.length <= DIRECT_IMAGE_BYTES;
 export class Attachments {
   constructor(preview = async () => { throw new Error('File preview is unavailable.'); }, limits = ATTACHMENT_LIMITS) { this.preview = preview; this.limits = limits; this.batches = new Map(); this.allocated = 0; }
   async capture(paths = []) {
@@ -51,16 +56,19 @@ export class Attachments {
   }
   release(id) { const batch = this.batches.get(id); if (batch) { this.allocated -= batch.reserved; this.batches.delete(id); } }
   list(id) { return this.require(id).files.map(metadata); }
+  // The request's pictures to hand the agent with the request itself.
+  images(id) { return this.require(id).files.filter(direct).map(f => ({ name: f.name, mime: f.mime, data: f.data })); }
   require(id) { const batch = this.batches.get(id); if (!batch) throw new Error('This request has ended or has no attachment access.'); return batch; }
   async prepareImage(batchID, id) {
     const batch = this.require(batchID), file = batch.files.find(f => f.id === id);
     if (!file || !file.mime.startsWith('image/')) throw new Error('Choose an image attached to this request.');
     // Decode once in the native host before persisting it. The original bytes
-    // of browser-supported formats stay intact; HEIC uses the PNG preview.
+    // of browser-supported formats stay intact; HEIC uses the PNG preview. With no
+    // decoder on this computer (Linux without ImageMagick) those formats go as they are.
     if (!file.preview) file.preview = this.preview({ data: file.data.toString('base64'), mime: file.mime });
-    let preview; try { preview = await file.preview; } catch (e) { delete file.preview; throw e; }
+    let preview; try { preview = await file.preview; } catch (e) { delete file.preview; if (!DIRECT.has(file.mime) || this.batches.get(batchID) !== batch) throw e; preview = null; }
     if (this.batches.get(batchID) !== batch) throw new Error('This request ended while preparing the image.');
-    if (!preview.image) throw new Error('The attachment could not be decoded as an image.');
+    if (preview && !preview.image) throw new Error('The attachment could not be decoded as an image.');
     const original = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(file.mime);
     return { name: file.name, mime: original ? file.mime : 'image/png', data: original ? file.data.toString('base64') : preview.image };
   }
@@ -77,6 +85,7 @@ export class Attachments {
       return { content: JSON.stringify({ ...metadata(file), encoding: 'base64', offset, next_offset: end < file.data.length ? end : null, data: file.data.subarray(offset, end).toString('base64') }) };
     }
     let text, truncated = false;
+    if (format === 'auto' && direct(file)) return { content: [{ type: 'text', text: JSON.stringify(metadata(file)) }, { type: 'image', mimeType: file.mime, data: file.data.toString('base64') }] };
     if (file.mime.startsWith('image/') || file.mime === 'application/pdf') {
       if (!file.preview) file.preview = this.preview({ data: file.data.toString('base64'), mime: file.mime });
       let preview;

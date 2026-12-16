@@ -1,6 +1,38 @@
 // A stand-in for desktop/host/shell.mjs that drives the window with demo data. It speaks the same
 // window protocol (state lines on the event stream, commands, uploads), so the page cannot tell.
 import { randomUUID } from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import { readMedia } from '../../media.mjs';
+
+// Demo screenshots: a made-up dark chat app drawn as a PNG (rail, channel list, messages, message box),
+// so the trace has pictures to show. rail: the server column's width, which the demo change narrows.
+function png(w, h, paint) {
+  const row = w * 3 + 1, raw = Buffer.alloc(row * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const c = paint(x, y), i = y * row + 1 + x * 3; raw[i] = c[0]; raw[i + 1] = c[1]; raw[i + 2] = c[2]; }
+  const chunk = (type, data) => { const td = Buffer.concat([Buffer.from(type), data]), len = Buffer.alloc(4), crc = Buffer.alloc(4); len.writeUInt32BE(data.length); crc.writeUInt32BE(zlib.crc32(td) >>> 0); return Buffer.concat([len, td, crc]); };
+  const head = Buffer.alloc(13); head.writeUInt32BE(w, 0); head.writeUInt32BE(h, 4); head[8] = 8; head[9] = 2;
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+}
+function fakeShot(rail) {
+  const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  const C = { rail: hex('#1e1f22'), icon: hex('#3a3c43'), honey: hex('#ffd739'), side: hex('#2b2d31'), bar: hex('#3f4147'), main: hex('#313338'), text: hex('#4e5058'), soft: hex('#404249'), line: hex('#26272b'), box: hex('#383a40') };
+  const side = rail + 200, round = (x, y, cx, cy, r) => (x - cx) ** 2 + (y - cy) ** 2 <= r * r;
+  return png(800, 500, (x, y) => {
+    if (x < rail) { const s = Math.round(rail * .64), cx = rail / 2, i = Math.floor((y - 12) / (s + 10)), cy = 12 + i * (s + 10) + s / 2; return i >= 0 && i < 8 && round(x, y, cx, cy, s / 2) ? (i === 0 ? C.honey : C.icon) : C.rail; }
+    if (x < side) { if (y < 48) return y === 47 ? C.line : C.side; const i = Math.floor((y - 60) / 30), o = (y - 60) % 30; return i >= 0 && i < 13 && o > 9 && o < 19 && x > rail + 16 && x < rail + 60 + (i * 37) % 110 ? (i === 2 ? hex('#dbdee1') : C.bar) : C.side; }
+    if (y < 48) return y === 47 ? C.line : x > side + 16 && x < side + 150 && y > 18 && y < 30 ? C.text : C.main;
+    if (y > 436 && y < 484 && x > side + 16 && x < 784) return C.box;
+    const i = Math.floor((y - 64) / 62), o = (y - 64) % 62;
+    if (i < 0 || i > 5) return C.main;
+    if (round(x, y, side + 36, 64 + i * 62 + 18, 16)) return C.soft;
+    if (o > 6 && o < 16 && x > side + 64 && x < side + 140) return hex('#dbdee1');
+    if (o > 24 && o < 34 && x > side + 64 && x < side + 220 + (i * 71) % 300) return C.text;
+    return C.main;
+  });
+}
 
 const LEVEL = (id, label) => ({ id, label });
 const CLAUDE_LEVELS = [LEVEL('low', 'Low'), LEVEL('medium', 'Medium'), LEVEL('high', 'High'), LEVEL('xhigh', 'Extra high'), LEVEL('max', 'Max')];
@@ -48,7 +80,7 @@ export class MockShell {
       pairing: pairing ? { id: 'p1', code: '4F2K-9Q' } : null,
       browserConnected: !empty,
       connections: empty ? [] : [{ id: 'k1', name: 'Claude Code in my terminal' }], connectionExport: null, externalActivity: '',
-      autostart: true, version: '0.16.3',
+      autostart: true, version: '0.16.5',
       account: { signedIn: !empty, linking: null, message: '' }, focus: null,
     };
     this.dictations = new Map();
@@ -77,7 +109,34 @@ export class MockShell {
       web: [asked('w-cookies', 2 * 86400e3, 'Remove the cookie banner on this site', 'The banner is hidden on example.com.', 'No cookie banner')],
     };
     this.viewing = new Set(); this.focusChat = new Map();
+    // Pictures: two demo screenshots (before and after narrowing the server list), kept like real ones.
+    this.mediaDir = fs.mkdtempSync(path.join(os.tmpdir(), 'beedazzle-preview-media-'));
+    const keep = data => { const name = `${randomUUID()}.png`; fs.writeFileSync(path.join(this.mediaDir, name), data); return name; };
+    this.keep = keep;
+    this.shots = { before: keep(fakeShot(72)), after: keep(fakeShot(56)) };
+    // Saved changes per app, as the companion lists them; every change card names its change.
+    this.mods = {};
+    for (const [app, list] of Object.entries(this.chats)) {
+      if (app === 'web') continue;
+      for (const m of list.flatMap(c => c.messages).filter(m => m.role === 'change')) {
+        m.mod = `mod-${m.id}`;
+        (this.mods[app] ||= []).push({ id: m.mod, name: m.title, description: m.detail || '', enabled: m.title !== 'Serif messages', updatedAt: m.at });
+      }
+    }
+    for (const a of this.state.apps) if (this.mods[a.id]) a.changes = this.mods[a.id].length;
+    // An earlier request with its trace, screenshots and what it would have cost on the API.
+    const first = this.chats.discord?.[0];
+    if (first) first.messages.splice(1, 0, { id: 'd-reading-work', role: 'work', at: first.updated - 30e3, seconds: 48, usage: { tokens: 38400, usd: 0.42 },
+      handoff: { agent: 'Claude Code', model: 'Opus 5.5', effort: 'High' }, steps: [
+        { what: 'Took a screenshot of Discord', tool: 'screenshot_app', ok: true, ms: 1300, at: first.updated - 60e3, shots: [this.shots.before] },
+        { what: 'Looked for things on Discord’s screen', tool: 'query_page', detail: '[class*="members"], aside[aria-label="Members"]', input: '{\n  "limit": 5\n}', ok: true, ms: 610, at: first.updated - 58e3, result: '1 match\naside[aria-label="Members"]  240 × 812' },
+        { what: 'Saved the change “Hide the member list”', tool: 'save_mod', detail: 'aside[aria-label="Members"] {\n  display: none !important;\n}\n[class*="messageContent"] {\n  font-size: 16px;\n  line-height: 1.5;\n}', input: '{\n  "name": "Hide the member list",\n  "description": "Larger message text and line spacing"\n}', ok: true, ms: 820, at: first.updated - 50e3, result: 'Saved. It applies now and whenever Discord opens.', shots: [this.shots.after] },
+        { what: 'Took a screenshot of Discord', tool: 'screenshot_app', ok: true, ms: 1100, at: first.updated - 46e3, shots: [this.shots.after] },
+        { note: 'say', what: 'Checked the whole window: the channel list, the header, the message box and the user bar all look right, and the profile panel opens normally.', ok: true, ms: 0, at: first.updated - 40e3 },
+      ] });
+    this.spend = { today: { usd: 0.84, tokens: 76800 }, total: { usd: 23.61, tokens: 2140000 } };
   }
+  media(name) { return readMedia(this.mediaDir, name); }
   chatsOf(app) { return this.chats[app] || []; }
   chatIn(app, id) { return this.chatsOf(app).find(c => c.id === id) || null; }
   newest(app) { return [...this.chatsOf(app)].sort((a, b) => b.updated - a.updated)[0] || null; }
@@ -122,7 +181,7 @@ export class MockShell {
     }
     const lastChange = {};
     for (const app of Object.keys(this.chats)) { const m = this.chatsOf(app).flatMap(c => c.messages).filter(x => x.role === 'change' && !x.undone).sort((a, b) => a.at - b.at).at(-1); if (m) lastChange[app] = m.id; }
-    return { ...this.state, chats, messages, lastChange };
+    return { ...this.state, chats, messages, lastChange, mods: Object.fromEntries(Object.entries(this.mods).filter(([, l]) => l.length)), spend: this.spend };
   }
   publish() { const line = JSON.stringify(this.view()) + '\n'; for (const w of this.subscribers) { try { w(line); } catch {} } }
   change(patch) { Object.assign(this.state, patch); this.publish(); }
@@ -138,7 +197,7 @@ export class MockShell {
   look(app, chat) { this.focusChat.set(app, chat); this.viewing.add(chat); }
   later(ms, fn) { const t = setTimeout(fn, ms); this.timers.push(t); return t; }
 
-  async upload(name, body) { const id = randomUUID(); this.uploads.set(id, { name: String(name || 'Attachment'), bytes: body.length }); return { id, name: String(name || 'Attachment'), bytes: body.length }; }
+  async upload(name, body) { const id = randomUUID(); this.uploads.set(id, { name: String(name || 'Attachment'), bytes: body.length, body }); return { id, name: String(name || 'Attachment'), bytes: body.length }; }
   async releaseUploads() {}
   async openWindow() {}
   quit() {}
@@ -160,7 +219,9 @@ export class MockShell {
         if (s.runs.some(r => r.app === app.id)) throw Object.assign(new Error('This one is still working. Stop it or wait for it to finish.'), { expected: true });
         const text = String(body.text || '').trim();
         if (!text) throw Object.assign(new Error('Write what should change.'), { expected: true });
-        const files = (body.uploads || []).map(id => this.uploads.get(id)?.name).filter(Boolean);
+        // Pictures you send show in the chat; other files by name.
+        const isPicture = b => b?.length > 8 && ((b[0] === 0x89 && b[1] === 0x50) || (b[0] === 0xff && b[1] === 0xd8));
+        const files = (body.uploads || []).map(id => this.uploads.get(id)).filter(Boolean).map(u => isPicture(u.body) ? { name: u.name, media: this.keep(u.body) } : u.name);
         const chat = body.chat ? this.chatIn(app.id, body.chat) : this.chatFor(app.id);
         if (!chat) throw Object.assign(new Error('This chat was deleted. Start a new one.'), { expected: true });
         this.focusChat.set(app.id, chat.id);
@@ -172,33 +233,41 @@ export class MockShell {
         // A believable run: steps (running, then done with a result), the agent's notes, and pauses to think.
         const saved = `“${text.length > 40 ? text.slice(0, 38) + '…' : text}”`;
         const script = [
-          { what: `Checked BeeDazzle’s connection to ${app.name}`, now: `Checking BeeDazzle’s connection to ${app.name}`, ms: 420, result: '{ "runtime": "electron", "windows": 1 }' },
+          { what: `Checked BeeDazzle’s connection to ${app.name}`, now: `Checking BeeDazzle’s connection to ${app.name}`, tool: 'runtime_status', input: `{\n  "app": "${app.id}"\n}`, ms: 420, result: '{ "runtime": "electron", "windows": 1 }' },
+          { what: `Took a screenshot of ${app.name}`, now: `Taking a screenshot of ${app.name}`, tool: 'screenshot_app', ms: 1100, shots: [this.shots.before] },
           { note: 'think', what: 'Finding the server list\n\nThe left column is a nav labelled Servers. Measure it before changing anything.', gap: 1600 },
-          { what: 'Checked your saved changes', now: 'Checking your saved changes', ms: 180, result: '[]' },
-          { what: `Looked for things on ${app.name}’s screen`, now: `Looking for things on ${app.name}’s screen`, detail: '[class*="sidebar"], nav[aria-label="Servers"]', ms: 610, result: '2 matches\nnav[aria-label="Servers"]  72 × 812\n[class*="sidebar_a4d4d9"]  240 × 812' },
-          { what: 'Measured the server list', now: 'Measuring the server list', detail: 'const list = document.querySelector(\'nav[aria-label="Servers"]\');\nreturn list ? list.getBoundingClientRect().width : null;', ms: 2600, result: '72' },
+          { what: 'Checked your saved changes', now: 'Checking your saved changes', tool: 'list_mods', ms: 180, result: '[]' },
+          { what: `Looked for things on ${app.name}’s screen`, now: `Looking for things on ${app.name}’s screen`, tool: 'query_page', detail: '[class*="sidebar"], nav[aria-label="Servers"]', input: '{\n  "limit": 5\n}', ms: 610, result: '2 matches\nnav[aria-label="Servers"]  72 × 812\n[class*="sidebar_a4d4d9"]  240 × 812' },
+          { what: 'Measured the server list', now: 'Measuring the server list', tool: 'run_js', detail: 'const list = document.querySelector(\'nav[aria-label="Servers"]\');\nreturn list ? list.getBoundingClientRect().width : null;', ms: 2600, result: '72' },
           { note: 'say', what: 'The list is 72px wide. I’ll make it 56px and shrink the server icons to match.', gap: 1400 },
-          { what: `Tried a change in ${app.name}`, now: `Trying a change in ${app.name}`, detail: 'document.querySelector(\'nav[aria-label="Servers"]\').style.width = "56px";', ok: false, error: 'The app window was reloading. Try again in a moment.', ms: 90 },
-          { what: `Saved the change ${saved}`, now: `Saving the change ${saved}`, detail: 'nav[aria-label="Servers"] {\n  width: 56px !important;\n}\nnav[aria-label="Servers"] [class*="listItem"] {\n  transform: scale(.85);\n}', ms: 820, result: `Saved. It applies now and whenever ${app.name} opens.` },
-          { what: `Took a screenshot of ${app.name}`, now: `Taking a screenshot of ${app.name}`, ms: 1300 },
+          { what: `Tried a change in ${app.name}`, now: `Trying a change in ${app.name}`, tool: 'run_js', detail: 'document.querySelector(\'nav[aria-label="Servers"]\').style.width = "56px";', ok: false, error: 'The app window was reloading. Try again in a moment.', ms: 90 },
+          { what: `Saved the change ${saved}`, now: `Saving the change ${saved}`, tool: 'save_mod', input: `{\n  "name": ${JSON.stringify(text.slice(0, 48))}\n}`, shots: [this.shots.after], detail: 'nav[aria-label="Servers"] {\n  width: 56px !important;\n}\nnav[aria-label="Servers"] [class*="listItem"] {\n  transform: scale(.85);\n}', ms: 820, result: `Saved. It applies now and whenever ${app.name} opens.` },
+          { what: `Took a screenshot of ${app.name}`, now: `Taking a screenshot of ${app.name}`, tool: 'screenshot_app', ms: 1300, shots: [this.shots.after] },
+          { note: 'say', what: `Checked the whole window: the server list, the channel list, the header, the message box and the user bar. Nothing is left in the old look.`, gap: 800 },
         ];
-        const started = Date.now(), done = [], run = patch => ({ runs: [{ id: `run-${started}`, app: app.id, chat: chat.id, since: started, handoff, ...patch }] });
+        // Tokens so far, and their API price for a model with one (Claude Code reports its own).
+        let tokens = 0; const used = () => ({ tokens, ...(agent.name === 'claude' ? { usd: tokens * 11e-6 } : {}) });
+        const started = Date.now(), done = [], run = patch => ({ runs: [{ id: `run-${started}`, app: app.id, chat: chat.id, since: started, handoff, ...(tokens ? { usage: used() } : {}), ...patch }] });
         this.change(run({ text: `Starting ${agent.label}`, steps: [] }));
         let t = 900;
         for (const { now, gap, ...step } of script) {
           if (step.note) { this.later(t, () => { done.push({ ...step, ok: true, ms: 0, at: Date.now() }); this.change(run({ text: 'Waiting for the agent’s next step', steps: [...done] })); }); t += gap; continue; }
           let at;
-          this.later(t, () => { at = Date.now(); this.change(run({ text: 'Working', steps: [...done, { what: now, detail: step.detail, ok: null, ms: 0, at }] })); });
+          this.later(t, () => { at = Date.now(); this.change(run({ text: 'Working', steps: [...done, { what: now, tool: step.tool, detail: step.detail, input: step.input, ok: null, ms: 0, at }] })); });
+          this.later(t, () => { tokens += 4200 + done.length * 1900; });
           this.later(t + step.ms, () => { done.push({ ok: true, ...step, at }); this.change(run({ text: 'Waiting for the agent’s next step', steps: [...done] })); });
           t += step.ms + 1200;
         }
         this.later(t + 600, () => {
           this.change({ runs: [] });
+          const u = used(), mod = { id: `mod-${randomUUID()}`, name: text.length > 48 ? text.slice(0, 46) + '…' : text, description: 'Server list at 56px with smaller icons', enabled: true, updatedAt: Date.now() };
+          this.mods[app.id] = [...(this.mods[app.id] || []), mod];
+          this.spend = { today: { usd: this.spend.today.usd + (u.usd || 0), tokens: this.spend.today.tokens + u.tokens }, total: { usd: this.spend.total.usd + (u.usd || 0), tokens: this.spend.total.tokens + u.tokens } };
           this.push(app.id, chat.id,
-            { role: 'work', seconds: Math.round((Date.now() - started) / 1000), handoff, steps: done },
-            { role: 'bee', text: `Done. ${text.replace(/[.!]+$/, '')}: it’s live in ${app.name} now, and it stays when ${app.name} reopens.` },
-            { role: 'change', title: text.length > 48 ? text.slice(0, 46) + '…' : text, detail: '' });
-          this.setApp(app.id, { changes: app.changes + 1, state: 'ready', note: 'Connected' });
+            { role: 'work', seconds: Math.round((Date.now() - started) / 1000), handoff, steps: done, usage: u },
+            { role: 'bee', text: `Done. ${text.replace(/[.!]+$/, '')}: it’s live in ${app.name} now, and it stays when ${app.name} reopens. I checked the whole window afterwards.` },
+            { role: 'change', title: mod.name, detail: mod.description, mod: mod.id });
+          this.setApp(app.id, { changes: this.mods[app.id].length, state: 'ready', note: 'Connected' });
         });
         return { app: app.id, chat: chat.id };
       }
@@ -272,7 +341,16 @@ export class MockShell {
         setTimeout(() => { this.emit(d, { type: 'Closed', seconds: Math.round((Date.now() - d.started) / 1000) }); for (const w of d.listeners) w(null); }, 300);
         return;
       }
-      case 'agents': case 'refresh-apps': case 'open-extension-store': case 'open-link': case 'quit': return;
+      case 'toggle-mod': case 'delete-mod': {
+        const list = this.mods[body.app] || [], mod = list.find(m => m.id === body.id);
+        if (!mod) throw Object.assign(new Error('This change was already removed.'), { expected: true });
+        await new Promise(r => setTimeout(r, 250));
+        if (body.type === 'toggle-mod') this.mods[body.app] = list.map(m => m === mod ? { ...m, enabled: body.on === true } : m);
+        else { this.mods[body.app] = list.filter(m => m !== mod); this.edit(body.app, m => m.role === 'change' && m.mod === mod.id ? { ...m, undone: true } : null); }
+        this.setApp(body.app, { changes: this.mods[body.app].length });
+        return;
+      }
+      case 'agents': case 'refresh-apps': case 'open-extension-store': case 'open-link': case 'quit': case 'window': return;
       default: throw Object.assign(new Error('Unknown command.'), { expected: true });
     }
   }

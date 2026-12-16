@@ -20,6 +20,7 @@ import { BrowserBridge, BROWSER_TOOLS, CHROME_APP, BROWSER_INSTRUCTIONS, require
 import { MacBrowser, DIRECT_TOOLS, DIRECT_INSTRUCTIONS, isBrowserApp, isDirect, isExtension } from './mac-browser.mjs';
 import { IMAGE_BACKGROUND_TOOL } from './image-background.mjs';
 import { RunProgress } from './progress.mjs';
+import { saveMedia } from './media.mjs';
 import { defaultDataDir } from './paths.mjs';
 import { nativeRequestContext, assertOriginalWindowTool } from './native-policy.mjs';
 import { isGenericApp, GENERIC_CONTEXT } from './generic-apps.mjs';
@@ -161,11 +162,13 @@ async function scopedCall(target, name, input) {
   if (['save_mod', 'toggle_mod', 'delete_mod'].includes(name)) return mods.change(target.key, name, input);
   return nativeCall(target.key, name, input);
 }
-function publish(target, text, error = false, steps) {
+function publish(target, text, error = false, steps, usage) {
   // The extension files each reply under the chat it came from.
   if (isExtension(target)) relay.commands.push({ kind: 'reply', text, error, ...(target.memory ? { chat: target.memory.replace(/^chat:/, '') } : {}) });
-  emit('reply', { target: target.displayKey || target.key, text, error, ...(steps ? { steps } : {}) });
+  emit('reply', { target: target.displayKey || target.key, text, error, ...(steps ? { steps } : {}), ...(usage ? { usage } : {}) });
 }
+// Screenshots an agent takes while it works, kept for the window's trace (media.mjs).
+const keepShot = (data, mime) => saveMedia(path.join(dataDir, 'media'), data, mime);
 // The Linux/Windows window keeps several chats per app. It sends the chat's id and its last few
 // requests and answers, so each chat remembers only its own, also after a restart. A browser target
 // keeps its own key (its memory names an extension panel chat), so only the history goes with it.
@@ -182,7 +185,7 @@ async function ask(target, text, agentName, files = [], model, effort) {
   const agent = agentName ? agents.find(a => a.name === agentName && a.ready) : agents.find(a => a.name === state.agent && a.ready) || agents.find(a => a.ready);
   if (!agent) throw new Error('Sign in to Claude Code or Codex, then click Refresh agents in BeeDazzle.');
   const token = secret(), controller = new AbortController();
-  const current = { id: randomUUID(), token, target, controller, started: Date.now(), progress: new RunProgress({ target: target.displayKey || target.key, app: appName(target), page: target.kind === 'browser', notify: emitStatus }) }; jobs.add(current); emitStatus();
+  const current = { id: randomUUID(), token, target, controller, started: Date.now(), progress: new RunProgress({ target: target.displayKey || target.key, app: appName(target), page: target.kind === 'browser', notify: emitStatus, saveImage: keepShot }) }; jobs.add(current); emitStatus();
   try {
     current.progress.stage('Checking app access');
     current.nativeContext = await nativeRequestContext(target, app => engines.discover(app), async (app, runtime) => {
@@ -197,12 +200,13 @@ async function ask(target, text, agentName, files = [], model, effort) {
   if (controller.signal.aborted) { attachments.release(current.attachmentBatch); jobs.delete(current); emitStatus(); throw new Error('Request cancelled.'); }
   const memory = target.memory || target.key, history = target.history || conversations.get(memory) || [];
   const prompt = `Target: ${JSON.stringify({ ...target, memory: undefined, history: undefined })}\nRecent requests and replies: ${JSON.stringify(history)}\n${isDirect(target) ? DIRECT_INSTRUCTIONS : isExtension(target) ? BROWSER_INSTRUCTIONS : ''}\n${current.nativeContext ? JSON.stringify(current.nativeContext) : ''}\nUser request: ${text}\nAttached files: ${JSON.stringify(attachments.list(current.attachmentBatch))}`;
-  runAgent(agent, { url: `http://127.0.0.1:${PORT}/mcp`, token, prompt, jobsDir: path.join(dataDir, 'jobs'), signal: controller.signal, ...(validModel(model) ? { model } : {}), ...(validEffort(effort) ? { effort } : {}), onProgress: phase => { if (jobs.has(current)) current.progress.stage(phase); }, onNote: (kind, note) => { if (jobs.has(current)) current.progress.note(kind, note); } }).then(reply => {
-    conversations.set(memory, [...history, { request: text, reply }].slice(-4)); current.progress.finish(reply); publish(target, reply, false, current.progress.steps());
+  runAgent(agent, { url: `http://127.0.0.1:${PORT}/mcp`, token, prompt, jobsDir: path.join(dataDir, 'jobs'), signal: controller.signal, ...(validModel(model) ? { model } : {}), ...(validEffort(effort) ? { effort } : {}), images: attachments.images(current.attachmentBatch),
+    onProgress: phase => { if (jobs.has(current)) current.progress.stage(phase); }, onNote: (kind, note) => { if (jobs.has(current)) current.progress.note(kind, note); }, onUsage: u => { if (jobs.has(current)) current.progress.usage(u); } }).then(reply => {
+    conversations.set(memory, [...history, { request: text, reply }].slice(-4)); current.progress.finish(reply); publish(target, reply, false, current.progress.steps(), current.progress.spend);
   }, e => {
     // A request the user stopped (to send another, say) stays in the chat's memory as stopped.
     if (controller.signal.aborted) conversations.set(memory, [...history, { request: text, reply: '(Stopped by the user before it finished. Changes made until then stay.)' }].slice(-4));
-    publish(target, e.message, true, current.progress.steps());
+    publish(target, e.message, true, current.progress.steps(), current.progress.spend);
   }).finally(() => {
     attachments.release(current.attachmentBatch); jobs.delete(current); emitStatus();
     const held = heldNotes.get(target.key); heldNotes.delete(target.key);
@@ -221,7 +225,7 @@ const server = http.createServer(async (req, res) => {
   if (!validHost(req.headers.host) || !allowedOrigin(origin)) return json(res, 403, { error: 'Local companion access only.' });
   try {
     const url = new URL(req.url, `http://127.0.0.1:${PORT}`);
-    if (url.pathname === '/health' && req.method === 'GET') return json(res, 200, { name: 'BeeDazzle', version: '0.16.3' });
+    if (url.pathname === '/health' && req.method === 'GET') return json(res, 200, { name: 'BeeDazzle', version: '0.16.5' });
     if (url.pathname === '/agent/mcp') {
       const response = await connectedRequest({ method: req.method, host: req.headers.host, origin, authorization: req.headers.authorization, protocol: req.headers['mcp-protocol-version'], message: req.method === 'POST' ? await readJSON(req) : undefined }, connections, async (name, args, connection) => {
         const result = await connectedCall(name, args, connection);
@@ -375,6 +379,19 @@ lines.on('line', async line => {
     else if (m.type === 'disable-app') { if (runningOn(m.app)) throw new Error('Stop the request working on this app first.'); await installed.disable(m.app); }
     else if (m.type === 'refresh-apps') { await installed.refresh(); }
     else if (m.type === 'loaded') { assertDemoTarget(m.target); const r = await mods.reapply(m.target); if (r.isError) emit('error', { text: r.content }); }
+    // The window's switches for saved changes: on, off, or removed. An app that isn't open keeps the
+    // change as set and applies it when it opens.
+    else if (m.type === 'mod') {
+      assertTarget(m.target);
+      if (!['toggle_mod', 'delete_mod'].includes(m.name) || typeof m.id !== 'string') throw new Error('Unknown change.');
+      const key = modsTarget(m.target), app = key.replace(/:installed$/, '');
+      if (!mods.list(key).some(x => x.id === m.id)) throw new Error('This change was already removed.');
+      const live = installed.info[app]?.status === 'ready';
+      const result = await mods.change(key, m.name, m.name === 'toggle_mod' ? { id: m.id, enabled: !!m.enabled } : { id: m.id }, live ? undefined : async () => ({ content: 'Saved for the next start.' }));
+      if (result?.isError) throw new Error(result.content);
+      if (installed.info[app]) installed.status(app, installed.info[app].status, installed.info[app].message);
+      if (m.requestID) emit('request-result', { id: m.requestID });
+    }
     else if (m.type === 'undo') { assertTarget(m.target); if (installed.isNative(m.target)) await injection.serial(() => injection.undoMods(m.target)); else await mods.undo(modsTarget(m.target)); emit('reply', { target: m.target, text: 'Undid the last change.' }); }
     else if (m.type === 'preset') { assertDemoTarget(m.target); await mods.change(m.target, 'save_mod', preset(m.target, m.name)); emit('reply', { target: m.target, text: 'Applied. Use Undo to restore the previous interface.' }); }
     else if (m.type === 'reset') { assertTarget(m.target); if (installed.isNative(m.target)) await injection.clearMods(m.target); else await mods.reset(modsTarget(m.target)); emit('reply', { target: m.target, text: 'Restored the original interface. Undo can bring your changes back.' }); }

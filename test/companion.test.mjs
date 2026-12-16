@@ -239,7 +239,8 @@ process.stdin.on('end', () => { fs.appendFileSync(process.env.FAKE_AGENT_LOG, JS
   const launched = async (count) => {
     for (let i = 0; i < 200; i++) {
       const lines = (await fs.readFile(launches, 'utf8').catch(() => '')).trim().split('\n').filter(Boolean);
-      if (lines.length >= count) return JSON.parse(lines[count - 1]);
+      // The fake agent may still be appending this line: read again until it is whole.
+      if (lines.length >= count) { try { return JSON.parse(lines[count - 1]); } catch {} }
       await new Promise((r) => setTimeout(r, 25));
     }
     throw new Error('The agent was not launched. ' + errors.slice(-2000));

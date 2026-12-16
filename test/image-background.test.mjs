@@ -7,6 +7,7 @@ import { Attachments } from '../desktop/attachments.mjs';
 import { NativeMods, rpc } from '../desktop/core.mjs';
 import { IMAGE_MARKER, retainedImages } from '../desktop/image-background.mjs';
 import { RunProgress } from '../desktop/progress.mjs';
+import { saveMedia, readMedia, pruneMedia, MEDIA_NAME } from '../desktop/media.mjs';
 
 const data = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4f8viPwAH/gMRC61SqwAAAABJRU5ErkJggg==';
 const image = { name: 'background.png', mime: 'image/png', data };
@@ -100,7 +101,7 @@ test('a step says what the agent meant it for, guesses from its code without tha
   ]);
   // A folded step keeps every call's code, and nothing beyond the shape the windows read.
   assert.equal(steps[1].detail, 'return document.title\n\nreturn document.querySelectorAll("nav").length\n\nreturn 1');
-  assert.deepEqual(Object.keys(steps[1]).sort(), ['at', 'detail', 'id', 'ms', 'ok', 'result', 'what']);
+  assert.deepEqual(Object.keys(steps[1]).sort(), ['at', 'detail', 'id', 'ms', 'ok', 'result', 'tool', 'what']);
   const page = new RunProgress({ target: 'browser:1:https://example.com', page: true }), nameless = new RunProgress({ target: 'app:x' });
   await page.tool('act', ok, { steps: [{ action: 'click', selector: 'a' }, { action: 'type', text: 'hi' }, { action: 'click' }] });
   await page.tool('run_js', ok, { code: 'return 1' });
@@ -133,4 +134,43 @@ test('a running step says what it is doing now; notes sit between steps; the rep
   assert.deepEqual(progress.steps().slice(2).map(s => [s.note, s.what]), [['think', 'Planning\n\nThe sidebar is a nav.'], ['say', 'I made the text bigger.']]);
   progress.finish('I made the text bigger. It stays when Discord reopens.');
   assert.deepEqual(progress.steps().map(s => s.note || s.what), ['Looked inside Discord', 'Clicked and typed in Discord', 'think']);
+});
+
+test('the trace carries each tool, its arguments, the screenshots it took and the tokens so far', async () => {
+  const kept = [];
+  const progress = new RunProgress({ target: 'discord:installed', app: 'Discord', saveImage: async (data, mime) => { kept.push([data, mime]); return `00000000-0000-4000-8000-00000000000${kept.length}.png`; } });
+  const shot = async () => ({ content: [{ type: 'image', mimeType: 'image/png', data: 'iVBORw0KGgo=' }] });
+  await progress.tool('screenshot_app', shot, { app: 'discord' });
+  await progress.tool('save_mod', async () => ({ content: 'Saved.' }), { name: 'Narrow list', description: 'Icons at 36px', css: 'nav { width: 56px }', summary: 'Save it' });
+  await progress.tool('screenshot_app', shot, { app: 'discord' });
+  progress.usage({ tokens: 38400, usd: 0.42 });
+  const steps = progress.steps();
+  assert.deepEqual(steps.map(s => s.tool), ['screenshot_app', 'save_mod', 'screenshot_app']);
+  // Code, CSS and the summary are shown elsewhere: the arguments leave them out.
+  assert.deepEqual(JSON.parse(steps[1].input), { name: 'Narrow list', description: 'Icons at 36px' });
+  assert.deepEqual(kept.map(k => k[1]), ['image/png', 'image/png']);
+  assert.deepEqual(steps[0].shots, ['00000000-0000-4000-8000-000000000001.png']);
+  // The first look after a save is what the agent saw of it, so the save step shows it too.
+  assert.deepEqual(steps[1].shots, ['00000000-0000-4000-8000-000000000002.png']);
+  assert.deepEqual(progress.snapshot().usage, { tokens: 38400, usd: 0.42 });
+  progress.usage({ tokens: 51000 });
+  assert.deepEqual(progress.snapshot().usage, { tokens: 51000 });
+});
+
+test('screenshots are kept as files under random names, read back only by name, and pruned oldest first', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'beedazzle-media-'));
+  try {
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==', 'base64');
+    const name = await saveMedia(dir, png.toString('base64'), 'image/png');
+    assert.match(name, MEDIA_NAME);
+    assert.deepEqual(await readMedia(dir, name), { data: png, type: 'image/png' });
+    for (const bad of ['../chats.json', 'x.png', `${name}/..`, name.replace('.png', '.svg')]) await assert.rejects(readMedia(dir, bad), /Unknown picture/);
+    await assert.rejects(saveMedia(dir, png, 'image/svg+xml'), /Only PNG/);
+    const names = [name];
+    for (let i = 0; i < 4; i++) { await new Promise(r => setTimeout(r, 15)); names.push(await saveMedia(dir, png, 'image/png', { files: 100, bytes: 1e9 })); }
+    await pruneMedia(dir, { files: 3, bytes: 1e9 });
+    const left = (await fs.readdir(dir)).sort();
+    assert.deepEqual(left, names.slice(-3).sort());
+    await assert.rejects(readMedia(dir, names[0]), /no longer kept/);
+  } finally { await fs.rm(dir, { recursive: true, force: true }); }
 });

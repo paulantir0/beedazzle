@@ -10,9 +10,12 @@
 <script type="module" src="/app.js"></script>
 </head>
 <body>
+<div class="titlebar" aria-hidden="true"></div>
 <div id="app" class="frame" hidden>
   <aside class="side">
-    <div class="brand"><img src="/icon.png" alt="" width="22" height="22"><span>BeeDazzle</span><span id="brand-version" class="brand-version"></span></div>
+    <div class="brand-row">
+      <button id="home" class="brand" type="button" title="All your changes" aria-label="BeeDazzle: all your changes"><img src="/icon.png" alt="" width="24" height="24"><span class="brand-name">BeeDazzle</span><span id="brand-version" class="brand-version"></span></button>
+    </div>
     <label class="find">
       <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.75" cy="8.75" r="5.25"/><path d="m12.75 12.75 3.75 3.75"/></svg>
       <input id="find" type="search" placeholder="Find an app" aria-label="Find an app" autocomplete="off" spellcheck="false">
@@ -46,6 +49,16 @@
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 6 8 8M14 6l-8 8"/></svg>
       </button>
     </div>
+
+    <section id="home-view" class="chat home" aria-labelledby="home-title" hidden>
+      <header class="head">
+        <span id="home-icon" class="home-icon" aria-hidden="true"></span>
+        <h1 id="home-title">Your changes</h1>
+        <p id="home-note" class="head-note"></p>
+        <div id="home-actions" class="head-actions"></div>
+      </header>
+      <div id="home-body" class="home-body"></div>
+    </section>
 
     <section id="chat" class="chat" aria-labelledby="head-name">
       <header class="head">
@@ -98,6 +111,7 @@
             </button>
             <button id="send" class="send" type="submit" aria-label="Send">
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 15.5v-11M5 9.5l5-5 5 5"/></svg>
+              <span class="send-wait" aria-hidden="true"><i></i>Finishing…</span>
             </button>
           </div>
         </div>
@@ -155,6 +169,21 @@
     </section>
   </main>
 </div>
+<!-- After #app: Electron applies drag areas in page order, so these buttons must come after the header's drag area or clicks on them move the window. -->
+<div id="window-controls" class="window-controls" hidden>
+  <button id="win-min" type="button" aria-label="Minimise" title="Minimise"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 10h9"/></svg></button>
+  <button id="win-max" type="button" aria-label="Maximise" title="Maximise"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="5.5" y="5.5" width="9" height="9" rx="1.5"/></svg></button>
+  <button id="win-close" type="button" aria-label="Close" title="Close"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 6 8 8M14 6l-8 8"/></svg></button>
+</div>
+<dialog id="viewer" class="viewer" aria-label="Screenshot">
+  <div class="viewer-top"><span id="viewer-caption" class="viewer-caption"></span><span id="viewer-count" class="viewer-count"></span>
+    <button id="viewer-close" class="icon-button" type="button" aria-label="Close"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 6 8 8M14 6l-8 8"/></svg></button></div>
+  <div class="viewer-stage">
+    <button id="viewer-prev" class="viewer-nav" type="button" aria-label="Previous screenshot"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12 5-5 5 5 5"/></svg></button>
+    <img id="viewer-img" alt="">
+    <button id="viewer-next" class="viewer-nav" type="button" aria-label="Next screenshot"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg></button>
+  </div>
+</dialog>
 <main id="gate" class="gate" hidden><img src="/icon.png" alt="" width="56" height="56"><h1>BeeDazzle</h1><p id="gate-text">Connecting…</p></main>
 </body>
 </html>
