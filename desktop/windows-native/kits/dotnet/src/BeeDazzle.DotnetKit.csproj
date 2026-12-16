@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- BeeDazzle's .NET helper. netstandard2.0 and reflection only: the same file loads into
+       .NET Framework 4.7.1+ and .NET Core 3.1 / .NET 5+ apps, WPF or Windows Forms. Deterministic,
+       so a rebuild gives the bytes pinned in desktop/windows-native/kits/index.mjs. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <AssemblyName>BeeDazzle.DotnetKit</AssemblyName>
+    <RootNamespace>BeeDazzle.Kits.Dotnet</RootNamespace>
+    <LangVersion>8.0</LangVersion>
+    <Version>1.0.0</Version>
+    <Deterministic>true</Deterministic>
+    <!-- No git commit in the version, or every commit would change the bytes. -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <DebugType>none</DebugType>
+    <PathMap>$(MSBuildProjectDirectory)=/beedazzle/dotnet</PathMap>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <Nullable>disable</Nullable>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+</Project>
