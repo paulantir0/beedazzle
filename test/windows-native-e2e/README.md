@@ -93,6 +93,9 @@ merged, start it by hand with the others merged in (only in that run; nothing is
 gh workflow run windows-native.yml --ref windows-native-testrig -f merge="windows-native-engine windows-native-kits"
 ```
 
+`merge` takes branch names or full 40-character commit SHAs (to pin one commit; GitHub won't fetch an
+abbreviated one).
+
 On a real Windows 11 desktop with Defender on: `bash ops/windows-test-vm/run-e2e.sh --run <that run's id>`
 (ops/windows-test-vm/README.md). By hand on any Windows:
 
