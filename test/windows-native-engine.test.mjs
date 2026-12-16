@@ -145,6 +145,7 @@ test('refusals: parts of Windows, BeeDazzle, browsers, security software, anti-c
   assert.equal(antiCheatIn(['C:\\Games\\X\\EasyAntiCheat\\EasyAntiCheat_EOS_Setup.exe'])?.label, 'EasyAntiCheat');
   assert.equal(antiCheatIn(['Qt6Core.dll', 'beacon.dll', 'user32.dll']), null);
   assert.equal(antiCheatIn(['AntiCheat.dll'])?.label, 'anti-cheat');
+  assert.equal(antiCheatIn(['ExampleAntiCheat.exe', 'KERNEL32.dll', 'EasyAntiCheat_x64.dll'])?.label, 'EasyAntiCheat', 'the product, not the generic match');
   assert.equal(antiCheatIn(['anticheat', 'AntiCheat Tests', 'anti-cheat-notes.txt']), null, 'folders and other files that only say so');
   assert.match('EasyAntiCheat_EOS', new RegExp(ANTI_CHEAT_SERVICES));
   assert.doesNotMatch('EasyAntiCheatHelperX', new RegExp(ANTI_CHEAT_SERVICES));

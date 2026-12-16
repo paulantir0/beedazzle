@@ -71,8 +71,10 @@ export const ANTI_CHEAT = [
   ['anti-cheat', /anti-?cheat[^\\/]*\.(dll|sys|exe)$/i],
 ];
 export const ANTI_CHEAT_SERVICES = '^(EasyAntiCheat|EasyAntiCheat_EOS|EasyAntiCheatSys|BEService|BEDaisy|vgk|vgc|FACEIT|FACEITService|atvi-randgrid_sr|randgrid|npggsvc|xhunter1|PnkBstrA|PnkBstrB|PnkBstrK|mhyprot2|mhyprot3|EQU8_HELPER_\\w+|ACE-BASE|ACE-GAME|AntiCheatExpert Service)$';
+// A named product first, so the message names it; the generic pattern only when none matches.
 export function antiCheatIn(names = []) {
-  for (const raw of names) { const name = base(raw); for (const [label, re] of ANTI_CHEAT) if (re.test(name)) return { label, name }; }
+  const all = names.map(base);
+  for (const [label, re] of ANTI_CHEAT) { const name = all.find(n => re.test(n)); if (name) return { label, name }; }
   return null;
 }
 
