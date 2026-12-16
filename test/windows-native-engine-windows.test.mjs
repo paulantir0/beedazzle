@@ -88,7 +88,7 @@ test('probe.ps1 tells the same in full and in constrained language mode', { skip
   } finally { target.kill(); }
 });
 
-test('under constrained language mode: processes and paths come through intact, packaged apps are listed, the rest says why not', { skip, timeout: 300000 }, async () => {
+test('under constrained language mode: processes and paths come through intact, and what cannot work says why', { skip, timeout: 300000 }, async () => {
   // A program in a folder whose name is not ASCII: its path must survive without UTF-8 output.
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'Bëe Prüfung-'));
   const copy = path.join(dir, 'bee-node-copy.exe');
@@ -102,8 +102,8 @@ test('under constrained language mode: processes and paths come through intact, 
     }
     const probe = json(await ps(await script('windows-native/engine/probe.ps1'), { BEEDAZZLE_PID: String(target.pid) }, 60000, { constrained: true }));
     assert.equal(probe.target.path, copy);
-    const packaged = json(await ps(await script('host/windows-packaged.ps1'), { BEEDAZZLE_ICONS: '1' }, 240000, { constrained: true }));
-    assert.ok(Array.isArray(packaged));
+    // The Start menu's own lists need COM objects constrained language mode refuses: they say so.
+    await assert.rejects(ps(await script('host/windows-packaged.ps1'), { BEEDAZZLE_ICONS: '1' }, 240000, { constrained: true }), /constrained language mode\) does not let BeeDazzle list the Start menu's apps/);
     await assert.rejects(ps(await script('host/windows-apps.ps1'), { BEEDAZZLE_FOLDERS: path.join(process.env.ProgramData, 'Microsoft', 'Windows', 'Start Menu', 'Programs'), BEEDAZZLE_ICONS: '0' }, 120000, { constrained: true }),
       /constrained language mode\) does not let BeeDazzle read the Start menu's shortcuts/);
     await assert.rejects(ps(await script('windows-native/engine/capture.ps1'), { BEEDAZZLE_PID: String(target.pid) }, 60000, { constrained: true }), /Add-Type, which this computer's policy does not allow/);
@@ -157,7 +157,8 @@ test('packaged apps: listed, opened through their Start menu id, attached with F
         const meta = await adapter.metadata(app, { fresh: true });
         await fs.writeFile(path.join(OUT, `${app.slice(4)}-metadata.json`), JSON.stringify(meta, null, 2));
         assert.equal(meta.pid, pid); assert.equal(meta.runtime, 'native'); assert.equal(meta.native.refusal, undefined, JSON.stringify(meta.native));
-        assert.equal(meta.elevated, false);
+        // On the runner everything is elevated, a full-trust app too; an AppContainer runs at low integrity.
+        if (fixture.appContainer) assert.equal(meta.elevated, false);
         const state = { installed: { [app]: { enabled: true, native: true, name: fixture.name } } };
         const runtime = new RuntimeInjection({ state, persist: async () => {}, dataDir: work, native: new NativeInjection({ env }),
           host: async (name, input) => { if (name === 'engine-discover') return adapter.metadata(input.app, { fresh: input.fresh === true }); throw new Error(name); } });

@@ -7,7 +7,7 @@
 # Prints one JSON array of { AppId, Name, Family, Root, Executable, Version, Icon }: the app's id in
 # the Start menu (family!entry), its name, its package family, install folder, program file
 # (relative to the folder), package version and logo. Only reads; never starts an app.
-# Works in constrained language mode too (cmdlets and [xml] only), without logos there.
+# Get-StartApps itself needs COM that constrained language mode refuses: there it says so.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 # Without UTF-8 output (constrained language mode refuses it) the JSON goes out as ASCII, other
@@ -54,7 +54,9 @@ foreach ($package in @(Get-AppxPackage -PackageTypeFilter Main -ErrorAction Sile
   if ($package.InstallLocation -and -not $package.IsFramework) { $packages[[string]$package.PackageFamilyName] = $package }
 }
 $rows = @()
-foreach ($app in @(Get-StartApps)) {
+# Get-StartApps uses Shell.Application, which constrained language mode does not allow.
+try { $startApps = @(Get-StartApps) } catch { throw "This computer's PowerShell policy (constrained language mode) does not let BeeDazzle list the Start menu's apps." }
+foreach ($app in $startApps) {
   $id = [string]$app.AppID
   if ($id -notmatch '^([^!\\/]+)!([^!\\/]+)$') { continue }
   $family = $Matches[1]
