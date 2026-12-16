@@ -8,10 +8,15 @@ on:
   push:
     branches: ['windows-native*']
   workflow_dispatch:
+    inputs:
+      merge:
+        description: Branches to merge in before building the bundle, space-separated (e.g. windows-native-engine windows-native-kits), to test them together without pushing a merge
+        required: false
+        default: ''
 permissions:
   contents: read
 concurrency:
-  group: windows-native-${{ github.ref }}
+  group: windows-native-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 jobs:
   targets:
@@ -74,6 +79,20 @@ jobs:
         shell: pwsh
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Merge ${{ inputs.merge }}
+        if: inputs.merge != ''
+        env:
+          MERGE: ${{ inputs.merge }}
+        run: |
+          git config user.name 'BeeDazzle CI'; git config user.email 'ci@example.com'
+          foreach ($b in $env:MERGE -split '\s+' | Where-Object { $_ }) {
+            if ($b -notmatch '^[\w./-]+$') { throw "Not a branch name: $b" }
+            git fetch origin $b; if ($LASTEXITCODE) { throw "fetching $b failed" }
+            git merge --no-edit FETCH_HEAD; if ($LASTEXITCODE) { throw "merging $b failed" }
+          }
+          git log --oneline -8
       - uses: actions/setup-node@v4
         with:
           node-version: '24' # the Node inside Electron 45.6.1
