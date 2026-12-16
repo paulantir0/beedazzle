@@ -49,7 +49,7 @@ Chromium") and left running.
 | `app:beedazzle-fixture-qt` | BeeDazzle Fixture Qt | qt/ (Qt 6 Widgets) | `qt6` | qt |
 | `app:beedazzle-fixture-swing` | BeeDazzle Fixture Swing | swing/ (jpackage app image) | `java` | none |
 | `app:beedazzle-fixture-winui` | BeeDazzle Fixture WinUI | winui/ (WinUI 3, unpackaged, no XAML) | `xaml` | xaml |
-| `app:beedazzle-fixture-anticheat` | BeeDazzle Fixture AntiCheat | the Win32 fixture beside a stand-in `EasyAntiCheat_x64.dll` | | refused |
+| `app:beedazzle-fixture-anticheat` | BeeDazzle Fixture AntiCheat | the Win32 fixture beside a stand-in `EasyAntiCheat_x64.dll`, in `protected-game\` (no anti-cheat word in the folder name: the engine checks the folders above every program) | | refused |
 | `app:beedazzle-fixture-elevated` | BeeDazzle Fixture Elevated | the Win32 fixture, started as administrator | | refused |
 | `app:beedazzle-fixture-system` | (winlogon.exe) | a shortcut to `%SystemRoot%\System32\winlogon.exe` | | refused |
 

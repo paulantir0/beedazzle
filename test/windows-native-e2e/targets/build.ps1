@@ -44,9 +44,10 @@ if ($Only -contains 'win32') {
     # Static C runtime: nothing to install beside it.
     InDevShell $t.arch "cl /nologo /O2 /W4 /MT /DUNICODE /D_UNICODE `"$src\fixture.c`" /Fo`"$obj\\`" /Fe`"$d\$($t.exe)`" /link /SUBSYSTEM:WINDOWS"
   }
-  $d = Fresh 'anticheat'
+  # Not "anticheat": BeeDazzle looks for anti-cheat names in the folders above a program too.
+  $d = Fresh 'protected-game'
   Copy-Item (Join-Path $Out 'win32\BeeDazzleFixtureWin32.exe') (Join-Path $d 'BeeDazzleFixtureAntiCheat.exe')
-  $obj = Join-Path $work 'anticheat'; New-Item -ItemType Directory -Force $obj | Out-Null
+  $obj = Join-Path $work 'protected-game'; New-Item -ItemType Directory -Force $obj | Out-Null
   InDevShell 'x64' "cl /nologo /O2 /W4 /MT /LD `"$src\anticheat.c`" /Fo`"$obj\\`" /Fe`"$d\EasyAntiCheat_x64.dll`""
   Get-ChildItem $d -Include *.lib, *.exp -Recurse | Remove-Item
   $d = Fresh 'elevated'

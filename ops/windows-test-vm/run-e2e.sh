@@ -39,25 +39,12 @@ fi
 [[ -f "$bundle" ]] || die "no bundle at $bundle."
 [[ -d "$targets" ]] || die "no fixtures folder at $targets."
 
-bash "$HERE/start.sh"
-id="$(date +%Y%m%d-%H%M%S)"
-job="$SHARE/inbox/$id"
+job="$(mktemp -d)"
+trap 'rm -rf "$job"' EXIT
 mkdir -p "$job/e2e"
 cp "$bundle" "$job/bundle.zip"
 cp -r "$targets" "$job/targets"
 cp "$REPO"/test/windows-native-e2e/{e2e.test.mjs,lib.mjs,probe.cs} "$job/e2e/"
 sed "s/__ONLY__/$only/" "$HERE/guest/e2e-job.ps1" >"$job/job.ps1"
-touch "$job/ready"
-say "Job $id is in the VM's inbox; waiting for it (up to 60 min)..."
-
-out="$SHARE/outbox/$id"
-for _ in $(seq 1 720); do [[ -f "$out/exit.txt" ]] && break; vm_running || die "the VM stopped during the job."; sleep 5; done
-[[ -f "$out/exit.txt" ]] || die "the job did not finish within 60 minutes; it is still in the VM (C:\\BeeTest\\jobs\\$id)."
-code="$(tr -dc '0-9-' <"$out/exit.txt")"
-mkdir -p "$STATE/results"
-rm -rf "$STATE/results/$id"; mv "$out" "$STATE/results/$id"
-tail -n 60 "$STATE/results/$id/output.log" >&2 || true
-say ""
-say "Job $id exited with $code. Results: $STATE/results/$id"
-(( keep )) || bash "$HERE/stop.sh"
-exit "${code:-1}"
+args=(); (( keep )) && args+=(--keep-running)
+bash "$HERE/run-job.sh" "$job" "${args[@]}"

@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- Unpackaged and self-contained (Windows App SDK and .NET inside the folder), so it runs on a
-       clean Windows with nothing installed. Built in code, no XAML files. -->
+       clean Windows with nothing installed. Built in code; App.xaml only brings the controls' resources. -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
@@ -10,7 +10,6 @@
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <SelfContained>true</SelfContained>
     <EnableMsixTooling>true</EnableMsixTooling>
-    <DisableXamlGeneratedMain>true</DisableXamlGeneratedMain>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <Platforms>x64</Platforms>
     <AssemblyName>BeeDazzleFixtureWinUI</AssemblyName>

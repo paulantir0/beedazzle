@@ -40,9 +40,11 @@ export const FIXTURES = [
   { kind: 'swing', title: 'BeeDazzle Fixture Swing', exe: 'swing/BeeDazzleFixtureSwing/BeeDazzleFixtureSwing.exe', framework: 'java', arch: 'x64', kit: null, uia: false },
   { kind: 'winui', title: 'BeeDazzle Fixture WinUI', exe: 'winui/BeeDazzleFixtureWinUI.exe', framework: 'xaml', arch: 'x64', kit: 'xaml', uia: true },
 ];
-// Apps BeeDazzle must refuse, and the words the refusal must contain.
+// Apps BeeDazzle must refuse, and the words the refusal must contain. The AntiCheat fixture's folder
+// has a neutral name: the engine also looks for anti-cheat names in the folders above a program, so a
+// sibling folder called "anticheat" would make it refuse every other fixture too.
 export const REFUSALS = [
-  { kind: 'anticheat', title: 'BeeDazzle Fixture AntiCheat', exe: 'anticheat/BeeDazzleFixtureAntiCheat.exe', words: /anti-cheat/i },
+  { kind: 'anticheat', title: 'BeeDazzle Fixture AntiCheat', exe: 'protected-game/BeeDazzleFixtureAntiCheat.exe', words: /anti-cheat/i },
   { kind: 'elevated', title: 'BeeDazzle Fixture Elevated', exe: 'elevated/BeeDazzleFixtureElevated.exe', words: /administrator/i, elevated: true },
   { kind: 'system', title: 'BeeDazzle Fixture System', system: 'winlogon.exe', words: /part of Windows/i },
 ];

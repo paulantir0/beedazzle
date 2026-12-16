@@ -1,24 +1,15 @@
 // BeeDazzle Fixture WinUI (WinUI 3, Windows App SDK): the same window as the Win32 fixture
-// (../../README.md), built in code. x:Name equivalents are Name and the automation id; the swatch
-// is a Grid with no Background under the root, so it shows the window's.
-using System;
-using System.Threading;
-using Microsoft.UI.Dispatching;
+// (../../README.md), built in code (App.xaml only carries the controls' resources). Name is the
+// automation id; the swatch is a Grid with no Background under the root, so it shows the window's.
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Markup;
-using Microsoft.UI.Xaml.XamlTypeInfo;
 
 namespace BeeDazzleFixture
 {
-    // With no App.xaml there is no generated type information, so the controls' own provider answers.
-    public class App : Application, IXamlMetadataProvider
+    public partial class App : Application
     {
-        readonly XamlControlsXamlMetaDataProvider provider = new XamlControlsXamlMetaDataProvider();
-        public IXamlType GetXamlType(Type type) => provider.GetXamlType(type);
-        public IXamlType GetXamlType(string fullName) => provider.GetXamlType(fullName);
-        public XmlnsDefinition[] GetXmlnsDefinitions() => provider.GetXmlnsDefinitions();
+        public App() { InitializeComponent(); }
 
         static T Place<T>(Canvas canvas, T element, string name, double x, double y, double width, double height) where T : FrameworkElement
         {
@@ -34,7 +25,6 @@ namespace BeeDazzleFixture
 
         protected override void OnLaunched(LaunchActivatedEventArgs args)
         {
-            Resources.MergedDictionaries.Add(new XamlControlsResources());
             var canvas = new Canvas { Width = 480, Height = 360 };
             var label = Place(canvas, new TextBlock { Text = "Fixture label" }, "fixtureLabel", 16, 16, 300, 20);
             var button = Place(canvas, new Button { Content = "Fixture button" }, "fixtureButton", 16, 44, 140, 32);
@@ -47,20 +37,6 @@ namespace BeeDazzleFixture
             var window = new Window { Title = "BeeDazzle Fixture WinUI", Content = canvas };
             window.AppWindow.ResizeClient(new Windows.Graphics.SizeInt32(480, 360));
             window.Activate();
-        }
-    }
-
-    public static class Program
-    {
-        [STAThread]
-        public static void Main()
-        {
-            WinRT.ComWrappersSupport.InitializeComWrappers();
-            Application.Start(p =>
-            {
-                SynchronizationContext.SetSynchronizationContext(new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread()));
-                new App();
-            });
         }
     }
 }
