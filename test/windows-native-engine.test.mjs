@@ -144,6 +144,8 @@ test('refusals: parts of Windows, BeeDazzle, browsers, security software, anti-c
   is(decide({ target: { session: 0 } }), 'service', /background service/);
   assert.equal(antiCheatIn(['C:\\Games\\X\\EasyAntiCheat\\EasyAntiCheat_EOS_Setup.exe'])?.label, 'EasyAntiCheat');
   assert.equal(antiCheatIn(['Qt6Core.dll', 'beacon.dll', 'user32.dll']), null);
+  assert.equal(antiCheatIn(['AntiCheat.dll'])?.label, 'anti-cheat');
+  assert.equal(antiCheatIn(['anticheat', 'AntiCheat Tests', 'anti-cheat-notes.txt']), null, 'folders and other files that only say so');
   assert.match('EasyAntiCheat_EOS', new RegExp(ANTI_CHEAT_SERVICES));
   assert.doesNotMatch('EasyAntiCheatHelperX', new RegExp(ANTI_CHEAT_SERVICES));
 });
@@ -218,12 +220,19 @@ test('inspect.mjs: framework from the program, its folder and the running module
 test('inspect.mjs: anti-cheat beside or above the game, elevated targets and unconfirmed processes are refused', async () => {
   const game = 'C:\\Games\\Example Game\\Game\\Binaries\\Win64\\Example-Win64-Shipping.exe';
   const exe = 'C:\\Program Files\\Example Tool\\tool.exe';
-  const fs = fakeFs({ [game]: makePe({ imports: ['d3d12.dll'] }), 'C:\\Games\\Example Game\\EasyAntiCheat\\Settings.json': '{}', [exe]: makePe({ imports: ['user32.dll'] }), [BINDING]: 'MZ' });
+  // The test rig's layout: each fixture in its own folder, one of them called anticheat.
+  const fixture = 'C:\\Fixtures\\win32\\fixture.exe';
+  const fs = fakeFs({ [game]: makePe({ imports: ['d3d12.dll'] }), 'C:\\Games\\Example Game\\EasyAntiCheat\\Settings.json': '{}', [exe]: makePe({ imports: ['user32.dll'] }), [BINDING]: 'MZ',
+    [fixture]: makePe({ imports: ['user32.dll'] }), 'C:\\Fixtures\\anticheat\\fixture.exe': 'MZ', 'C:\\Fixtures\\anticheat\\EasyAntiCheat_x64.dll': 'MZ' });
   let target = { ...TARGET };
   const ps = async () => JSON.stringify({ self: SELF, target, services: [] });
   const inspector = createInspector({ fs, ps, readScript: () => probeScript, fridaDir: FRIDA, kits: async () => null });
   const cheat = await inspector.describe({ name: 'Example Game', exe: game, pid: 0, startedAt: 0 });
   assert.equal(cheat.framework, 'game'); assert.equal(cheat.native.refusal.code, 'anti_cheat');
+  const beside = await inspector.describe({ name: 'Fixture', exe: fixture, pid: 0, startedAt: 0 });
+  assert.equal(beside.native.refusal, undefined, 'a sibling folder named anticheat is not anti-cheat');
+  const protectedOne = await inspector.describe({ name: 'Fixture AntiCheat', exe: 'C:\\Fixtures\\anticheat\\fixture.exe', pid: 0, startedAt: 0 });
+  assert.match(protectedOne.native.refusal.message, /anti-cheat \(EasyAntiCheat\)/);
   target = { ...TARGET, pid: 5, integrity: 0x3000, elevated: true, path: exe };
   const elevated = await inspector.describe({ name: 'Example Tool', exe, pid: 5, startedAt: 1, unverified: true });
   assert.equal(elevated.native.refusal.code, 'elevated'); assert.equal(elevated.elevated, true); assert.match(elevated.native.refusal.message, /administrator/);

@@ -67,7 +67,8 @@ export const ANTI_CHEAT = [
   ['EQU8', /equ8/i],
   ['Anti-Cheat Expert', /^ace-(base|game|core)|anticheatexpert/i],
   ['Hyperion', /^robloxplayerbeta\.exe$/i],
-  ['anti-cheat', /anti-?cheat/i],
+  // Any other anti-cheat module or driver; only files, so a folder that merely says so does not count.
+  ['anti-cheat', /anti-?cheat[^\\/]*\.(dll|sys|exe)$/i],
 ];
 export const ANTI_CHEAT_SERVICES = '^(EasyAntiCheat|EasyAntiCheat_EOS|EasyAntiCheatSys|BEService|BEDaisy|vgk|vgc|FACEIT|FACEITService|atvi-randgrid_sr|randgrid|npggsvc|xhunter1|PnkBstrA|PnkBstrB|PnkBstrK|mhyprot2|mhyprot3|EQU8_HELPER_\\w+|ACE-BASE|ACE-GAME|AntiCheatExpert Service)$';
 export function antiCheatIn(names = []) {
