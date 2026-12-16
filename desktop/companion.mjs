@@ -94,8 +94,11 @@ const direct = new MacBrowser(input => requestHost('host', { name: 'browser-tab'
 const resolveBrowser = (app, pid) => pid === undefined ? browser.resolve(app) : direct.resolve(app, pid);
 const pageCall = (target, name, input) => (isDirect(target) ? direct : browser).invoke(target, name, input);
 // Runtime injection also watches Windows apps with no web frontend (installed.mjs's `native`):
-// it attaches when they start and says in their chat when it had to turn a change off.
-const injection = new RuntimeInjection({ state, persist, dataDir, host: (name, input) => requestHost('host', { name, input }), notify: (app, text) => emit('reply', { target: app, text, error: true }) });
+// it attaches when they start and says in their chat when it had to turn a change off. The shell
+// reads a reply as the answer to a running request, so a note waits until that request ends.
+const heldNotes = new Map();
+const note = (app, text) => runningOn(app) ? heldNotes.set(app, [...(heldNotes.get(app) || []), text]) : emit('reply', { target: app, text, error: true });
+const injection = new RuntimeInjection({ state, persist, dataDir, host: (name, input) => requestHost('host', { name, input }), notify: note });
 const installed = new InstalledApps({ state, persist, runtime: await fs.readFile(path.join(root, 'runtime.js'), 'utf8'), patches: target => mods.list(target), emit,
   reapply: (target, endpoint) => mods.reapply(target, (_target, _name, args) => endpoint.sync(args.mods)),
   host: (name, input) => requestHost('host', { name, input }), native: injection });
@@ -190,7 +193,11 @@ async function ask(target, text, agentName, files = [], model, effort) {
     // A request the user stopped (to send another, say) stays in the chat's memory as stopped.
     if (controller.signal.aborted) conversations.set(memory, [...history, { request: text, reply: '(Stopped by the user before it finished. Changes made until then stay.)' }].slice(-4));
     publish(target, e.message, true, current.progress.steps());
-  }).finally(() => { attachments.release(current.attachmentBatch); jobs.delete(current); emitStatus(); });
+  }).finally(() => {
+    attachments.release(current.attachmentBatch); jobs.delete(current); emitStatus();
+    const held = heldNotes.get(target.key); heldNotes.delete(target.key);
+    for (const text of held || []) note(target.key, text);
+  });
 }
 
 async function readJSON(req, limit = 2_000_000) {
