@@ -204,6 +204,35 @@ test('the fixtures are in the app list', { skip }, async () => {
   record('beedazzle', 'lists the fixtures', 'pass', wanted.map((f) => `${f.app}: ${listed.find((a) => a.id === f.app)?.group}`).join(', '));
 });
 
+// Before any engine: every fixture runs at medium integrity, and probe.exe can see it (screenshot,
+// swatch colour, UI Automation, a button press), so a later failure is BeeDazzle's, not the rig's.
+test('the fixtures run and the test can see them', { skip }, async (t) => {
+  for (const f of [...FIXTURES, ...REFUSALS.filter((r) => !r.system)]) {
+    await t.test(f.title, async (st) => {
+      if (!f.wanted || !f.built) { st.skip(!f.wanted ? 'not selected' : `not built: ${f.exe}`); return; }
+      if (f.elevated && !medium) { st.skip('not elevated'); return; }
+      try {
+        if (f.startError) throw new Error(f.startError);
+        const token = await probe('elevation', f.pid);
+        assert.equal(token.integrity, f.elevated ? 'High' : 'Medium');
+        const c = await shot(f, '0-start');
+        assert(!c.error, c.error);
+        assert.equal(c.title, f.title);
+        f.swatch = c.swatch;
+        let detail = `${token.integrity}, swatch ${c.swatch} (${c.method})`;
+        if (f.uia && !f.elevated) {
+          const tree = await probe('uia', f.pid);
+          assert(tree.some((e) => e.name === 'Fixture label'), `UI Automation does not see Fixture label: ${JSON.stringify(tree.map((e) => e.name)).slice(0, 800)}`);
+          await probe('invoke', f.pid, 'Fixture button');
+          await until(async () => (await probe('uia', f.pid)).some((e) => e.name === 'Pressed 1'), 10000, 'The label does not say Pressed 1 after a press');
+          detail += ', UI Automation sees and presses its controls';
+        }
+        record(f.kind, 'runs and can be checked', 'pass', detail);
+      } catch (e) { record(f.kind, 'runs and can be checked', 'fail', e.message); throw e; }
+    });
+  }
+});
+
 // Skips decided once setup has looked at the build (test options are read before it runs).
 function skipped(t, kind, reason) {
   if (!reason) return false;
@@ -290,12 +319,15 @@ for (const f of FIXTURES) {
       return `${before} → ${styled.swatch} → back`;
     });
     await kitStep(`${kit || 'kit'}: press the button`, async () => {
+      const label = async () => (await probe('uia', f.pid)).map((e) => e.name).find((n) => /^(Fixture label|Pressed \d+)$/.test(n || ''));
+      const before = f.uia ? await label() : null;
       await mcp.ok('run_native_code', { app: f.app, code: `${findNode("n.name === 'fixtureButton' || n.text === 'Fixture button'")}
         const button = find(ctx.kit.${kit}.tree({ depth: 8, limit: 500 }));
         if (!button) throw new Error('No Fixture button in the tree.');
         return ctx.kit.${kit}.act(button.id, 'invoke');` });
-      if (f.uia) await until(async () => (await probe('uia', f.pid)).some((e) => e.name === 'Pressed 1' || e.value === 'Pressed 1'), 10000, 'The label does not say Pressed 1');
-      return 'Pressed 1';
+      if (!f.uia) return 'invoked (no UI Automation to check it)';
+      const after = await until(async () => { const now = await label(); return now !== before && /^Pressed \d+$/.test(now || '') && now; }, 10000, `The label still says ${before}`);
+      return `${before} → ${after}`;
     });
 
     if (f.kind !== 'win32') return;
