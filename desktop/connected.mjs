@@ -53,7 +53,7 @@ export function pinnedMacTools(runtime) {
 }
 // A Windows app:<slug> with no web frontend gets the native engine's tools only, so a request
 // never wanders into DOM tools that cannot reach it.
-const NATIVE_TOOL_NAMES = new Set(['discover_app', 'focus_app', 'runtime_status', 'attach_runtime', 'list_runtime_modules', 'inspect_runtime_module', 'run_native_code', 'save_runtime_mod', 'remove_runtime_mod', 'undo_runtime_mod', 'detach_runtime', ...UIA_TOOLS.map(t => t.name), ...ATTACHMENT_TOOLS.map(t => t.name)]);
+const NATIVE_TOOL_NAMES = new Set(['discover_app', 'focus_app', 'screenshot_app', 'list_windows', 'runtime_status', 'attach_runtime', 'list_runtime_modules', 'inspect_runtime_module', 'run_native_code', 'save_runtime_mod', 'remove_runtime_mod', 'undo_runtime_mod', 'detach_runtime', ...UIA_TOOLS.map(t => t.name), ...ATTACHMENT_TOOLS.map(t => t.name)]);
 export function pinnedGenericTools(runtime) {
   return runtime === 'native' ? PINNED_TOOLS.filter(t => NATIVE_TOOL_NAMES.has(t.name)) : PINNED_TOOLS;
 }

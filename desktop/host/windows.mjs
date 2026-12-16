@@ -548,6 +548,20 @@ export function createAdapter(options = {}) {
       catch { throw new Error(`${install.name} could not start. Open it from the Start menu.`); }
     },
 
+    // An engine-less app's own windows: their list, or one as a PNG (the native engine's
+    // screenshot_app). Only for the process this adapter identifies as the app, which the caller
+    // names as `pid` so a restart in between is noticed.
+    async capture(app, { pid = 0, window = '', list = false } = {}) {
+      spec(app);
+      const install = await locate(app);
+      if (!install) throw new Error('Install the app first.');
+      if (install.engine || !isAppId(app)) throw new Error('This app has a web frontend: its screenshots come from there.');
+      const main = await running(app, install).catch(() => null);
+      if (!main || main.unverified) throw new Error(`Open ${install.name} first.`);
+      if (main.ProcessId !== pid) throw new Error(`${install.name} restarted. Try again.`);
+      return inspector.capture(pid, { window, list });
+    },
+
     // `fresh`: the native engine is about to attach, so a running process is looked at again.
     async metadata(app, { fresh = false } = {}) {
       spec(app);
