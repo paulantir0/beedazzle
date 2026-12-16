@@ -2,9 +2,18 @@
 // about the one you pick on the right. Everything shown comes from the shell's state stream; app
 // names, replies and change titles come from apps and agents, so they are only ever set as text.
 const $ = id => document.getElementById(id);
+// The app window draws its own top bar (window.mjs opens it with ?frame=linux or windows); a browser tab
+// never does. Read before connect() drops the query, and kept for reloads.
+const frame = (f => /^(linux|windows)$/.test(f || '') ? f : '')(new URLSearchParams(location.search).get('frame') || sessionStorage.getItem('bd-frame'));
+if (frame) { sessionStorage.setItem('bd-frame', frame); document.documentElement.classList.add('framed', `frame-${frame}`); }
 let session = sessionStorage.getItem('bd-session');
 let state = null;
-let view = localStorage.getItem('bd-view') === 'settings' ? 'settings' : 'chat';
+// The window opens on the home page (every change, with its switch); a reload keeps the page you were on.
+// homeApp: one app's changes (its Changes row in the sidebar) instead of every app's.
+let view = ['chat', 'settings', 'home'].includes(sessionStorage.getItem('bd-view')) ? sessionStorage.getItem('bd-view') : 'home';
+let homeApp = sessionStorage.getItem('bd-home-app') || '';
+const setView = (v, app = '') => { view = v; homeApp = v === 'home' ? app : ''; sessionStorage.setItem('bd-view', v); sessionStorage.setItem('bd-home-app', homeApp); };
+const showSection = name => { $('chat').hidden = name !== 'chat'; $('settings').hidden = name !== 'settings'; $('home-view').hidden = name !== 'home'; };
 let current = localStorage.getItem('bd-app') || '';
 let pendingCopy = false;
 let otherOpen = false;
@@ -129,6 +138,10 @@ const ICONS = {
   off: '<circle cx="10" cy="10" r="6.5"/><path d="m5.4 5.4 9.2 9.2"/>',
   compose: '<path d="M9.25 4H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-3.25"/><path d="m8.5 11.5.5-2.5 6-6a1.4 1.4 0 0 1 2 2l-6 6Z"/>',
   trash: '<path d="M4 6h12M8.5 6V4.5h3V6M5.5 6l.75 9.5a1.5 1.5 0 0 0 1.5 1.5h4.5a1.5 1.5 0 0 0 1.5-1.5L14.5 6"/>',
+  toggles: '<rect x="3" y="4.5" width="14" height="5" rx="2.5"/><circle cx="14.5" cy="7" r="1.2"/><rect x="3" y="10.5" width="14" height="5" rx="2.5"/><circle cx="5.5" cy="13" r="1.2"/>',
+  copy: '<rect x="7" y="7" width="9.5" height="9.5" rx="2"/><path d="M13 7V5a1.5 1.5 0 0 0-1.5-1.5h-6A1.5 1.5 0 0 0 4 5v6a1.5 1.5 0 0 0 1.5 1.5H7"/>',
+  expand: '<path d="m6 7 4-3.5L14 7M6 13l4 3.5 4-3.5"/>',
+  collapse: '<path d="m6 3.5 4 3.5 4-3.5M6 16.5l4-3.5 4 3.5"/>',
 };
 // How long ago a chat last changed, as the sidebar shows it.
 function ago(t) {
@@ -201,9 +214,9 @@ function render(next) {
   $('restart').hidden = state.companion !== 'stopped';
   $('pairing').hidden = !state.pairing;
   if (state.pairing) $('pair-code').textContent = state.pairing.code;
-  $('brand-version').textContent = state.version || '';
+  $('brand-version').textContent = state.version ? `v${state.version}` : '';
   renderSide();
-  if (view === 'settings') renderSettings(); else renderChat(first);
+  if (view === 'settings') renderSettings(); else if (view === 'home') renderHome(); else renderChat(first);
   renderDictateCard();
   syncViewed();
 }
@@ -227,29 +240,32 @@ function syncViewed() {
 let sideKey = '';
 function renderSide() {
   const q = $('find').value.trim().toLowerCase();
-  const key = JSON.stringify([q, current, view, otherOpen, state.browserConnected, state.apps.map(a => [a.id, a.name, a.state, a.changes, a.icon ? 1 : 0, a.group]), runs().map(r => [r.id, r.app, r.site, r.chat]),
+  const key = JSON.stringify([q, current, view, homeApp, otherOpen, state.browserConnected, Object.entries(state.mods || {}).map(([k, v]) => [k, v.length, v.filter(m => m.enabled).length]), state.apps.map(a => [a.id, a.name, a.state, a.changes, a.icon ? 1 : 0, a.group]), runs().map(r => [r.id, r.app, r.site, r.chat]),
     state.chats, Object.keys(state.chats || {}).map(chatOf), [...opened], [...showAll], Math.floor(Date.now() / 60000)]);
   $('settings-dot').hidden = state.browserConnected && state.agents.some(a => a.ready);
   $('another').setAttribute('aria-current', String(view === 'chat' && current === ANOTHER));
   $('open-settings').setAttribute('aria-current', String(view === 'settings'));
+  $('home').setAttribute('aria-current', String(view === 'home' && !homeApp));
   if (key === sideKey || folding > Date.now()) return;
   const focused = document.activeElement?.closest?.('#apps .row')?.dataset.key;
   sideKey = key;
   const match = a => !q || a.name.toLowerCase().includes(q);
-  // An app, and when it is open its chats hanging off a guide line under its icon: New chat, the
-  // newest five (or all), then Show more. The app you're in stays honey; its open chat is marked on the line.
+  // An app, and when it is open its chats hanging off a guide line under its icon: New chat, its saved
+  // Changes, the newest five chats (or all), then Show more. The app you're in stays honey; its open chat
+  // is marked on the line.
   const row = a => {
-    const list = a.group === 'other' ? [] : chatsOf(a.id), here = view === 'chat' && current === a.id;
-    const open = list.length > 0 && opened.has(a.id), chat = here ? chatOf(a.id) : null;
+    const list = a.group === 'other' ? [] : chatsOf(a.id), mods = state.mods?.[a.id] || [], has = list.length > 0 || mods.length > 0;
+    const inChat = view === 'chat' && current === a.id, here = inChat || (view === 'home' && homeApp === a.id);
+    const open = has && opened.has(a.id), chat = inChat ? chatOf(a.id) : null;
     const shown = !open ? [] : showAll.has(a.id) ? list : list.filter((c, i) => i < 5 || c.id === chat);
     const turned = toggled === a.id;
     const main = el('button', {
-      class: 'row' + (a.group === 'other' ? ' unsupported' : '') + (list.length ? ' folds' : ''), type: 'button', 'data-id': a.id, 'data-key': a.id,
-      'aria-current': String(here), 'aria-expanded': list.length ? String(open) : null,
+      class: 'row' + (a.group === 'other' ? ' unsupported' : '') + (has ? ' folds' : ''), type: 'button', 'data-id': a.id, 'data-key': a.id,
+      'aria-current': String(here), 'aria-expanded': has ? String(open) : null,
       title: a.group === 'other' ? `${a.name} can’t be changed yet` : a.note || '',
-      onclick: () => here && list.length ? toggleChats(a.id) : pick(a.id),
+      onclick: () => inChat && has ? toggleChats(a.id) : pick(a.id),
     }, appIcon(a), el('span', { class: 'name', text: a.name }), runFor(a.id) ? el('span', { class: 'spin', 'aria-label': 'Working' }) : a.changes ? el('span', { class: 'count', text: String(a.changes), 'aria-label': `${a.changes} saved changes` }) : null);
-    if (!list.length) return [main];
+    if (!has) return [main];
     const fold = el('button', { class: 'line-action fold-toggle' + (turned && open ? ' turn' : ''), type: 'button', tabindex: '-1', 'aria-label': `${open ? 'Hide' : 'Show'} ${a.name} chats`, title: open ? 'Hide chats' : 'Show chats', onclick: () => toggleChats(a.id) }, svg(ICONS.chevron));
     const line = el('div', { class: 'line' }, main, fold);
     if (!open) return [line];
@@ -263,6 +279,8 @@ function renderSide() {
     const more = list.length - shown.length;
     return [line, el('div', { class: 'convos' + (turned ? ' opening' : ''), 'data-app': a.id, role: 'group', 'aria-label': `${a.name} chats` }, el('div', {},
       el('button', { class: 'row convo new', type: 'button', 'data-id': a.id, 'data-key': `${a.id}|new`, onclick: () => startChat(a.id) }, svg(ICONS.plus, 'node'), el('span', { class: 'name', text: 'New chat' })),
+      mods.length ? el('button', { class: 'row convo new changes', type: 'button', 'data-id': a.id, 'data-key': `${a.id}|changes`, 'aria-current': String(view === 'home' && homeApp === a.id), title: `${a.name}’s saved changes`, onclick: () => openHome(a.id) },
+        svg(ICONS.toggles, 'node'), el('span', { class: 'name', text: 'Changes' }), el('span', { class: 'ago', text: onOf(mods) === mods.length ? String(mods.length) : `${onOf(mods)} of ${mods.length} on` })) : null,
       ...shown.map(chatRow),
       more > 0 || showAll.has(a.id) && list.length > 5 ? el('button', { class: 'row convo more', type: 'button', 'data-id': a.id, 'data-key': `${a.id}|more`, onclick: () => { showAll.has(a.id) ? showAll.delete(a.id) : showAll.add(a.id); renderSide(); } },
         el('span', { class: 'name', text: more > 0 ? `Show ${more} more` : 'Show fewer' })) : null))];
@@ -335,9 +353,9 @@ function pick(id, chat) {
   closeMenus();
   if (chat) { picks[id] = chat; savePicks(); }
   if ((chatsOf(id).length || chat) && !opened.has(id)) { opened.add(id); saveOpened(); toggled = id; }
-  current = id; view = 'chat';
-  localStorage.setItem('bd-app', id); localStorage.setItem('bd-view', view);
-  $('chat').hidden = false; $('settings').hidden = true;
+  current = id; setView('chat');
+  localStorage.setItem('bd-app', id);
+  showSection('chat');
   threadKey = '';
   render(state);
   $('prompt').value = draft(id).text; grow(); renderFiles(); syncSend();
@@ -347,12 +365,15 @@ function saveDraft() { if (current) draft(current).text = $('prompt').value; }
 
 // The app the conversation is about.
 function renderChat(first) {
-  $('chat').hidden = false; $('settings').hidden = true;
+  showSection('chat');
   const another = current === ANOTHER, app = another ? null : appById(current);
   const name = another ? 'Another app' : app.name;
   $('head-icon').replaceWith(Object.assign(appIcon(app, 'large'), { id: 'head-icon' }));
   $('head-name').textContent = name;
-  $('head-note').textContent = another ? 'Name an app and say what should change' : headNote(app);
+  // What this chat's requests would have cost at API prices, after the app's state.
+  const spent = chatSpend(state.messages?.[chatOf(current)] || []);
+  $('head-note').textContent = [another ? 'Name an app and say what should change' : headNote(app), spent.tokens ? `${costShort(spent)} in this chat` : ''].filter(Boolean).join(' · ');
+  $('head-note').title = spent.tokens ? `This chat’s requests would have cost ${costText(spent)}. You pay through your subscription.` : '';
   renderHeadActions(app);
   renderThread(app, another);
   renderComposer(app, another);
@@ -414,6 +435,87 @@ const seen = new Set();
 const openTraces = new Set(), closedTraces = new Set(), openSteps = new Set();
 const fmtSpan = ms => ms < 100 ? '' : ms < 10000 ? `${(ms / 1000).toFixed(1)}s` : ms < 60000 ? `${Math.round(ms / 1000)}s` : `${Math.floor(ms / 60000)}m ${Math.round(ms % 60000 / 1000)}s`;
 const fmtSeconds = s => s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`;
+// API-equivalent cost: what a request would have cost at API prices (people pay by subscription). A model
+// whose price BeeDazzle doesn't know shows its tokens only.
+const fmtTokens = n => n < 1000 ? String(n) : n < 9950 ? `${(n / 1000).toFixed(1)}k` : n < 1e6 ? `${Math.round(n / 1000)}k` : `${(n / 1e6).toFixed(1)}M`;
+const fmtUsd = u => `$${u < .1 ? u.toFixed(3) : u.toFixed(2)}`;
+const priced = u => Number.isFinite(u?.usd);
+const costText = u => !u?.tokens ? '' : priced(u) ? `≈ ${fmtUsd(u.usd)} at API prices · ${fmtTokens(u.tokens)} tokens` : `${fmtTokens(u.tokens)} tokens`;
+const costShort = u => !u?.tokens ? '' : priced(u) ? `≈ ${fmtUsd(u.usd)}` : `${fmtTokens(u.tokens)} tokens`;
+function chatSpend(messages) {
+  const used = messages.filter(m => m.role === 'work' && m.usage?.tokens).map(m => m.usage);
+  return { tokens: used.reduce((a, u) => a + u.tokens, 0), ...(used.length && used.every(priced) ? { usd: used.reduce((a, u) => a + u.usd, 0) } : {}) };
+}
+const onOf = mods => mods.filter(m => modOn(m)).length;
+
+// Pictures (screenshots the agent took, images you sent) come from /api/media with the session header,
+// so they are shown from blob: URLs, fetched once each.
+const mediaUrls = new Map();
+function mediaUrl(name) {
+  if (!mediaUrls.has(name)) {
+    const p = fetch(`/api/media?name=${encodeURIComponent(name)}`, { headers: { 'x-beedazzle-session': session } })
+      .then(r => r.ok ? r.blob() : Promise.reject(new Error('This picture is no longer kept.'))).then(b => (p.url = URL.createObjectURL(b)));
+    p.catch(() => {}); mediaUrls.set(name, p);
+  }
+  return mediaUrls.get(name);
+}
+function mediaImg(name, alt = '') {
+  const img = el('img', { alt, decoding: 'async', draggable: 'false' }), p = mediaUrl(name);
+  if (p.url) img.src = p.url; else p.then(u => { img.src = u; }, () => img.parentElement?.classList.add('gone'));
+  return img;
+}
+// The screenshot viewer: full size, with arrows through every picture of the run (or message).
+const viewer = { list: [], at: 0 };
+function openViewer(list, at) {
+  Object.assign(viewer, { list, at });
+  paintViewer();
+  if (!$('viewer').open) $('viewer').showModal();
+}
+function paintViewer() {
+  const { list, at } = viewer, item = list[at];
+  if (!item) return;
+  const img = $('viewer-img'), p = mediaUrl(item.name);
+  img.removeAttribute('src'); img.alt = item.caption || 'Screenshot';
+  if (p.url) img.src = p.url; else p.then(u => { if (viewer.list[viewer.at] === item) img.src = u; }, () => {});
+  $('viewer-caption').textContent = item.caption || '';
+  $('viewer-count').textContent = list.length > 1 ? `${at + 1} of ${list.length}` : '';
+  $('viewer-prev').hidden = $('viewer-next').hidden = list.length < 2;
+  $('viewer-prev').disabled = at === 0; $('viewer-next').disabled = at === list.length - 1;
+}
+const stepViewer = d => { const n = viewer.at + d; if (n >= 0 && n < viewer.list.length) { viewer.at = n; paintViewer(); } };
+
+// Code in a step, lightly coloured: comments, strings, numbers and colours, and keywords. Built from
+// text nodes, never as HTML: it is whatever the agent ran.
+const KEYWORDS = new Set('const let var function return if else for of in while do new await async true false null undefined this typeof instanceof class try catch finally throw break continue switch case default import export from important'.split(' '));
+const TOKEN = /(\/\*[\s\S]*?\*\/|\/\/[^\n]*)|("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`)|(#[0-9a-fA-F]{3,8}\b|\b\d+(?:\.\d+)?(?:px|em|rem|%|ms|s|vh|vw|deg)?\b)|([A-Za-z_$][\w$]*)/g;
+function highlight(text) {
+  const out = []; let at = 0;
+  for (const m of text.matchAll(TOKEN)) {
+    if (m[4] && !KEYWORDS.has(m[4])) continue;
+    if (m.index > at) out.push(document.createTextNode(text.slice(at, m.index)));
+    out.push(el('span', { class: m[1] ? 'tk-c' : m[2] ? 'tk-s' : m[3] ? 'tk-n' : 'tk-k', text: m[0] }));
+    at = m.index + m[0].length;
+  }
+  if (at < text.length) out.push(document.createTextNode(text.slice(at)));
+  return out;
+}
+// A labelled block in an open step (the code it ran, what it was given, what came back), with Copy.
+function ioBlock(label, text, { code = false, cls = '' } = {}) {
+  const button = el('button', { class: 'copy', type: 'button', 'aria-label': `Copy ${label.toLowerCase()}`, title: 'Copy', onclick: async () => {
+    try { await navigator.clipboard.writeText(text); button.classList.add('done'); button.replaceChildren(svg(ICONS.check), document.createTextNode('Copied')); }
+    catch { button.replaceChildren(svg(ICONS.close), document.createTextNode('Blocked')); }
+    setTimeout(() => { button.classList.remove('done'); button.replaceChildren(svg(ICONS.copy)); }, 1400);
+  } }, svg(ICONS.copy));
+  return el('div', { class: `io ${cls}`.trim() }, el('div', { class: 'io-head' }, el('span', { text: label }), button),
+    el('pre', {}, el('code', {}, ...(code ? highlight(text) : [document.createTextNode(text)]))));
+}
+const shotsOf = steps => steps.flatMap(st => (st.shots || []).map(name => ({ name, caption: st.what })));
+function shotStrip(shots, all) {
+  return el('div', { class: 'shots' }, ...shots.map(name => {
+    const at = all.findIndex(x => x.name === name), caption = all[at]?.caption || 'Screenshot';
+    return el('button', { class: 'shot', type: 'button', title: 'Open the screenshot', 'aria-label': `Open the screenshot: ${caption}`, onclick: () => openViewer(all, Math.max(0, at)) }, mediaImg(name));
+  }));
+}
 function handoffText(h) {
   const how = [h.model, h.effort && `${h.effort.toLowerCase()} thinking`].filter(Boolean).join(', ');
   return `Sent your request to ${h.agent}${how ? ` (${how})` : ''}`;
@@ -425,7 +527,7 @@ function handoffDetail(h, appName) {
 // and the first line of the code it runs), how long it took, and opened, what it was given and what
 // came back or went wrong. What the agent said between steps is a plain line; its thinking a quieter one.
 const peek = text => (String(text).split('\n').map(l => l.trim()).find(Boolean) || '').slice(0, 160);
-function traceStep(key, i, { what, detail, about, note, error, ok, ms, at, result }) {
+function traceStep(key, i, { what, detail, about, note, error, ok, ms, at, result, tool, input, shots }, all = []) {
   const id = `${key}:${i}`, open = openSteps.has(id);
   const toggle = li => e => {
     const on = !openSteps.has(id); on ? openSteps.add(id) : openSteps.delete(id);
@@ -438,33 +540,52 @@ function traceStep(key, i, { what, detail, about, note, error, ok, ms, at, resul
     li.append(el(long ? 'button' : 'p', { class: 'said-text', text: what, ...(long ? { type: 'button', 'aria-expanded': String(open), title: 'Show all', onclick: toggle(li) } : {}), ...(note === 'think' ? { 'aria-label': `Thinking: ${what}` } : {}) }));
     return li;
   }
-  const running = ok === null, more = !!(detail || about || result);
+  const running = ok === null, more = !!(detail || about || result || input || (error && tool));
   const icon = ok === false ? svg(ICONS.close, 'state') : running ? el('span', { class: 'state spin', 'aria-hidden': 'true' }) : svg(ICONS.check, 'state');
   const clock = running && at ? el('time', { class: 'ms', 'data-since': String(at), 'data-span': '' }) : ms ? el('span', { class: 'ms', text: fmtSpan(ms) }) : null;
-  const head = [icon, el('span', { class: 'what', text: what }), clock, more ? svg(ICONS.chevron, 'chev') : null];
-  const li = el('li', { class: 'step' + (ok === false ? ' failed' : running ? ' running' : '') + (open ? ' open' : '') });
+  const head = [icon, el('span', { class: 'what', text: what }), tool ? el('code', { class: 'tool-name', text: tool }) : null, clock, more ? svg(ICONS.chevron, 'chev') : null];
+  const li = el('li', { class: 'step' + (ok === false ? ' failed' : running ? ' running' : '') + (open ? ' open' : ''), ...(more ? { 'data-step': id } : {}) });
+  // Opened: the code it ran (coloured), the rest of what it was given, then what came back or went wrong.
+  const code = /^(\s*[.#@:\[*a-z-][^\n]*\{|\s*(const|let|var|function|document|return|await|\(|\/\/|\/\*|[a-z_$][\w$]*\s*\())/im.test(detail || '');
+  const body = more ? el('div', { class: 'step-body' }, ...[
+    detail ? ioBlock(code ? 'Code' : 'Details', detail, { code }) : null,
+    input ? ioBlock('Input', input, { code: true }) : null,
+    result ? ioBlock('Output', result) : null,
+    error && tool ? ioBlock('Error', error, { cls: 'bad' }) : null,
+    about ? el('p', { class: 'step-note', text: about }) : null].filter(Boolean)) : null;
   li.append(...[more ? el('button', { class: 'step-head', type: 'button', 'aria-expanded': String(open), onclick: toggle(li) }, ...head) : el('div', { class: 'step-head' }, ...head),
     running && detail && peek(detail) ? el('code', { class: 'step-peek', text: peek(detail) }) : null,
     error ? el('p', { class: 'step-error', text: `Didn’t work: ${error}` }) : null,
-    detail ? el('pre', { class: 'step-detail' }, el('code', { text: detail })) : null,
-    result ? el('pre', { class: 'step-detail result' }, el('code', { text: result })) : null,
-    about ? el('p', { class: 'step-note', text: about }) : null].filter(Boolean));
+    shots?.length ? shotStrip(shots, all) : null,
+    body].filter(Boolean));
   return li;
 }
-function trace(key, { handoff, steps = [], seconds, live, since, appName }) {
+function trace(key, { handoff, steps = [], seconds, live, since, appName, usage }) {
   const open = live ? !closedTraces.has(key) : openTraces.has(key);
   const n = steps.filter(st => !st.note).length, who = handoff?.agent || 'The agent';
   const title = live ? `${who} is working` : `${who} worked for ${fmtSeconds(seconds || 0)}`;
   const box = el('div', { class: 'trace' + (open ? ' open' : '') + (live ? ' live' : '') });
+  const all = shotsOf(steps);
   const list = el('ol', { class: 'trace-steps' },
     handoff ? traceStep(key, 'h', { what: handoffText(handoff), about: handoffDetail(handoff, appName), ok: true }) : null,
-    ...steps.map((st, i) => traceStep(key, i, st)));
+    ...steps.map((st, i) => traceStep(key, i, st, all)));
+  // Over the steps: what it would have cost, and one control to open or close every step.
+  const expandable = () => [...list.querySelectorAll('li[data-step]')];
+  const allOpen = () => expandable().every(li => li.classList.contains('open'));
+  const expand = expandable().length > 1 ? el('button', { class: 'trace-expand', type: 'button', onclick: e => {
+    const on = !allOpen();
+    for (const li of expandable()) { on ? openSteps.add(li.dataset.step) : openSteps.delete(li.dataset.step); li.classList.toggle('open', on); li.querySelector('.step-head')?.setAttribute('aria-expanded', String(on)); }
+    e.currentTarget.replaceChildren(svg(on ? ICONS.collapse : ICONS.expand), document.createTextNode(on ? 'Collapse all' : 'Expand all'));
+  } }, svg(allOpen() ? ICONS.collapse : ICONS.expand), document.createTextNode(allOpen() ? 'Collapse all' : 'Expand all')) : null;
+  const how = handoff ? [handoff.model, handoff.effort && `${handoff.effort.toLowerCase()} thinking`].filter(Boolean).join(', ') : '';
+  const tools = usage?.tokens || expand ? el('div', { class: 'trace-tools' }, el('span', { class: 'cost', text: costText(usage), title: usage?.tokens ? (priced(usage) ? 'What this request would have cost on the API. You pay through your subscription.' : 'BeeDazzle doesn’t know this model’s API price, so it shows tokens only.') : '' }), expand) : null;
   box.append(el('button', { class: 'trace-head', type: 'button', 'aria-expanded': String(open), onclick: e => {
     const on = !box.classList.contains('open');
     if (live) on ? closedTraces.delete(key) : closedTraces.add(key); else on ? openTraces.add(key) : openTraces.delete(key);
     box.classList.toggle('open', on); e.currentTarget.setAttribute('aria-expanded', String(on));
   } }, el('span', { class: 'title', text: title }), live && since ? el('time', { class: 'count', 'data-since': String(since), 'data-span': '' }) : null,
-    n ? el('span', { class: 'count', text: `${n} step${n === 1 ? '' : 's'}` }) : null, svg(ICONS.chevron, 'chev')), list);
+    n ? el('span', { class: 'count', text: `${n} step${n === 1 ? '' : 's'}` }) : null, how ? el('span', { class: 'count model', text: how }) : null,
+    usage?.tokens ? el('span', { class: 'count', text: costShort(usage) }) : null, svg(ICONS.chevron, 'chev')), tools, list);
   return box;
 }
 // The request working in the chat on screen: this window's (in the chat it was sent from), or else
@@ -479,7 +600,7 @@ function renderThread(app, another) {
   const chatId = chatOf(current), loading = !!chatId && !state.messages?.[chatId];
   const chat = state.messages?.[chatId] || [];
   const run = runHere();
-  const key = JSON.stringify([current, chatId, loading, app?.state, app?.changes, state.browserConnected, state.lastChange?.[current], chat.map(m => [m.id, m.undone])]);
+  const key = JSON.stringify([current, chatId, loading, app?.state, app?.changes, state.browserConnected, state.lastChange?.[current], chat.map(m => [m.id, m.undone]), (state.mods?.[current] || []).map(m => [m.id, modOn(m)])]);
   if (key !== threadKey) {
     const fresh = !threadKey.startsWith(JSON.stringify([current, chatId]).slice(0, -1) + ',');
     threadKey = key;
@@ -494,19 +615,23 @@ function renderThread(app, another) {
   if (!run) { working.replaceChildren(); return; }
   // While it works: every step so far (open unless closed), the one running now with its own clock,
   // then the bee: working, or thinking and how long since its last step finished.
-  const { text = '', steps = [], handoff } = run;
-  const running = steps.some(st => !st.note && st.ok === null), last = steps.findLast(st => !st.note);
+  const { text = '', steps = [], handoff, usage } = run;
+  const running = steps.some(st => !st.note && st.ok === null), last = steps.findLast(st => !st.note), now = steps.findLast(st => !st.note && st.ok === null);
   const connected = steps.length || /^(Agent connected|Waiting for the agent|Change saved|Agent is handling)/.test(text);
   const live = running ? 'Working' : connected ? 'Thinking' : handoff ? `Starting ${handoff.agent}` : 'Starting';
   const lastEnd = !running && last?.at ? last.at + (last.ms || 0) : 0;
-  const stepsKey = JSON.stringify([live, steps, handoff, lastEnd]);
+  const stepsKey = JSON.stringify([live, steps, handoff, lastEnd, usage]);
   if (working.dataset.key !== stepsKey) {
     const atBottom = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 120 || !working.dataset.key;
     working.dataset.key = stepsKey;
     working.replaceChildren(
-      trace(`live:${run.since}`, { handoff, steps, live: true, since: run.since, appName: app?.name }),
+      trace(`live:${run.since}`, { handoff, steps, live: true, since: run.since, appName: app?.name, usage }),
+      // Pinned to the bottom of the thread while it works: the step running now and its clock, or how
+      // long since the last one, and the tokens so far.
       el('div', { class: 'top', role: 'status' }, el('div', { class: 'crew', role: 'img', 'aria-label': 'Working' }), el('span', { class: 'shimmer', text: live }),
-        lastEnd ? el('time', { 'data-ago': String(lastEnd) }) : running ? null : el('time', { 'data-since': String(run.since) })));
+        now ? el('span', { class: 'now', text: now.what }) : null,
+        now?.at ? el('time', { 'data-since': String(now.at), 'data-span': '' }) : lastEnd ? el('time', { 'data-ago': String(lastEnd) }) : running ? null : el('time', { 'data-since': String(run.since) }),
+        usage?.tokens ? el('span', { class: 'spent', text: costShort(usage), title: costText(usage) }) : null));
     if (atBottom) thread.scrollTop = thread.scrollHeight;
   }
   tick();
@@ -520,9 +645,16 @@ function tick() {
 }
 setInterval(tick, 1000);
 
-function fileChip(name, remove) {
-  return el('span', { class: 'file' + (remove?.loading ? ' loading' : '') }, svg(ICONS.file), el('span', { text: name }),
+function fileChip(name, remove, thumb) {
+  return el('span', { class: 'file' + (thumb ? ' pic' : '') + (remove?.loading ? ' loading' : '') }, thumb ? el('img', { src: thumb, alt: '' }) : svg(ICONS.file), el('span', { text: name }),
     remove ? el('button', { type: 'button', 'aria-label': `Remove ${name}`, onclick: remove.onclick }, svg(ICONS.close)) : null);
+}
+// Pictures you sent show as pictures (and open full size); other files as their names.
+function sentFiles(files) {
+  const pics = files.filter(f => f && typeof f === 'object' && f.media).map(f => ({ name: f.media, caption: f.name }));
+  return files.map(f => typeof f === 'string' ? fileChip(f) : f?.media
+    ? el('button', { class: 'sent-pic', type: 'button', title: f.name, 'aria-label': `Open ${f.name}`, onclick: () => openViewer(pics, pics.findIndex(x => x.name === f.media)) }, mediaImg(f.media, f.name))
+    : fileChip(String(f?.name || 'File')));
 }
 // Agents answer in Markdown: [text](https://…) links and bare https addresses become links (a bare one
 // shows only its site), **bold** becomes bold; everything else stays plain text.
@@ -543,13 +675,18 @@ function richText(text) {
   return out;
 }
 function message(m, app, undoable) {
-  if (m.role === 'you') return el('div', { class: 'msg you' }, el('div', { class: 'bubble', text: m.text }), m.files?.length ? el('div', { class: 'attached' }, ...m.files.map(f => fileChip(f))) : null);
+  if (m.role === 'you') return el('div', { class: 'msg you' }, m.files?.length ? el('div', { class: 'attached' }, ...sentFiles(m.files)) : null, el('div', { class: 'bubble', text: m.text }));
   if (m.role === 'bee' || m.role === 'error') return el('div', { class: 'msg bee' + (m.role === 'error' ? ' error' : '') }, el('img', { src: '/icon.png', alt: '' }), el('p', {}, ...richText(m.text)));
-  if (m.role === 'work') return trace(m.id, { handoff: m.handoff, steps: m.steps || [], seconds: m.seconds, appName: app?.name });
-  if (m.role === 'change') return el('div', { class: 'change' + (m.undone ? ' undone' : '') },
-    el('span', { class: 'tile' }, svg(ICONS.check)),
-    el('div', { class: 'what' }, el('strong', { text: m.title }), m.undone ? el('small', { text: 'Undone' }) : m.detail ? el('small', { text: m.detail }) : null),
-    undoable && app ? el('button', { class: 'button small quiet', type: 'button', disabled: !!runFor(app.id), onclick: () => act('undo', { app: app.id }) }, svg(ICONS.undo), document.createTextNode('Undo')) : null);
+  if (m.role === 'work') return trace(m.id, { handoff: m.handoff, steps: m.steps || [], seconds: m.seconds, appName: app?.name, usage: m.usage });
+  if (m.role === 'change') {
+    // A change that is still saved has its switch here too, in step with the home page.
+    const mod = !m.undone && m.mod && app ? (state.mods?.[app.id] || []).find(x => x.id === m.mod) : null, off = mod && !modOn(mod);
+    return el('div', { class: 'change' + (m.undone ? ' undone' : '') + (off ? ' off' : '') },
+      el('span', { class: 'tile' }, svg(ICONS.check)),
+      el('div', { class: 'what' }, el('strong', { text: m.title }), m.undone ? el('small', { text: 'Undone' }) : off ? el('small', { text: 'Off' }) : m.detail ? el('small', { text: m.detail }) : null),
+      mod ? modSwitch(app.id, mod) : null,
+      undoable && app ? el('button', { class: 'button small quiet', type: 'button', disabled: !!runFor(app.id), onclick: () => act('undo', { app: app.id }) }, svg(ICONS.undo), document.createTextNode('Undo')) : null);
+  }
   return el('p', { class: 'msg note', text: m.text });
 }
 
@@ -614,9 +751,19 @@ function renderComposer(app, another) {
   syncSend();
 }
 let placeholder = '';
+// While you dictate, Send stays live: it stops the mic, waits for the last words, then sends (Finishing…).
 function syncSend() {
-  const d = draft(current);
-  $('send').disabled = !!$('send').dataset.blocked || dict.on || !$('prompt').value.trim() || d.files.some(f => f.uploading);
+  const d = draft(current), b = $('send'), finishing = dict.on && !!dict.sendAfter;
+  b.classList.toggle('finishing', finishing);
+  b.disabled = !!b.dataset.blocked || (dict.on ? !!dict.stopping : !$('prompt').value.trim()) || d.files.some(f => f.uploading);
+  b.setAttribute('aria-label', finishing ? 'Finishing dictation, then sending' : dict.on ? 'Stop dictating and send' : 'Send');
+  b.title = dict.on && !finishing ? 'Stop dictating and send (Enter)' : '';
+}
+function submit() {
+  if (!dict.on) return send();
+  if ($('send').dataset.blocked || dict.sendAfter) return;
+  dict.sendAfter = true;
+  if (dict.stopping) syncSend(); else stopDictation();
 }
 
 // The model menu (every agent's models, grouped by agent), opening above the composer, and the
@@ -737,19 +884,19 @@ function grow() { const t = $('prompt'); t.style.height = 'auto'; t.style.height
 // Removing a chip frees the file in the shell too; one still uploading is freed when it lands.
 function removeFile(list, f) {
   const i = list.files.indexOf(f); if (i >= 0) list.files.splice(i, 1);
-  f.removed = true;
+  f.removed = true; if (f.thumb) URL.revokeObjectURL(f.thumb);
   if (f.id) command('drop-upload', { id: f.id }).catch(() => {});
 }
 function renderFiles() {
   const list = draft(current);
-  $('files').replaceChildren(...list.files.map(f => fileChip(f.name, { loading: f.uploading, onclick: () => { removeFile(list, f); renderFiles(); syncSend(); } })));
+  $('files').replaceChildren(...list.files.map(f => fileChip(f.name, { loading: f.uploading, onclick: () => { removeFile(list, f); renderFiles(); syncSend(); } }, f.thumb)));
 }
 async function attach(fileList) {
   const list = draft(current);
   for (const file of fileList) {
     if (list.files.length >= 6) { showError('Attach up to 6 files.'); break; }
     if (file.size > 10 * 1024 * 1024) { showError(`${file.name} is larger than 10 MB.`); continue; }
-    const entry = { name: file.name, uploading: true }; list.files.push(entry); renderFiles(); syncSend();
+    const entry = { name: file.name, uploading: true, ...(/^image\/(png|jpeg|gif|webp)$/.test(file.type) ? { thumb: URL.createObjectURL(file) } : {}) }; list.files.push(entry); renderFiles(); syncSend();
     try {
       const data = await call(`/api/upload?page=${pageId}&name=${encodeURIComponent(file.name)}`, { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: file });
       Object.assign(entry, { id: data.id, name: data.name, uploading: false });
@@ -770,6 +917,7 @@ async function send() {
     if (answer?.chat && answer.app === id && picks[id] !== answer.chat) { made.add(answer.chat); picks[id] = answer.chat; savePicks(); if (current === id) { threadKey = ''; render(state); } }
   } catch (e) { showError(e.message); }
   // The shell drops attached files once a request is sent or refused.
+  for (const f of sent.files) if (f.thumb) URL.revokeObjectURL(f.thumb);
   d.files = d.files.filter(f => !sent.files.includes(f));
   if (current === id) { renderFiles(); syncSend(); }
 }
@@ -826,7 +974,7 @@ async function startDictation() {
   if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') return showError('This window can’t use a microphone.');
   // Each start is its own run: a stop or a newer start while the mic or the server is still answering wins.
   const run = {};
-  Object.assign(dict, { run, on: true, live: false, stopping: false, stopSent: false, app: current, id: null, finals: '', interim: '' });
+  Object.assign(dict, { run, on: true, live: false, stopping: false, stopSent: false, sendAfter: false, app: current, id: null, finals: '', interim: '' });
   wave.bars = [];
   const t = $('prompt'); dict.prefix = t.value.replace(/\s+$/, ''); if (dict.prefix) dict.prefix += ' ';
   renderDictate(); syncSend(); $('composer-note').textContent = '';
@@ -918,7 +1066,7 @@ function stopDictation() {
   dict.stopping = true;
   if (dict.rec && dict.rec.state !== 'inactive') dict.rec.stop(); else if (dict.id) sendStop(dict.id);
   dict.media?.getTracks().forEach(t => t.stop());
-  renderDictate();
+  renderDictate(); syncSend();
   dict.timer = setTimeout(() => finishDictation(), 5000);
   if (!dict.id) finishDictation();
 }
@@ -932,12 +1080,13 @@ function finishDictation(error) {
   if (dict.interim) { dict.finals += (dict.finals ? ' ' : '') + dict.interim; dict.interim = ''; }
   const sameApp = dict.app === current;
   if (sameApp) paintDictation();
-  const text = dict.prefix + dict.finals;
+  const text = dict.prefix + dict.finals, sendNow = dict.sendAfter && !error && sameApp && view === 'chat';
   draft(dict.app).text = sameApp ? $('prompt').value : text;
-  Object.assign(dict, { run: null, on: false, live: false, stopping: false, rec: null, media: null, ctx: null, id: null });
+  Object.assign(dict, { run: null, on: false, live: false, stopping: false, sendAfter: false, rec: null, media: null, ctx: null, id: null });
   renderDictate();
   if (state && view === 'chat') renderComposer(appById(current), current === ANOTHER);
   if (error) showError(error);
+  if (sendNow) return send();
   if (sameApp && !$('prompt').disabled) { const t = $('prompt'); t.focus(); t.setSelectionRange(t.value.length, t.value.length); }
 }
 
@@ -969,10 +1118,100 @@ function renderDictateCard() {
   $('dictate-actions').replaceChildren(...actions);
 }
 
+// ---------- home: every saved change, with its switch ----------
+// A switch flips at once; the change is applied in the app (or kept for when it opens) and the state
+// that comes back agrees. Until it does, the window shows what you chose.
+const pendingMods = new Map(); // mod id -> on
+const modOn = m => pendingMods.has(m.id) ? pendingMods.get(m.id) : m.enabled !== false;
+async function setMod(app, mod, on) {
+  pendingMods.set(mod.id, on); repaint();
+  try { await command('toggle-mod', { app, id: mod.id, on }); }
+  catch (e) { showError(e.message); }
+  pendingMods.delete(mod.id); repaint();
+}
+// Redraws whatever on screen shows switches: the home page, or the chat's change cards.
+function repaint() { if (!state) return; homeKey = ''; threadKey = ''; sideKey = ''; render(state); }
+function modSwitch(app, mod, label = mod.name) {
+  const input = el('input', { type: 'checkbox', role: 'switch', checked: modOn(mod), 'aria-label': `${label}: ${modOn(mod) ? 'on' : 'off'}`, disabled: pendingMods.has(mod.id), onchange: e => setMod(app, mod, e.target.checked) });
+  return el('label', { class: 'switch mod-switch', title: modOn(mod) ? 'On: click to turn it off' : 'Off: click to turn it on' }, input, el('span', { class: 'track' }));
+}
+// Delete asks once more on the button itself, like a chat's.
+function deleteMod(button, app, mod) {
+  if (!button.classList.contains('confirm')) {
+    button.classList.add('confirm'); button.title = 'Click again to delete'; button.setAttribute('aria-label', `Click again to delete “${mod.name}”`);
+    button.replaceChildren(el('span', { text: 'Delete' }));
+    setTimeout(() => { if (button.isConnected && button.classList.contains('confirm')) { homeKey = ''; renderHome(); } }, 3000);
+    return;
+  }
+  button.disabled = true;
+  act('delete-mod', { app, id: mod.id });
+}
+const savedAgo = t => !t ? '' : Date.now() - t < 60e3 ? 'Saved just now' : `Saved ${ago(t)}${/^\d+[mhd]$/.test(ago(t)) ? ' ago' : ''}`;
+function openHome(app = '') {
+  if (dict.on) finishDictation();
+  saveDraft(); closeMenus(); dictateCard = false;
+  setView('home', app);
+  if (app && !opened.has(app)) { opened.add(app); saveOpened(); toggled = app; }
+  homeKey = '';
+  render(state); $('home-body').scrollTop = 0;
+}
+let homeKey = '';
+function renderHome() {
+  showSection('home');
+  const withMods = state.apps.filter(a => (state.mods?.[a.id] || []).length);
+  const one = homeApp ? appById(homeApp) : null;
+  if (homeApp && !one) { setView('home'); return renderHome(); }
+  const apps = one ? [one] : withMods, mods = apps.flatMap(a => state.mods?.[a.id] || []), on = onOf(mods);
+  const key = JSON.stringify([homeApp, apps.map(a => [a.id, a.name, a.state, a.note, a.icon ? 1 : 0, (state.mods?.[a.id] || []).map(m => [m.id, m.name, m.description, modOn(m), m.updatedAt, pendingMods.has(m.id)])]), state.spend, state.browserConnected, !!runFor(homeApp), Math.floor(Date.now() / 60000)]);
+  if (key === homeKey) return;
+  homeKey = key;
+  const focused = document.activeElement?.closest?.('#home-body [data-key]')?.dataset.key;
+  // The header: the mark (or the app), and how many changes are on.
+  const icon = one ? appIcon(one, 'large') : el('img', { src: '/icon.png', alt: '', width: 26, height: 26 });
+  $('home-icon').replaceChildren(icon);
+  $('home-title').textContent = one ? `${one.name} changes` : 'Your changes';
+  $('home-note').textContent = !mods.length ? '' : on === mods.length ? `${mods.length === 1 ? 'Your change is' : `All ${mods.length} are`} on` : `${on} of ${mods.length} on`;
+  $('home-actions').replaceChildren(...(one && one.group !== 'other' ? [el('button', { class: 'button small', type: 'button', onclick: () => pick(one.id) }, svg(ICONS.compose), document.createTextNode('Ask for a change'))] : []));
+  // What the agents' work would have cost at API prices: today and since BeeDazzle started counting.
+  const spend = state.spend || {}, today = spend.today || {}, total = spend.total || {};
+  const figure = (label, u) => el('div', { class: 'figure' }, el('span', { class: 'label', text: label }),
+    el('strong', { text: u.usd ? fmtUsd(u.usd) : u.tokens ? '–' : '$0' }), el('small', { text: u.tokens ? `${fmtTokens(u.tokens)} tokens` : 'No requests yet' }));
+  const ledger = !one && (today.tokens || total.tokens) ? el('section', { class: 'ledger', 'aria-label': 'Cost at API prices' },
+    figure('Today', today), figure('All time', total),
+    el('p', { text: 'What your agents’ work would have cost at API prices. You pay through your Claude or ChatGPT subscription; models without a published price count tokens only.' })) : null;
+  // Each app: its icon and name, then a row per change with its switch.
+  const group = a => {
+    const list = [...(state.mods?.[a.id] || [])].sort((x, y) => (y.updatedAt || 0) - (x.updatedAt || 0)), n = onOf(list);
+    const where = a.state === 'ready' ? 'Changes apply right away' : a.state === 'closed' ? `Not open: changes apply when ${a.name} opens` : a.note || '';
+    return el('section', { class: 'mod-group', 'aria-label': `${a.name} changes` },
+      one ? null : el('header', {}, appIcon(a, 'large'), el('div', { class: 'who' }, el('h2', { text: a.name }), el('small', { text: where })),
+        el('span', { class: 'tally', text: n === list.length ? `${n} on` : `${n} of ${list.length} on` }),
+        el('button', { class: 'button small quiet', type: 'button', 'data-key': `${a.id}|open`, onclick: () => pick(a.id) }, document.createTextNode('Open chat'))),
+      one && where ? el('p', { class: 'mod-where', text: where }) : null,
+      el('ul', { class: 'mods' }, ...list.map(m => el('li', { class: 'mod' + (modOn(m) ? '' : ' off'), 'data-key': `${a.id}|${m.id}` },
+        modSwitch(a.id, m),
+        el('div', { class: 'mod-text' }, el('strong', { text: m.name || 'A change' }), m.description ? el('p', { text: m.description }) : null),
+        el('small', { class: 'mod-when', text: savedAgo(m.updatedAt) }),
+        el('button', { class: 'icon-button mod-delete', type: 'button', 'aria-label': `Delete “${m.name}”`, title: 'Delete', disabled: !!runFor(a.id), onclick: e => deleteMod(e.currentTarget, a.id, m) }, svg(ICONS.trash))))));
+  };
+  const web = state.apps.find(a => a.group === 'web');
+  const sites = !one && web ? el('p', { class: 'home-sites' }, svg(ICONS.globe), document.createTextNode(state.browserConnected
+    ? 'Website changes live in Chrome: open the site and click BeeDazzle in the toolbar to switch them.'
+    : 'Website changes live in Chrome once the BeeDazzle extension is connected.')) : null;
+  const empty = !mods.length ? el('div', { class: 'welcome home-empty' }, el('img', { src: '/icon.png', alt: '', width: 52, height: 52, class: 'mark' }),
+    el('h2', { text: one ? `No saved changes in ${one.name}` : 'No saved changes yet' }),
+    el('p', { text: one ? `Ask for a change in ${one.name} and it shows up here with a switch.` : 'Pick an app on the left and say what should change. Every change you keep shows up here with a switch to turn it off and on.' }),
+    one ? el('div', { class: 'actions' }, el('button', { class: 'button primary', type: 'button', text: 'Ask for a change', onclick: () => pick(one.id) })) : null) : null;
+  const body = $('home-body'), scroll = body.scrollTop;
+  body.replaceChildren(el('div', { class: 'home-inner' }, ...[ledger, empty, ...(mods.length ? apps.map(group) : []), sites].filter(Boolean)));
+  body.scrollTop = scroll;
+  if (focused) body.querySelector(`[data-key="${CSS.escape(focused)}"] :is(input, button)`)?.focus();
+}
+
 // ---------- settings ----------
-function openSettings() { if (dict.on) finishDictation(); saveDraft(); closeMenus(); dictateCard = false; view = 'settings'; localStorage.setItem('bd-view', view); render(state); $('settings').scrollTop = 0; }
+function openSettings() { if (dict.on) finishDictation(); saveDraft(); closeMenus(); dictateCard = false; setView('settings'); render(state); $('settings').scrollTop = 0; }
 function renderSettings() {
-  $('chat').hidden = true; $('settings').hidden = false;
+  showSection('settings');
   const account = state.account || {};
   $('account-state').replaceChildren(el('i', { class: account.signedIn ? 'on' : '' }), document.createTextNode(account.signedIn ? `Signed in${account.email ? ` as ${account.email}` : ''}` : account.linking ? `Waiting for you to approve code ${account.linking.code} in your browser` : account.message || 'Not signed in'));
   $('account-actions').replaceChildren(
@@ -1030,7 +1269,8 @@ $('apps').addEventListener('keydown', e => {
 });
 addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); $('find').focus(); $('find').select(); }
-  if (e.key === 'Escape' && dict.on) { e.preventDefault(); stopDictation(); }
+  if (e.key === 'Escape' && $('viewer').open) return;
+  if (e.key === 'Escape' && dict.on) { e.preventDefault(); dict.sendAfter = false; stopDictation(); syncSend(); }
   else if (e.key === 'Escape' && dictateCard) { dictateCard = false; renderDictateCard(); }
 });
 addEventListener('pointerdown', e => {
@@ -1040,13 +1280,35 @@ addEventListener('pointerdown', e => {
 $('another').addEventListener('click', () => pick(ANOTHER));
 $('open-settings').addEventListener('click', openSettings);
 $('prompt').addEventListener('input', () => { grow(); syncSend(); });
-$('prompt').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (dict.on) stopDictation(); else send(); } });
-$('composer').addEventListener('submit', e => { e.preventDefault(); send(); });
+$('prompt').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } });
+$('composer').addEventListener('submit', e => { e.preventDefault(); submit(); });
 $('file-input').addEventListener('change', e => { attach([...e.target.files]); e.target.value = ''; });
-const composer = $('composer');
-composer.addEventListener('dragover', e => { if ($('file-input').disabled) return; e.preventDefault(); composer.classList.add('drop'); });
-composer.addEventListener('dragleave', () => composer.classList.remove('drop'));
-composer.addEventListener('drop', e => { e.preventDefault(); composer.classList.remove('drop'); if (!$('file-input').disabled) attach([...e.dataTransfer.files]); });
+// Pictures pasted into the box (a screenshot from the clipboard) attach like chosen files.
+$('prompt').addEventListener('paste', e => {
+  const files = [...(e.clipboardData?.files || [])];
+  if (!files.length || $('file-input').disabled) return;
+  e.preventDefault();
+  const stamp = new Date().toTimeString().slice(0, 8).replace(/:/g, '.');
+  attach(files.map((f, i) => f.name && f.name !== 'image.png' ? f : new File([f], `Pasted image ${stamp}${i ? ` (${i + 1})` : ''}.${(f.type.split('/')[1] || 'png').replace('jpeg', 'jpg')}`, { type: f.type })));
+});
+// Files dropped anywhere on the chat attach to the message being written.
+const composer = $('composer'), chatPane = $('chat');
+const carriesFiles = e => [...(e.dataTransfer?.types || [])].includes('Files');
+chatPane.addEventListener('dragover', e => { if ($('file-input').disabled || !carriesFiles(e)) return; e.preventDefault(); composer.classList.add('drop'); });
+chatPane.addEventListener('dragleave', e => { if (!chatPane.contains(e.relatedTarget)) composer.classList.remove('drop'); });
+chatPane.addEventListener('drop', e => { if (!carriesFiles(e)) return; e.preventDefault(); composer.classList.remove('drop'); if (!$('file-input').disabled) attach([...e.dataTransfer.files]); });
+// The screenshot viewer.
+$('viewer-close').addEventListener('click', () => $('viewer').close());
+$('viewer-prev').addEventListener('click', () => stepViewer(-1));
+$('viewer-next').addEventListener('click', () => stepViewer(1));
+$('viewer').addEventListener('keydown', e => { if (e.key === 'ArrowLeft') { e.preventDefault(); stepViewer(-1); } if (e.key === 'ArrowRight') { e.preventDefault(); stepViewer(1); } });
+$('viewer').addEventListener('click', e => { if (e.target === $('viewer') || e.target.classList.contains('viewer-stage')) $('viewer').close(); });
+// The home page, from the BeeDazzle mark.
+$('home').addEventListener('click', () => openHome());
+// The window's own minimise, maximise and close (the Linux app window; Windows draws its own).
+$('window-controls').hidden = frame !== 'linux';
+for (const [id, op] of [['win-min', 'minimize'], ['win-max', 'maximize'], ['win-close', 'close']]) $(id).addEventListener('click', () => act('window', { op }));
+addEventListener('dblclick', e => { if (frame === 'linux' && e.target.closest('.brand-row, .head, .titlebar') && !e.target.closest('button, input, a, [popover]')) act('window', { op: 'maximize' }); });
 $('dictate').addEventListener('click', () => dict.on ? stopDictation() : startDictation());
 $('stop').addEventListener('click', () => act('cancel', { app: current }));
 $('agents-refresh').addEventListener('click', () => act('agents'));

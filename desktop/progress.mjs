@@ -123,13 +123,31 @@ const problem = value => {
   return clip(text, 400) || 'It reported a problem.';
 };
 const kinds = new WeakMap(); // step -> { name, what, times }: what folding compares, kept out of the steps sent on
+// A tool's arguments as the viewer shows them: everything but the code it already shows, and the summary.
+const CODE_KEYS = new Set(['code', 'css', 'js', 'script', 'summary']);
+const inputOf = a => {
+  const rest = Object.fromEntries(Object.entries(a).filter(([k, v]) => !CODE_KEYS.has(k) && v !== undefined && v !== ''));
+  if (!Object.keys(rest).length) return '';
+  const text = JSON.stringify(rest, null, 2);
+  return text.length > 1500 ? text.slice(0, 1500) + '\n…' : text;
+};
+// The picture a tool gave back (a screenshot), if any.
+const imageOf = value => (Array.isArray(value?.content) ? value.content : []).find(c => c?.type === 'image' && typeof c.data === 'string' && /^image\/(png|jpeg|webp|gif)$/.test(c.mimeType || ''));
+const SAVES = new Set(['save_mod', 'save_image_background', 'save_surface', 'save_runtime_mod']);
 export class RunProgress {
-  // app: the app's name when known ("Discord"); page: the run is about a page in Chrome.
-  constructor({ target, app = '', page = false, now = Date.now, notify = () => {} }) {
-    Object.assign(this, { target, now, notify }); this.place = placeOf(app, page); this.started = now(); this.lastActivity = this.started;
+  // app: the app's name when known ("Discord"); page: the run is about a page in Chrome. saveImage keeps a
+  // screenshot the agent took (base64, mime) and answers its file name, which the step then carries.
+  constructor({ target, app = '', page = false, now = Date.now, notify = () => {}, saveImage = null }) {
+    Object.assign(this, { target, now, notify, saveImage }); this.place = placeOf(app, page); this.started = now(); this.lastActivity = this.started; this.spend = null;
     this.phase = 'Preparing your request'; this.lastStep = ''; this.active = new Map(); this.calls = 0; this.notes = 0; this.trace = [];
   }
   stage(phase) { this.phase = phase; this.lastActivity = this.now(); this.notify(); }
+  // Tokens so far and, when known, what they would have cost at API prices: { tokens, usd? }.
+  usage(u) {
+    if (!u || !Number.isFinite(u.tokens)) return;
+    this.spend = { tokens: Math.max(0, Math.round(u.tokens)), ...(Number.isFinite(u.usd) && u.usd >= 0 ? { usd: u.usd } : {}) };
+    this.notify();
+  }
   async tool(name, work, args = {}) {
     const id = ++this.calls, label = labels[name] || 'Working in the app', started = this.now();
     const a = args && typeof args === 'object' ? args : {};
@@ -137,7 +155,8 @@ export class RunProgress {
     try { step = (steps[name] || (() => ({ what: `Used one of BeeDazzle’s tools ${this.place.in}` })))(a, this.place); }
     catch { step = { what: label }; }
     const said = summaryOf(a.summary), done = said || step.what;
-    step = { id, what: said || step.now || doing(step.what), ...(step.detail ? { detail: step.detail } : {}), ok: null, ms: 0, at: started };
+    const input = inputOf(a);
+    step = { id, tool: name, what: said || step.now || doing(step.what), ...(step.detail ? { detail: step.detail } : {}), ...(input ? { input } : {}), ok: null, ms: 0, at: started };
     kinds.set(step, { name, what: done, times: 1 });
     this.trace.push(step); if (this.trace.length > STEPS) this.trace.shift();
     this.active.set(id, label); this.lastActivity = started; this.notify();
@@ -145,6 +164,16 @@ export class RunProgress {
     try {
       const value = await work(); failed = !!value?.isError;
       if (failed) step.error = problem(value); else { const r = resultOf(value); if (r) step.result = r; }
+      const shot = !failed && this.saveImage && imageOf(value);
+      if (shot) {
+        try {
+          const file = await this.saveImage(shot.data, shot.mimeType);
+          step.shots = [file];
+          // The first look after a save is what the agent saw of it: the save step shows it too.
+          const i = this.trace.indexOf(step), save = this.trace.slice(0, i).findLast(x => SAVES.has(kinds.get(x)?.name) || x.shots);
+          if (save && SAVES.has(kinds.get(save)?.name) && !save.shots) save.shots = [file];
+        } catch {}
+      }
       return value;
     }
     catch (e) { failed = true; step.error = clip(e?.message, 400) || 'It stopped with an error.'; throw e; }
@@ -166,6 +195,7 @@ export class RunProgress {
     const detail = [prev.detail, step.detail].filter(Boolean).join('\n\n');
     if (detail) prev.detail = clip(detail, DETAIL * 2);
     if (step.result) prev.result = step.result; // the latest call's answer
+    if (step.shots) prev.shots = [...(prev.shots || []), ...step.shots].slice(-12);
     this.trace.splice(i, 1);
   }
   // Something the agent said between steps, or a line of its thinking, as its CLI streams them.
@@ -190,6 +220,6 @@ export class RunProgress {
     const elapsed = seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
     const idle = Math.max(0, Math.floor((this.now() - this.lastActivity) / 1000));
     const phase = this.active.values().next().value || this.phase;
-    return { target: this.target, text: `${phase} · ${elapsed}`, detail: !this.active.size && idle >= 30 ? `No new app activity for ${idle}s. You can keep waiting or press Stop.` : this.lastStep, calls: this.calls, elapsed_seconds: seconds, steps: this.steps() };
+    return { target: this.target, text: `${phase} · ${elapsed}`, detail: !this.active.size && idle >= 30 ? `No new app activity for ${idle}s. You can keep waiting or press Stop.` : this.lastStep, calls: this.calls, elapsed_seconds: seconds, steps: this.steps(), ...(this.spend ? { usage: this.spend } : {}) };
   }
 }

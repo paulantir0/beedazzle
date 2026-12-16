@@ -7,6 +7,7 @@ import { CHROME_APP } from '../browser.mjs';
 import { AGENTS, EFFORT_LABELS, modelCatalog, modelChoices, resolveChoice } from '../models.mjs';
 import { Account, API } from './account.mjs';
 import { Dictation } from './dictation.mjs';
+import { MEDIA_NAME, saveMedia, readMedia } from '../media.mjs';
 
 // The Linux/Windows counterpart of HarnessModel in BeeDazzle.swift: runs desktop/companion.mjs,
 // answers its host requests through the platform adapter, and keeps the state the window shows:
@@ -45,11 +46,20 @@ const historyOf = chat => {
 // started and how long it took) and what the agent said or thought between them (note).
 const cleanSteps = list => (Array.isArray(list) ? list : []).slice(-60).filter(s => s && typeof s.what === 'string').map(s => ({
   what: s.what.slice(0, s.note ? 640 : 200), ...(s.note === 'say' || s.note === 'think' ? { note: s.note } : {}),
+  ...(typeof s.tool === 'string' && /^[a-z][a-z0-9_]{0,60}$/.test(s.tool) ? { tool: s.tool } : {}),
   ...(typeof s.detail === 'string' && s.detail ? { detail: s.detail.slice(0, 4200) } : {}),
+  ...(typeof s.input === 'string' && s.input ? { input: s.input.slice(0, 1600) } : {}),
+  ...(Array.isArray(s.shots) ? { shots: s.shots.filter(f => typeof f === 'string' && MEDIA_NAME.test(f)).slice(-12) } : {}),
   ok: s.ok === true ? true : s.ok === false ? false : null, ...(typeof s.error === 'string' && s.error ? { error: s.error.slice(0, 420) } : {}),
   ...(typeof s.result === 'string' && s.result ? { result: s.result.slice(0, 640) } : {}),
   ms: Math.max(0, Math.min(36e5, Number(s.ms) || 0)), ...(Number.isFinite(s.at) && s.at > 0 ? { at: Math.round(s.at) } : {}),
 }));
+// Tokens a run used and, where the price is known, what it would have cost at API prices.
+const cleanUsage = u => u && typeof u === 'object' && Number.isFinite(u.tokens) && u.tokens >= 0
+  ? { tokens: Math.round(Math.min(u.tokens, 1e10)), ...(Number.isFinite(u.usd) && u.usd >= 0 && u.usd < 1e5 ? { usd: Math.round(u.usd * 1e6) / 1e6 } : {}) } : null;
+const day = (t = Date.now()) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+// What a picture file is, from its first bytes.
+const pictureType = b => b[0] === 0x89 && b[1] === 0x50 ? 'image/png' : b[0] === 0xff && b[1] === 0xd8 ? 'image/jpeg' : b.toString('ascii', 0, 4) === 'GIF8' ? 'image/gif' : b.toString('ascii', 0, 4) === 'RIFF' && b.toString('ascii', 8, 12) === 'WEBP' ? 'image/webp' : null;
 
 export { codexModels } from '../models.mjs';
 // Browsers are changed through the Chrome extension (the Websites row), not as apps.
@@ -98,11 +108,15 @@ export function initialState(adapter) {
 }
 
 export class Shell {
-  constructor({ adapter, desktopDir, bundleDir, dataDir, node = process.execPath, spawn = spawnChild, env = process.env, launcher, onQuit = () => {}, onActivity = () => {}, api = env.BEEDAZZLE_API || API, fetch = globalThis.fetch, connect }) {
+  constructor({ adapter, desktopDir, bundleDir, dataDir, node = process.execPath, spawn = spawnChild, env = process.env, launcher, onQuit = () => {}, onActivity = () => {}, onWindow = null, api = env.BEEDAZZLE_API || API, fetch = globalThis.fetch, connect }) {
     // onActivity({ busy }) when work starts or stops, ({ done }) when a request is answered: the
-    // app window shows them on the taskbar and as a notification.
-    Object.assign(this, { adapter, desktopDir, bundleDir, dataDir, node, spawn, env, launcher, onQuit, onActivity });
+    // app window shows them on the taskbar and as a notification. onWindow(op): the window's own
+    // minimise, maximise and close buttons (a frameless app window only).
+    Object.assign(this, { adapter, desktopDir, bundleDir, dataDir, node, spawn, env, launcher, onQuit, onActivity, onWindow });
     this.uploadsDir = path.join(dataDir, 'uploads');
+    this.mediaDir = path.join(dataDir, 'media');
+    this.spendFile = path.join(dataDir, 'spend.json');
+    this.spend = { days: {}, total: { usd: 0, tokens: 0 } };
     this.chatsFile = path.join(dataDir, 'chats.json');
     this.prefsFile = path.join(dataDir, 'window.json');
     this.state = initialState(adapter);
@@ -143,7 +157,22 @@ export class Shell {
       pairing: s.pairing ? { id: s.pairing.id, code: s.pairing.code } : null,
       browserConnected: s.browserConnected, connections: s.connections, connectionExport: s.connectionExport,
       externalActivity: s.externalActivity, autostart: s.autostart, account: this.account.view(),
+      // Every app's saved changes (no code), for the home page and each app's Changes.
+      mods: Object.fromEntries([...this.installed].filter(([, info]) => info.mods.length).map(([id, info]) => [id, info.mods])),
+      spend: this.spendView(),
     };
+  }
+  // What the agents' work would have cost at API prices: today, and since BeeDazzle started counting.
+  spendView() {
+    const today = this.spend.days[day()] || { usd: 0, tokens: 0 };
+    return { today: { usd: today.usd, tokens: today.tokens }, total: { ...this.spend.total } };
+  }
+  addSpend(usage) {
+    if (!usage) return;
+    const key = day(), d = this.spend.days[key] || { usd: 0, tokens: 0 };
+    this.spend.days = { ...Object.fromEntries(Object.entries(this.spend.days).sort().slice(-400)), [key]: { usd: d.usd + (usage.usd || 0), tokens: d.tokens + usage.tokens } };
+    this.spend.total = { usd: this.spend.total.usd + (usage.usd || 0), tokens: this.spend.total.tokens + usage.tokens };
+    this.writeJson(this.spendFile, this.spend).catch(() => {});
   }
 
   // Every app on this computer, with what BeeDazzle can do with it. Electron and Chromium apps can be
@@ -292,6 +321,9 @@ export class Shell {
     await fs.mkdir(this.dataDir, { recursive: true, mode: 0o700 });
     await fs.rm(this.uploadsDir, { recursive: true, force: true });
     this.chats = this.readChats(await this.readJson(this.chatsFile, {}));
+    const spend = await this.readJson(this.spendFile, {});
+    const num = v => Number.isFinite(v) && v >= 0 ? v : 0;
+    if (spend.days && typeof spend.days === 'object') this.spend = { days: Object.fromEntries(Object.entries(spend.days).filter(([k, v]) => /^\d{4}-\d\d-\d\d$/.test(k) && v && typeof v === 'object').map(([k, v]) => [k, { usd: num(v.usd), tokens: num(v.tokens) }])), total: { usd: num(spend.total?.usd), tokens: num(spend.total?.tokens) } };
     const prefs = await this.readJson(this.prefsFile, {});
     this.prefs = { models: prefs.models && typeof prefs.models === 'object' ? prefs.models : {}, efforts: prefs.efforts && typeof prefs.efforts === 'object' ? prefs.efforts : {} };
     await this.loadModels();
@@ -375,7 +407,7 @@ export class Shell {
       }
       case 'agent-export': this.change({ connectionExport: { id: String(m.id), name: String(m.name || ''), config: String(m.config || ''), url: String(m.url || ''), token: String(m.token || ''), setup: String(m.setup || '') } }); break;
       case 'external-activity': this.change({ externalActivity: [m.name || 'Agent', m.tool, m.app].filter(Boolean).join(', ') }); break;
-      case 'reply': this.reply(appOf(String(m.target || '')), String(m.text || ''), !!m.error, m.steps); break;
+      case 'reply': this.reply(appOf(String(m.target || '')), String(m.text || ''), !!m.error, m.steps, cleanUsage(m.usage)); break;
       case 'error': this.change({ error: String(m.text || 'Something went wrong.') }); break;
       case 'request-result': {
         const p = this.pending.get(m.id); if (!p) break;
@@ -402,7 +434,7 @@ export class Shell {
         id: r.id, app, ...(site ? { site } : {}), ...(r.chat && r.kind === 'browser' ? { panel: true } : {}),
         // The companion's text ends in its own elapsed time (" · 9s"); the window shows a clock already.
         text: String(progress.text || before?.text || 'Working').replace(/ · \d+(?:m \d+)?s$/, '').slice(0, 200),
-        since: Number(r.started) || before?.since || Date.now(), steps: cleanSteps(progress.steps),
+        since: Number(r.started) || before?.since || Date.now(), steps: cleanSteps(progress.steps), ...(cleanUsage(progress.usage) ? { usage: cleanUsage(progress.usage) } : {}),
         ...(before?.handoff || (asked && !r.chat) ? { handoff: before?.handoff || asked.handoff } : {}),
         ...(asked && !r.chat ? { chat: asked.chat } : {}),
       };
@@ -412,14 +444,16 @@ export class Shell {
   }
   // A request's answer becomes the bee's message, followed by the changes it saved. Answers nobody
   // here asked for (undo, reset, an agent connected from elsewhere) are notes.
-  reply(app, text, error, steps) {
+  reply(app, text, error, steps, usage = null) {
     if (!app) return;
+    usage ||= cleanUsage(this.state.runs.find(r => r.app === app && !r.panel)?.usage);
+    this.addSpend(usage);
     if (this.asking.has(app)) {
       const asked = this.asking.get(app); this.asking.delete(app);
       const held = this.held.get(app) || []; this.held.delete(app);
       const answer = text || (error ? 'The request stopped.' : 'Done.');
       // What the agent did, kept above its answer so it can be opened later.
-      const work = { role: 'work', seconds: Math.max(0, Math.round((Date.now() - asked.since) / 1000)), handoff: asked.handoff, steps: cleanSteps(steps ?? (this.state.runs.find(r => r.app === app && !r.panel)?.steps || [])) };
+      const work = { role: 'work', seconds: Math.max(0, Math.round((Date.now() - asked.since) / 1000)), handoff: asked.handoff, steps: cleanSteps(steps ?? (this.state.runs.find(r => r.app === app && !r.panel)?.steps || [])), ...(usage ? { usage } : {}) };
       // A refusal before the agent did anything (not signed in, app closed) needs no trace.
       this.push(app, asked.chat, ...(work.steps.length || !error ? [work] : []), { role: error ? 'error' : 'bee', text: answer }, ...held);
       this.activity({ done: { app, name: app === WEB ? 'Websites in Chrome' : this.apps().find(a => a.id === app)?.name || NAMES[app] || app.replace(/^app:/, ''), text: answer, error: !!error, changes: held.length } });
@@ -538,6 +572,18 @@ export class Shell {
         this.send({ type: body.type, target: targetOf(a) }); return;
       }
       case 'ask': return this.ask(body.app, body.text, body.uploads, body.chat, body.page);
+      // A saved change switched on or off, or removed, from the home page or an app's Changes.
+      case 'toggle-mod': case 'delete-mod': {
+        const a = app(), mod = this.installed.get(a)?.mods.find(m => m.id === body.id);
+        if (!mod) throw fail('This change was already removed.');
+        if (body.type === 'delete-mod' && (this.asking.has(a) || this.state.runs.some(r => r.app === a))) throw fail('Wait for the request working on this app to finish.');
+        await this.submit({ type: 'mod', target: targetOf(a), name: body.type === 'toggle-mod' ? 'toggle_mod' : 'delete_mod', id: mod.id, ...(body.type === 'toggle-mod' ? { enabled: body.on === true } : {}) });
+        return;
+      }
+      case 'window': {
+        if (!['minimize', 'maximize', 'close'].includes(body.op)) throw fail('Unknown window action.');
+        if (this.onWindow) this.onWindow(body.op); return;
+      }
       // Chats: start one (an empty one is reused), open one, or delete one.
       case 'new-chat': { const a = chatApp(), chat = this.newChat(a); this.look(a, chat.id, body.page); this.publish(); return { chat: chat.id }; }
       case 'view-chat': {
@@ -581,6 +627,8 @@ export class Shell {
     }
   }
   dictationAudio(id, seq, body) { return this.dictation.audio(id, seq, body); }
+  // A picture a chat shows (a screenshot the agent took, an image that was sent).
+  media(name) { return readMedia(this.mediaDir, name); }
   dictationEvents(id, write) { return this.dictation.events(id, write); }
 
   // "Another app": the app is named in the request. Found and connected, the request goes to it and
@@ -625,7 +673,14 @@ export class Shell {
       const history = historyOf(chat);
       for (const u of ids) this.sending.add(u);
       const agent = this.state.selectedAgent, model = this.modelOf(agent), effort = this.effortOf(agent);
-      this.push(appId, chat.id, { role: 'you', text: text.trim(), ...(files.length ? { files: files.map(f => f.name) } : {}) });
+      // Pictures keep a copy for the chat to show; other files only their names.
+      const shown = [];
+      for (const f of files) {
+        let media = null;
+        try { const bytes = await fs.readFile(f.path); const type = pictureType(bytes); if (type && bytes.length <= 10 * 1024 * 1024) media = await saveMedia(this.mediaDir, bytes, type); } catch {}
+        shown.push(media ? { name: f.name, media } : f.name);
+      }
+      this.push(appId, chat.id, { role: 'you', text: text.trim(), ...(files.length ? { files: shown } : {}) });
       const chosen = this.modelsOf(agent).find(m => m.id === model);
       const handoff = { agent: AGENTS[agent]?.label || 'your agent', ...(model && chosen ? { model: chosen.label } : {}), ...(effort ? { effort: EFFORT_LABELS[effort] } : {}), ...(files.length ? { files: files.length } : {}) };
       this.asking.set(appId, { since: Date.now(), handoff, chat: chat.id });

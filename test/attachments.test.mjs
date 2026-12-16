@@ -46,16 +46,22 @@ test('binary chunks preserve original bytes and cannot read a different request'
   await assert.rejects(store.invoke(batch,'read_attachment',{id:item.id,offset:-1}),/range/);
   store.release(batch); store.release(other);
 }));
-test('image previews reach MCP as images; a cancelled preview returns no file data', () => withFiles(async dir => {
-  const file=path.join(dir,'reference.png'); await fs.writeFile(file,image); let calls=0, complete;
-  const store=new Attachments(async input=>{calls++;assert.equal(input.data,image.toString('base64'));return {image:input.data};});
-  const batch=await store.capture([file]), id=store.list(batch)[0].id;
-  const message={jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'read_attachment',arguments:{id}}};
+test('pictures agents read as they are go through untouched; others through a preview that a cancel drops', () => withFiles(async dir => {
+  const file=path.join(dir,'reference.png'); await fs.writeFile(file,image);
+  const heic=path.join(dir,'photo.heic'); await fs.writeFile(heic,Buffer.concat([Buffer.from([0,0,0,24]),Buffer.from('ftypheic'),Buffer.alloc(12)]));
+  let calls=0, complete;
+  const store=new Attachments(async input=>{calls++;assert.notEqual(input.data,image.toString('base64'));return {image:image.toString('base64')};});
+  const batch=await store.capture([file,heic]), [png,photo]=store.list(batch);
+  const message={jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'read_attachment',arguments:{id:png.id}}};
   const result=await rpc(message,(name,args)=>store.invoke(batch,name,args),{tools:ATTACHMENT_TOOLS});
   assert.equal(result.result.content[1].type,'image'); assert.equal(result.result.content[1].mimeType,'image/png');
-  await store.invoke(batch,'read_attachment',{id});assert.equal(calls,1);
+  assert.equal(result.result.content[1].data,image.toString('base64')); assert.equal(calls,0);
+  // The request's pictures, handed to the agent with the request itself.
+  assert.deepEqual(store.images(batch),[{name:'reference.png',mime:'image/png',data:image}]);
+  const previewed=await store.invoke(batch,'read_attachment',{id:photo.id});
+  assert.equal(previewed.content[1].mimeType,'image/png'); assert.equal(calls,1);
   store.release(batch);
-  const delayed=new Attachments(()=>new Promise(resolve=>{complete=resolve;})), pending=await delayed.capture([file]);
+  const delayed=new Attachments(()=>new Promise(resolve=>{complete=resolve;})), pending=await delayed.capture([heic]);
   const read=delayed.invoke(pending,'read_attachment',{id:delayed.list(pending)[0].id});
   delayed.release(pending);complete({image:image.toString('base64')});await assert.rejects(read,/ended/);
 }));
@@ -82,4 +88,12 @@ test('external agents only read their claimed request; complete, cancel and revo
     if(end==='cancel')queue.cancelTarget('one');else queue.revoke(one.id);
     assert.equal(store.allocated,0);assert.throws(()=>store.list(batch),/ended/);
   }
+}));
+test('with no image decoder on the computer, a PNG background still goes through as its original bytes', () => withFiles(async dir => {
+  const file=path.join(dir,'background.png'); await fs.writeFile(file,image);
+  const heic=path.join(dir,'photo.heic'); await fs.writeFile(heic,Buffer.concat([Buffer.from([0,0,0,24]),Buffer.from('ftypheic'),Buffer.alloc(12)]));
+  const store=new Attachments(async()=>{throw new Error('ImageMagick is not installed.');}), batch=await store.capture([file,heic]), [png,photo]=store.list(batch);
+  assert.deepEqual(await store.prepareImage(batch,png.id),{name:'background.png',mime:'image/png',data:image.toString('base64')});
+  await assert.rejects(store.prepareImage(batch,photo.id),/ImageMagick/);
+  store.release(batch);
 }));

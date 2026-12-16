@@ -1,4 +1,4 @@
-# BeeDazzle for macOS · 0.16.3 preview
+# BeeDazzle for macOS · 0.16.4 preview
 
 > This page is about the Mac app. The same companion (`*.mjs` here) also runs on Linux and Windows inside a Node shell: see [host/PLATFORMS.md](host/PLATFORMS.md).
 
