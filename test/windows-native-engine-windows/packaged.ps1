@@ -90,7 +90,8 @@ foreach ($p in $packages) {
 </Package>
 "@ | Set-Content -Encoding UTF8 (Join-Path $dir 'AppxManifest.xml')
   $msix = Join-Path $Out ($p.Name + '.msix')
-  & $makeappx.FullName pack /o /d $dir /p $msix | Out-Null; Check "Packing $($p.Display)"
+  $said = & $makeappx.FullName pack /o /d $dir /p $msix 2>&1
+  if ($LASTEXITCODE) { throw "Packing $($p.Display) failed: $(($said | Out-String).Trim())" }
   & $signtool.FullName sign /q /fd SHA256 /f $pfx /p $plain $msix; Check "Signing $($p.Display)"
   Get-AppxPackage -Name $p.Name | Remove-AppxPackage
   Add-AppxPackage -Path $msix

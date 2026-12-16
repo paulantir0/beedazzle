@@ -15,7 +15,7 @@ import { prepareFrida } from '../desktop/windows-native/engine/binding.mjs';
 import { readPe } from '../desktop/windows-native/engine/pe.mjs';
 import { frameworkOf, refusal, antiCheatIn, elevatedOf, ANTI_CHEAT_SERVICES } from '../desktop/windows-native/engine/policy.mjs';
 import { createInspector } from '../desktop/windows-native/engine/inspect.mjs';
-import { pickMain, createAdapter, parsePackaged } from '../desktop/host/windows.mjs';
+import { pickMain, createAdapter, parsePackaged, parseProcesses } from '../desktop/host/windows.mjs';
 import { EventEmitter } from 'node:events';
 import { RuntimeInjection, INJECTION_TOOLS } from '../desktop/injection.mjs';
 import { InstalledApps } from '../desktop/installed.mjs';
@@ -673,4 +673,9 @@ test('the bundled Frida binary is unpacked once, checked against its pinned hash
       await assert.rejects(prepareFrida(locked), { code: 'EACCES' }, 'without a data folder the error stays');
     } finally { await fsp.chmod(path.dirname(target(locked)), 0o755); }
   } finally { await fsp.rm(dir, { recursive: true, force: true }); }
+});
+
+test('process rows from constrained language mode carry the start time PowerShell serialized', () => {
+  assert.deepEqual(parseProcesses(JSON.stringify([{ ProcessId: 5, CreationDate: '/Date(1797445864842)/' }, { ProcessId: 6, CreationDate: { value: '/Date(1797445864000)/', DateTime: 'Wednesday' } }, { ProcessId: 7, CreationDate: 1797445860000 }])).map(p => p.CreationDate),
+    [1797445864842, 1797445864000, 1797445860000]);
 });

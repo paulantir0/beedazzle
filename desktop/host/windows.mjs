@@ -52,7 +52,9 @@ export function parseProcesses(stdout) {
   const text = String(stdout).replace(/^\uFEFF/, '').trim();
   if (!text) return [];
   const value = JSON.parse(text);
-  return (Array.isArray(value) ? value : [value]).filter(p => p && Number.isInteger(p.ProcessId) && p.ProcessId > 0);
+  // A start time PowerShell serialized itself: "/Date(ms)/", or { value: "/Date(ms)/", … }.
+  const time = v => { const m = /\/Date\((-?\d+)\)\//.exec(typeof v === 'string' ? v : v?.value || ''); return m ? Number(m[1]) : v; };
+  return (Array.isArray(value) ? value : [value]).filter(p => p && Number.isInteger(p.ProcessId) && p.ProcessId > 0).map(p => ({ ...p, CreationDate: time(p.CreationDate) }));
 }
 
 function inside(file, root) {
@@ -180,12 +182,13 @@ const HOSTS = new Set(['explorer.exe', 'hh.exe', 'rundll32.exe', 'msiexec.exe', 
 export const PS_PROCESSES = `$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
 $utf8 = $true; try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false } catch { $utf8 = $false }
 function Out-Json([string]$text) { if ($utf8) { return $text }; -join ($text.ToCharArray() | ForEach-Object { if ([int]$_ -lt 128) { [string]$_ } else { '\\u{0:x4}' -f [int]$_ } }) }
-# Milliseconds since 1970 with DateTime only (constrained language mode refuses DateTimeOffset).
-$epoch = (Get-Date -Date '1970-01-01T00:00:00Z').ToUniversalTime()
+# Constrained language mode refuses the date methods: there the DateTime itself goes out and
+# ConvertTo-Json writes it as /Date(milliseconds since 1970)/ (parseProcesses reads both).
+$full = $ExecutionContext.SessionState.LanguageMode -eq 'FullLanguage'
 $rows = @(Get-CimInstance -ClassName Win32_Process -Filter ("Name='" + $env:BEEDAZZLE_IMAGE + "'") | ForEach-Object {
   $window = $false; try { $window = (Get-Process -Id $_.ProcessId -ErrorAction Stop).MainWindowHandle -ne [IntPtr]::Zero } catch {}
   [pscustomobject]@{ ProcessId = [int]$_.ProcessId; ParentProcessId = [int]$_.ParentProcessId; ExecutablePath = $_.ExecutablePath; CommandLine = $_.CommandLine; HasWindow = $window
-    CreationDate = $(if ($_.CreationDate) { [long][math]::Floor(($_.CreationDate.ToUniversalTime() - $epoch).TotalMilliseconds) } else { 0 }) }
+    CreationDate = $(if (-not $_.CreationDate) { 0 } elseif ($full) { [DateTimeOffset]::new($_.CreationDate).ToUnixTimeMilliseconds() } else { $_.CreationDate }) }
 })
 if ($rows.Count) { Out-Json (ConvertTo-Json -InputObject $(if ($rows.Count -eq 1) { $rows[0] } else { $rows }) -Compress) }`;
 // The same, for one process id (the one listening on a debugging port).
