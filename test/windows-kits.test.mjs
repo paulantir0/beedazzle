@@ -137,4 +137,7 @@ test('the committed helper binaries are the ones KIT_HELPERS pins', async () => 
     assert.equal(createHash('sha256').update(bytes).digest('hex'), helper.sha256, helper.file);
   }
   assert.ok(KIT_HELPERS.some(h => h.name === 'dotnet'));
+  for (const arch of ['x64', 'ia32', 'arm64']) assert.ok(KIT_HELPERS.some(h => h.name === 'xaml' && h.arch === arch), arch);
+  // Each architecture's prelude names its own XAML helper.
+  assert.match(await kitPrelude({ arch: 'ia32' }), /xaml[\\/]+bin[\\/]+x86[\\/]+beedazzle-xaml\.dll/);
 });

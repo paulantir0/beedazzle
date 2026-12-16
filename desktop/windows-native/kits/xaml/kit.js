@@ -233,9 +233,15 @@
     if (!node.n && !text) throw new Error('UI Automation can only find elements with an x:Name or text; this ' + shortType(node.t) + ' has neither.');
     const hwnd = hostWindow(node);
     if (!hwnd) throw new Error('This element has no window.');
+    const before = action === 'toggle' ? getProps(node, ['IsChecked']).IsChecked : null;
     check(helper.act(hwnd, wide(node.n), wide(text), wide(action), wide(v === undefined ? '' : value(v))), 'Could not ' + action + ' that ' + shortType(node.t));
     const result = { id, action };
-    if (action === 'toggle') { const p = getProps(node, ['IsChecked']); result.checked = /^true$/i.test(p.IsChecked || ''); }
+    if (action === 'toggle') {
+      // The toggle lands on the UI thread a moment later.
+      let now = before;
+      for (let n = 0; n < 40 && now === before; n++) { Thread.sleep(0.05); now = getProps(node, ['IsChecked']).IsChecked; }
+      result.checked = /^true$/i.test(now || '');
+    }
     if (action === 'set-value') result.value = String(v);
     return result;
   }
