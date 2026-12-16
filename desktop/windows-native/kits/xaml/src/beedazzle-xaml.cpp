@@ -475,7 +475,8 @@ extern "C" HRESULT __cdecl BdXamlRestore(int token) {
   if (change.local) return service->SetProperty(change.element, change.previous, change.index);
   HRESULT hr = service->ClearProperty(change.element, change.index);
   // WinUI 3 refuses to clear some properties it let us set (Panel.Background); set the old value.
-  if (FAILED(hr) && change.effective) hr = service->SetProperty(change.element, change.effective, change.index);
+  // A null value (an unset Background) has no handle: handle 0 stands for null.
+  if (FAILED(hr)) hr = service->SetProperty(change.element, change.effective, change.index);
   return hr;
 }
 
