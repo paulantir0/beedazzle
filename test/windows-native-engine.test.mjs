@@ -660,7 +660,9 @@ test('the bundled Frida binary is unpacked once, checked against its pinned hash
     assert.deepEqual((await fsp.readdir(path.dirname(target(bad)))).sort(), ['frida_binding.node.br']);
     // No engine at all.
     assert.match((await prepareFrida(path.join(dir, 'none'))).reason, /no native engine/);
-    // A read-only install: the same folder, unpacked, in the data folder.
+    // A read-only install: the same folder, unpacked, in the data folder. (chmod makes a folder
+    // read-only only outside Windows.)
+    if (process.platform === 'win32') return;
     const locked = await layout(path.join(dir, 'locked'));
     await fsp.chmod(path.dirname(target(locked)), 0o555);
     try {
