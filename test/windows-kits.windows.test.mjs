@@ -217,7 +217,8 @@ for (const [exe, title] of win32Fixtures) {
 const qtFixtures = [['6', 'BeeDazzle Fixture Qt'], ['5', 'BeeDazzle Fixture Qt 5']];
 for (const [qt, title] of qtFixtures) {
   test(`qt kit: ${title}`, { skip: !on, timeout: 240000 }, async () => {
-    const child = await startFixture(python, [path.join(here, 'windows-kits', 'targets', 'qt_fixture.py')], { BEEDAZZLE_QT: qt }, title);
+    // pythonw: a windowed program, no console for the medium-integrity launcher to wait on.
+    const child = await startFixture(python.replace(/python\.exe$/i, 'pythonw.exe'), [path.join(here, 'windows-kits', 'targets', 'qt_fixture.py')], { BEEDAZZLE_QT: qt }, title);
     const host = await Host.start();
     const slug = 'qt' + qt;
     try {

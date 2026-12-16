@@ -198,10 +198,28 @@ class Factory : public IClassFactory {
 
 typedef HRESULT(WINAPI *InitializeXamlDiagnosticsExFn)(LPCWSTR, DWORD, LPCWSTR, LPCWSTR, CLSID, LPCWSTR);
 
+// System XAML exports InitializeXamlDiagnosticsEx from Windows.UI.Xaml.dll; WinUI 3 (the Windows App
+// SDK) from Microsoft.Internal.FrameworkUdk.dll, which sits beside its Microsoft.UI.Xaml.dll.
+InitializeXamlDiagnosticsExFn findInitialize() {
+  HMODULE xaml = GetModuleHandleW(xamlModule.c_str());
+  if (!xaml) return nullptr;
+  auto found = reinterpret_cast<InitializeXamlDiagnosticsExFn>(GetProcAddress(xaml, "InitializeXamlDiagnosticsEx"));
+  if (found) return found;
+  HMODULE udk = GetModuleHandleW(L"Microsoft.Internal.FrameworkUdk.dll");
+  if (!udk) {
+    wchar_t path[MAX_PATH];
+    DWORD n = GetModuleFileNameW(xaml, path, MAX_PATH);
+    if (n == 0 || n >= MAX_PATH) return nullptr;
+    std::wstring dir(path, n);
+    dir = dir.substr(0, dir.find_last_of(L'\\') + 1);
+    udk = LoadLibraryExW((dir + L"Microsoft.Internal.FrameworkUdk.dll").c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+  }
+  return udk ? reinterpret_cast<InitializeXamlDiagnosticsExFn>(GetProcAddress(udk, "InitializeXamlDiagnosticsEx")) : nullptr;
+}
+
 DWORD WINAPI Start(LPVOID) {
   CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-  HMODULE xaml = GetModuleHandleW(xamlModule.c_str());
-  auto initialize = xaml ? reinterpret_cast<InitializeXamlDiagnosticsExFn>(GetProcAddress(xaml, "InitializeXamlDiagnosticsEx")) : nullptr;
+  auto initialize = findInitialize();
   if (!initialize) { startResult = HRESULT_FROM_WIN32(ERROR_PROC_NOT_FOUND); fail(L"This XAML framework has no InitializeXamlDiagnosticsEx", startResult); state = -1; return 0; }
   HRESULT hr = E_FAIL;
   // Another tool (Visual Studio, say) may hold a connection name; try fresh ones.
