@@ -14,7 +14,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { FIXTURES, REFUSALS, START_MENU_FOLDER, AppWindow, Mcp, appIdFor, compileProbe, exists, freePort, makeProbe, makeShortcuts, near, startBeeDazzle, until } from './lib.mjs';
+import { FIXTURES, REFUSALS, START_MENU_FOLDER, AppWindow, Mcp, appIdFor, compileProbe, exec, exists, freePort, makeProbe, makeShortcuts, near, powershell, startBeeDazzle, until } from './lib.mjs';
 
 const env = process.env;
 const live = process.platform === 'win32' && env.BEEDAZZLE_WINDOWS_NATIVE_E2E === '1';
@@ -76,11 +76,25 @@ const status = async (app) => mcp.ok('runtime_status', { app });
 
 async function startFixture(f, { full = false } = {}) {
   const { pid } = await probe('start', full || !medium ? 'normal' : 'medium', 'nowait', path.dirname(f.path), f.path);
-  return until(async () => {
-    if ((await probe('windows', pid)).some((w) => w.title)) return pid;
-    const found = await probe('find', f.title); // a launcher that hands its window to another process
-    return found[0]?.pid;
-  }, 60000, `${f.title} did not show its window`);
+  try {
+    return await until(async () => {
+      if ((await probe('windows', pid)).some((w) => w.title)) return pid;
+      const found = await probe('find', f.title); // a launcher that hands its window to another process
+      return found[0]?.pid;
+    }, 60000, `${f.title} did not show its window`);
+  } catch (e) {
+    throw new Error(`${e.message}. ${await diagnose(f, pid)}`);
+  }
+}
+
+// Why an app is not there: whether it still runs, its windows, and Windows' error events about it.
+async function diagnose(f, pid) {
+  const state = await probe('wait', pid, 0).catch((e) => ({ error: e.message }));
+  const windows = state.exited ? [] : await probe('windows', pid).catch(() => []);
+  const script = `Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Level = 1, 2, 3; StartTime = (Get-Date).AddMinutes(-10) } -MaxEvents 50 -ErrorAction SilentlyContinue |
+    Where-Object { $_.Message -match [regex]::Escape($env:BEE_EXE) } | Select-Object -First 3 | ForEach-Object { "$($_.ProviderName): $($_.Message)" }`;
+  const { stdout } = await exec(powershell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], { env: { ...process.env, BEE_EXE: path.basename(f.path) }, windowsHide: true, timeout: 60000 }).catch((e) => ({ stdout: e.message }));
+  return `Process ${pid}: ${state.exited ? `exited with ${state.code}` : 'running'}; windows ${JSON.stringify(windows)}; events: ${stdout.trim().replace(/\s+/g, ' ').slice(0, 1500) || 'none'}`;
 }
 
 // Enables an app from the window, as a click does. A refusal comes back as the window's error or as
@@ -128,8 +142,9 @@ test.before(async () => {
   }
   startMenu = path.join(env.APPDATA, 'Microsoft', 'Windows', 'Start Menu', 'Programs', START_MENU_FOLDER);
   await makeShortcuts(startMenu, [...FIXTURES, ...REFUSALS].filter((f) => f.built && f.wanted).map((f) => ({ name: f.title, target: f.path, cwd: path.dirname(f.path) })));
-  for (const f of FIXTURES.filter((f) => f.built && f.wanted)) f.pid = await startFixture(f);
-  for (const r of REFUSALS.filter((r) => r.built && !r.system && (!r.elevated || medium))) r.pid = await startFixture(r, { full: !!r.elevated });
+  // One fixture that will not start fails its own test, not the whole run.
+  for (const f of FIXTURES.filter((f) => f.built && f.wanted)) f.pid = await startFixture(f).catch((e) => { f.startError = e.message; return 0; });
+  for (const r of REFUSALS.filter((r) => r.built && !r.system && (!r.elevated || medium))) r.pid = await startFixture(r, { full: !!r.elevated }).catch((e) => { r.startError = e.message; return 0; });
   port = await freePort();
   bee = await startBeeDazzle({ app: APP, dataDir: path.join(work, 'data'), port, probeExe, medium });
   win = await new AppWindow(bee.ready.link).open();
@@ -211,6 +226,7 @@ test('without the engine, a native app is refused and keeps running', { skip }, 
 for (const f of FIXTURES) {
   test(`${f.title}: change it while it runs, again after a restart, then undo`, { skip, timeout: 600000 }, async (t) => {
     if (skipped(t, f.kind, !f.wanted ? 'not selected' : !engine ? 'the engine is not in this build (desktop/windows-native/engine)' : !f.built ? `not built: ${f.exe}` : false)) return;
+    if (f.startError) { record(f.kind, 'starts', 'fail', f.startError); throw new Error(f.startError); }
     let discovered;
     await step(t, f, 'enable and discover', async () => {
       const r = await enable(f.app);
@@ -305,6 +321,7 @@ for (const r of REFUSALS) {
     if (skipped(t, r.kind, !engine ? 'the engine is not in this build (desktop/windows-native/engine)' : !r.built ? `not built: ${r.exe || r.system}`
       : r.elevated && !medium ? 'this test is not elevated, so it cannot start an app as administrator' : false)) return;
     try {
+      if (r.startError) throw new Error(r.startError);
       if (r.elevated) assert.equal((await probe('elevation', r.pid)).integrity, 'High', 'the Elevated fixture is not elevated');
       const e = await enable(r.app);
       let message = e.error;
