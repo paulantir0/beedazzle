@@ -42,7 +42,7 @@ Upload `dist/beedazzle-0.10.0.zip`. Name, summary, version and icons come from t
 ```
 Bee the change you want to see.
 
-Change any website by asking. BeeDazzle connects Chrome to an AI agent so it can read the pages you see, operate them, and permanently restyle them. Use Claude Code or Codex on your own computer through the BeeDazzle app, connect Claude.ai, ChatGPT, Cursor or Gemini CLI through BeeDazzle Cloud, or use a model directly with your own API key.
+Change any website by asking. BeeDazzle connects Chrome to your AI agent so it can read the pages you see, operate them, and permanently restyle them. Use Claude Code or Codex on your own computer through the BeeDazzle app, connect another agent through BeeDazzle Cloud, or use a model directly with your own API key.
 
 ASK FROM ANY PAGE
 Open BeeDazzle from the toolbar and say what you want changed, by typing or dictating. Each site gets its own chat in the side panel, and you see every step your agent takes. Press Ctrl+Shift+K (Cmd+Shift+K on Mac) for a small menu on the page itself.
@@ -57,18 +57,18 @@ YOUR AGENT, YOUR COMPUTER
 With the BeeDazzle app (macOS, Windows and Linux), requests run in Claude Code or Codex on your own computer, signed in with your own account, and pages go straight from Chrome to the app. The extension can start the app when it's closed.
 
 LOCKED DOWN
-- The app works only with the browser you paired it with, after you approve a code.
+- The app works only with the browser it is paired with: the BeeDazzle extension from the Chrome Web Store pairs on its own, and any other copy needs a code you approve in the app.
 - Cloud agents connect only with a token or OAuth connector you approve, each limited to the permissions you choose (read, act, mods, code, network, cookies).
 - Every cloud agent action is logged with the site it touched and the IP address it came from, and you get an email the first time your account is used from a new address.
 - Revoke one token, one browser, or everything at once.
 
 HOW IT WORKS
-1. Install the extension and the BeeDazzle app (beedazzle.app/docs), and sign in to Claude Code or Codex.
-2. Open BeeDazzle from the toolbar, click Connect next to "BeeDazzle app", and approve the code in the app.
+1. Install the extension. The page that opens walks you through the rest and ticks each step off.
+2. Install the BeeDazzle app (beedazzle.app/docs) and sign in to Claude Code or Codex. Chrome connects to the app by itself.
 3. Click Turn on next to "Allow User Scripts" and switch it on in Chrome, so saved mods can run.
 4. Ask for a change.
 
-Rather use Claude.ai, ChatGPT, Cursor, Gemini CLI, or a model from Anthropic, OpenAI, Google or OpenRouter with your own API key? Choose it in Advanced settings.
+Prefer a cloud agent, or a model with your own API key? Choose it in Advanced settings.
 
 Privacy: with the app, pages go from Chrome to your own computer and then only to your agent's provider. Through BeeDazzle Cloud, page content passes through our server on its way to the agent you connected and is not stored. Full policy: https://beedazzle.app/privacy
 ```
@@ -144,7 +144,7 @@ Paste the reviewer's Anthropic key where it says so, in the dashboard only.
 ```
 BeeDazzle needs an AI agent to answer requests. Most people use the BeeDazzle desktop app with Claude Code or Codex; the quickest way to review the extension without installing anything else is its own-API-key mode, with the test key below.
 
-1. Install the extension. A "Set up BeeDazzle" page opens; it describes the desktop app setup, and you can close it.
+1. Install the extension. A "Set up BeeDazzle" page opens with a checklist for the desktop app setup; you can close it.
 2. Click BeeDazzle in the toolbar; it opens in the side panel. Click "Turn on" next to "Allow User Scripts": Chrome opens BeeDazzle's details page, where you switch on "Allow User Scripts" (Chrome requires it for extensions that run user scripts; saved JavaScript changes can't run without it).
 3. In the side panel, open the bee menu at the top right > Advanced settings. Under "Who answers", choose "A model of your choice, with your own API key", leave Provider on Anthropic, paste the test key below, keep the suggested model, and click Save, then "Back to simple setup" at the top. The panel now says "Using your Anthropic API key".
 4. Open https://example.com, type "make the heading red" in the side panel and send it. The model reads the page and saves a mod, and the heading turns red. It stays red after a reload; click "example.com" at the top of the panel to switch the mod off or remove it.
@@ -152,13 +152,15 @@ BeeDazzle needs an AI agent to answer requests. Most people use the BeeDazzle de
 
 Test API key (Anthropic, for this review only): <KEY>
 
-The usual setup, with the BeeDazzle app: install the app from https://beedazzle.app/docs#install, sign in to Claude Code or Codex on that computer, then click Connect in the side panel and approve the code shown in the app. Dictation (the microphone button) needs a free BeeDazzle account: bee menu > Sign in, with a one-time code sent to any email address.
+The usual setup, with the BeeDazzle app: install the app from https://beedazzle.app/docs#install and sign in to Claude Code or Codex on that computer; the extension then connects to the app by itself. Dictation (the microphone button) needs a free BeeDazzle account: click the microphone (or bee menu > Sign in) and sign in with a one-time code sent to any email address.
 ```
 
 ## New versions
 
 Pushing to main with a new version in extension/manifest.json (and its zip name under Package above) sends it:
 .github/workflows/publish-extension.yml runs the tests, uploads the `--store` zip and submits it for review through the
-Chrome Web Store API. A listing, image or permission-text change still goes through the dashboard. If a version is still
+Chrome Web Store API. A listing, image or permission-text change still goes through the dashboard (the API can't edit the
+listing). Keep brand names in the description to the two agents the app runs (Claude Code, Codex): a list of other
+products got 0.10.0 rejected as keyword spam ("Yellow Argon"). If a version is still
 in review, cancel it in the dashboard before sending the next one. `gh workflow run publish-extension.yml -f mode=status`
 shows what the store has.
