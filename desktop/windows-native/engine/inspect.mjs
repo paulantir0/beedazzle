@@ -39,7 +39,7 @@ export function createInspector(options = {}) {
   }
   async function probe(extra) {
     script ||= Promise.resolve(readScript('probe.ps1')).then(text => String(text).replace(/^\uFEFF/, '')).catch(e => { script = null; throw e; });
-    const text = String(await ps(await script, extra, 30000)).replace(/^\uFEFF/, '').trim();
+    const text = String(await ps(await script, extra, 20000)).replace(/^\uFEFF/, '').trim();
     return JSON.parse(text.slice(text.indexOf('{')));
   }
 
@@ -99,9 +99,9 @@ export function createInspector(options = {}) {
     try { seen = running ? await processInfo(app.pid, app.startedAt, { fresh, antiCheat: true }) : { self: await selfInfo() }; }
     catch (e) { probeError = e.message; }
     const loaded = seen?.target?.modules || null;
-    const names = [...new Set([...(loaded || info.folder.filter(n => /\.(dll|bpl)$/i.test(n))), ...info.imports, ...info.delayImports])];
-    const { framework, evidence } = frameworkOf({ names, references: info.references, rcdata: info.rcdata, exe: app.exe });
-    let refused = refusal({ app: { name: app.name, exe: app.exe, arch: info.arch, framework, level: info.level }, place: { systemRoot, bundleDir }, seen: { names, files: [...info.folder, ...info.above] }, probe: seen });
+    const moduleNames = [...new Set([...(loaded || info.folder.filter(n => /\.(dll|bpl)$/i.test(n))), ...info.imports, ...info.delayImports])];
+    const { framework, evidence } = frameworkOf({ names: moduleNames, references: info.references, rcdata: info.rcdata, exe: app.exe });
+    let refused = refusal({ app: { name: app.name, exe: app.exe, arch: info.arch, framework, level: info.level }, place: { systemRoot, bundleDir }, seen: { names: moduleNames, files: [...info.folder, ...info.above] }, probe: seen });
     // A process whose program file CIM could not read (one above BeeDazzle) is this app only if
     // Windows names the same file; without that, nothing is attached to it.
     const image = seen?.target?.path;
@@ -109,7 +109,7 @@ export function createInspector(options = {}) {
     if (running && !refused && probeError && framework === 'game') refused = { code: 'anti_cheat', message: `BeeDazzle couldn’t check ${app.name} for anti-cheat, so it doesn’t change it.` };
     kits ??= await loadKits();
     let kitNames = [];
-    try { kitNames = [...(kits?.kitsFor?.(names) || [])]; } catch {}
+    try { kitNames = [...(kits?.kitsFor?.(moduleNames) || [])]; } catch {}
     return {
       runtime: 'native', framework, evidence, arch: info.arch, elevated: running ? elevatedOf(seen) : info.level === 'requireAdministrator', kits: kitNames,
       native: { available: !refused, note: FRAMEWORK_NOTES[framework], ...(refused ? { refusal: refused } : {}), ...(probeError ? { probeError } : {}), modules: loaded ? 'process' : 'program' },

@@ -166,14 +166,15 @@ export class RuntimeInjection {
     const { kits = [], ...rest } = status;
     return { ...rest, kits, framework: meta.framework, verified: true, reapplied, ...(failed.length ? { failed } : {}) };
   }
-  // Events from the bundled helper: a normal exit is announced before the session ends; a session
-  // that ends because the process ended without one (a crash, or ended from Task Manager) less than
-  // CRASH_WINDOW after saved changes were applied turns the newest change off.
+  // Events from the bundled helper: an exit through ExitProcess is announced (with its code) before
+  // the session ends. A process that ends without one (a crash, or ended from Task Manager) or with a
+  // code other than 0, less than CRASH_WINDOW after saved changes were applied, turns the newest
+  // change off.
   event(app, session, event) {
     if (event.event === 'exit') { session.exit = event.code; return; }
     if (event.event !== 'detached' && event.event !== 'closed') return;
     if (this.sessions.get(app) === session) { this.sessions.delete(app); session.native?.close(); }
-    const abnormal = event.reason === 'process-terminated' && (session.exit == null || session.exit >= 0x80000000);
+    const abnormal = event.reason === 'process-terminated' && session.exit !== 0;
     if (abnormal && session.appliedAt && session.appliedAt >= session.experimentAt && this.now() - session.appliedAt < CRASH_WINDOW) this.serial(() => this.guard(app, session)).catch(() => {});
   }
   async guard(app, session) {

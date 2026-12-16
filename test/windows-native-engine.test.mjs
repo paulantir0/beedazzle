@@ -391,7 +391,7 @@ test('the crash-loop guard turns the newest change off after an abnormal end soo
   assert.equal(crashed.status.watch.disabled, 'two');
   assert.deepEqual((await scenario({ exit: 0xc0000005 })).mods, ['one'], 'an exception code is a crash');
   assert.deepEqual((await scenario({ exit: 0 })).mods, ['one', 'two'], 'a normal exit');
-  assert.deepEqual((await scenario({ exit: 1 })).mods, ['one', 'two'], 'an ordinary error code');
+  assert.deepEqual((await scenario({ exit: 3 })).mods, ['one'], 'an exit with an error code');
   assert.deepEqual((await scenario({ after: 61000 })).mods, ['one', 'two'], 'long after');
   assert.deepEqual((await scenario({ reason: 'application-requested' })).mods, ['one', 'two'], 'BeeDazzle detached');
   assert.deepEqual((await scenario({ experiment: true })).mods, ['one', 'two'], 'an unsaved experiment ran last');

@@ -24,9 +24,9 @@ How an app is changed (`desktop/injection.mjs`, `RuntimeInjection`):
    are checked again, then it waits up to 20 s for the first window and puts the saved changes back.
 3. Agents use `discover_app`, `attach_runtime`, `run_native_code`, `save_runtime_mod`,
    `undo_runtime_mod`, `runtime_status` (`watch` says what happened at the last start).
-4. Crash-loop guard: if the process ends without a normal exit (or with an exception code) less than
-   a minute after saved changes were applied, the newest change is turned off and the app's chat
-   says so; Undo brings it back.
+4. Crash-loop guard: if the process ends without a normal exit (a crash, or ended from Task Manager)
+   or with an exit code other than 0, less than a minute after saved changes were applied, the
+   newest change is turned off and the app's chat says so; Undo brings it back.
 
 Refused: apps running above BeeDazzle (compared by integrity level), protected processes, processes of
 other accounts or services, parts of Windows (csrss, lsass, winlogon, svchost, dwm, explorer, …),

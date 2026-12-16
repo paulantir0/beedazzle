@@ -2,7 +2,7 @@
 // frida-host.mjs before any change. It reports what the process is (pid, executable, start time,
 // architecture, modules), says when the app has its first window, and tells the engine how the
 // process ends: a normal exit is announced as { type: 'exit', code }; a crash or a kill from
-// outside ends the session with no such message (injection.mjs's crash-loop guard reads that).
+// outside ends the session with no such message (injection.mjs's crash-loop guard reads both).
 'use strict';
 const windows = Process.platform === 'windows';
 const exportOf = (module, name) => { try { return Process.getModuleByName(module).findExportByName(name); } catch { return null; } };
