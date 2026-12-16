@@ -26,7 +26,7 @@ const ONLY = (env.BEEDAZZLE_E2E_ONLY || '').split(',').map((s) => s.trim()).filt
 const CHANGED = 'Changed by BeeDazzle';
 const BLUE = '#1E3A5F';
 
-let probe, probeExe, self, medium, engine, port, bee, win, mcp, startMenu, work;
+let probe, probeExe, self, medium, engine, port, bee, win, mcp, startMenu, work, toolNames = [];
 const results = [];
 const kits = {};
 
@@ -203,7 +203,7 @@ test('an agent connection reaches the runtime tools over MCP', { skip }, async (
   assert.equal(s.connectionExport.url, `http://127.0.0.1:${port}/agent/mcp`);
   mcp = new Mcp(s.connectionExport.url, s.connectionExport.token);
   await mcp.init();
-  const tools = (await mcp.rpc('tools/list')).tools.map((t) => t.name);
+  const tools = toolNames = (await mcp.rpc('tools/list')).tools.map((t) => t.name);
   for (const name of ['discover_app', 'runtime_status', 'attach_runtime', 'run_native_code', 'save_runtime_mod', 'undo_runtime_mod', 'remove_runtime_mod']) assert(tools.includes(name), `${name} is missing`);
   record('beedazzle', 'agent connection and tools', 'pass', `${tools.length} tools`);
 });
@@ -354,6 +354,23 @@ for (const f of FIXTURES) {
         return ctx.kit.${kit}.act(button.id, 'invoke');` });
       if (!f.uia) return 'invoked (no UI Automation to check it)';
       const after = await until(async () => { const now = await label(); return now !== before && /^Pressed \d+$/.test(now || '') && now; }, 10000, `The label still says ${before}`);
+      return `${before} → ${after}`;
+    });
+
+    // The uia kit: BeeDazzle's own UI Automation tools, from outside the app (no injection).
+    const uiaWhy = f.broken ? `an earlier step failed: ${f.broken}` : !toolNames.includes('read_app_controls') ? 'this build has no UI Automation tools' : !f.uia ? 'UI Automation does not see this framework\'s controls' : false;
+    if (uiaWhy) { record(f.kind, 'uia: read and press through BeeDazzle', 'skip', uiaWhy); await t.test('uia: read and press through BeeDazzle', { skip: uiaWhy }, () => {}); }
+    else await step(t, f, 'uia: read and press through BeeDazzle', async () => {
+      const all = (nodes, out = []) => { for (const n of nodes || []) { out.push(n); all(n.children, out); } return out; };
+      const read = async () => all(await mcp.ok('read_app_controls', { app: f.app, depth: 10, limit: 800 }));
+      const nodes = await read();
+      const label = () => nodes.find((n) => /^(Fixture label|Pressed \d+)$/.test(n.text || ''));
+      const before = label()?.text;
+      assert(before, `read_app_controls has no Fixture label: ${JSON.stringify(nodes.map((n) => n.text || n.name)).slice(0, 800)}`);
+      const button = nodes.find((n) => n.text === 'Fixture button' || n.name === 'fixtureButton');
+      assert(button, 'read_app_controls has no Fixture button');
+      await mcp.ok('use_app_control', { app: f.app, id: button.id, action: 'invoke' });
+      const after = await until(async () => (await read()).map((n) => n.text).find((t) => /^Pressed \d+$/.test(t || '') && t !== before), 10000, `The label still says ${before}`);
       return `${before} → ${after}`;
     });
 
