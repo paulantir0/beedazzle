@@ -3,8 +3,8 @@
 // (its electron.exe as BeeDazzle.exe, carrying BeeDazzle's icon and version information, and its
 // other runtime files unchanged), resources\app (the entry that loads desktop\host\host.mjs),
 // desktop\ (the shell and companion; no Swift sources or plists), frida\ (the native engine's
-// pinned Frida, about 60 MB of the zip), extension\, beedazzle.ico, VERSION and
-// THIRD_PARTY_LICENSES.txt.
+// pinned Frida, its binary brotli-compressed: about 44 MB of the zip, 170 MB once unpacked on first
+// use), extension\, beedazzle.ico, VERSION and THIRD_PARTY_LICENSES.txt.
 //   node scripts/build-windows.mjs [outDir]
 // Runs on Linux and Windows alike: Node itself reads the official zip, edits the exe's resources
 // (with resedit, plain JavaScript) and writes ours, so the build needs no unzip, rcedit, Wine or
@@ -391,7 +391,26 @@ export function readTarGz(bytes) {
 }
 
 // Frida's files as the bundle carries them, relative to its frida\ folder.
-export function fridaFiles(inputs, pins) {
+// The bundle carries frida_binding.node brotli-compressed (quality 10: about 44 MB in the zip instead
+// of 60) with binding.json naming the original's size and SHA-256; the engine unpacks and checks it on
+// first use (desktop/windows-native/engine/binding.mjs). Compressing takes minutes, so the result is
+// kept in dist/cache next to the downloads, per binary.
+export const FRIDA_BROTLI_QUALITY = 10;
+export function compressBinding(binding, { root, quality = FRIDA_BROTLI_QUALITY } = {}) {
+  const cache = root && path.join(root, 'dist/cache', `frida_binding-${sha256(binding).slice(0, 16)}-q${quality}.br`);
+  if (cache && fs.existsSync(cache)) {
+    const kept = fs.readFileSync(cache);
+    try { if (zlib.brotliDecompressSync(kept, { maxOutputLength: binding.length + 1 }).equals(binding)) return kept; } catch {}
+    fs.rmSync(cache);
+  }
+  const packed = zlib.brotliCompressSync(binding, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: quality, [zlib.constants.BROTLI_PARAM_LGWIN]: 24, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: binding.length } });
+  if (cache) { fs.mkdirSync(path.dirname(cache), { recursive: true }); fs.writeFileSync(cache + '.part', packed); fs.renameSync(cache + '.part', cache); }
+  return packed;
+}
+export const BINDING_FILE = 'node_modules/frida/build/frida_binding.node';
+
+// compressed: { root?, quality? } to carry the binary as BINDING_FILE.br plus binding.json.
+export function fridaFiles(inputs, pins, { compressed = null } = {}) {
   const pkg = readTarGz(inputs.package), bin = readTarGz(inputs.binary);
   const need = (files, name, where) => { const data = files.get(name); if (!data) throw new Error(`The Frida ${where} has no ${name}.`); return data; };
   const manifest = need(pkg, 'package/package.json', 'package');
@@ -400,12 +419,14 @@ export function fridaFiles(inputs, pins) {
   if (sha256(binding) !== pins.binding) throw new Error('frida_binding.node inside the Frida binary tarball does not match its pinned SHA-256.');
   const imports = [...api.toString('utf8').matchAll(/^import\s[^'"]*["']([^"']+)["']/gm)].map((m) => m[1]);
   if (imports.join() !== FRIDA_IMPORTS.join()) throw new Error(`frida.js imports ${imports.join(', ')}; the bundle provides ${FRIDA_IMPORTS.join(', ')}.`);
-  return [
+  const files = [
     { name: 'node_modules/frida/package.json', data: manifest },
     { name: 'node_modules/frida/build/src/frida.js', data: api },
-    { name: 'node_modules/frida/build/frida_binding.node', data: binding, mode: 0o755 },
     ...FRIDA_SHIMS,
   ];
+  if (!compressed) return [...files, { name: BINDING_FILE, data: binding, mode: 0o755 }];
+  return [...files, { name: BINDING_FILE + '.br', data: compressBinding(binding, compressed) },
+    { name: 'binding.json', data: Buffer.from(JSON.stringify({ file: BINDING_FILE, size: binding.length, sha256: pins.binding }) + '\n') }];
 }
 
 // The UI kits' prebuilt helpers (desktop/windows-native/kits/index.mjs, KIT_HELPERS): the bundle
@@ -578,7 +599,7 @@ export async function electronBundleFiles(zipBytes, pins, { version, ico }) {
 
 // Frida's files with bundle names (BeeDazzle/frida/…), from the verified tarballs.
 export async function fridaBundleFiles(root, pins = fridaPins()) {
-  return fridaFiles(await fridaInputs(root, pins), pins).map((f) => ({ ...f, name: `${BUNDLE}/frida/${f.name}` }));
+  return fridaFiles(await fridaInputs(root, pins), pins, { compressed: { root } }).map((f) => ({ ...f, name: `${BUNDLE}/frida/${f.name}` }));
 }
 
 // Where Frida's licence comes from (the npm package carries none): the wxWindows Library Licence
@@ -619,9 +640,10 @@ export async function bundleFiles(root, zipBytes, pins, frida = fridaPins()) {
 
 // Development: Frida laid out as the bundle has it, for BEEDAZZLE_FRIDA_DIR (the engine's tests
 // use linux-x64).   node scripts/build-windows.mjs --frida <dir> [win32-x64|linux-x64]
-export async function layoutFrida(root, dir, platform = 'win32-x64') {
+// compressed: { quality } lays it out as the bundle does (packed binary), to test the first-use unpacking.
+export async function layoutFrida(root, dir, platform = 'win32-x64', { compressed = null } = {}) {
   const pins = fridaPins(process.env, platform);
-  for (const f of fridaFiles(await fridaInputs(root, pins, platform), pins)) {
+  for (const f of fridaFiles(await fridaInputs(root, pins, platform), pins, { compressed: compressed && { root, ...compressed } })) {
     const target = path.join(dir, ...f.name.split('/'));
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.writeFileSync(target, f.data, { mode: f.mode || 0o644 });

@@ -7,10 +7,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
+import fsp from 'node:fs/promises';
+import os from 'node:os';
+import zlib from 'node:zlib';
+import { createHash } from 'node:crypto';
+import { prepareFrida } from '../desktop/windows-native/engine/binding.mjs';
+import { Shell } from '../desktop/host/shell.mjs';
 import { readPe } from '../desktop/windows-native/engine/pe.mjs';
 import { frameworkOf, refusal, antiCheatIn, elevatedOf, ANTI_CHEAT_SERVICES } from '../desktop/windows-native/engine/policy.mjs';
 import { createInspector } from '../desktop/windows-native/engine/inspect.mjs';
-import { pickMain, createAdapter, parsePackaged } from '../desktop/host/windows.mjs';
+import { pickMain, createAdapter, parsePackaged, parseProcesses } from '../desktop/host/windows.mjs';
 import { EventEmitter } from 'node:events';
 import { RuntimeInjection, INJECTION_TOOLS } from '../desktop/injection.mjs';
 import { InstalledApps } from '../desktop/installed.mjs';
@@ -471,7 +477,7 @@ test('InstalledApps enables a native app without restarting it, follows it throu
 
 test('requests for a native app get its tools only, after attaching, with the kits for its framework', async () => {
   const names = pinnedGenericTools('native').map(t => t.name).sort();
-  assert.deepEqual(names, ['attach_runtime', 'detach_runtime', 'discover_app', 'focus_app', 'inspect_runtime_module', 'list_attachments', 'list_runtime_modules', 'read_attachment', 'remove_runtime_mod', 'run_native_code', 'runtime_status', 'save_runtime_mod', 'undo_runtime_mod'].filter(n => PINNED_TOOLS.some(t => t.name === n)).sort());
+  assert.deepEqual(names, ['attach_runtime', 'detach_runtime', 'discover_app', 'focus_app', 'inspect_runtime_module', 'list_attachments', 'list_runtime_modules', 'list_windows', 'read_attachment', 'remove_runtime_mod', 'run_native_code', 'runtime_status', 'save_runtime_mod', 'screenshot_app', 'undo_runtime_mod'].filter(n => PINNED_TOOLS.some(t => t.name === n)).sort());
   assert.ok(!names.includes('save_mod') && !names.includes('run_runtime_code'));
   assert.equal(pinnedGenericTools('electron'), PINNED_TOOLS);
   assert.ok(pinnedGenericTools('native').every(t => !('app' in t.inputSchema.properties)));
@@ -480,6 +486,7 @@ test('requests for a native app get its tools only, after attaching, with the ki
   assert.deepEqual(attachedWith, ['app:example', 'native']);
   assert.deepEqual([context.runtime, context.framework, context.kits, context.attachment.reapplied], ['native', 'qt6', ['qt', 'win32'], 2]);
   assert.match(context.instructions, /ctx\.kit\.<kit>/); assert.match(context.instructions, /Kits: qt, win32/);
+  assert.match(context.instructions, /Before you say a change is done, verify it with screenshots[\s\S]*screenshot_app[\s\S]*region by region[\s\S]*list_windows[\s\S]*Say it is done only when the latest screenshots show it/);
   await assert.rejects(nativeRequestContext({ kind: 'native', key: 'app:example' }, async () => META, async () => ({ pid: 1, inProcess: true })), /right process/);
   assert.equal(await nativeRequestContext({ kind: 'native', key: 'app:chat' }, async () => ({ ...META, runtime: 'electron' }), async () => assert.fail('no attach for Electron')), null);
   // Tool text tells the agent about Frida 17 and the kits, and no tool takes a pid.
@@ -564,4 +571,127 @@ test('packaged apps (Store and Windows’ own) are listed for the native engine 
   const none = createAdapter({ env: { SystemRoot: 'C:\\Windows' }, home: 'C:\\Users\\Example User', fs, run, readScript: async name => name, inspector, scriptDir: 'C:\\BeeDazzle\\desktop\\host' });
   assert.deepEqual(await none.listApps(), []);
   assert.equal(ps1.length, 1);
+});
+
+test('screenshot_app and list_windows for a native app: its own windows, through the identified process, as an image like Electron’s', async () => {
+  const script = readFileSync(new URL('../desktop/windows-native/engine/capture.ps1', import.meta.url), 'utf8');
+  assert.match(script, /PrintWindow\(hwnd, hdc, 2\)/, 'PW_RENDERFULLCONTENT');
+  for (const forbidden of [/SetForegroundWindow|ShowWindow|SetWindowPos|MoveWindow|SendInput|keybd_event|mouse_event|PostMessage|SendMessage|BringWindowToTop|OpenProcess/]) assert.doesNotMatch(script, forbidden, 'only reads');
+  assert.doesNotMatch(script, /\?\?|\?\./, 'Windows PowerShell 5.1 syntax');
+  assert.ok(Buffer.from(script, 'utf16le').toString('base64').length < 30000);
+
+  // inspect.mjs runs capture.ps1 with the process and the window, and reports the script's own error.
+  const calls = [];
+  const inspector = createInspector({ fs: fakeFs({}), readScript: name => name === 'capture.ps1' ? script : probeScript, fridaDir: FRIDA, kits: async () => null,
+    ps: async (text, env) => { calls.push(env); if (env.BEEDAZZLE_WINDOW === '999') throw Object.assign(new Error('Command failed'), { stderr: "That window is not one of this app's open windows. Call list_windows.\r\nAt line:1 char:1\r\n" }); return '\uFEFF' + JSON.stringify({ windows: [{ id: '1234', title: 'Example', x: 0, y: 0, width: 400, height: 300, owned: false, minimized: false }], id: '1234', title: 'Example', width: 400, height: 300, image: 'iVBORw0KGgo=' }); } });
+  assert.equal((await inspector.capture(4242)).image, 'iVBORw0KGgo=');
+  assert.deepEqual(calls[0], { BEEDAZZLE_PID: '4242', BEEDAZZLE_MAX: '1568' });
+  await inspector.capture(4242, { list: true, window: '1234' });
+  assert.deepEqual(calls[1], { BEEDAZZLE_PID: '4242', BEEDAZZLE_MAX: '1568', BEEDAZZLE_WINDOW: '1234', BEEDAZZLE_LIST: '1' });
+  await assert.rejects(inspector.capture(4242, { window: '999' }), /not one of this app's open windows/);
+  await assert.rejects(inspector.capture(4242, { window: '12; Stop-Process' }), /not a window of this app/);
+  await assert.rejects(inspector.capture(0), /Open the app first/);
+
+  // engines.mjs: only for an enabled native app, with the pid the adapter reports; refusals stay.
+  const state = { installed: { 'app:example': { enabled: true, native: true }, 'app:chat': { enabled: true } } };
+  let meta = META; const host = [];
+  const engines = new SharedEngines({ state, persist: async () => {}, installed: { info: {}, invoke: async (target, name) => ({ content: 'dom ' + name }) }, mods: {}, macApps: {}, injection: null, platform: 'win32', uiaTools: [],
+    host: async (name, input) => { host.push([name, input]); if (name === 'engine-discover') return meta; return { windows: [{ id: '1234', title: 'Example', x: 1, y: 2, width: 400, height: 300, owned: false, minimized: false }, { id: '77', title: 'Settings', x: 5, y: 5, width: 200, height: 100, owned: true, minimized: false }], id: '1234', title: 'Example', width: 400, height: 300, image: 'iVBORw0KGgo=' }; } });
+  const shot = await engines.invoke('screenshot_app', { app: 'app:example' });
+  assert.deepEqual(shot.content[0], { type: 'image', mimeType: 'image/png', data: 'iVBORw0KGgo=' });
+  assert.deepEqual(JSON.parse(shot.content[1].text), { window_id: '1234', title: 'Example', width: 400, height: 300, windows: 2 });
+  assert.deepEqual(host.at(-1), ['native-capture', { app: 'app:example', pid: 4242, list: false }]);
+  await engines.invoke('screenshot_app', { app: 'app:example', window_id: '77', full_page: true });
+  assert.deepEqual(host.at(-1), ['native-capture', { app: 'app:example', pid: 4242, list: false, window: '77' }]);
+  assert.deepEqual(JSON.parse((await engines.invoke('list_windows', { app: 'app:example' })).content), [
+    { window_id: '1234', title: 'Example', bounds: { x: 1, y: 2, width: 400, height: 300 } }, { window_id: '77', title: 'Settings', bounds: { x: 5, y: 5, width: 200, height: 100 }, dialog: true }]);
+  meta = { ...META, native: { available: false, refusal: { code: 'elevated', message: 'Example is running as administrator.' } } };
+  await assert.rejects(engines.invoke('screenshot_app', { app: 'app:example' }), /administrator/);
+  meta = { ...META, pid: 0 };
+  await assert.rejects(engines.invoke('screenshot_app', { app: 'app:example' }), /Open Example first/);
+  // An Electron app's screenshot still comes from its web frontend.
+  state.installed['app:chat'] = { enabled: true, binding: {} };
+  assert.deepEqual(await engines.invoke('screenshot_app', { app: 'app:chat' }), { content: 'dom screenshot_app' });
+});
+
+test('the Windows adapter captures only the process it identifies as the app', async () => {
+  const root = 'C:\\Program Files\\Example', exe = root + '\\example.exe', USER_MENU = 'C:\\Users\\Example User\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs';
+  const shortcuts = [{ Link: USER_MENU + '\\Example.lnk', Name: 'Example', Target: exe, Arguments: '', WorkingDirectory: '', Icon: '' }];
+  let rows = [{ ProcessId: 4242, ParentProcessId: 1, ExecutablePath: exe, CommandLine: null, CreationDate: 1000, HasWindow: true }];
+  const seen = [];
+  const run = async (file, args, opts) => {
+    seen.push(opts.env);
+    if (/tasklist/i.test(file)) return { stdout: rows.map(r => `"example.exe","${r.ProcessId}","Console","1","10 K"`).join('\r\n') };
+    if (opts.env.BEEDAZZLE_FOLDERS) return { stdout: JSON.stringify(shortcuts) };
+    if (opts.env.BEEDAZZLE_IMAGE) return { stdout: JSON.stringify(rows) };
+    throw new Error('unexpected');
+  };
+  const captured = [];
+  const inspector = { available: async () => false, describe: async () => ({}), capture: async (pid, options) => { captured.push([pid, options]); return { windows: [], image: 'x' }; } };
+  const adapter = createAdapter({ env: { USERPROFILE: 'C:\\Users\\Example User', APPDATA: 'C:\\Users\\Example User\\AppData\\Roaming', SystemRoot: 'C:\\Windows', PSModulePath: 'C:\\Program Files\\PowerShell\\7\\Modules' }, home: 'C:\\Users\\Example User', fs: fakeFs({ [exe]: 'MZ' }), run, readScript: async n => n, inspector, scriptDir: 'C:\\BeeDazzle\\desktop\\host' });
+  assert.equal((await adapter.capture('app:example', { pid: 4242, window: '5' })).image, 'x');
+  assert.ok(seen.some(e => e?.BEEDAZZLE_IMAGE) && seen.filter(e => e?.BEEDAZZLE_IMAGE || e?.BEEDAZZLE_FOLDERS).every(e => !('PSModulePath' in e)), 'Windows PowerShell gets its own module path');
+  assert.deepEqual(captured, [[4242, { window: '5', list: false }]]);
+  await assert.rejects(adapter.capture('app:example', { pid: 4243 }), /restarted/);
+  rows = [{ ...rows[0], ProcessId: 4300, ExecutablePath: null }];
+  await assert.rejects(adapter.capture('app:example', { pid: 4300 }), /Open Example first/, 'an unconfirmed process is never captured');
+  assert.equal(captured.length, 1);
+});
+
+test('the bundled Frida binary is unpacked once, checked against its pinned hash, or copied to the data folder when the install is read-only', { skip: process.getuid?.() === 0 && 'root ignores read-only folders' }, async () => {
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'bee-binding-'));
+  try {
+    const binary = Buffer.from('MZ a stand-in for frida_binding.node '.repeat(5000));
+    const layout = async (folder, packed = zlib.brotliCompressSync(binary)) => {
+      await fsp.mkdir(path.join(folder, 'node_modules', 'frida', 'build'), { recursive: true });
+      await fsp.writeFile(path.join(folder, 'node_modules', 'frida', 'build', 'frida_binding.node.br'), packed);
+      await fsp.writeFile(path.join(folder, 'node_modules', 'frida', 'package.json'), '{"name":"frida"}');
+      await fsp.writeFile(path.join(folder, 'binding.json'), JSON.stringify({ file: 'node_modules/frida/build/frida_binding.node', size: binary.length, sha256: createHash('sha256').update(binary).digest('hex') }));
+      return folder;
+    };
+    const target = folder => path.join(folder, 'node_modules', 'frida', 'build', 'frida_binding.node');
+    const frida = await layout(path.join(dir, 'frida'));
+    assert.deepEqual(await prepareFrida(frida), { dir: frida, unpacked: true });
+    assert.deepEqual(await fsp.readFile(target(frida)), binary);
+    assert.deepEqual(await prepareFrida(frida), { dir: frida }, 'only once');
+    assert.deepEqual((await fsp.readdir(path.dirname(target(frida)))).filter(n => n.endsWith('.part')), []);
+    // Damaged: nothing is left behind and nothing loads.
+    const bad = await layout(path.join(dir, 'bad'), zlib.brotliCompressSync(Buffer.concat([binary, Buffer.from('!')])));
+    assert.match((await prepareFrida(bad)).reason, /damaged/);
+    assert.deepEqual((await fsp.readdir(path.dirname(target(bad)))).sort(), ['frida_binding.node.br']);
+    // No engine at all.
+    assert.match((await prepareFrida(path.join(dir, 'none'))).reason, /no native engine/);
+    // A read-only install: the same folder, unpacked, in the data folder. (chmod makes a folder
+    // read-only only outside Windows.)
+    if (process.platform === 'win32') return;
+    const locked = await layout(path.join(dir, 'locked'));
+    await fsp.chmod(path.dirname(target(locked)), 0o555);
+    try {
+      const data = path.join(dir, 'data');
+      const ready = await prepareFrida(locked, { dataDir: data });
+      assert.equal(path.dirname(ready.dir), path.join(data, 'engine')); assert.equal(ready.unpacked, true);
+      assert.deepEqual(await fsp.readFile(target(ready.dir)), binary);
+      assert.equal(await fsp.readFile(path.join(ready.dir, 'node_modules', 'frida', 'package.json'), 'utf8'), '{"name":"frida"}');
+      assert.deepEqual(await prepareFrida(locked, { dataDir: data }), { dir: ready.dir });
+      await assert.rejects(prepareFrida(locked), { code: 'EACCES' }, 'without a data folder the error stays');
+    } finally { await fsp.chmod(path.dirname(target(locked)), 0o755); }
+  } finally { await fsp.rm(dir, { recursive: true, force: true }); }
+});
+
+test('process rows from constrained language mode carry the start time PowerShell serialized', () => {
+  assert.deepEqual(parseProcesses(JSON.stringify([{ ProcessId: 5, CreationDate: '/Date(1797445864842)/' }, { ProcessId: 6, CreationDate: { value: '/Date(1797445864000)/', DateTime: 'Wednesday' } }, { ProcessId: 7, CreationDate: 1797445860000 }])).map(p => p.CreationDate),
+    [1797445864842, 1797445864000, 1797445860000]);
+});
+
+test('the shell answers native-capture through the adapter, and says why where there is none', async () => {
+  const calls = [];
+  const make = adapter => { const shell = new Shell({ adapter, desktopDir: '/b/desktop', bundleDir: '/b', dataDir: os.tmpdir(), env: {}, launcher: { command: '/b/BeeDazzle', args: [] } }); const sent = []; shell.send = m => sent.push(m); return { shell, sent }; };
+  const windows = make({ label: 'Windows', capture: async (app, options) => { calls.push([app, options]); return { windows: [], image: 'iVBOR' }; } });
+  await windows.shell.host({ id: 'c1', name: 'native-capture', input: { app: 'app:example', pid: 4242, window: '77', list: false } });
+  await windows.shell.host({ id: 'c2', name: 'native-capture', input: { app: 'app:example', pid: '4242; x', window: 5, list: 'yes' } });
+  assert.deepEqual(calls, [['app:example', { pid: 4242, window: '77', list: false }], ['app:example', { pid: 0, window: '', list: false }]]);
+  assert.deepEqual(windows.sent[0], { type: 'host-result', id: 'c1', result: { windows: [], image: 'iVBOR' } });
+  const linux = make({ label: 'Linux' });
+  await linux.shell.host({ id: 'c3', name: 'native-capture', input: { app: 'app:example', pid: 1 } });
+  assert.match(linux.sent[0].error, /Windows only/);
 });

@@ -1,0 +1,56 @@
+# The native engine on real Windows, without the shipped app (that is windows-native.yml, the test
+# rig's): its PowerShell programs in full and constrained language mode, window capture, the Start
+# menu's packaged apps (built here as signed MSIX: full trust and AppContainer) and the bundled Frida
+# attaching to them. See test/windows-native-engine-windows.test.mjs.
+name: Native engine on Windows
+on:
+  push:
+    branches: [windows-native-engine]
+    paths:
+      - 'desktop/windows-native/engine/**'
+      - 'desktop/host/windows*'
+      - 'desktop/injection.mjs'
+      - 'desktop/native-injection.mjs'
+      - 'scripts/build-windows.mjs'
+      - 'test/windows-native-engine*'
+      - '.github/workflows/windows-native-engine.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: windows-native-engine-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  engine:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Pinned Frida (cached)
+        uses: actions/cache@v4
+        with:
+          path: dist/cache
+          key: frida-17.32.1-win32-x64
+      - run: npm ci
+      - name: Unit tests (the same as on Linux)
+        run: node --test test/windows-native-engine.test.mjs
+      - name: The runner
+        shell: pwsh
+        run: |
+          whoami /groups /fo csv | Select-String 'S-1-16-'
+          Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version, BuildNumber | Format-List
+          "explorer running: $([bool](Get-Process explorer -ErrorAction SilentlyContinue))"
+      - name: The engine on Windows
+        env:
+          BEEDAZZLE_WINDOWS_ENGINE_TEST: '1'
+          BEEDAZZLE_ENGINE_TEST_OUT: ${{ runner.temp }}\engine-test
+        run: node --test --test-reporter=spec test/windows-native-engine-windows.test.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-native-engine-test
+          path: ${{ runner.temp }}\engine-test
+          if-no-files-found: ignore

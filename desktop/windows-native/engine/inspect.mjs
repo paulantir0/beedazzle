@@ -18,6 +18,14 @@ const PROCESS_TTL = 30000;
 export const fridaDirOf = ({ env = process.env, bundleDir } = {}) => env.BEEDAZZLE_FRIDA_DIR || path.join(bundleDir || path.resolve(here, '..', '..', '..'), 'frida');
 export const FRIDA_BINDING = ['node_modules', 'frida', 'build', 'frida_binding.node'];
 
+// The message of the first error PowerShell wrote to stderr (plain, or CLIXML when stderr is a pipe).
+export function powershellError(stderr) {
+  let lines = String(stderr).split(/\r?\n/);
+  if (/^#< CLIXML/.test(stderr)) lines = [...stderr.matchAll(/<S S="Error">([^<]*)<\/S>/g)].map(m => m[1].replace(/_x([0-9A-F]{4})_/g, (_, h) => String.fromCharCode(parseInt(h, 16))).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')).join('').split(/\r?\n/);
+  const line = lines.map(l => l.trim()).find(l => l && !/^(At |\+|CategoryInfo|FullyQualifiedErrorId|#< CLIXML|At line:)/.test(l));
+  return line ? line.replace(/^[\w-]+ : /, '') : '';
+}
+
 export function createInspector(options = {}) {
   const fs = options.fs || fsp;
   const env = options.env || process.env;
@@ -35,13 +43,21 @@ export function createInspector(options = {}) {
   const names = async dir => { try { return (await fs.readdir(dir)).map(String); } catch { return []; } };
   async function available() {
     if (env.BEEDAZZLE_NATIVE_ENGINE === '0') return false;
-    return exists(path.join(fridaDir, ...FRIDA_BINDING));
+    // Unpacked, or still compressed as the download carries it (binding.mjs unpacks it on first use).
+    const binding = path.join(fridaDir, ...FRIDA_BINDING);
+    return await exists(binding) || exists(binding + '.br');
   }
-  async function probe(extra) {
-    script ||= Promise.resolve(readScript('probe.ps1')).then(text => String(text).replace(/^\uFEFF/, '')).catch(e => { script = null; throw e; });
-    const text = String(await ps(await script, extra, 20000)).replace(/^\uFEFF/, '').trim();
+  // The engine's PowerShell programs, read once. A failure says the script's own message.
+  const scripts = new Map();
+  async function run(name, extra, timeout) {
+    if (!scripts.has(name)) scripts.set(name, Promise.resolve(readScript(name)).then(text => String(text).replace(/^\uFEFF/, '')).catch(e => { scripts.delete(name); throw e; }));
+    let stdout;
+    try { stdout = await ps(await scripts.get(name), extra, timeout); }
+    catch (e) { throw new Error(powershellError(String(e.stderr || '')) || e.message); }
+    const text = String(stdout).replace(/^\uFEFF/, '').trim();
     return JSON.parse(text.slice(text.indexOf('{')));
   }
+  const probe = extra => run('probe.ps1', extra, 20000);
 
   // The program file and its folder, kept until the file changes (size or time).
   async function program(exe) {
@@ -122,5 +138,13 @@ export function createInspector(options = {}) {
     };
   }
 
-  return { available, describe, program, processInfo, selfInfo, fridaDir };
+  // The app's own windows (capture.ps1): the list, or one of them as a PNG. pid is the process the
+  // adapter identified; window an id from the list.
+  async function capture(pid, { window = '', list = false, max = 1568 } = {}) {
+    if (!Number.isInteger(pid) || pid <= 0) throw new Error('Open the app first.');
+    if (window && !/^\d{1,20}$/.test(window)) throw new Error('That is not a window of this app. Call list_windows.');
+    return run('capture.ps1', { BEEDAZZLE_PID: String(pid), BEEDAZZLE_MAX: String(max), ...(window ? { BEEDAZZLE_WINDOW: window } : {}), ...(list ? { BEEDAZZLE_LIST: '1' } : {}) }, 30000);
+  }
+
+  return { available, describe, program, processInfo, selfInfo, capture, fridaDir };
 }

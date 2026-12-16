@@ -480,6 +480,7 @@ export class Shell {
       const a = this.adapter;
       if (name === 'inventory') result = { apps: await a.inventory(Array.isArray(input.apps) ? input.apps.filter(x => typeof x === 'string') : []) };
       else if (name === 'engine-discover') result = await a.metadata(String(input.app || ''), { fresh: input.fresh === true });
+      else if (name === 'native-capture') { if (!a.capture) throw fail(`Screenshots of apps without a web frontend are available on Windows only.`); result = await a.capture(String(input.app || ''), { pid: Number(input.pid) || 0, window: typeof input.window === 'string' ? input.window : '', list: input.list === true }); }
       else if (name === 'launch-installed') result = await a.launch({ app: String(input.app || ''), expectedPID: Number(input.expectedPID) || 0, port: Number(input.port) });
       else if (name === 'focus-installed') { await a.focus(String(input.app || ''), { port: Number(input.port) || 0 }); result = { ok: true }; }
       // Kept launchers (linux.mjs): an adapter without them keeps nothing.

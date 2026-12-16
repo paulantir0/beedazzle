@@ -7,7 +7,10 @@
 # its program file, protection, architecture and module names. Only reads: the process is opened for query and read
 # access, never for writing or debugging.
 $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
-[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
+# Without UTF-8 output (constrained language mode refuses it) the JSON goes out as ASCII, other
+# characters escaped as \uXXXX, so names and paths still arrive intact.
+$utf8 = $true; try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false } catch { $utf8 = $false }
+function Out-Json([string]$text) { if ($utf8) { return $text }; -join ($text.ToCharArray() | ForEach-Object { if ([int]$_ -lt 128) { [string]$_ } else { '\u{0:x4}' -f [int]$_ } }) }
 $out = [ordered]@{ method = 'full'; self = $null; target = $null; services = @() }
 $source = @'
 using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Security.Principal; using System.Text;
@@ -83,14 +86,15 @@ try {
   $out.self = [BeeDazzleProbe]::Self()
   if ($target -gt 0) { $out.target = [BeeDazzleProbe]::Process($target) }
 } catch {
-  # No Add-Type here (constrained language, or no compiler): what PowerShell itself can tell.
+  # No Add-Type here (constrained language mode, or no compiler): what PowerShell, whoami and CIM
+  # can tell, using only what constrained language allows (cmdlets, properties, no .NET calls).
   $out.method = 'basic'
   $self = [ordered]@{}
-  try { $self.user = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value } catch {}
+  try { $self.user = [string](@(whoami.exe /user /fo csv /nh | ConvertFrom-Csv -Header Name, Sid)[0].Sid) } catch {}
   try { $self.session = (Get-Process -Id $PID).SessionId } catch {}
   try {
     $label = @(whoami.exe /groups /fo csv /nh | ConvertFrom-Csv -Header Name, Type, Sid, Attributes | Where-Object { $_.Sid -like 'S-1-16-*' })[0]
-    if ($label) { $self.integrity = [int]($label.Sid -split '-')[-1] }
+    if ($label) { $self.integrity = [int](($label.Sid -split '-')[-1]) }
   } catch {}
   $out.self = $self
   if ($target -gt 0) {
@@ -99,8 +103,15 @@ try {
       $p = Get-Process -Id $target
       $t.session = $p.SessionId
       try { $t.modules = @($p.Modules | ForEach-Object { $_.ModuleName }) }
-      catch { $e = $_.Exception; while ($e -and -not ($e -is [ComponentModel.Win32Exception])) { $e = $e.InnerException }; $t.modulesError = $(if ($e) { $e.NativeErrorCode } else { -1 }) }
+      catch {
+        # Access denied (5) is what a process above BeeDazzle's level answers.
+        $code = -1; $e = $_.Exception
+        while ($e) { if ($null -ne $e.NativeErrorCode) { $code = [int]$e.NativeErrorCode; break }; $e = $e.InnerException }
+        if ($code -eq -1 -and [string]$_ -match 'denied') { $code = 5 }
+        $t.modulesError = $code
+      }
       $row = Get-CimInstance -ClassName Win32_Process -Filter ("ProcessId=" + $target)
+      if ($row.ExecutablePath) { $t.path = [string]$row.ExecutablePath }
       $owner = Invoke-CimMethod -InputObject $row -MethodName GetOwnerSid
       if ($owner.Sid) { $t.user = [string]$owner.Sid }
     } catch { $t.openError = -1 }
@@ -113,4 +124,4 @@ if ($env:BEEDAZZLE_ANTICHEAT) {
     $out.services = @($names | Where-Object { $_ -match $env:BEEDAZZLE_ANTICHEAT } | Select-Object -Unique)
   } catch {}
 }
-$out | ConvertTo-Json -Compress -Depth 4
+Out-Json ($out | ConvertTo-Json -Compress -Depth 4)

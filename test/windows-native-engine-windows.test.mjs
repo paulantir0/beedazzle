@@ -1,0 +1,191 @@
+// The native engine on real Windows, without BeeDazzle.exe: the PowerShell programs it runs (probe.ps1
+// in full and in constrained language mode, windows-apps.ps1, capture.ps1), the Windows adapter's
+// app list, launch and screenshots, and the bundled Frida attaching to packaged apps (full trust and
+// AppContainer). .github/workflows/windows-native-engine.yml runs it on windows-latest; the test
+// rig's e2e (test/windows-native-e2e) covers the shipped app.
+//   set BEEDAZZLE_WINDOWS_ENGINE_TEST=1 && node --test test/windows-native-engine-windows.test.mjs
+// Optional: BEEDAZZLE_FRIDA_DIR (a laid-out Frida, else scripts/build-windows.mjs lays one out),
+// BEEDAZZLE_ENGINE_TEST_OUT (screenshots), BEEDAZZLE_SKIP_PACKAGED=1 (no MSIX build: needs the C++
+// tools, the Windows SDK and an elevated shell).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import { execFile, spawn } from 'node:child_process';
+import { promisify } from 'node:util';
+import { setTimeout as delay } from 'node:timers/promises';
+import { createAdapter, PS_PROCESSES, parseProcesses } from '../desktop/host/windows.mjs';
+import { createInspector } from '../desktop/windows-native/engine/inspect.mjs';
+import { RuntimeInjection } from '../desktop/injection.mjs';
+import { NativeInjection } from '../desktop/native-injection.mjs';
+import { layoutFrida } from '../scripts/build-windows.mjs';
+
+const exec = promisify(execFile);
+const root = path.resolve(import.meta.dirname, '..');
+const live = process.platform === 'win32' && process.env.BEEDAZZLE_WINDOWS_ENGINE_TEST === '1';
+const skip = !live && 'set BEEDAZZLE_WINDOWS_ENGINE_TEST=1 on Windows';
+const OUT = process.env.BEEDAZZLE_ENGINE_TEST_OUT || path.join(os.tmpdir(), 'beedazzle-engine-test');
+const powershell = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+const script = name => fs.readFile(path.join(root, 'desktop', name), 'utf8').then(t => t.replace(/^\uFEFF/, ''));
+// The way host/windows.mjs runs its programs. `constrained` runs the same text in constrained
+// language mode, as on a computer whose policy enforces it (AppLocker, WDAC).
+const CONSTRAINED = "$ExecutionContext.SessionState.LanguageMode = 'ConstrainedLanguage'\nif ($ExecutionContext.SessionState.LanguageMode -ne 'ConstrainedLanguage') { throw 'not constrained' }\n";
+// Like the adapter, without PSModulePath (the runner's comes from PowerShell 7).
+const winEnv = (extra = {}) => { const e = { ...process.env, ...extra }; for (const k of Object.keys(e)) if (k.toLowerCase() === 'psmodulepath') delete e[k]; return e; };
+async function ps(text, env = {}, timeout = 120000, { constrained = false } = {}) {
+  const body = (constrained ? CONSTRAINED : '') + text;
+  const { stdout } = await exec(powershell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(body, 'utf16le').toString('base64')], { env: winEnv(env), windowsHide: true, timeout, maxBuffer: 64 << 20 });
+  return String(stdout);
+}
+const json = text => JSON.parse(String(text).replace(/^\uFEFF/, '').trim().replace(/^[^[{]*/, ''));
+const until = async (fn, ms, what) => { for (const end = Date.now() + ms; Date.now() < end; await delay(500)) { const v = await fn().catch(() => null); if (v) return v; } throw new Error(`Timed out: ${what}`); };
+
+// The colour at (x, y) of a PNG (8-bit RGB or RGBA, not interlaced: what System.Drawing writes).
+function pixel(png, fx, fy) {
+  let width = 0, height = 0, type = 0; const idat = [];
+  for (let p = 8; p < png.length;) { const len = png.readUInt32BE(p), kind = png.toString('latin1', p + 4, p + 8), body = png.subarray(p + 8, p + 8 + len);
+    if (kind === 'IHDR') { width = body.readUInt32BE(0); height = body.readUInt32BE(4); type = body[9]; } else if (kind === 'IDAT') idat.push(body); p += 12 + len; }
+  const bpp = type === 6 ? 4 : 3, stride = width * bpp, raw = zlib.inflateSync(Buffer.concat(idat)), out = Buffer.alloc(stride * height);
+  for (let y = 0; y < height; y++) { const f = raw[y * (stride + 1)];
+    for (let x = 0; x < stride; x++) { const v = raw[y * (stride + 1) + 1 + x], a = x >= bpp ? out[y * stride + x - bpp] : 0, b = y ? out[(y - 1) * stride + x] : 0, c = x >= bpp && y ? out[(y - 1) * stride + x - bpp] : 0;
+      out[y * stride + x] = (v + (f === 1 ? a : f === 2 ? b : f === 3 ? (a + b) >> 1 : f === 4 ? (Math.abs(b - c) <= Math.abs(a - c) && Math.abs(b - c) <= Math.abs(a + b - 2 * c) ? a : Math.abs(a - c) <= Math.abs(a + b - 2 * c) ? b : c) : 0)) & 255; } }
+  const i = Math.floor(fy * (height - 1)) * stride + Math.floor(fx * (width - 1)) * bpp;
+  return { width, height, hex: '#' + [out[i], out[i + 1], out[i + 2]].map(v => v.toString(16).padStart(2, '0')).join('').toUpperCase() };
+}
+const near = (hex, want, tolerance = 12) => [1, 3, 5].every(i => Math.abs(parseInt(hex.slice(i, i + 2), 16) - parseInt(want.slice(i, i + 2), 16)) <= tolerance);
+
+// A plain window of a known colour in a process of its own (Windows Forms through PowerShell).
+async function colouredWindow(title, rgb) {
+  const child = spawn(powershell, ['-NoLogo', '-NoProfile', '-Command', `Add-Type -AssemblyName System.Windows.Forms; $f = New-Object System.Windows.Forms.Form; $f.Text = '${title}'; $f.BackColor = [System.Drawing.Color]::FromArgb(${rgb.join(',')}); $f.Width = 400; $f.Height = 300; $f.StartPosition = 'Manual'; $f.Left = 60; $f.Top = 60; [System.Windows.Forms.Application]::Run($f)`], { stdio: 'ignore', windowsHide: false });
+  await until(async () => json(await ps(await script('windows-native/engine/capture.ps1'), { BEEDAZZLE_PID: String(child.pid), BEEDAZZLE_LIST: '1' }, 60000)).windows.some(w => w.title === title), 60000, `${title} to open`);
+  return child;
+}
+
+test.before(async () => { if (live) await fs.mkdir(OUT, { recursive: true }); });
+
+test('probe.ps1 tells the same in full and in constrained language mode', { skip, timeout: 300000 }, async () => {
+  const target = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+  try {
+    await delay(1000);
+    const probe = await script('windows-native/engine/probe.ps1');
+    const full = json(await ps(probe, { BEEDAZZLE_PID: String(target.pid) }));
+    const limited = json(await ps(probe, { BEEDAZZLE_PID: String(target.pid) }, 120000, { constrained: true }));
+    await fs.writeFile(path.join(OUT, 'probe.json'), JSON.stringify({ full, limited }, null, 2));
+    assert.equal(full.method, 'full'); assert.equal(limited.method, 'basic');
+    assert.match(full.self.user, /^S-1-5-21-/); assert.equal(limited.self.user, full.self.user);
+    assert.ok(Number.isInteger(full.self.integrity)); assert.equal(limited.self.integrity, full.self.integrity);
+    assert.equal(full.target.pid, target.pid); assert.equal(limited.target.pid, target.pid);
+    assert.equal(limited.target.user, full.target.user);
+    assert.equal(full.target.path.toLowerCase(), process.execPath.toLowerCase()); assert.equal(limited.target.path.toLowerCase(), process.execPath.toLowerCase());
+    for (const result of [full, limited]) assert.ok(result.target.modules.some(m => m.toLowerCase() === 'node.exe'), JSON.stringify(result.target).slice(0, 500));
+    assert.equal(full.target.integrity, full.self.integrity); assert.equal(full.target.protected, false);
+    // The inspector on top of a constrained PowerShell: the same answer for a running program.
+    const inspector = createInspector({ ps: (text, env, timeout) => ps(text, env, timeout, { constrained: true }), fridaDir: path.join(root, 'no-frida'), kits: async () => null, systemRoot: process.env.SystemRoot });
+    const found = await inspector.processInfo(target.pid, 1, { antiCheat: true });
+    assert.equal(found.method, 'basic'); assert.deepEqual(found.services, []);
+  } finally { target.kill(); }
+});
+
+test('under constrained language mode: processes and paths come through intact, and what cannot work says why', { skip, timeout: 300000 }, async () => {
+  // A program in a folder whose name is not ASCII: its path must survive without UTF-8 output.
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'Bëe Prüfung-'));
+  const copy = path.join(dir, 'bee-node-copy.exe');
+  await fs.copyFile(process.execPath, copy);
+  const target = spawn(copy, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+  try {
+    await delay(1000);
+    for (const constrained of [false, true]) {
+      const rows = parseProcesses(await ps(PS_PROCESSES, { BEEDAZZLE_IMAGE: 'bee-node-copy.exe' }, 60000, { constrained }));
+      assert.deepEqual(rows.map(r => [r.ProcessId, r.ExecutablePath]), [[target.pid, copy]], `constrained: ${constrained}`);
+    }
+    const probe = json(await ps(await script('windows-native/engine/probe.ps1'), { BEEDAZZLE_PID: String(target.pid) }, 60000, { constrained: true }));
+    assert.equal(probe.target.path, copy);
+    // The Start menu's own lists need COM objects constrained language mode refuses: they say so.
+    await assert.rejects(ps(await script('host/windows-packaged.ps1'), { BEEDAZZLE_ICONS: '1' }, 240000, { constrained: true }), /constrained language mode\) does not let BeeDazzle list the Start menu's apps/);
+    await assert.rejects(ps(await script('host/windows-apps.ps1'), { BEEDAZZLE_FOLDERS: path.join(process.env.ProgramData, 'Microsoft', 'Windows', 'Start Menu', 'Programs'), BEEDAZZLE_ICONS: '0' }, 120000, { constrained: true }),
+      /constrained language mode\) does not let BeeDazzle read the Start menu's shortcuts/);
+    await assert.rejects(ps(await script('windows-native/engine/capture.ps1'), { BEEDAZZLE_PID: String(target.pid) }, 60000, { constrained: true }), /Add-Type, which this computer's policy does not allow/);
+  } finally { target.kill(); await delay(500); await fs.rm(dir, { recursive: true, force: true }).catch(() => {}); }
+});
+
+test('capture.ps1 draws a window as the app shows it, at its real size, and lists the windows', { skip, timeout: 300000 }, async () => {
+  const BLUE = [30, 58, 95];
+  const window = await colouredWindow('BeeDazzle Capture Test', BLUE);
+  try {
+    const capture = await script('windows-native/engine/capture.ps1');
+    const listed = json(await ps(capture, { BEEDAZZLE_PID: String(window.pid), BEEDAZZLE_LIST: '1' }));
+    const main = listed.windows.find(w => w.title === 'BeeDazzle Capture Test');
+    assert.ok(main && !main.owned && !main.minimized && main.width >= 300 && main.height >= 200, JSON.stringify(listed));
+    assert.equal(listed.image, undefined);
+    const shot = json(await ps(capture, { BEEDAZZLE_PID: String(window.pid), BEEDAZZLE_MAX: '1568' }));
+    assert.equal(shot.id, main.id); assert.equal(shot.title, 'BeeDazzle Capture Test');
+    const png = Buffer.from(shot.image, 'base64');
+    await fs.writeFile(path.join(OUT, 'capture-window.png'), png);
+    const middle = pixel(png, 0.5, 0.6);
+    assert.deepEqual([middle.width, middle.height], [shot.width, shot.height]);
+    assert.ok(Math.abs(shot.width - main.width) <= 2 && Math.abs(shot.height - main.height) <= 2, `${shot.width}x${shot.height} vs ${main.width}x${main.height}`);
+    assert.ok(near(middle.hex, '#1E3A5F'), `the middle is ${middle.hex}`);
+    const small = json(await ps(capture, { BEEDAZZLE_PID: String(window.pid), BEEDAZZLE_MAX: '100' }));
+    assert.ok(Math.max(small.width, small.height) <= 100);
+    await assert.rejects(ps(capture, { BEEDAZZLE_PID: String(window.pid), BEEDAZZLE_WINDOW: '12345' }), /not one of this app's open windows/);
+    await assert.rejects(ps(capture, { BEEDAZZLE_PID: String(process.pid) }), /no window open/);
+  } finally { window.kill(); }
+});
+
+test('packaged apps: listed, opened through their Start menu id, attached with Frida (full trust and AppContainer), changed and captured', { skip: skip || (process.env.BEEDAZZLE_SKIP_PACKAGED === '1' && 'BEEDAZZLE_SKIP_PACKAGED=1'), timeout: 900000 }, async (t) => {
+  const work = await fs.mkdtemp(path.join(os.tmpdir(), 'bee-packaged-'));
+  // As the download carries it (the binary compressed, here at quality 1): the first attach unpacks it.
+  const fridaDir = process.env.BEEDAZZLE_FRIDA_DIR || await layoutFrida(root, path.join(work, 'frida'), 'win32-x64', { compressed: { quality: 1 } });
+  const env = { ...process.env, BEEDAZZLE_FRIDA_DIR: fridaDir };
+  const fixtures = json((await exec(powershell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(root, 'test', 'windows-native-engine-windows', 'packaged.ps1'), '-Out', path.join(work, 'packages')], { env: winEnv(), timeout: 600000, maxBuffer: 16 << 20 })).stdout);
+  const adapter = createAdapter({ env });
+  const opened = [];
+  try {
+    // Get-StartApps can take a moment to show a package that was just installed.
+    const listed = await until(async () => { const apps = await adapter.listApps({ refresh: true }); return fixtures.every(f => apps.some(a => a.name === f.name)) && apps; }, 120000, 'the packaged fixtures in the app list');
+    for (const fixture of fixtures) {
+      await t.test(fixture.name, async () => {
+        const row = listed.find(a => a.name === fixture.name);
+        assert.equal(row.engine, null); assert.equal(row.path.toLowerCase(), fixture.root.toLowerCase());
+        assert.deepEqual([row.native?.framework, row.native?.arch], ['win32', 'x64'], JSON.stringify(row));
+        const app = row.id;
+        await adapter.focus(app); // shell:AppsFolder\<id>, as the window's Open does
+        const pid = await until(async () => (await adapter.inventory([app]))[0].pid, 60000, `${fixture.name} to start`);
+        opened.push(pid);
+        const meta = await adapter.metadata(app, { fresh: true });
+        await fs.writeFile(path.join(OUT, `${app.slice(4)}-metadata.json`), JSON.stringify(meta, null, 2));
+        assert.equal(meta.pid, pid); assert.equal(meta.runtime, 'native'); assert.equal(meta.native.refusal, undefined, JSON.stringify(meta.native));
+        // On the runner everything is elevated, a full-trust app too; an AppContainer runs at low integrity.
+        if (fixture.appContainer) assert.equal(meta.elevated, false);
+        const state = { installed: { [app]: { enabled: true, native: true, name: fixture.name } } };
+        const runtime = new RuntimeInjection({ state, persist: async () => {}, dataDir: work, native: new NativeInjection({ env }),
+          host: async (name, input) => { if (name === 'engine-discover') return adapter.metadata(input.app, { fresh: input.fresh === true }); throw new Error(name); } });
+        const call = async (name, args = {}) => JSON.parse((await runtime.invoke(name, { app, ...args })).content);
+        try {
+          const attached = await call('attach_runtime');
+          assert.equal(attached.pid, pid); assert.equal(attached.inProcess, true);
+          const FIND = `const user32 = Process.getModuleByName('user32.dll'); const f = (n, r, a) => new NativeFunction(user32.getExportByName(n), r, a);
+            const EnumWindows = f('EnumWindows', 'int', ['pointer', 'pointer']), Owner = f('GetWindowThreadProcessId', 'uint32', ['pointer', 'pointer']), Visible = f('IsWindowVisible', 'int', ['pointer']);
+            const GetText = f('GetWindowTextW', 'int', ['pointer', 'pointer', 'int']), SetText = f('SetWindowTextW', 'int', ['pointer', 'pointer']);
+            const out = Memory.alloc(4), text = Memory.alloc(1024); const title = h => { GetText(h, text, 511); return text.readUtf16String(); };
+            let hwnd = null; EnumWindows(new NativeCallback(h => { Owner(h, out); if (out.readU32() === Process.id && Visible(h) && title(h).startsWith('BeeDazzle Fixture')) { hwnd = h; return 0; } return 1; }, 'int', ['pointer', 'pointer']), NULL);
+            if (!hwnd) throw new Error('no fixture window');`;
+          assert.equal((await call('run_native_code', { code: `${FIND} return title(hwnd);` })).result, fixture.name);
+          await call('save_runtime_mod', { id: 'title', name: 'Title', version: 0, code: `${FIND} const before = title(hwnd); ctx.onCleanup(() => SetText(hwnd, Memory.allocUtf16String(before))); SetText(hwnd, Memory.allocUtf16String('Changed by BeeDazzle')); return true;` });
+          const changed = await adapter.capture(app, { pid });
+          assert.equal(changed.title, 'Changed by BeeDazzle');
+          await fs.writeFile(path.join(OUT, `${app.slice(4)}-changed.png`), Buffer.from(changed.image, 'base64'));
+          await call('undo_runtime_mod');
+          assert.equal((await adapter.capture(app, { pid, list: true })).windows.find(w => !w.owned).title, fixture.name);
+        } finally { await runtime.close(); }
+      });
+    }
+  } finally {
+    for (const pid of opened) await exec(path.join(process.env.SystemRoot, 'System32', 'taskkill.exe'), ['/PID', String(pid)]).catch(() => {});
+    await delay(2000);
+    await exec(powershell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(root, 'test', 'windows-native-engine-windows', 'packaged.ps1'), '-Remove'], { env: winEnv(), timeout: 120000 }).catch(() => {});
+    await fs.rm(work, { recursive: true, force: true }).catch(() => {});
+  }
+});

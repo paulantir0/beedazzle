@@ -52,7 +52,9 @@ export function parseProcesses(stdout) {
   const text = String(stdout).replace(/^\uFEFF/, '').trim();
   if (!text) return [];
   const value = JSON.parse(text);
-  return (Array.isArray(value) ? value : [value]).filter(p => p && Number.isInteger(p.ProcessId) && p.ProcessId > 0);
+  // A start time PowerShell serialized itself: "/Date(ms)/", or { value: "/Date(ms)/", … }.
+  const time = v => { const m = /\/Date\((-?\d+)\)\//.exec(typeof v === 'string' ? v : v?.value || ''); return m ? Number(m[1]) : v; };
+  return (Array.isArray(value) ? value : [value]).filter(p => p && Number.isInteger(p.ProcessId) && p.ProcessId > 0).map(p => ({ ...p, CreationDate: time(p.CreationDate) }));
 }
 
 function inside(file, root) {
@@ -177,17 +179,23 @@ const HOSTS = new Set(['explorer.exe', 'hh.exe', 'rundll32.exe', 'msiexec.exe', 
 
 // Fixed PowerShell programs, sent with -EncodedCommand so no quoting is involved. Values reach
 // them only through environment variables.
-const PS_PROCESSES = `$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
-[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
-@(Get-CimInstance -ClassName Win32_Process -Filter ("Name='" + $env:BEEDAZZLE_IMAGE + "'") | ForEach-Object {
+export const PS_PROCESSES = `$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
+$utf8 = $true; try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false } catch { $utf8 = $false }
+function Out-Json([string]$text) { if ($utf8) { return $text }; -join ($text.ToCharArray() | ForEach-Object { if ([int]$_ -lt 128) { [string]$_ } else { '\\u{0:x4}' -f [int]$_ } }) }
+# Plain ordered hashtables: constrained language mode refuses [pscustomobject] and the date methods;
+# there the DateTime itself goes out and
+# ConvertTo-Json writes it as /Date(milliseconds since 1970)/ (parseProcesses reads both).
+$full = $ExecutionContext.SessionState.LanguageMode -eq 'FullLanguage'
+$rows = @(Get-CimInstance -ClassName Win32_Process -Filter ("Name='" + $env:BEEDAZZLE_IMAGE + "'") | ForEach-Object {
   $window = $false; try { $window = (Get-Process -Id $_.ProcessId -ErrorAction Stop).MainWindowHandle -ne [IntPtr]::Zero } catch {}
-  [pscustomobject]@{ ProcessId = [int]$_.ProcessId; ParentProcessId = [int]$_.ParentProcessId; ExecutablePath = $_.ExecutablePath; CommandLine = $_.CommandLine; HasWindow = $window
-    CreationDate = $(if ($_.CreationDate) { [DateTimeOffset]::new($_.CreationDate).ToUnixTimeMilliseconds() } else { 0 }) }
-}) | ConvertTo-Json -Compress`;
+  [ordered]@{ ProcessId = [int]$_.ProcessId; ParentProcessId = [int]$_.ParentProcessId; ExecutablePath = $_.ExecutablePath; CommandLine = $_.CommandLine; HasWindow = $window
+    CreationDate = $(if (-not $_.CreationDate) { 0 } elseif ($full) { [DateTimeOffset]::new($_.CreationDate).ToUnixTimeMilliseconds() } else { $_.CreationDate }) }
+})
+if ($rows.Count) { Out-Json (ConvertTo-Json -InputObject $(if ($rows.Count -eq 1) { $rows[0] } else { $rows }) -Compress) }`;
 // The same, for one process id (the one listening on a debugging port).
 const PS_PROCESS_ID = PS_PROCESSES.replace(`("Name='" + $env:BEEDAZZLE_IMAGE + "'")`, `("ProcessId=" + [int]$env:BEEDAZZLE_PID)`);
 const PS_ACTIVATE = `$ProgressPreference = 'SilentlyContinue'; (New-Object -ComObject WScript.Shell).AppActivate([int]$env:BEEDAZZLE_PID)`;
-const PS_VERSION = `$ProgressPreference = 'SilentlyContinue'; [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
+const PS_VERSION = `$ProgressPreference = 'SilentlyContinue'; try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false } catch {}
 (Get-Item -LiteralPath $env:BEEDAZZLE_EXE).VersionInfo.ProductVersion`;
 const encoded = script => Buffer.from(script, 'utf16le').toString('base64');
 
@@ -231,8 +239,12 @@ export function createAdapter(options = {}) {
   const exists = async file => { try { await fs.stat(file); return true; } catch { return false; } };
   const firstExisting = async files => { for (const f of files) if (await exists(f)) return f; return null; };
 
+  // Windows PowerShell with its own module path: one inherited from PowerShell 7 (BeeDazzle started
+  // from a pwsh terminal) makes it load modules it cannot use (no Cert: drive, no Get-StartApps).
   async function ps(script, extra = {}, timeout = 15000, maxBuffer = 4 << 20) {
-    const { stdout } = await run(powershell(), ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', encoded(script)], { env: { ...env, ...extra }, windowsHide: true, timeout, maxBuffer });
+    const childEnv = { ...env, ...extra };
+    for (const key of Object.keys(childEnv)) if (key.toLowerCase() === 'psmodulepath') delete childEnv[key];
+    const { stdout } = await run(powershell(), ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', encoded(script)], { env: childEnv, windowsHide: true, timeout, maxBuffer });
     return String(stdout);
   }
 
@@ -546,6 +558,20 @@ export function createAdapter(options = {}) {
       }
       try { await start(file, args, { cwd, env: appEnv() }); }
       catch { throw new Error(`${install.name} could not start. Open it from the Start menu.`); }
+    },
+
+    // An engine-less app's own windows: their list, or one as a PNG (the native engine's
+    // screenshot_app). Only for the process this adapter identifies as the app, which the caller
+    // names as `pid` so a restart in between is noticed.
+    async capture(app, { pid = 0, window = '', list = false } = {}) {
+      spec(app);
+      const install = await locate(app);
+      if (!install) throw new Error('Install the app first.');
+      if (install.engine || !isAppId(app)) throw new Error('This app has a web frontend: its screenshots come from there.');
+      const main = await running(app, install).catch(() => null);
+      if (!main || main.unverified) throw new Error(`Open ${install.name} first.`);
+      if (main.ProcessId !== pid) throw new Error(`${install.name} restarted. Try again.`);
+      return inspector.capture(pid, { window, list });
     },
 
     // `fresh`: the native engine is about to attach, so a running process is looked at again.

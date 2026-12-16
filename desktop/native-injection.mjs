@@ -1,13 +1,13 @@
 import path from 'node:path';
 import os from 'node:os';
-import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import readline from 'node:readline';
 import { randomUUID } from 'node:crypto';
 import { nodeEnv } from './runtime.mjs';
-import { fridaDirOf, FRIDA_BINDING } from './windows-native/engine/inspect.mjs';
+import { fridaDirOf } from './windows-native/engine/inspect.mjs';
+import { prepareFrida } from './windows-native/engine/binding.mjs';
 const execute = promisify(execFile);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const script = path.join(here, 'injection/native-host.py');
@@ -20,10 +20,10 @@ const helper = path.join(here, 'windows-native/engine/frida-host.mjs');
 //   (Electron as Node), so nothing has to be installed.
 // - python: elsewhere (the Mac), the optional official frida Python package.
 export class NativeInjection {
-  constructor({ platform = process.platform, env = process.env, fridaDir, execPath = process.execPath } = {}) {
+  constructor({ platform = process.platform, env = process.env, fridaDir, execPath = process.execPath, dataDir } = {}) {
     this.cache = null; this.checked = 0;
     this.bundled = platform === 'win32' || !!env.BEEDAZZLE_FRIDA_DIR;
-    Object.assign(this, { env, execPath, fridaDir: fridaDir || fridaDirOf({ env }) });
+    Object.assign(this, { env, execPath, dataDir, fridaDir: fridaDir || fridaDirOf({ env }) });
   }
   async available() {
     if (this.cache?.available || Date.now() - this.checked < 30000) return this.cache;
@@ -31,8 +31,12 @@ export class NativeInjection {
     return this.cache = this.bundled ? await this.probeBundled() : await this.probePython();
   }
   async probeBundled() {
-    const missing = { available: false, reason: 'This copy of BeeDazzle has no native engine. Install the latest BeeDazzle from beedazzle.app.' };
-    try { await fs.access(path.join(this.fridaDir, ...FRIDA_BINDING)); } catch { return missing; }
+    // The download carries Frida's binary compressed; the first use unpacks it (binding.mjs).
+    let ready;
+    try { ready = await prepareFrida(this.fridaDir, { dataDir: this.dataDir }); }
+    catch (error) { return { available: false, reason: `BeeDazzle’s native engine could not be unpacked: ${error.message}` }; }
+    if (!ready.dir) return { available: false, reason: ready.reason };
+    this.fridaDir = ready.dir;
     try {
       const { stdout } = await execute(this.execPath, [helper, '--probe'], { env: this.helperEnv(), timeout: 20000, maxBuffer: 10000, windowsHide: true });
       const result = JSON.parse(stdout);

@@ -58,6 +58,7 @@ export class SharedEngines {
     if (INJECTION_TOOLS.some(t => t.name === name)) { if (!this.injection) throw new Error('Runtime injection is unavailable.'); return this.injection.invoke(name, input); }
     if (name === 'discover_app') return { content: JSON.stringify(await this.discover(app)) };
     if (this.uiaTools.some(t => t.name === name)) return this.automation(app, name, args);
+    if (['screenshot_app', 'list_windows'].includes(name) && isGenericApp(app, this.platform) && this.state.installed?.[app]?.native) return this.windows(app, name, args);
     if (MAPPING_TOOLS.some(t => t.name === name)) return this.mappings.invoke(name, input);
     if (name === 'save_surface') {
       const metadata = await this.discover(app);
@@ -92,6 +93,19 @@ export class SharedEngines {
     if (refusal && refusal.code !== 'architecture') throw new Error(refusal.message);
     if (!Number.isInteger(meta.pid) || meta.pid <= 0) throw new Error(`Open ${meta.name || 'the app'} first.`);
     return this.uia(name, args, { pid: meta.pid });
+  }
+  // A Windows app without a web frontend: its own windows, captured from outside (PrintWindow).
+  async windows(app, name, args) {
+    const meta = await this.host('engine-discover', { app });
+    const refusal = meta.native?.refusal;
+    if (refusal && refusal.code !== 'architecture') throw new Error(refusal.message);
+    if (!Number.isInteger(meta.pid) || meta.pid <= 0) throw new Error(`Open ${meta.name || 'the app'} first.`);
+    const found = await this.host('native-capture', { app, pid: meta.pid, list: name === 'list_windows', ...(typeof args.window_id === 'string' && args.window_id ? { window: args.window_id } : {}) });
+    const windows = (found.windows || []).map(w => ({ window_id: w.id, title: w.title, bounds: { x: w.x, y: w.y, width: w.width, height: w.height }, ...(w.owned ? { dialog: true } : {}), ...(w.minimized ? { minimized: true } : {}) }));
+    if (name === 'list_windows') return { content: JSON.stringify(windows) };
+    if (typeof found.image !== 'string' || !found.image) throw new Error('The screenshot came back empty.');
+    return { content: [{ type: 'image', mimeType: 'image/png', data: found.image },
+      { type: 'text', text: JSON.stringify({ window_id: found.id, title: found.title, width: found.width, height: found.height, windows: windows.length }) }] };
   }
   async probe(app, binding, cache = new Map()) {
     this.assert(app);

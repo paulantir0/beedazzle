@@ -10,8 +10,11 @@
 // The build is not Authenticode-signed, and the manifest says so.
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { ARCHIVE_NAME, BUNDLE, ELECTRON_ZIP_NAME, appFiles, appIco, electronBundleFiles, electronPins, electronZip, fridaBundleFiles, fridaPins, kitHelpers, peCertificate, readZip, sha256 } from './build-windows.mjs';
 import { companionVersion, runDirectly } from './companion-version.mjs';
+
+const unpacksTo = (packed, original) => { try { return zlib.brotliDecompressSync(packed, { maxOutputLength: original.length + 1 }).equals(original); } catch { return false; } };
 
 // official: electronBundleFiles() of the verified official zip; ico: the beedazzle.ico the build makes;
 // frida: fridaBundleFiles() of the verified Frida tarballs; helpers: kitHelpers() (file, sha256).
@@ -20,7 +23,7 @@ export function checkWindowsArchive(bytes, { version, official, ico, frida = [],
   if (entries.some((e) => e.name.split('/')[0] !== BUNDLE)) throw new Error(`The archive must hold exactly one folder, ${BUNDLE}\\.`);
   const files = new Map(entries.filter((e) => !e.dir).map((e) => [e.name, e]));
   const required = ['BeeDazzle.exe', 'VERSION', 'beedazzle.ico', 'THIRD_PARTY_LICENSES.txt', 'resources/app/package.json', 'resources/app/main.mjs', 'desktop/host/host.mjs', 'desktop/companion.mjs', 'desktop/paths.mjs', 'extension/manifest.json',
-    'frida/node_modules/frida/build/frida_binding.node', 'frida/node_modules/frida/build/src/frida.js'];
+    'frida/node_modules/frida/build/frida_binding.node.br', 'frida/binding.json', 'frida/node_modules/frida/build/src/frida.js'];
   for (const file of required) if (!files.has(`${BUNDLE}/${file}`)) throw new Error(`The archive is missing ${BUNDLE}/${file}.`);
   const macOnly = [...files.keys()].filter((p) => /\.(swift|plist)$/i.test(p) || p.startsWith(`${BUNDLE}/desktop/injection/runtime/`));
   if (macOnly.length) throw new Error(`The archive contains Mac-only files: ${macOnly.slice(0, 5).join(', ')}`);
@@ -40,7 +43,9 @@ export function checkWindowsArchive(bytes, { version, official, ico, frida = [],
   }
   for (const want of frida) {
     const have = files.get(want.name);
-    if (!have || !have.read().equals(want.data)) throw new Error(`${want.name} in the archive is not the pinned Frida ${have ? 'file' : '(missing)'}. Publication stopped.`);
+    // The compressed binary may differ byte for byte between brotli builds; what it unpacks to may not.
+    const same = have && (want.name.endsWith('.br') ? unpacksTo(have.read(), zlib.brotliDecompressSync(want.data)) : have.read().equals(want.data));
+    if (!same) throw new Error(`${want.name} in the archive is not the pinned Frida ${have ? 'file' : '(missing)'}. Publication stopped.`);
   }
   for (const helper of helpers) {
     const have = files.get(`${BUNDLE}/desktop/windows-native/kits/${helper.file}`);
