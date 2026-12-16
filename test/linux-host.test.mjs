@@ -733,3 +733,13 @@ test('the agent CLIs get the thinking level their own way, and nothing for a lev
     assert.ok(!launchSpec({ name: 'codex', binary: '/bin/codex' }, { ...config, effort }).args.some(a => String(a).startsWith('model_reasoning_effort')));
   }
 });
+
+test('the window buttons come after the app in the page, so the header drag area does not swallow their clicks', async () => {
+  // Electron adds drag and no-drag areas in page order and a later drag area wins: buttons placed
+  // before #app sat under the header's drag area, and a click on them moved the window instead.
+  const html = await fs.readFile(new URL('../desktop/host/ui/index.html', import.meta.url), 'utf8');
+  const app = html.indexOf('<div id="app"'), controls = html.indexOf('<div id="window-controls"');
+  assert.ok(app > 0 && controls > app, 'window-controls must follow #app');
+  const css = await fs.readFile(new URL('../desktop/host/ui/style.css', import.meta.url), 'utf8');
+  assert.match(css, /\.window-controls[^{]*\{[^}]*app-region: no-drag/);
+});
