@@ -22,13 +22,16 @@ For every fixture, when the build has the engine (`desktop/windows-native/engine
 2. `attach_runtime` attaches to the running process without restarting it (same pid); code from
    `run_native_code` runs inside it.
 3. `save_runtime_mod` changes the window title (Frida calling `SetWindowTextW`; no kit needed).
+   BeeDazzle's own `screenshot_app` (through its MCP) shows that window, with the swatch colour probe.exe
+   sees, and `list_windows` lists it under the new title.
 4. The fixture is closed normally and started again: BeeDazzle reattaches by itself and the change is
    back (`runtime_status.session`), with the new pid.
 5. `undo_runtime_mod` brings the original title back.
 6. With the framework's kit in the build (`desktop/windows-native/kits/<kit>`) and offered by
    `discover_app`: `ctx.kit.<kit>.tree()` has the fixture's controls, `style({ background })` turns the
-   swatch #1E3A5F and back (pixels), `act(id, 'invoke')` presses the button (UI Automation reads
-   "Pressed 1").
+   swatch #1E3A5F (pixels, and in `screenshot_app`'s image) and back, `act(id, 'invoke')` presses the
+   button (UI Automation reads "Pressed N"). BeeDazzle's UI Automation tools (`read_app_controls`,
+   `use_app_control`) read the controls and press the button from outside the app.
 7. Win32 only: the crash-loop guard. A saved change that makes the app exit with code 3 is turned off
    (`runtime_status.watch.disabled`) and is not reapplied on the next start.
 
@@ -48,7 +51,9 @@ Chromium") and left running.
 | `app:beedazzle-fixture-wpf` | BeeDazzle Fixture WPF | wpf/ (.NET 8, no XAML) | `wpf` | dotnet |
 | `app:beedazzle-fixture-qt` | BeeDazzle Fixture Qt | qt/ (Qt 6 Widgets) | `qt6` | qt |
 | `app:beedazzle-fixture-swing` | BeeDazzle Fixture Swing | swing/ (jpackage app image) | `java` | none |
-| `app:beedazzle-fixture-winui` | BeeDazzle Fixture WinUI | winui/ (WinUI 3, unpackaged, no XAML) | `xaml` | xaml |
+| `app:beedazzle-fixture-winui` | BeeDazzle Fixture WinUI | winui/ (WinUI 3, unpackaged, App.xaml for its resources only) | `xaml` | xaml |
+| `app:beedazzle-fixture-packaged` | BeeDazzle Fixture Packaged | test/windows-native-engine-windows (win-engine's): signed MSIX, full trust | `win32` | win32 |
+| `app:beedazzle-fixture-appcontainer` | BeeDazzle Fixture AppContainer | the same, `TrustLevel="appContainer"`: sandboxed, low integrity | `win32` | win32 |
 | `app:beedazzle-fixture-anticheat` | BeeDazzle Fixture AntiCheat | the Win32 fixture beside a stand-in `EasyAntiCheat_x64.dll`, in `protected-game\` (no anti-cheat word in the folder name: the engine checks the folders above every program) | | refused |
 | `app:beedazzle-fixture-elevated` | BeeDazzle Fixture Elevated | the Win32 fixture, started as administrator | | refused |
 | `app:beedazzle-fixture-system` | (winlogon.exe) | a shortcut to `%SystemRoot%\System32\winlogon.exe` | | refused |
@@ -58,6 +63,12 @@ button `Fixture button` (`fixtureButton`; each click sets the label to `Pressed 
 edit box `Fixture text` (`fixtureText`), a checkbox `Fixture check` (`fixtureCheck`), and the swatch
 (`fixtureSwatch`), the area below them with no background of its own, so it shows the window's. The
 swatch is sampled at 50 % / 75 % of the client area. Closing a fixture (WM_CLOSE) exits with code 0.
+The two packaged fixtures are win-engine's simpler window (label and button only, the rest is
+background). CI builds them with packaged.ps1 and puts only the `.msix` files and the public
+`fixtures.cer` in the artifact (`packaged\`). The e2e installs them as Store apps are (certificate in
+the machine's TrustedPeople, `Add-AppxPackage`; this needs an elevated test run), starts them through
+the shell (`explorer shell:AppsFolder\<AUMID>`) and removes both at the end. The certificate is valid
+for 2 days, so the artifact's packages install only within 2 days of the CI run.
 The shortcuts live in `%APPDATA%\Microsoft\Windows\Start Menu\Programs\BeeDazzle Fixtures\`, which is
 how BeeDazzle lists them (the id is the slug of the shortcut's name).
 

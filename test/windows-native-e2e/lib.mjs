@@ -41,6 +41,10 @@ export const FIXTURES = [
   { kind: 'qt', title: 'BeeDazzle Fixture Qt', exe: 'qt/BeeDazzleFixtureQt.exe', framework: 'qt6', arch: 'x64', kit: 'qt', uia: true },
   { kind: 'swing', title: 'BeeDazzle Fixture Swing', exe: 'swing/BeeDazzleFixtureSwing/BeeDazzleFixtureSwing.exe', framework: 'java', arch: 'x64', kit: null, uia: false },
   { kind: 'winui', title: 'BeeDazzle Fixture WinUI', exe: 'winui/BeeDazzleFixtureWinUI.exe', framework: 'xaml', arch: 'x64', kit: 'xaml', uia: true },
+  // Installed like Store apps (MSIX, signed with a throwaway certificate; installPackages) and
+  // started through the shell. AppContainer runs sandboxed, at low integrity.
+  { kind: 'packaged', title: 'BeeDazzle Fixture Packaged', package: 'BeeDazzle.Fixture.Packaged', framework: 'win32', arch: 'x64', kit: 'win32', uia: true },
+  { kind: 'appcontainer', title: 'BeeDazzle Fixture AppContainer', package: 'BeeDazzle.Fixture.AppContainer', framework: 'win32', arch: 'x64', kit: 'win32', uia: true, integrity: 'Low' },
 ];
 // Apps BeeDazzle must refuse, and the words the refusal must contain. The AntiCheat fixture's folder
 // has a neutral name: the engine also looks for anti-cheat names in the folders above a program, so a
@@ -52,15 +56,48 @@ export const REFUSALS = [
 ];
 export const START_MENU_FOLDER = 'BeeDazzle Fixtures';
 
+// Windows PowerShell 5.1 with a fixed script (values only in environment variables). Without
+// PSModulePath: on a runner it comes from PowerShell 7 and breaks Windows PowerShell's own modules
+// (the Cert: drive, Appx).
+export async function ps(script, values = {}, timeout = 120000) {
+  const env = { ...process.env, ...values };
+  for (const key of Object.keys(env)) if (key.toLowerCase() === 'psmodulepath') delete env[key];
+  const { stdout } = await exec(powershell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(`$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'\n${script}`, 'utf16le').toString('base64')], { env, windowsHide: true, timeout, maxBuffer: 16 << 20 });
+  return stdout;
+}
+
 // The fixtures' Start menu entries, which is how BeeDazzle lists them (as app:<slug of the name>).
 export async function makeShortcuts(folder, items) {
-  const script = `$ErrorActionPreference = 'Stop'
-$shell = New-Object -ComObject WScript.Shell
+  await ps(`$shell = New-Object -ComObject WScript.Shell
 New-Item -ItemType Directory -Force $env:BEE_FOLDER | Out-Null
 foreach ($i in ($env:BEE_LINKS | ConvertFrom-Json)) {
   $l = $shell.CreateShortcut((Join-Path $env:BEE_FOLDER ($i.name + '.lnk'))); $l.TargetPath = $i.target; $l.WorkingDirectory = $i.cwd; $l.Save()
-}`;
-  await exec(powershell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], { env: { ...process.env, BEE_FOLDER: folder, BEE_LINKS: JSON.stringify(items) }, windowsHide: true, timeout: 60000 });
+}`, { BEE_FOLDER: folder, BEE_LINKS: JSON.stringify(items) }, 60000);
+}
+
+// The packaged fixtures, as CI built them (test/windows-native-engine-windows/packaged.ps1, copied to
+// <targets>/packaged: *.msix and fixtures.cer). Installing needs administrator rights (the
+// certificate goes in the machine's TrustedPeople store); the packages register for this account.
+// Returns { <package name>: { family, aumid, exe } }.
+export async function installPackages(dir) {
+  const out = await ps(`Import-Certificate -FilePath (Join-Path $env:BEE_DIR 'fixtures.cer') -CertStoreLocation Cert:\\LocalMachine\\TrustedPeople | Out-Null
+$rows = @()
+foreach ($msix in Get-ChildItem $env:BEE_DIR -Filter *.msix) {
+  $name = $msix.BaseName
+  Get-AppxPackage -Name $name | Remove-AppxPackage
+  Add-AppxPackage -Path $msix.FullName
+  $p = Get-AppxPackage -Name $name
+  if (-not $p) { throw "$name did not install." }
+  $rows += @{ name = $name; family = $p.PackageFamilyName; aumid = $p.PackageFamilyName + '!App'; exe = Join-Path $p.InstallLocation 'Fixture.exe' }
+}
+ConvertTo-Json -InputObject @($rows) -Compress`, { BEE_DIR: dir }, 300000);
+  return Object.fromEntries(JSON.parse(out).map((r) => [r.name, r]));
+}
+
+// Uninstalls them and takes the certificate out again (by its subject: packaged.ps1's).
+export async function removePackages(names) {
+  await ps(`foreach ($name in ($env:BEE_NAMES | ConvertFrom-Json)) { Get-AppxPackage -Name $name | Remove-AppxPackage }
+Get-ChildItem Cert:\\LocalMachine\\TrustedPeople | Where-Object { $_.Subject -eq 'CN=BeeDazzle Test Fixtures' } | Remove-Item`, { BEE_NAMES: JSON.stringify(names) }, 120000);
 }
 
 // ---- probe.exe ----
