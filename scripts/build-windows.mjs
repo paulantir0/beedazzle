@@ -549,10 +549,11 @@ export function walk(dir, skip = () => false) {
   });
 }
 
-// The Swift shell and its plists are Mac-only; injection/runtime holds built Mac/Java artifacts.
+// The Swift shell and its plists are Mac-only; injection/runtime holds built Mac/Java artifacts;
+// the UI kits' src folders hold the sources of their helper DLLs (the built ones are in bin).
 export const skipDesktop = (root) => {
-  const runtime = path.join(root, 'desktop/injection/runtime');
-  return (p, e) => p === runtime || (!e.isDirectory() && /\.(swift|plist)$/i.test(e.name));
+  const runtime = path.join(root, 'desktop/injection/runtime'), kits = path.join(root, 'desktop/windows-native/kits');
+  return (p, e) => p === runtime || (e.isDirectory() && e.name === 'src' && path.dirname(path.dirname(p)) === kits) || (!e.isDirectory() && /\.(swift|plist)$/i.test(e.name));
 };
 // desktop/ and extension/ as bundle-relative names ("desktop/host/host.mjs") and source paths.
 export function repoFiles(root, base, skip) {

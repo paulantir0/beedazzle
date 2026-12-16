@@ -35,6 +35,9 @@ async function loadKits(arch, moduleNames) {
   let kits;
   try { kits = await import(pathToFileURL(path.join(here, '..', 'kits', 'index.mjs')).href); }
   catch (error) { if (error.code === 'ERR_MODULE_NOT_FOUND') return { prelude: '', names: [] }; return { prelude: '', names: [], error: error.message }; }
+  // Lets packaged (AppContainer) apps load the kits' helper DLLs; idempotent, and a failure only
+  // matters to those apps.
+  try { await kits.prepareHelpers?.(); } catch {}
   try { return { prelude: String(await kits.kitPrelude({ arch }) || ''), names: [...(kits.kitsFor?.(moduleNames) || [])] }; }
   catch (error) { return { prelude: '', names: [], error: error.message }; }
 }

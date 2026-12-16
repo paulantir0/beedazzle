@@ -80,6 +80,8 @@ async function fixture() {
   await put('desktop/.DS_Store', 'finder\n');
   await put('desktop/assets/BeeDazzle.png', await fs.readFile(path.join(root, 'desktop/assets/BeeDazzle.png')));
   await put('desktop/windows-native/engine/LICENSE-frida.txt', 'wxWindows Library Licence (test fixture)\n');
+  await put('desktop/windows-native/kits/xaml/kit.js', '(function () {})\n');
+  await put('desktop/windows-native/kits/xaml/src/helper.cpp', '// source only\n');
   await put('extension/manifest.json', '{"manifest_version":3}\n');
   await put('extension/icons/icon-16.png', 'png\n');
   const electronZip = writeZip([
@@ -124,6 +126,8 @@ test('builds one BeeDazzle folder with BeeDazzle.exe, Electron\'s runtime, the e
     // Left out: Node.js and BeeDazzle.cmd, electron.exe under its own name, the default app, Electron's version and bare LICENSE files, other locales.
     for (const n of ['node.exe', 'BeeDazzle.cmd', 'electron.exe', 'version', 'LICENSE', 'resources/default_app.asar', 'locales/de.pak']) assert.ok(!names.includes(`BeeDazzle/${n}`), n);
     assert.deepEqual(names.filter((n) => /\.(swift|plist)$/i.test(n) || n.includes('/injection/runtime/') || n.includes('.DS_Store')), []);
+    assert.ok(names.includes('BeeDazzle/desktop/windows-native/kits/xaml/kit.js'));
+    assert.deepEqual(names.filter((n) => n.includes('/kits/xaml/src/')), [], 'kit sources stay out');
     assert.equal(file('ffmpeg.dll').toString(), 'MZ ffmpeg');
     // Frida exactly as published, nothing else of its package.
     assert.deepEqual(file('frida/node_modules/frida/build/frida_binding.node'), FRIDA_BINDING);
