@@ -3,10 +3,13 @@
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 Set-Location $PSScriptRoot
-# The WinForms and WPF fixtures run on the .NET 8 Desktop Runtime; installed once, by Microsoft's script.
-if (-not (Get-ChildItem "$env:ProgramFiles\dotnet\shared\Microsoft.WindowsDesktop.App" -Directory -Filter '8.*' -ErrorAction SilentlyContinue)) {
-  Invoke-WebRequest https://dot.net/v1/dotnet-install.ps1 -OutFile dotnet-install.ps1
-  & .\dotnet-install.ps1 -Runtime windowsdesktop -Channel 8.0 -InstallDir "$env:ProgramFiles\dotnet"
+# The WinForms and WPF fixtures run on .NET 8 (Microsoft.NETCore.App and Microsoft.WindowsDesktop.App);
+# installed once, by Microsoft's script. Without them each shows "You must install .NET Desktop Runtime".
+$shared = "$env:ProgramFiles\dotnet\shared"
+foreach ($runtime in @(@{ name = 'dotnet'; folder = 'Microsoft.NETCore.App' }, @{ name = 'windowsdesktop'; folder = 'Microsoft.WindowsDesktop.App' })) {
+  if (Get-ChildItem "$shared\$($runtime.folder)" -Directory -Filter '8.*' -ErrorAction SilentlyContinue) { continue }
+  if (-not (Test-Path dotnet-install.ps1)) { Invoke-WebRequest https://dot.net/v1/dotnet-install.ps1 -OutFile dotnet-install.ps1 }
+  & .\dotnet-install.ps1 -Runtime $runtime.name -Channel 8.0 -InstallDir "$env:ProgramFiles\dotnet"
 }
 Expand-Archive bundle.zip -DestinationPath app -Force
 New-Item -ItemType Directory -Force results | Out-Null
