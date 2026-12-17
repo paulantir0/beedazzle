@@ -419,10 +419,11 @@ lines.on('line', async line => {
     if (/^[a-z-]{1,40}$/.test(m?.type || '') && !m.type.startsWith('ask')) analytics.track('error', { type: 'command', message: `${m.type} failed` });
     if (e.code === 'browser_setup_required') emit('browser-setup', { bundle: e.app.slice(4) }); if (m?.requestID) emit('request-result', { id: m.requestID, error: e.message }); else emit('error', { text: e.message }); }
 });
-// app:<slug> targets (Linux/Windows, enabled) keep their mods under app:<slug>:installed, like mac: apps.
+// app:<slug> targets (Linux/Windows, enabled) keep their mods under app:<slug>:installed.
 function assertTarget(target) { if (isMacApp(target)) return macApps.assert(target); if (isGenericApp(target)) return engines.assert(target); if (!/^(notion|discord):(demo|installed)$/.test(target)) throw new Error('Unknown app target.'); }
 function assertDemoTarget(target) { if (isGenericApp(target)) throw new Error('Presets and the local demo are for Discord and Notion.'); assertTarget(target); }
-function modsTarget(target) { return isGenericApp(target) ? target + ':installed' : target; }
+// A Mac app connected through its web frontend (enable-engine) keeps its mods under mac:<bundle id>:installed too.
+function modsTarget(target) { return isGenericApp(target) || (isMacApp(target) && state.installed?.[target]) ? target + ':installed' : target; }
 function preset(target, name) {
   if (name === 'reconstruct') return reconstructionPreset(target);
   const notion = target.startsWith('notion:');

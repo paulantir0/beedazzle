@@ -76,7 +76,7 @@ const IDEAS = {
   'app:spotify': ['Hide podcasts on Home', 'Bigger album art', 'A compact now-playing bar'],
   [WEB]: ['Hide this site’s sidebar', 'Turn this page dark', 'Remove the cookie banner'],
 };
-const IDEAS_ANY = ['Make the text bigger', 'A calmer, darker look', 'Hide the parts I never use'];
+export const IDEAS_ANY = ['Make the text bigger', 'A calmer, darker look', 'Hide the parts I never use'];
 
 // A file name that is safe on every OS: no separators or characters Windows forbids, no leading
 // dots, no trailing dots or spaces (Windows drops them), never a device name such as CON or COM1
@@ -99,7 +99,8 @@ export function uploadName(name) {
 }
 
 // The companion's targets for an app the window names, and back.
-export const targetOf = app => APPS.includes(app) ? `${app}:installed` : app?.startsWith('app:') ? app : app === WEB ? CHROME_APP : null;
+// [mac] mac:<bundle id> apps (turned on with the Mac's side bee) are their own targets; only the Mac shell accepts them (mac.mjs).
+export const targetOf = app => APPS.includes(app) ? `${app}:installed` : app?.startsWith('app:') || app?.startsWith('mac:') ? app : app === WEB ? CHROME_APP : null;
 export const appOf = target => target === CHROME_APP ? WEB : typeof target === 'string' && target.endsWith(':installed') ? target.slice(0, -10) : target;
 
 // The last line a window's event stream gets: BeeDazzle is quitting.
@@ -235,7 +236,7 @@ export class Shell {
   }
   apps() {
     const rows = new Map();
-    for (const item of this.listed) if (item?.id && (APP_ID.test(item.id))) rows.set(item.id, item);
+    for (const item of this.listed) if (item?.id && this.isAppId(item.id)) rows.set(item.id, item);
     for (const [id, info] of this.installed) {
       if (rows.has(id)) continue;
       // Discord or Notion that the adapter did not list, or an app enabled earlier that is gone now.
@@ -535,7 +536,7 @@ export class Shell {
   installedStatus(apps) {
     for (const a of apps) {
       const id = String(a?.app || '');
-      if (!APP_ID.test(id)) continue;
+      if (!this.isAppId(id)) continue;
       const mods = Array.isArray(a.mods) ? a.mods.filter(x => x && typeof x.id === 'string').map(x => ({ id: x.id, name: String(x.name || 'A change'), description: String(x.description || ''), enabled: x.enabled !== false, updatedAt: Number(x.updatedAt) || 0 })) : [];
       this.installed.set(id, { status: String(a.status || 'checking'), message: String(a.message || ''), installed: !!a.installed, enabled: !!a.enabled, changes: Number(a.changes) || 0, name: typeof a.name === 'string' ? a.name : null, mods, native: a.native === true });
       this.diffMods(id, mods);
@@ -588,9 +589,11 @@ export class Shell {
   }
 
   // ---- what the window may ask for (everything is validated here, never trusted) ----
+  // An app id this shell takes, and one of an app it knows. [mac] The Mac shell (mac.mjs) adds mac:<bundle id>.
+  isAppId(id) { return typeof id === 'string' && APP_ID.test(id); }
+  knownApp(id) { return this.isAppId(id) && (APPS.includes(id) || this.listed.some(a => a.id === id) || this.installed.has(id)); }
   async command(body) {
-    const known = id => APP_ID.test(id || '') && (APPS.includes(id) || this.listed.some(a => a.id === id) || this.installed.has(id));
-    const app = () => { if (!known(body.app)) throw fail('Choose an app from the list.'); return body.app; };
+    const app = () => { if (!this.knownApp(body.app)) throw fail('Choose an app from the list.'); return body.app; };
     const appOrWeb = () => body.app === WEB ? WEB : app();
     const chatApp = () => body.app === ANOTHER ? ANOTHER : appOrWeb();
     const id = () => { if (typeof body.id !== 'string' || !/^[\w-]{1,80}$/.test(body.id)) throw fail('Unknown item.'); return body.id; };
@@ -792,7 +795,7 @@ export class Shell {
         if (hit.state !== 'ready') { this.push(hit.id, chat.id, { role: 'you', text: text.trim() }, { role: 'bee', text: hit.state === 'closed' ? `Open ${hit.name}, then send this again.` : `To change ${hit.name}, BeeDazzle has to restart it. Click Restart ${hit.name}, then send this again.` }); return { app: hit.id, chat: chat.id }; }
         appId = hit.id;
       }
-      if (appId !== WEB && !APP_ID.test(appId || '')) throw fail('Choose an app from the list.');
+      if (appId !== WEB && !this.isAppId(appId)) throw fail('Choose an app from the list.');
       if (!Array.isArray(uploads) || uploads.length > UPLOAD_COUNT) throw fail(`Attach up to ${UPLOAD_COUNT} files.`);
       const files = uploads.map(u => { const f = this.uploads.get(u); if (!f) throw fail('Attach the file again.'); return f; });
       if (this.asking.has(appId) || this.state.runs.some(r => r.app === appId && !r.panel)) throw fail('This one is still working. Stop it or wait for it to finish.');

@@ -19,7 +19,7 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { randomUUID } from 'node:crypto';
-import { Shell } from './shell.mjs';
+import { Shell, IDEAS_ANY } from './shell.mjs';
 import { defaultDataDir } from '../paths.mjs';
 import { isMacApp } from '../mac-apps.mjs';
 import { CHROME_APP } from '../browser.mjs';
@@ -31,6 +31,9 @@ const SHELL_ONLY = new Set(['window-login-item', 'window-mac']);
 // A running app the side bee can open beside: a bundle id, or process.<pid>.<start> for an app without one.
 const RUNNING_ID = /^[A-Za-z0-9][A-Za-z0-9.-]{0,240}$/;
 const text = (v, max) => typeof v === 'string' ? v.replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, max) : '';
+// An app's icon from Swift: a small PNG for the sidebar.
+const ICON = /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/;
+const iconFor = id => id === 'discord' || id === 'notion' || isMacApp(id);
 
 // The Mac part of the platform adapter (PLATFORMS.md). What only Swift can do goes to it as a host request
 // (`host(name, input)`); links open with /usr/bin/open. listApps, inventory, launch, metadata and preview are
@@ -71,10 +74,11 @@ export function createAdapter({ host, env = process.env, home = os.homedir(), fs
 export function cleanMac(state) {
   const s = state && typeof state === 'object' ? state : {};
   const running = (Array.isArray(s.running) ? s.running : []).filter(a => a && RUNNING_ID.test(a.id || '')).slice(0, 80).map(a => ({ id: a.id, name: text(a.name, 120) || a.id }));
+  const icons = Object.fromEntries(Object.entries(s.icons && typeof s.icons === 'object' ? s.icons : {}).filter(([id, url]) => iconFor(id) && typeof url === 'string' && url.length <= 60000 && ICON.test(url)).slice(0, 100));
   return {
     sideBee: s.sideBee === true, restoreSites: s.restoreSites === true,
     accessibility: { granted: s.accessibility?.granted === true, path: text(s.accessibility?.path, 600) },
-    running,
+    running, icons,
   };
 }
 
@@ -149,20 +153,50 @@ export class MacShell extends Shell {
     if (m.type !== 'host') this.toSwift(m);
     return super.receive(m);
   }
-  // The side bee's requests to Mac apps (mac:<bundle id>) and to Safari have their own box beside the app;
-  // the window shows Discord, Notion, Websites in Chrome and its own chats.
+  // ---- Mac apps: mac:<bundle id>, turned on with the side bee ----
+  // They are listed under "Apps you can change" with their chats like the others. One connected through its web
+  // frontend (enable-engine) has installed-status like Discord, with its changes and their switches; one changed
+  // through its own controls (Accessibility, a Java runtime) is ready while it runs.
+  isAppId(id) { return super.isAppId(id) || isMacApp(id); }
+  macApp(id) { return this.macApps.find(a => a.app === id) || null; }
+  knownApp(id) { return isMacApp(id) ? !!this.macApp(id) : super.knownApp(id); }
+  apps() {
+    const icon = id => this.mac.icons[id] || null, running = new Set(this.mac.running.map(r => `mac:${r.id}`));
+    const rows = super.apps().filter(r => !isMacApp(r.id) || this.macApp(r.id)).map(r => {
+      const mac = isMacApp(r.id) ? this.macApp(r.id) : null;
+      return { ...r, icon: r.icon || icon(r.id), ...(mac ? { name: mac.name, mac: true } : {}) };
+    });
+    for (const a of this.macApps) {
+      if (rows.some(r => r.id === a.app)) continue;
+      rows.push({ id: a.app, name: a.name, icon: icon(a.app), group: 'ready', changes: 0, mac: true,
+        ...(running.has(a.app) ? { state: 'ready', note: 'Changed through its own controls' } : { state: 'closed', note: 'Not open' }) });
+    }
+    // As Shell sorts them: what can be changed now first, then by name; then Websites, then the rest.
+    const rank = a => ['ready', 'connecting', 'closed'].includes(a.state) || a.changes ? 0 : a.state === 'missing' ? 2 : 1;
+    const ready = rows.filter(r => r.group === 'ready').sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }));
+    return [...ready, ...rows.filter(r => r.group === 'web'), ...rows.filter(r => r.group !== 'ready' && r.group !== 'web')];
+  }
+  ideas() { return { ...super.ideas(), ...Object.fromEntries(this.macApps.filter(a => this.installed.has(a.app)).map(a => [a.app, IDEAS_ANY])) }; }
+  // The side bee's requests to Safari, and to Mac apps that aren't turned on, stay in its own box.
   runsFrom(list) {
-    const shown = r => r?.kind === 'browser' ? 'tabId' in r || r.target === CHROME_APP : !String(r?.target || '').startsWith('mac:');
+    const shown = r => r?.kind === 'browser' ? 'tabId' in r || r.target === CHROME_APP : !isMacApp(r?.target) || !!this.macApp(r.target);
     return super.runsFrom((Array.isArray(list) ? list : []).filter(shown));
   }
   reply(app, ...rest) {
-    if (typeof app === 'string' && app.startsWith('mac:')) return;
+    if (isMacApp(app) && !this.macApp(app)) return;
     return super.reply(app, ...rest);
   }
 
   // ---- the window ----
   view() { return { ...super.view(), mac: { ...this.mac, apps: this.macApps } }; }
   async command(body) {
+    // A Mac app's Undo and Turn off are the side bee's: its web frontend's undo or its runtime's, and turning it off.
+    if ((body?.type === 'undo' || body?.type === 'disable-app') && isMacApp(body.app)) {
+      if (!this.macApp(body.app)) throw fail('Choose an app from the list.');
+      if (body.type === 'disable-app') { this.send({ type: 'disable-mac-app', app: body.app }); return; }
+      this.undoing.set(body.app, Date.now());
+      this.send({ type: this.installed.has(body.app) ? 'undo-engine' : 'undo-runtime', app: body.app }); return;
+    }
     if (body?.type !== 'mac') return super.command(body);
     switch (body.op) {
       case 'side-bee': case 'restore-sites':

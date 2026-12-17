@@ -22,6 +22,24 @@ if (native) {
 // Mac shortcuts are written with ⌘ (app.js takes Ctrl or ⌘).
 if (document.documentElement.classList.contains('frame-mac')) for (const k of document.querySelectorAll('.find kbd')) k.textContent = '⌘K';
 
+// ---------- older WebKit (Safari 16, macOS 13): the "More" menu without popover ----------
+// app.js opens its one popover menu with popovertarget and closes it with hidePopover(); where WebKit has no
+// popover, those work on an .open class here (mac.css), with the same beforetoggle app.js places it from.
+if (!('popover' in HTMLElement.prototype)) {
+  document.documentElement.classList.add('no-popover');
+  const announce = (menu, newState) => { const e = new Event('beforetoggle'); Object.defineProperty(e, 'newState', { value: newState }); menu.onbeforetoggle?.(e); };
+  const show = menu => { if (!menu.classList.contains('open')) { announce(menu, 'open'); menu.classList.add('open'); } };
+  const hide = menu => { if (menu.classList.contains('open')) { announce(menu, 'closed'); menu.classList.remove('open'); } };
+  Object.assign(HTMLElement.prototype, { showPopover() { show(this); }, hidePopover() { hide(this); }, togglePopover() { if (this.classList.contains('open')) hide(this); else show(this); } });
+  addEventListener('click', e => {
+    const trigger = e.target instanceof Element ? e.target.closest('[popovertarget]') : null, menu = trigger && $(trigger.getAttribute('popovertarget'));
+    if (menu) { e.preventDefault(); menu.togglePopover(); }
+  }, true);
+  // As a popover closes: a press anywhere else, or Escape.
+  addEventListener('pointerdown', e => { for (const menu of document.querySelectorAll('[popover].open')) if (!menu.contains(e.target) && !e.target.closest?.('[popovertarget]')) hide(menu); }, true);
+  addEventListener('keydown', e => { if (e.key === 'Escape') for (const menu of document.querySelectorAll('[popover].open')) hide(menu); }, true);
+}
+
 // ---------- what BeeDazzle.app asks of the page ----------
 let state = null, pending = '';
 window.beeDazzleMac = {
