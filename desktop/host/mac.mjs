@@ -27,13 +27,16 @@ import { CHROME_APP } from '../browser.mjs';
 const fail = text => Object.assign(new Error(text), { expected: true });
 const ANOTHER = '__another';
 // Host requests only this shell may make; one from the companion is refused, never passed to Swift.
-const SHELL_ONLY = new Set(['window-login-item', 'window-mac']);
+const SHELL_ONLY = new Set(['window-login-item', 'window-mac', 'window-bee']);
 // A running app the side bee can open beside: a bundle id, or process.<pid>.<start> for an app without one.
 const RUNNING_ID = /^[A-Za-z0-9][A-Za-z0-9.-]{0,240}$/;
 const text = (v, max) => typeof v === 'string' ? v.replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, max) : '';
 // An app's icon from Swift: a small PNG for the sidebar.
 const ICON = /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/;
 const iconFor = id => id === 'discord' || id === 'notion' || isMacApp(id);
+// What the side bee says of the app it is at: an app with a web frontend (Discord, Notion, an Electron Mac app),
+// one changed through its own controls (Accessibility), or a Java app.
+const KINDS = new Set(['electron', 'native', 'java']);
 
 // The Mac part of the platform adapter (PLATFORMS.md). What only Swift can do goes to it as a host request
 // (`host(name, input)`); links open with /usr/bin/open. listApps, inventory, launch, metadata and preview are
@@ -89,13 +92,21 @@ export class MacShell extends Shell {
     this.toSwift = toSwift;
     this.calls = new Map(); this.early = [];
     this.mac = cleanMac({}); this.macApps = [];
+    // The side bee is Swift's (SideToggle.swift). Its box is the shared /box page, which follows the state's bee;
+    // the box's X and Escape close it in Swift. `available: false`: Settings' Mac section has the bee's switch.
+    this.beeOpened = 0;
+    this.onBee = async ({ op, on }) => {
+      if (op === 'close') await this.swift('window-bee', { op: 'close' });
+      else if (op === 'setting') await this.swift('window-mac', { op: 'side-bee', on: !!on });
+    };
   }
 
   // ---- Swift ----
   // A line from BeeDazzle.app:
   //   host-result with a shell- id   the answer to one of this shell's calls (swift())
   //   shell-mac { state }            what Settings' Mac sections show (cleanMac)
-  //   shell-link                     asks for a fresh one-time link to the window page
+  //   shell-link { view? }           asks for a fresh one-time link to the window page, or its box (/box)
+  //   shell-bee { app, name, kind, icon?, open }   the side bee: the app it is at, and whether its box is open
   //   anything else                  for the companion, unchanged
   fromSwift(m) {
     if (!m || typeof m.type !== 'string') return;
@@ -106,7 +117,8 @@ export class MacShell extends Shell {
       return;
     }
     if (m.type === 'shell-mac') { this.mac = cleanMac(m.state); this.publish(); return; }
-    if (m.type === 'shell-link') { if (this.link) this.toSwift({ type: 'shell-link', link: this.link() }); return; }
+    if (m.type === 'shell-link') { if (this.link) this.toSwift({ type: 'shell-link', ...(m.view === '/box' ? { view: '/box' } : {}), link: this.link(m.view === '/box' ? '/box' : '/') }); return; }
+    if (m.type === 'shell-bee') return this.beeFromSwift(m);
     if (m.type.startsWith('shell-')) return;
     this.forward(m);
   }
@@ -120,7 +132,14 @@ export class MacShell extends Shell {
     }
     if (this.early.length < 200) this.early.push(m);
   }
-  // A call to Swift, as a host request: window-login-item, window-mac, focus-installed.
+  // The side bee in Swift is at an app (Discord, Notion, a Mac app), with its box open or not.
+  beeFromSwift(m) {
+    const app = m.app === 'discord' || m.app === 'notion' || isMacApp(m.app) ? m.app : null, open = m.open === true && !!app;
+    if (open && !this.bee?.open) this.beeOpened++;
+    this.setBee({ on: this.mac.sideBee, available: false, mode: 'follow', app, docked: false, open, opened: this.beeOpened,
+      mac: { name: text(m.name, 120), kind: KINDS.has(m.kind) ? m.kind : '', ...(typeof m.icon === 'string' && m.icon.length <= 60000 && ICON.test(m.icon) ? { icon: m.icon } : {}) } });
+  }
+  // A call to Swift, as a host request: window-login-item, window-mac, window-bee, focus-installed.
   swift(name, input = {}, timeout = 25000) {
     const id = `shell-${randomUUID()}`;
     return new Promise((resolve, reject) => {
@@ -202,7 +221,8 @@ export class MacShell extends Shell {
       case 'side-bee': case 'restore-sites':
         if (typeof body.on !== 'boolean') throw fail('Choose on or off.');
         await this.swift('window-mac', { op: body.op, on: body.on }); return;
-      case 'accessibility': case 'accessibility-check': case 'reveal-app': case 'demo': case 'running':
+      // enable-bee: the box's Turn on (or Restart) for the app the bee is at.
+      case 'accessibility': case 'accessibility-check': case 'reveal-app': case 'demo': case 'running': case 'enable-bee':
         await this.swift('window-mac', { op: body.op }); return;
       case 'open-bee': {
         if (typeof body.id !== 'string' || !RUNNING_ID.test(body.id) || !this.mac.running.some(a => a.id === body.id)) throw fail('This app closed. Choose it again.');

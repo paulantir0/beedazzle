@@ -210,7 +210,7 @@ function render(next) {
   const first = !state;
   state = next;
   $('gate').hidden = true; $('app').hidden = false;
-  if (boxMode) return renderBox();
+  if (boxMode) { renderBox(); dispatchEvent(new CustomEvent('beedazzle:render', { detail: state })); return; } // [mac] mac.js: the box's Mac parts
   if (!appById(current) && current !== ANOTHER) current = (state.apps.find(a => a.group === 'ready' && a.state === 'ready') || state.apps[0])?.id || ANOTHER;
   // A request written under Another app went to the app it named: follow it there.
   if (first) focusSeen = state.focus?.nonce;

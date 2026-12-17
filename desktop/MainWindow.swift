@@ -1,6 +1,28 @@
 import AppKit
 import WebKit
 
+// The window's page and the side bee's box are pages of the Node shell's server on 127.0.0.1:<port>, opened with
+// a one-time code. Nothing else loads in their web views; https links open in the default browser.
+struct LocalPage {
+    // One store for both, so the page's choices (the microphone) are shared; nothing outlives BeeDazzle.
+    @MainActor static let store = WKWebsiteDataStore.nonPersistent()
+    private(set) var port = 0
+    // The page at `path` from a link the shell made (http://127.0.0.1:<port>/…#<code>), or nil.
+    mutating func address(_ link: String, path: String, query: [URLQueryItem] = []) -> URL? {
+        guard let url = URL(string: link), url.scheme == "http", url.host == "127.0.0.1", let port = url.port,
+              let code = url.fragment, code.range(of: "^[0-9a-f]{64}$", options: .regularExpression) != nil else { return nil }
+        self.port = port
+        var page = URLComponents()
+        page.scheme = "http"; page.host = "127.0.0.1"; page.port = port; page.path = path
+        if !query.isEmpty { page.queryItems = query }
+        page.fragment = code
+        return page.url
+    }
+    func ours(_ url: URL?) -> Bool { url?.scheme == "http" && url?.host == "127.0.0.1" && url?.port == port && port > 0 }
+    func ours(_ origin: WKSecurityOrigin) -> Bool { origin.protocol == "http" && origin.host == "127.0.0.1" && origin.port == port && port > 0 }
+    @MainActor static func outside(_ url: URL?) { if let url, url.scheme?.lowercased() == "https" { NSWorkspace.shared.open(url) } }
+}
+
 // BeeDazzle's main window: the window page Linux and Windows show (desktop/host/ui), served on 127.0.0.1 by
 // the Node shell (desktop/host/mac-host.mjs) with a one-time code, shown here in a WKWebView. See
 // desktop/MAC-WINDOW.md. Only that page loads in it; https links open in the default browser. The page may
@@ -16,7 +38,7 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
     var diagnose = false
     private(set) var window: NSWindow?
     private var web: WKWebView?
-    private var port = 0            // the page's server: http://127.0.0.1:<port> is the only origin shown
+    private var page = LocalPage()  // the page's server: http://127.0.0.1:<port> is the only origin shown
     private var loaded = false      // the page has loaded
     private var wanted = false      // bring the window forward once it has
     private var pending: String?    // where the page should open (mac.js, beeDazzleMac.show)
@@ -27,7 +49,7 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
     // Brings the window forward, on an app's chat, the home page, Settings or Settings' Mac sections
     // ("discord", "home", "settings", "mac") when `place` is given.
     func show(_ place: String? = nil) {
-        if let place, place.range(of: "^[a-z0-9:._-]{1,100}$", options: .regularExpression) != nil { pending = place }
+        if let place, place.range(of: "^[A-Za-z0-9:._-]{1,250}$", options: .regularExpression) != nil { pending = place }
         make()
         if loaded { present(); return }
         wanted = true
@@ -40,15 +62,10 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
     var needsPage: Bool { wanted || window != nil }
 
     func load(_ link: String) {
-        guard let url = URL(string: link), url.scheme == "http", url.host == "127.0.0.1", let port = url.port,
-              let code = url.fragment, code.range(of: "^[0-9a-f]{64}$", options: .regularExpression) != nil else { return }
         make()
-        self.port = port; loaded = false
-        var page = URLComponents()
-        page.scheme = "http"; page.host = "127.0.0.1"; page.port = port; page.path = "/"
-        page.queryItems = [URLQueryItem(name: "frame", value: "mac")]; page.fragment = code
-        guard let address = page.url else { return }
-        NSLog("BeeDazzle window: loading the page from port %d", port)
+        guard let address = page.address(link, path: "/", query: [URLQueryItem(name: "frame", value: "mac")]) else { return }
+        loaded = false
+        NSLog("BeeDazzle window: loading the page from port %d", page.port)
         web?.load(URLRequest(url: address))
     }
 
@@ -80,8 +97,7 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
     private func make() {
         if window != nil { return }
         let config = WKWebViewConfiguration()
-        // The page keeps its session in its own storage; its port changes with each launch anyway.
-        config.websiteDataStore = .nonPersistent()
+        config.websiteDataStore = LocalPage.store
         config.userContentController.add(self, name: "beedazzleWindow")
         if diagnose {
             config.userContentController.addUserScript(WKUserScript(source: "window.__beeErrors = []; addEventListener('error', e => __beeErrors.push(String(e.message || (e.target && (e.target.src || e.target.href)) || 'error')), true); addEventListener('unhandledrejection', e => __beeErrors.push(String(e.reason)));", injectionTime: .atDocumentStart, forMainFrameOnly: true))
@@ -122,9 +138,9 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
     }
 
     // ---- the page ----
-    private func ours(_ url: URL?) -> Bool { url?.scheme == "http" && url?.host == "127.0.0.1" && url?.port == port && port > 0 }
-    private func ours(_ origin: WKSecurityOrigin) -> Bool { origin.protocol == "http" && origin.host == "127.0.0.1" && origin.port == port && port > 0 }
-    private func outside(_ url: URL?) { if let url, url.scheme?.lowercased() == "https" { NSWorkspace.shared.open(url) } }
+    private func ours(_ url: URL?) -> Bool { page.ours(url) }
+    private func ours(_ origin: WKSecurityOrigin) -> Bool { page.ours(origin) }
+    private func outside(_ url: URL?) { LocalPage.outside(url) }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         if ours(action.request.url) && action.targetFrame?.isMainFrame != false { decisionHandler(.allow); return }

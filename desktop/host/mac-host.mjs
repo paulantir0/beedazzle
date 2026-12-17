@@ -47,7 +47,7 @@ shell.openWindow = async () => toSwift({ type: 'shell-open', link: ui.link() });
 
 ui = createUiServer({ shell, uiDir: path.join(here, 'ui'), assets: { icon: path.join(desktopDir, 'assets/BeeDazzle.png'), beeCat: path.join(bundleDir, 'extension/icons/cat-bee.png') } });
 await ui.listen();
-shell.link = () => ui.link();
+shell.link = view => ui.link(view);
 // As on Linux and Windows: the port and the master token (mode 0600), for `/api/open` and `/api/quit`.
 await fs.writeFile(uiFile + '.tmp', JSON.stringify({ port: ui.port, master: ui.master, pid: process.pid }), { mode: 0o600 });
 await fs.rename(uiFile + '.tmp', uiFile);
@@ -58,5 +58,6 @@ readline.createInterface({ input: process.stdin })
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => shell.quit());
 
 // The window can open while the companion starts: the page shows it starting.
-toSwift({ type: 'shell-ready', port: ui.port, link: ui.link(), ...(args.includes('--print-link') ? { print: ui.link() } : {}) });
+// The side bee's box (/box) loads beforehand too, so it opens at once.
+toSwift({ type: 'shell-ready', port: ui.port, link: ui.link(), box: ui.link('/box'), ...(args.includes('--print-link') ? { print: ui.link() } : {}) });
 await shell.start().catch(e => shell.change({ companion: 'stopped', error: `BeeDazzle couldn’t start: ${e.message}` }));

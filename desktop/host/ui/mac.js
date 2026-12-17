@@ -58,7 +58,7 @@ function apply() {
   window.beeDazzleWindow.open('settings');
   requestAnimationFrame(() => $('mac-bee-title')?.scrollIntoView({ block: 'start' }));
 }
-addEventListener('beedazzle:render', e => { state = e.detail; render(); apply(); });
+addEventListener('beedazzle:render', e => { state = e.detail; render(); renderBox(); apply(); });
 
 // ---------- Settings: the Mac sections ----------
 function el(tag, attrs = {}, ...children) {
@@ -86,7 +86,7 @@ async function command(op, extra = {}) {
   if (!response.ok) throw new Error(data.error || 'Something went wrong.');
 }
 let note = '';
-const act = (op, extra) => { note = ''; key = ''; render(); return command(op, extra).catch(e => { note = e.message; key = ''; render(); }); };
+const act = (op, extra) => { note = ''; key = ''; boxKey = ''; render(); renderBox(); return command(op, extra).catch(e => { note = e.message; key = ''; boxKey = ''; render(); renderBox(); }); };
 
 // A row like Settings' Chrome and agent rows: a tile, a name with a detail line, and what's on the right.
 const row = ({ tile, name, detail, end, cls = '' }) => el('li', { class: cls }, tile, el('span', { class: 'label' }, el('span', { text: name }), detail ? el('small', { text: detail }) : null), ...[end].flat());
@@ -94,8 +94,54 @@ const pill = (on, text) => el('span', { class: on ? 'link-state on' : 'link-stat
 const toggle = (id, label, on, op) => el('label', { class: 'switch mac-switch', title: on ? 'On: click to turn it off' : 'Off: click to turn it on' },
   el('input', { id, type: 'checkbox', role: 'switch', checked: on, 'aria-label': label, 'data-key': id, onchange: e => act(op, { on: e.target.checked }) }), el('span', { class: 'track', 'aria-hidden': 'true' }));
 
+// ---------- the side bee's box (/box) on a Mac ----------
+// The box is the window's page (app.js, box mode) for the app Diana's bee is at (SideToggle.swift says which, in
+// the state's bee, with its name and kind). The Mac adds: Turn on for an app the bee hasn't changed yet (the
+// window doesn't list it), and under the chat, Accessibility for an app changed through its own controls, or a
+// note for a Java app.
+const boxMode = location.pathname === '/box';
+let boxKey = '';
+function renderBox() {
+  if (!boxMode || !state?.mac) return;
+  const bee = state.bee || {}, info = bee.mac || {}, ax = state.mac.accessibility || {};
+  const listed = !!bee.app && state.apps.some(a => a.id === bee.app), name = info.name || 'this app';
+  const next = JSON.stringify([bee.app, listed, info, ax.granted, note]);
+  if (next === boxKey) return;
+  boxKey = next;
+  let card = $('mac-box-card'), line = $('mac-box-line');
+  if (!card) { card = el('div', { id: 'mac-box-card', class: 'box-picker mac-box-card' }); $('box-picker').after(card); }
+  if (!line) { line = el('div', { id: 'mac-box-line', class: 'mac-box-line' }); $('box-foot').after(line); }
+  // Not turned on yet: the app's name, and Turn on (Restart for an app BeeDazzle reopens to reach its web frontend).
+  const off = !!bee.app && !listed && !!info.kind;
+  card.hidden = !off;
+  if (off) {
+    $('box-picker').hidden = true;
+    $('box-name').textContent = info.name || 'This app';
+    if (info.icon) $('box-icon').replaceWith(el('span', { id: 'box-icon', class: 'app-icon large', 'aria-hidden': 'true' }, el('img', { src: info.icon, alt: '' })));
+    $('box-note').textContent = 'Not turned on yet';
+    const electron = info.kind === 'electron';
+    card.replaceChildren(el('div', { class: 'welcome' },
+      el('h2', { text: electron ? `Restart ${name} to change it` : `Turn on BeeDazzle for ${name}` }),
+      el('p', { text: electron ? `BeeDazzle reopens ${name} once so it can reach its interface. After that, open it as usual.`
+        : info.kind === 'java' ? `BeeDazzle changes ${name} from inside while it runs. Reconnect after you restart it.`
+        : `BeeDazzle changes ${name} through the controls it offers to Accessibility, without restarting it.` }),
+      el('div', { class: 'actions' }, el('button', { class: 'button primary', type: 'button', text: electron ? `Restart ${name}` : `Turn on for ${name}`, onclick: () => act('enable-bee') })),
+      note ? el('p', { class: 'fine mac-note', role: 'status', text: note }) : null));
+  }
+  // Changed through its own controls: whether Accessibility lets this copy of BeeDazzle do that.
+  const parts = !listed ? [] : info.kind === 'native' ? (ax.granted
+    ? [el('span', { class: 'state-line' }, el('i', { class: 'on' }), document.createTextNode('Accessibility is allowed for BeeDazzle'))]
+    : [el('span', { class: 'state-line' }, el('i'), document.createTextNode('Accessibility is off for BeeDazzle')),
+      // BeeDazzle.app reads it again every two seconds, so this line changes by itself once it is allowed.
+      el('button', { class: 'button small primary', type: 'button', text: 'Settings…', title: 'Allow BeeDazzle in System Settings → Privacy & Security → Accessibility', onclick: () => act('accessibility') })])
+    : info.kind === 'java' ? [el('span', { class: 'fine', text: 'Changes go into this Java app while it runs. Reconnect after you restart it.' })] : [];
+  line.hidden = !parts.length;
+  line.replaceChildren(...parts);
+}
+
 let key = '';
 function render() {
+  if (boxMode) return;
   const mac = state?.mac, anchor = $('app-title')?.closest('section');
   let box = $('mac-settings');
   if (!mac || !anchor) { box?.remove(); key = ''; return; }

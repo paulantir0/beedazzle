@@ -22,7 +22,8 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
     @Published var target: SideTarget?
     @Published var availableTargets: [SideTarget] = []
     private var inventoryUpdated = Date.distantPast
-    @Published var expanded = false
+    // The shell hears when the box opens or closes (its page follows the bee: SideBox.swift, MAC-WINDOW.md).
+    @Published var expanded = false { didSet { if expanded != oldValue { model?.sideBeeChanged() } } }
     @Published var drafts: [String: String] = [:]
     @Published var agent = "builtin:codex"
     @Published var accessibility = AccessibilityAccess.granted
@@ -161,13 +162,24 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
         panel.orderFrontRegardless(); panel.makeKey()
         NSApp.activate(ignoringOtherApps: true)
         panel.makeKeyAndOrderFront(nil)
-        RequestComposer.focus(in: panel)
+        focusContent(panel)
         // Hosting may install its AppKit editor on the next main-loop turn.
         // Do this only on explicit open/return, never in the tracking timer.
         DispatchQueue.main.async { [weak self, weak panel] in
             guard let self, self.expanded, !self.pickingFiles, let panel, panel.isKeyWindow else { return }
-            RequestComposer.focus(in: panel)
+            self.focusContent(panel)
         }
+    }
+    // The shared box takes the keys in its web view (its page puts them in the text box); Safari's and Chrome's
+    // SwiftUI box in its editor.
+    private func focusContent(_ panel: NSPanel) {
+        if let box = model?.sideBox, panel.contentView === box.view { panel.makeFirstResponder(box.web) }
+        else { RequestComposer.focus(in: panel) }
+    }
+    // Closes the box: its X, Escape, the page's close, the bee clicked again.
+    func closeBox() {
+        guard expanded else { return }
+        expanded = false; explicitComposerTarget = nil; promptPanel?.orderOut(nil)
     }
     func openTarget(_ selected: SideTarget) {
         guard let running = RunningApps.resolve(selected.bundle) else { model?.error = "This app closed. Refresh the app list."; return }
@@ -182,15 +194,19 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
     }
     func toggle() {
         guard let target else { return }
-        if expanded { expanded = false; explicitComposerTarget = nil; promptPanel?.orderOut(nil); return }
+        if expanded { closeBox(); return }
         if let ready = model?.agents.first(where: { $0.ready }), !((model?.agents.contains { "builtin:" + $0.name == agent && $0.ready }) ?? false), !((model?.connections.contains { "external:" + $0.id == agent }) ?? false) { agent = "builtin:" + ready.name }
         if promptPanel == nil {
             promptPanel = makePanel(size: CGSize(width: 370, height: 480), acceptsTyping: true)
             promptPanel?.onCancel = { [weak self] in self?.expanded = false; self?.explicitComposerTarget = nil }
-            promptPanel?.contentView = NSHostingView(rootView: SideComposer(controller: self, model: model!))
         }
+        // Apps get the window's own box (SideBox.swift: live steps, screenshots, cost, dictation). Safari and Chrome
+        // keep this SwiftUI box, which styles the site in front over Apple Events.
+        if let box = model?.sideBox, !target.isBrowser { if promptPanel?.contentView !== box.view { promptPanel?.contentView = box.view } }
+        else if !(promptPanel?.contentView is NSHostingView<SideComposer>) { promptPanel?.contentView = NSHostingView(rootView: SideComposer(controller: self, model: model!)) }
         hiddenPanels.remove(target.macID)
         expanded = true; present(target); focusComposer()
+        if let panel = promptPanel, !target.isBrowser { model?.sideBox.shown(in: panel) }
     }
     func enable() {
         guard let target, let model else { return }
