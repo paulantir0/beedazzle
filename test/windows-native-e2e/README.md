@@ -131,5 +131,8 @@ part that needs a real PC, run after the e2e:
   normally (Calculator through its ApplicationFrameHost frame). An app that is already open is not
   touched. Their screenshots are compared in memory and never saved, since they may show the person's
   documents.
+- A .NET Framework 4.x app, read only: Windows PowerShell ISE, started by the test if it isn't open,
+  enabled and attached, the dotnet kit's tree read, and only its size and element types kept (no
+  text), then closed normally. `BEEDAZZLE_REAL_ONLY` picks apps: calculator, notepad, paint, ise.
 
 `lib.test.mjs` checks the test's own helpers against fake servers and runs anywhere.

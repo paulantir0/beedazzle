@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { AppWindow, Mcp, appIdFor, compileProbe, compileRegistryGuard, countNear, freePort, here, imageDiff, makeProbe, pngImage, ps, startBeeDazzle, until } from './lib.mjs';
+import { AppWindow, Mcp, appIdFor, compileProbe, compileRegistryGuard, countNear, exists, freePort, here, imageDiff, makeProbe, pngImage, ps, startBeeDazzle, until } from './lib.mjs';
 
 const env = process.env;
 const live = process.platform === 'win32' && env.BEEDAZZLE_WINDOWS_NATIVE_REAL === '1';
@@ -20,7 +20,7 @@ const skip = !live && 'set BEEDAZZLE_WINDOWS_NATIVE_REAL=1 on Windows (test/wind
 const APP = path.resolve(env.BEEDAZZLE_E2E_APP || '.');
 const OUT = path.resolve(env.BEEDAZZLE_E2E_OUT || path.join(os.tmpdir(), 'beedazzle-native-real'));
 const BLUE = '#1E3A5F';
-// BEEDAZZLE_REAL_ONLY: which inbox apps to run (calculator,notepad,paint); all by default.
+// BEEDAZZLE_REAL_ONLY: which apps to run (calculator,notepad,paint,ise); all by default.
 const ONLY = (env.BEEDAZZLE_REAL_ONLY || '').split(',').map((s) => s.trim()).filter(Boolean);
 
 const INBOX = [
@@ -55,7 +55,7 @@ test.after(async () => {
   win?.close();
   if (bee) { const code = await bee.quit(); record('beedazzle', 'quits when asked', code === 0 ? 'pass' : 'fail', `exit ${code}`); await fs.writeFile(path.join(OUT, 'real-apps-beedazzle-stderr.log'), bee.stderr()).catch(() => {}); }
   // Anything this test started and that is still open is asked to close (never terminated).
-  for (const a of INBOX) if (a.pid && !(await probe('wait', a.pid, 0)).exited) {
+  for (const a of [...INBOX, ISE]) if (a.pid && !(await probe('wait', a.pid, 0)).exited) {
     const r = await probe(a.uwp ? 'close-frame' : 'close', a.pid, 20000).catch((e) => ({ error: e.message }));
     record(a.kind, 'closed at the end', r.exited ? 'pass' : 'fail', JSON.stringify(r));
   }
@@ -153,3 +153,55 @@ for (const a of INBOX) {
     }
   });
 }
+
+// A .NET Framework 4.x app, read only: Windows PowerShell ISE (Windows' own; nothing signed in),
+// started by the test if it isn't open already. The dotnet kit's tree is read and only its size and
+// element types are kept: ISE may show the person's scripts, so no text leaves this process.
+const ISE = { kind: 'ise', image: 'powershell_ise.exe' };
+test('PowerShell ISE (.NET Framework): read-only tree', { skip, timeout: 300000 }, async (t) => {
+  const why = (reason) => { record(ISE.kind, 'skipped', 'skip', reason); t.skip(reason); };
+  if (ONLY.length && !ONLY.includes(ISE.kind)) return why('not selected');
+  const exe = path.join(env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', ISE.image);
+  if (!await exists(exe)) return why('not installed');
+  if ((await probe('pids', ISE.image)).length) return why('already open: not touched');
+  const row = (win.state?.apps || []).find((r) => /PowerShell ISE/i.test(r.name) && !/x86/i.test(r.name));
+  if (!row) return why('not in BeeDazzle\'s app list');
+  ISE.app = row.id;
+  const steps = [];
+  try {
+    ({ pid: ISE.pid } = await probe('start', medium ? 'medium' : 'normal', 'nowait', path.dirname(exe), exe));
+    await until(async () => (await probe('windows', ISE.pid)).some((w) => w.title), 60000, 'ISE did not show its window');
+    await win.command({ type: 'dismiss-error' });
+    await win.waitFor((s) => !s.error, 10000, 'The window kept its previous error');
+    await win.command({ type: 'enable-app', app: ISE.app });
+    const found = await until(async () => {
+      if (win.state?.error) throw Object.assign(new Error(`refused: ${win.state.error}`), { fatal: true });
+      const r = await mcp.call('discover_app', { app: ISE.app });
+      if (!r.isError) return r.json;
+      if (!/Enable this app/i.test(r.text)) throw Object.assign(new Error(`discover_app: ${r.text}`), { fatal: true });
+      return null;
+    }, 60000, `${ISE.app} was not enabled`);
+    steps.push(`framework ${found.framework}, arch ${found.arch}, kits ${JSON.stringify(found.kits)}`);
+    assert.equal((await mcp.ok('attach_runtime', { app: ISE.app })).pid, ISE.pid, 'attached to another process');
+    assert(found.kits?.includes('dotnet'), 'discover_app does not offer the dotnet kit');
+    const tree = (await mcp.ok('run_native_code', { app: ISE.app, code: 'return ctx.kit.dotnet.tree({ depth: 12, limit: 2000 });' })).result;
+    const types = {};
+    let count = 0;
+    const walk = (nodes) => { for (const n of nodes || []) { count++; types[n.type] = (types[n.type] || 0) + 1; walk(n.children); } };
+    walk(Array.isArray(tree) ? tree : [tree]);
+    assert(count > 0, 'the tree is empty');
+    const top = Object.entries(types).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => `${k} ${v}`).join(', ');
+    steps.push(`tree: ${count} elements, ${Object.keys(types).length} types (${top})`);
+    record(ISE.kind, 'read-only tree', 'pass', steps.join('; '));
+  } catch (e) {
+    record(ISE.kind, 'read-only tree', 'fail', `${steps.join('; ')} -> ${e.message}`);
+    throw e;
+  } finally {
+    if (ISE.app) await win.command({ type: 'disable-app', app: ISE.app }).catch(() => {});
+    if (ISE.pid) {
+      const closed = await probe('close', ISE.pid, 20000).catch((e) => ({ error: e.message }));
+      record(ISE.kind, 'closes normally', closed.exited ? 'pass' : 'fail', JSON.stringify(closed));
+      if (closed.exited) ISE.pid = 0;
+    }
+  }
+});
