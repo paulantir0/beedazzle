@@ -91,9 +91,20 @@ for (const a of INBOX) {
     const steps = [];
     let changed = false;
     try {
-      ({ pid: a.pid } = await probe('start', medium ? 'medium' : 'normal', 'wait', '-', probeExe, 'activate', aumid));
-      await until(async () => (a.uwp ? (await probe('frames', a.pid)).length : (await probe('windows', a.pid)).some((w) => w.title)), 60000, `${name} did not show its window`);
-      steps.push(`started ${a.pid} (${(await probe('elevation', a.pid)).integrity})`);
+      // Opened the way the Start menu and BeeDazzle open it: through the shell, at a person's level.
+      // Its process is whichever one of this program shows the window (a UWP app's sits in an
+      // ApplicationFrameHost frame).
+      await probe('start', medium ? 'medium' : 'normal', 'nowait', '-', path.join(env.SystemRoot || 'C:\\Windows', 'explorer.exe'), `shell:AppsFolder\\${aumid}`);
+      a.pid = await until(async () => {
+        for (const pid of await probe('pids', a.image)) if (a.uwp ? (await probe('frames', pid)).length : (await probe('windows', pid)).some((w) => w.title)) return pid;
+        return 0;
+      }, 60000, `${name} did not show its window`).catch(async (e) => {
+        const all = [];
+        for (const pid of await probe('pids', a.image)) all.push({ pid, windows: (await probe('windows', pid).catch(() => [])).length, frames: (await probe('frames', pid).catch(() => [])).length, integrity: (await probe('elevation', pid).catch(() => ({}))).integrity });
+        throw new Error(`${e.message}; every ${a.image}: ${JSON.stringify(all)}`);
+      });
+      a.started = await probe('pids', a.image); // all of them are this test's: it only runs when none was open
+      steps.push(`started ${a.pid} (${(await probe('elevation', a.pid)).integrity}), ${a.image} processes ${a.started.length}`);
 
       await win.command({ type: 'dismiss-error' });
       await win.waitFor((s) => !s.error, 10000, 'The window kept its previous error');
@@ -147,7 +158,10 @@ for (const a of INBOX) {
       if (a.app) await win.command({ type: 'disable-app', app: a.app }).catch(() => {});
       if (a.pid) {
         const closed = await probe(a.uwp ? 'close-frame' : 'close', a.pid, 20000).catch((e) => ({ error: e.message }));
-        record(a.kind, 'closes normally', closed.exited ? 'pass' : 'fail', JSON.stringify(closed));
+        // Any other process of it this test started (without a window) must end with it.
+        const left = [];
+        for (const pid of a.started || []) if (pid !== a.pid && !(await probe('wait', pid, 20000)).exited) left.push(pid);
+        record(a.kind, 'closes normally', closed.exited && !left.length ? 'pass' : 'fail', JSON.stringify({ ...closed, stillRunning: left }));
         if (closed.exited) a.pid = 0;
       }
     }
