@@ -1,0 +1,26 @@
+/* [mac] BeeDazzle.app's window (MainWindow.swift opens the page with ?frame=mac) and Settings' Mac sections
+   (mac.js). Nothing here matches on Linux or Windows. */
+
+/* The traffic lights sit over the sidebar's brand row, centred on it (MainWindow.swift places them), and the
+   brand moves right of them; the sidebar is a little wider so the name and the version still fit. Full screen
+   hides the traffic lights, and the brand moves back. */
+.frame-mac .frame { grid-template-columns: 264px minmax(0, 1fr); }
+.frame-mac .brand-row { padding-left: 64px; transition: padding-left 200ms var(--ease-out); }
+.frame-mac.mac-fullscreen .brand-row { padding-left: 0; }
+/* The page never gets narrower than the window's minimum (800 px), so the narrow layout never applies. */
+
+/* ---------- Settings: the Mac sections ---------- */
+.mac-settings { display: contents; }
+.mac-sub { font: 600 13px/1.4 Inter, system-ui, sans-serif; letter-spacing: -.005em; color: var(--ink-2); margin-top: 4px; }
+.mac-tile { display: inline-grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: var(--control); background: var(--inset); box-shadow: inset 0 0 0 1px var(--line-strong); transition: background-color 200ms var(--ease-out); }
+.mac-tile img { width: 26px; height: 26px; object-fit: contain; }
+/* Diana's side bee is a pale honey tab: on, the tile wears it. */
+.mac-tile.bee.on { background: #ffebad; box-shadow: inset 0 1px 0 rgb(255 255 255 / .35), 0 0 0 1px var(--honey-ring); }
+.mac-tile.bee:not(.on) img { opacity: .55; filter: grayscale(1); }
+.mac-switch { flex: none; }
+.mac-select { flex: 0 1 260px; min-width: 160px; appearance: none; padding-right: 28px; cursor: pointer;
+  background-image: linear-gradient(45deg, transparent 50%, var(--ink-3) 50%), linear-gradient(135deg, var(--ink-3) 50%, transparent 50%);
+  background-position: calc(100% - 15px) 14px, calc(100% - 10px) 14px; background-size: 5px 5px; background-repeat: no-repeat; }
+.mac-select:disabled { cursor: default; color: var(--ink-3); }
+.mac-note { color: var(--red); }
+.mac-settings .steps strong { color: var(--ink); font-weight: 600; }

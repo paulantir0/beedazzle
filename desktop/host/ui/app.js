@@ -2,9 +2,9 @@
 // about the one you pick on the right. Everything shown comes from the shell's state stream; app
 // names, replies and change titles come from apps and agents, so they are only ever set as text.
 const $ = id => document.getElementById(id);
-// The app window draws its own top bar (window.mjs opens it with ?frame=linux or windows); a browser tab
-// never does. Read before connect() drops the query, and kept for reloads.
-const frame = (f => /^(linux|windows)$/.test(f || '') ? f : '')(new URLSearchParams(location.search).get('frame') || sessionStorage.getItem('bd-frame'));
+// The app window draws its own top bar (window.mjs opens it with ?frame=linux or windows; [mac] the Mac app's
+// MainWindow.swift with ?frame=mac); a browser tab never does. Read before connect() drops the query, and kept for reloads.
+const frame = (f => /^(linux|windows|mac)$/.test(f || '') ? f : '')(new URLSearchParams(location.search).get('frame') || sessionStorage.getItem('bd-frame'));
 if (frame) { sessionStorage.setItem('bd-frame', frame); document.documentElement.classList.add('framed', `frame-${frame}`); }
 let session = sessionStorage.getItem('bd-session');
 let state = null;
@@ -219,6 +219,7 @@ function render(next) {
   if (view === 'settings') renderSettings(); else if (view === 'home') renderHome(); else renderChat(first);
   renderDictateCard();
   syncViewed();
+  dispatchEvent(new CustomEvent('beedazzle:render', { detail: state })); // [mac] mac.js draws Settings' Mac sections
 }
 // Tells the shell which chat this page shows, so it sends that chat's messages (it sends only each
 // app's newest otherwise) and files answers nobody asked for there. Sent again if they don't come.
@@ -1323,4 +1324,10 @@ $('copy-http').addEventListener('click', () => copy(`URL: ${state.connectionExpo
 $('autostart').addEventListener('change', e => act('autostart', { on: e.target.checked }));
 $('quit').addEventListener('click', () => act('quit').then(() => gate('BeeDazzle has quit. Open it again from your apps menu.')));
 
+// [mac] The Mac app opens the window on an app's chat, the home page or Settings (mac.js, MainWindow.swift).
+window.beeDazzleWindow = { open(where) {
+  if (!state) return false;
+  if (where === 'home') openHome(); else if (where === 'settings') openSettings(); else if (appById(where) || where === ANOTHER) pick(where); else return false;
+  return true;
+} };
 connect();

@@ -48,6 +48,9 @@ export function createUiServer({ shell, uiDir, assets = {}, master = random(), n
     '/': [path.join(uiDir, 'index.html'), 'text/html; charset=utf-8'],
     '/app.js': [path.join(uiDir, 'app.js'), 'text/javascript; charset=utf-8'],
     '/style.css': [path.join(uiDir, 'style.css'), 'text/css; charset=utf-8'],
+    // [mac] The Mac app's window chrome and Settings sections (MAC-WINDOW.md); they do nothing elsewhere.
+    '/mac.js': [path.join(uiDir, 'mac.js'), 'text/javascript; charset=utf-8'],
+    '/mac.css': [path.join(uiDir, 'mac.css'), 'text/css; charset=utf-8'],
     '/icon.png': [assets.icon, 'image/png'],
     '/cat-bee.png': [assets.beeCat, 'image/png'],
     '/fonts/fraunces.woff2': [path.join(uiDir, 'fonts/fraunces-1.woff2'), 'font/woff2'],
