@@ -218,9 +218,11 @@ test('a UWP-style window, held by an ApplicationFrameHost frame of another proce
   let child, runtime;
   try {
     const hwnd = await new Promise((resolve, reject) => { frame.stdout.once('data', d => resolve(String(d).trim())); frame.once('exit', reject); });
-    child = spawn(exe, ['child', hwnd], { stdio: 'ignore', windowsHide: true });
+    child = spawn(exe, ['child', hwnd], { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
+    let said = ''; child.stderr.on('data', d => { said += d; });
     const capture = await script('windows-native/engine/capture.ps1');
-    const listed = await until(async () => { const r = json(await ps(capture, { BEEDAZZLE_PID: String(child.pid), BEEDAZZLE_LIST: '1' })); return r.windows.length && r; }, 30000, 'the frame to count as the child’s window');
+    const listed = await until(async () => { const r = json(await ps(capture, { BEEDAZZLE_PID: String(child.pid), BEEDAZZLE_LIST: '1' })); return r.windows.length && r; }, 30000, 'the frame to count as the child’s window')
+      .catch(async e => { throw new Error(`${e.message}. Child: exit ${child.exitCode}, said ${JSON.stringify(said.trim())}; the frame process's windows: ${JSON.stringify(json(await ps(capture, { BEEDAZZLE_PID: String(frame.pid), BEEDAZZLE_LIST: '1' })).windows)}`); });
     assert.deepEqual(listed.windows.map(w => [w.id, w.title, w.frame]), [[hwnd, 'BeeDazzle Frame Test', true]]);
     const shot = json(await ps(capture, { BEEDAZZLE_PID: String(child.pid) }));
     assert.equal(shot.id, hwnd);

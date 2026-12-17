@@ -31,8 +31,15 @@ int main(int argc, char **argv) {
   } else {
     HWND parent = (HWND)(INT_PTR)_strtoi64(argv[2], NULL, 10);
     RECT r;
+    if (!IsWindow(parent)) return 4;
     GetClientRect(parent, &r);
     hwnd = CreateWindowW(wc.lpszClassName, L"", WS_CHILD | WS_VISIBLE, 0, 0, r.right, r.bottom, parent, NULL, wc.hInstance, NULL);
+    if (!hwnd) {
+      // Some sessions refuse a cross-process parent at creation: make it a top-level window, then move it in.
+      hwnd = CreateWindowW(wc.lpszClassName, L"", WS_POPUP, 0, 0, r.right, r.bottom, NULL, NULL, wc.hInstance, NULL);
+      if (hwnd) { SetWindowLongPtrW(hwnd, GWL_STYLE, WS_CHILD | WS_VISIBLE); if (!SetParent(hwnd, parent)) return 5; SetWindowPos(hwnd, NULL, 0, 0, r.right, r.bottom, SWP_NOZORDER | SWP_FRAMECHANGED | SWP_SHOWWINDOW); }
+    }
+    fprintf(stderr, "child %lld in %lld (error %lu)\n", (long long)(INT_PTR)hwnd, (long long)(INT_PTR)parent, GetLastError());
   }
   if (!hwnd) return 3;
   while (GetMessageW(&msg, NULL, 0, 0) > 0) { TranslateMessage(&msg); DispatchMessageW(&msg); }
