@@ -113,7 +113,7 @@ test('Windows: “Update to …” installs the next version in place, and the o
   const firstPids = await ours();
 
   const devtoolsPage = async () => {
-    const page = await until('the window', async () => (await (await fetch(`http://127.0.0.1:${devtools}/json/list`)).json()).find(p => p.type === 'page' && new URL(p.url).pathname === '/'), 60000);
+    const page = await until('the window', async () => (await (await fetch(`http://127.0.0.1:${devtools}/json/list`, { signal: AbortSignal.timeout(3000) })).json()).find(p => p.type === 'page' && new URL(p.url).pathname === '/'), 60000);
     const socket = new WebSocket(page.webSocketDebuggerUrl);
     await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
     let id = 0;
@@ -161,7 +161,7 @@ test('Windows: “Update to …” installs the next version in place, and the o
   await until(`BeeDazzle ${v2} running`, async () => (await health()) === v2, 240000).catch(async e => { throw new Error(`${e.message}\n${await fs.readFile(path.join(data, 'update.log'), 'utf8').catch(() => '')}`); });
   assert.equal((await fs.readFile(path.join(app, 'VERSION'), 'utf8')).trim(), v2);
   await sleep(2000);
-  const pages = await (await fetch(`http://127.0.0.1:${devtools}/json/list`)).json();
+  const pages = await (await fetch(`http://127.0.0.1:${devtools}/json/list`, { signal: AbortSignal.timeout(3000) })).json();
   assert.ok(!pages.some(p => p.type === 'page' && new URL(p.url).pathname === '/'), 'started without its window');
   const left = await until('the older backup to go', async () => { const l = (await fs.readdir(dest)).filter(n => n.startsWith('BeeDazzle-backup-')); return l.length === 1 ? l : null; });
   assert.equal((await fs.readFile(path.join(dest, left[0], 'VERSION'), 'utf8')).trim(), v1);

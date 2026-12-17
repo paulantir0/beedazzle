@@ -1318,10 +1318,12 @@ function updateLook(u) {
     : u.status === 'waiting' ? { kind: 'wait', text: 'Update when the agent finishes', title: `BeeDazzle updates to ${latest} as soon as the agent working now is done. Click to update later instead.`, op: 'cancel' }
     : u.status === 'downloading' ? { kind: 'busy', text: `Downloading ${u.progress || 0}%`, title: `Downloading BeeDazzle ${latest}.`, progress: u.progress || 0 }
     : u.status === 'installing' ? { kind: 'busy', text: 'Restarting…', title: `Installing BeeDazzle ${latest}. It opens again by itself.`, progress: 100 }
-    : u.status === 'failed' ? { kind: 'bad', text: 'Couldn’t update. Try again', title: u.error, op: 'install', why: u.error }
+    : u.status === 'failed' ? { kind: 'bad', text: 'Couldn’t update. Try again', title: u.error, op: 'install', why: plainWhy(u.error) }
     : u.updated ? { kind: 'done', text: `Updated to ${u.updated}`, title: 'Click to hide.', op: 'seen' } : null;
   return { quiet, pill };
 }
+// The reason under the button, without repeating what the button says.
+const plainWhy = text => { const t = String(text || '').replace(/^Couldn’t update:\s*/, ''); return t ? t[0].toUpperCase() + t.slice(1) : ''; };
 let seenTimer = null;
 function renderUpdate() {
   const u = state.update, { quiet, pill } = updateLook(u), check = $('update-check'), button = $('update-pill');
