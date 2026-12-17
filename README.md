@@ -60,7 +60,7 @@ approve in the app). For JavaScript changes, also turn on **Allow User Scripts**
 | Native apps: Accessibility mappings, Java runtime injection | ✓ | – | – |
 | Native apps changed while they run, no restart (Win32, WinForms and WPF, .NET Framework, Qt, WinUI and Store apps such as Calculator, Notepad and Paint) | – | – | ✓ |
 | Connect any MCP agent to the app (stdio or HTTP) | ✓ | ✓ | ✓ |
-| The app's window | menu bar app (SwiftUI) | its own window (Electron) | its own window (Electron) |
+| The app's window: chats per app, every change with its switch, live steps, cost, dictation | ✓ its own window (WebKit), plus the menu bar | ✓ its own window (Electron) | ✓ its own window (Electron) |
 | Open at login | ✓ | ✓ | ✓ |
 | Updates itself: “Update to …” by its version, or by itself while you aren't using it | – | ✓ | ✓ |
 | The mod hub: share an app change publicly, install other people's app mods (Install on beedazzle.app, or a `beedazzle://` link), authors' updates offered | installs from the shared companion; no window yet | ✓ | ✓ |
@@ -79,11 +79,12 @@ come back whenever the app reopens while BeeDazzle is running, and the app on di
  (your tabs, mods)              companion + window                          (loopback only)
 ```
 
-The **companion** (`desktop/companion.mjs` and its modules) is the same on every OS. On macOS it
-runs inside the Swift app (`desktop/*.swift`); on Linux and Windows inside a small Electron shell
-(`desktop/host/`) whose window shows a local page. See
-[desktop/README.md](desktop/README.md) for the Mac app and
-[desktop/host/PLATFORMS.md](desktop/host/PLATFORMS.md) for Linux and Windows.
+The **companion** (`desktop/companion.mjs` and its modules) and the **window** (`desktop/host/`: a
+local page and the Node shell that serves it) are the same on every OS. On macOS the Swift app
+(`desktop/*.swift`) shows that page in its main window and answers the companion's requests for the
+Mac (apps, Accessibility, the side bee, Safari and Chrome); on Linux and Windows a small Electron shell
+does. See [desktop/README.md](desktop/README.md) and [desktop/MAC-WINDOW.md](desktop/MAC-WINDOW.md) for
+the Mac app and [desktop/host/PLATFORMS.md](desktop/host/PLATFORMS.md) for Linux and Windows.
 
 ### Your BeeDazzle account (hosted mode)
 
@@ -160,7 +161,7 @@ never prompts, pages, files or keys) unless you turn off **Share usage analytics
 | | |
 |---|---|
 | `extension/` | The Chrome extension (Manifest V3): background worker, the menu (Ctrl+Shift+K), the panel, page tools |
-| `desktop/` | The BeeDazzle app: the shared companion (`*.mjs`), the macOS shell (`*.swift`) and the Linux/Windows shell (`host/`) |
+| `desktop/` | The BeeDazzle app: the shared companion (`*.mjs`), the window and its Node shell for every OS (`host/`), and the macOS app (`*.swift`) |
 | `server/` | The hosted API: Node 24, SQLite via `node:sqlite`, MCP, OAuth 2.1, browser relay, audit log, BeeDazzle AI (Bedrock) |
 | `web/` | beedazzle.app, the docs and the dashboard (Vite + React) |
 | `store/` | The Chrome Web Store listing (`LISTING.md`) and its images |

@@ -1,7 +1,10 @@
 # The Linux and Windows shell
 
-On macOS the Swift app (`desktop/*.swift`) is the shell around the companion. On Linux and Windows
-the shell is `desktop/host/host.mjs`, a Node process that plays the same part:
+On macOS the Swift app (`desktop/*.swift`) is the companion's host. Its window is this same page and
+`Shell`, run by `desktop/host/mac-host.mjs` between Swift and the companion: `mac.mjs`'s `MacShell` passes
+the companion's host requests to Swift and Swift's own lines to the companion (see
+[../MAC-WINDOW.md](../MAC-WINDOW.md)). On Linux and Windows the shell is `desktop/host/host.mjs`, a Node
+process that plays the whole part:
 
 - It starts `desktop/companion.mjs` as a child process and speaks the same newline-delimited JSON
   over its stdin/stdout that `BeeDazzle.swift` speaks (see `HarnessModel.receive` and `handleHost`).

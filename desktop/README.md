@@ -3,6 +3,8 @@
 > This page is about the Mac app. The same companion (`*.mjs` here) also runs on Linux and Windows inside a Node shell: see [host/PLATFORMS.md](host/PLATFORMS.md).
 > On Linux and Windows the app also updates itself: its window says **Latest** next to the version or offers **Update to …**, which downloads the release, checks it against its published SHA-256 and installs it in place with the installer the app carries (`installer/`, the website's own). With **Update BeeDazzle by itself** on (the default) it does that while you aren't using it. It never quits under a working agent, keeps the previous copy as `BeeDazzle-backup-*` (only the newest one), and starts again the way it was running. See [host/PLATFORMS.md](host/PLATFORMS.md#updates).
 
+**The window:** BeeDazzle's main window is the same one Linux and Windows have: chats per app, a home page with every change and its switch, live steps with timers, the step viewer with the agent's screenshots, API-equivalent cost, dictation, a model and thinking level per agent, light and dark. It opens at launch, from the Dock and from the menu bar's **Open BeeDazzle**. The Mac's own settings are sections of its Settings page: the side bee and the Mac apps you turned on, Accessibility, Safari and Chrome. See [MAC-WINDOW.md](MAC-WINDOW.md) for how it is built.
+
 **A single request box for your Mac apps.** Click the yellow tab → **What do you want to change?** → ask your agent. Native Mac apps use their own exposed controls through Accessibility; arbitrary native restyling is not supported. Side-toggle requests cannot create substitute overlay windows. Discord/Notion retain direct renderer reconstruction. The request box supports file attachments, drag/drop and Finder paste. See [the side-toggle guide and capability limits](SIDE-TOGGLE.md). Built-in agent runs now have **no elapsed-time limit** with manual Stop.
 
 **Shared engines:** new Electron apps use the generic renderer engine; native controls use agent-generated, versioned mappings. Built-in runners require local subscription sign-in and never fall back to API-key billing. See [engine and mapping guide](SHARED-ENGINES.md).
@@ -23,7 +25,7 @@ The app uses Apple Events in the running browser. A fixed script returns visible
 
 ## Use and build
 
-See [the concrete test guide](../docs/QUICKSTART.md). Enable an installed app once, then use **Connect any agent → Create & copy setup** and make requests in that agent’s own chat. The Codex/Claude Code quick-request box remains optional. See [connection instructions](CONNECTING.md). The companion must remain running. **Open at login** uses Apple's SMAppService and is opt-in. Closing the window keeps the companion running; Quit stops it.
+See [the concrete test guide](../docs/QUICKSTART.md). Enable an installed app once, then use **Settings → Connect another agent → Create and copy setup** and make requests in that agent’s own chat. The Codex/Claude Code quick-request box remains optional. See [connection instructions](CONNECTING.md). The companion must remain running. **Open at login** uses Apple's SMAppService and is opt-in. Closing the window keeps the companion running; Quit stops it.
 
 Build with macOS 13+, Swift command-line tools, and Node 22.13.1:
 
@@ -61,6 +63,7 @@ Reconstruction JavaScript remains powerful within the page. Agent instructions r
 ## Verification
 
 - The SwiftUI application builds for macOS arm64 and passes code-signature verification.
+- [.github/workflows/mac-window.yml](../.github/workflows/mac-window.yml) builds the app on a macOS runner, checks the window's title bar (`scripts/test-mac-window.sh`), then runs the built app with a fake Claude Code (`test/mac-window-e2e.mjs`): a request from the window, its steps live, the answer and its cost, quitting and reopening, with screenshots in light and dark. `test/mac-host.test.mjs` checks the shell between Swift and the companion on any OS.
 - The offline suite covers persistent agent credentials, independent revocation, app scoping, MCP schemas and image results, namespaced feature state, lifecycle, rollback and extension persistence.
 - `test/connected-integration.test.mjs` checks independent clients using the official MCP SDK over both Streamable HTTP and stdio, with no built-in agent job.
 - `test/installed-browser.test.mjs` exercises both Notion and Discord origin fixtures in a disposable browser: arbitrary main-world interactive features, local feature state, CSS under CSP, screenshots, real click/type input, preserved editor nodes, reload/reopen persistence and Undo. All fixture requests are fulfilled in memory; no real accounts are accessed.
