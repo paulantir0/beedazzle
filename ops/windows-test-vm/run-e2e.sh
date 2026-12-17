@@ -44,7 +44,7 @@ trap 'rm -rf "$job"' EXIT
 mkdir -p "$job/e2e"
 cp "$bundle" "$job/bundle.zip"
 cp -r "$targets" "$job/targets"
-cp "$REPO"/test/windows-native-e2e/{e2e.test.mjs,lib.mjs,probe.cs} "$job/e2e/"
+cp "$REPO"/test/windows-native-e2e/{e2e.test.mjs,real-apps.test.mjs,discover-apps.mjs,lib.mjs,probe.cs} "$job/e2e/"
 sed "s/__ONLY__/$only/" "$HERE/guest/e2e-job.ps1" >"$job/job.ps1"
 args=(); (( keep )) && args+=(--keep-running)
 bash "$HERE/run-job.sh" "$job" "${args[@]}"

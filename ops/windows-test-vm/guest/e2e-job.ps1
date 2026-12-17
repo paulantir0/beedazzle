@@ -13,6 +13,10 @@ foreach ($runtime in @(@{ name = 'dotnet'; folder = 'Microsoft.NETCore.App' }, @
 }
 Expand-Archive bundle.zip -DestinationPath app -Force
 New-Item -ItemType Directory -Force results | Out-Null
+function Registrations { foreach ($k in 'Google\Chrome', 'Chromium', 'Microsoft\Edge', 'BraveSoftware\Brave-Browser') {
+  $p = "HKCU:\Software\$k\NativeMessagingHosts\app.beedazzle.open"
+  "$k = $(if (Test-Path $p) { (Get-Item $p).GetValue('') } else { '(none)' })" } }
+$before = @(Registrations)
 "Windows $([Environment]::OSVersion.Version), Defender real-time protection: $((Get-MpComputerStatus).RealTimeProtectionEnabled)"
 $env:BEEDAZZLE_WINDOWS_NATIVE_E2E = '1'
 $env:BEEDAZZLE_E2E_APP = "$PSScriptRoot\app\BeeDazzle"
@@ -28,6 +32,18 @@ $null = $test.Handle # keeps the exit code readable
 $test.WaitForExit() # the test only, not the apps it starts (-Wait would wait for those too)
 $code = $test.ExitCode
 Get-Content results\test-output.log, results\test-error.log -ErrorAction SilentlyContinue
+# Then the real-PC part: discovery and Windows' inbox apps (real-apps.test.mjs).
+$env:BEEDAZZLE_WINDOWS_NATIVE_REAL = '1'
+$real = Start-Process "$PSScriptRoot\app\BeeDazzle\BeeDazzle.exe" -ArgumentList '--test', '--test-reporter=spec', "`"$PSScriptRoot\e2e\real-apps.test.mjs`"" `
+  -NoNewWindow -PassThru -RedirectStandardOutput results\real-output.log -RedirectStandardError results\real-error.log
+$null = $real.Handle
+$real.WaitForExit()
+Get-Content results\real-output.log, results\real-error.log -ErrorAction SilentlyContinue
+if (-not $code) { $code = $real.ExitCode }
+# The registry guard: the test's BeeDazzle must not change any browser's registration of BeeDazzle.
+$after = @(Registrations)
+if (($after -join "`n") -ne ($before -join "`n")) { "CHANGED`n$($after -join "`n")`nwas`n$($before -join "`n")" | Set-Content results\registry.txt; if (-not $code) { $code = 3 } }
+else { "unchanged`n$($before -join "`n")" | Set-Content results\registry.txt }
 # Defender's view of the run (a native-injection engine is what it watches for).
 Get-MpThreatDetection -ErrorAction SilentlyContinue | Where-Object { $_.InitialDetectionTime -gt (Get-Date).AddHours(-2) } | Format-List | Out-String | Set-Content results\defender.txt
 exit $code
