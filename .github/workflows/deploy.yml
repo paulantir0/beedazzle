@@ -28,14 +28,102 @@ on:
 permissions:
   contents: read
   id-token: write
+  actions: read # to take the downloads Companion preview built for this commit (the reuse job)
 
 concurrency:
   group: deploy-production
   cancel-in-progress: false
 
 jobs:
-  mac-download:
+  # Companion preview builds the three downloads on every push to main and checks them more than the
+  # jobs below do (the same builds, plus its own tests and installs). When this repository's push run
+  # of it for this very commit (github.sha) passed a platform's jobs, that run's download is this
+  # commit's, made by this commit's own workflow and scripts: the job below that would build it again
+  # is skipped and the deploy job takes that run's artifact, and still verifies it. A run still going
+  # is waited for (up to 20 minutes). With no such run, a failed one, an expired download, or a
+  # notarized Mac download, the jobs below build as before.
+  reuse:
     if: inputs.part != 'api'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      actions: read
+    outputs:
+      mac: ${{ steps.find.outputs.mac }}
+      linux: ${{ steps.find.outputs.linux }}
+      windows: ${{ steps.find.outputs.windows }}
+    steps:
+      - name: Find Companion preview's downloads of this commit
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          MAC_RELEASE: ${{ inputs.mac_release }}
+        run: |
+          set -euo pipefail
+          # platform → the Companion preview jobs that build and test it, and the artifact it uploads
+          declare -A jobs=([mac]='mac-preview mac-tests' [linux]='linux-preview' [windows]='windows-preview windows-tests')
+          declare -A artifact=([mac]=BeeDazzle-macOS-download [linux]=BeeDazzle-linux-download [windows]=BeeDazzle-windows-download)
+          todo=(linux windows)
+          if [ "$MAC_RELEASE" = preview ]; then todo+=(mac); else echo "mac: a $MAC_RELEASE download is built here"; fi
+          deadline=$((SECONDS + 1200))
+          while [ ${#todo[@]} -gt 0 ]; do
+            # This repository's push runs of Companion preview for exactly this commit.
+            runs=$(gh api "repos/$REPO/actions/workflows/companion-preview.yml/runs?head_sha=$SHA&event=push&per_page=20" \
+              --jq '.workflow_runs[] | select(.head_sha == env.SHA and .event == "push" and .repository.full_name == env.REPO and .head_repository.full_name == env.REPO) | .id')
+            waiting=()
+            for p in "${todo[@]}"; do
+              found='' pending=''
+              for id in $runs; do
+                state=$(JOBS="${jobs[$p]}" gh api "repos/$REPO/actions/runs/$id/jobs?per_page=100" --jq '
+                  (env.JOBS | split(" ")) as $want | [.jobs[] | select(.name as $n | $want | index($n))] as $j
+                  | if ($j | length) < ($want | length) then "missing"
+                    elif any($j[]; .status == "completed" and .conclusion != "success") then "failed"
+                    elif any($j[]; .status != "completed") then "pending"
+                    else "success" end')
+                if [ "$state" = success ]; then
+                  n=$(NAME="${artifact[$p]}" gh api "repos/$REPO/actions/runs/$id/artifacts?name=${artifact[$p]}" \
+                    --jq '[.artifacts[] | select(.name == env.NAME and .expired == false and .workflow_run.id == '"$id"' and .workflow_run.head_sha == env.SHA)] | length')
+                  if [ "$n" = 1 ]; then found=$id; break; fi
+                elif [ "$state" = pending ]; then pending=$id
+                fi
+              done
+              if [ -n "$found" ]; then
+                echo "$p=$found" >> "$GITHUB_OUTPUT"
+                echo "$p: ${artifact[$p]} from Companion preview run $found (https://github.com/$REPO/actions/runs/$found)" | tee -a "$GITHUB_STEP_SUMMARY"
+              elif [ -n "$pending" ] && [ $SECONDS -lt $deadline ]; then waiting+=("$p")
+              else echo "$p: built here (no passed Companion preview run of $SHA has it)" | tee -a "$GITHUB_STEP_SUMMARY"
+              fi
+            done
+            todo=(${waiting[@]+"${waiting[@]}"})
+            if [ ${#todo[@]} -gt 0 ]; then echo "waiting for Companion preview: ${todo[*]}"; sleep 20; fi
+          done
+
+  # The tests the deploy job used to run first, beside the downloads.
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            server/package-lock.json
+      - name: Test the extension and server before deployment
+        run: |
+          npm ci
+          npm --prefix server ci
+          npm test
+
+  mac-download:
+    needs: reuse
+    if: always() && !cancelled() && inputs.part != 'api' && needs.reuse.outputs.mac == ''
     runs-on: macos-15
     timeout-minutes: 45
     environment: production
@@ -83,7 +171,8 @@ jobs:
           retention-days: 14
 
   linux-download:
-    if: inputs.part != 'api'
+    needs: reuse
+    if: always() && !cancelled() && inputs.part != 'api' && needs.reuse.outputs.linux == ''
     runs-on: ubuntu-22.04
     timeout-minutes: 30
     permissions:
@@ -121,7 +210,8 @@ jobs:
           retention-days: 14
 
   windows-download:
-    if: inputs.part != 'api'
+    needs: reuse
+    if: always() && !cancelled() && inputs.part != 'api' && needs.reuse.outputs.windows == ''
     runs-on: windows-2022
     timeout-minutes: 30
     permissions:
@@ -133,15 +223,23 @@ jobs:
           node-version: '24' # the Node inside Electron 45.6.1
       - run: npm ci
       - run: node --test test/windows-core.test.mjs test/windows-adapter.test.mjs test/windows-release.test.mjs
-      # The pinned Electron zip and Frida tarballs: build-windows.mjs checks every file's SHA-256 against
-      # its pin whatever the source, so the key only has to change when a pin does.
-      - uses: actions/cache@v4
+      # The pinned Electron zip and Frida tarballs, and Frida's binding brotli-packed (about four minutes
+      # of CPU), shared with companion-preview.yml: build-windows.mjs checks each against its pin or its
+      # source, so an older cache is safe to start from.
+      - uses: actions/cache/restore@v4
+        id: bundle-cache
         with:
           path: dist/cache
-          key: windows-pins-${{ hashFiles('scripts/build-windows.mjs') }}
+          key: windows-bundle-inputs-${{ hashFiles('scripts/build-windows.mjs') }}
+          restore-keys: windows-bundle-inputs-
       - run: node scripts/build-windows.mjs
         env:
           BEEDAZZLE_RELEASE: '1'
+      - uses: actions/cache/save@v4
+        if: steps.bundle-cache.outputs.cache-hit != 'true'
+        with:
+          path: dist/cache
+          key: ${{ steps.bundle-cache.outputs.cache-primary-key }}
       - run: node scripts/stage-windows-download.mjs
         env:
           BEEDAZZLE_RELEASE: '1'
@@ -166,8 +264,13 @@ jobs:
           retention-days: 14
 
   deploy:
-    needs: [mac-download, linux-download, windows-download]
-    if: always() && !cancelled() && ((needs.mac-download.result == 'success' && needs.linux-download.result == 'success' && needs.windows-download.result == 'success') || inputs.part == 'api')
+    needs: [reuse, test, mac-download, linux-download, windows-download]
+    # Each download built by this run or taken from Companion preview (reuse), and the tests passed.
+    if: >-
+      always() && !cancelled() && needs.test.result == 'success' && (inputs.part == 'api' || (
+      (needs.mac-download.result == 'success' || (needs.mac-download.result == 'skipped' && needs.reuse.outputs.mac != '')) &&
+      (needs.linux-download.result == 'success' || (needs.linux-download.result == 'skipped' && needs.reuse.outputs.linux != '')) &&
+      (needs.windows-download.result == 'success' || (needs.windows-download.result == 'skipped' && needs.reuse.outputs.windows != ''))))
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment:
@@ -190,11 +293,11 @@ jobs:
             web/package-lock.json
             server/package-lock.json
 
-      - name: Test the extension and server before deployment
+      # The tests ran in the test job; deploy.sh runs the server's again and builds the site.
+      - name: Install
         run: |
           npm ci
           npm --prefix server ci
-          npm test
 
       - name: Stage the matching Mac download
         if: inputs.part != 'api'
@@ -202,6 +305,9 @@ jobs:
         with:
           name: BeeDazzle-macOS-download
           path: web/public/download
+          # From this run, or from the Companion preview run the reuse job found.
+          run-id: ${{ needs.reuse.outputs.mac || github.run_id }}
+          github-token: ${{ needs.reuse.outputs.mac && github.token || '' }}
 
       - name: Stage the matching Linux download
         if: inputs.part != 'api'
@@ -209,6 +315,9 @@ jobs:
         with:
           name: BeeDazzle-linux-download
           path: web/public/download
+          # From this run, or from the Companion preview run the reuse job found.
+          run-id: ${{ needs.reuse.outputs.linux || github.run_id }}
+          github-token: ${{ needs.reuse.outputs.linux && github.token || '' }}
 
       - name: Stage the matching Windows download
         if: inputs.part != 'api'
@@ -216,6 +325,9 @@ jobs:
         with:
           name: BeeDazzle-windows-download
           path: web/public/download
+          # From this run, or from the Companion preview run the reuse job found.
+          run-id: ${{ needs.reuse.outputs.windows || github.run_id }}
+          github-token: ${{ needs.reuse.outputs.windows && github.token || '' }}
 
       - name: Check website and downloads
         if: inputs.part != 'api'
