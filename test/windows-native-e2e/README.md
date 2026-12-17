@@ -52,6 +52,8 @@ Chromium") and left running.
 | `app:beedazzle-fixture-qt` | BeeDazzle Fixture Qt | qt/ (Qt 6 Widgets) | `qt6` | qt |
 | `app:beedazzle-fixture-swing` | BeeDazzle Fixture Swing | swing/ (jpackage app image) | `java` | none |
 | `app:beedazzle-fixture-winui` | BeeDazzle Fixture WinUI | winui/ (WinUI 3, unpackaged, App.xaml for its resources only) | `xaml` | xaml |
+| `app:beedazzle-fixture-winforms-fx` | BeeDazzle Fixture WinForms Fx | winforms-fx/Fixture.cs on .NET Framework 4.x, compiled by the test with Windows' own csc.exe (Framework64) | `winforms` | dotnet |
+| `app:beedazzle-fixture-winforms-fx-x86` | BeeDazzle Fixture WinForms Fx x86 | the same, 32-bit (Framework\\csc.exe) | `winforms` | dotnet |
 | `app:beedazzle-fixture-packaged` | BeeDazzle Fixture Packaged | test/windows-native-engine-windows (win-engine's): signed MSIX, full trust | `win32` | win32 |
 | `app:beedazzle-fixture-appcontainer` | BeeDazzle Fixture AppContainer | the same, `TrustLevel="appContainer"`: sandboxed, low integrity | `win32` | win32 |
 | `app:beedazzle-fixture-anticheat` | BeeDazzle Fixture AntiCheat | the Win32 fixture beside a stand-in `EasyAntiCheat_x64.dll`, in `protected-game\` (no anti-cheat word in the folder name: the engine checks the folders above every program) | | refused |

@@ -41,6 +41,9 @@ export const FIXTURES = [
   { kind: 'qt', title: 'BeeDazzle Fixture Qt', exe: 'qt/BeeDazzleFixtureQt.exe', framework: 'qt6', arch: 'x64', kit: 'qt', uia: true },
   { kind: 'swing', title: 'BeeDazzle Fixture Swing', exe: 'swing/BeeDazzleFixtureSwing/BeeDazzleFixtureSwing.exe', framework: 'java', arch: 'x64', kit: null, uia: false },
   { kind: 'winui', title: 'BeeDazzle Fixture WinUI', exe: 'winui/BeeDazzleFixtureWinUI.exe', framework: 'xaml', arch: 'x64', kit: 'xaml', uia: true },
+  // .NET Framework 4.x, compiled on each run with Windows' own csc.exe (compileFrameworkFixtures).
+  { kind: 'winforms-fx', title: 'BeeDazzle Fixture WinForms Fx', compiled: 'BeeDazzleFixtureWinFormsFx.exe', framework: 'winforms', arch: 'x64', kit: 'dotnet', uia: true },
+  { kind: 'winforms-fx-x86', title: 'BeeDazzle Fixture WinForms Fx x86', compiled: 'BeeDazzleFixtureWinFormsFxx86.exe', framework: 'winforms', arch: 'x86', kit: 'dotnet', uia: true },
   // Installed like Store apps (MSIX, signed with a throwaway certificate; installPackages) and
   // started through the shell. AppContainer runs sandboxed, at low integrity.
   { kind: 'packaged', title: 'BeeDazzle Fixture Packaged', package: 'BeeDazzle.Fixture.Packaged', framework: 'win32', arch: 'x64', kit: 'win32', uia: true },
@@ -129,6 +132,22 @@ export async function compileRegistryGuard(dir) {
   const csc = path.join(windir, 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe');
   await exec(csc, ['/nologo', '/target:exe', `/out:${path.join(folder, 'reg.exe')}`, source], { windowsHide: true, timeout: 120000 });
   return folder;
+}
+
+// The .NET Framework 4.x WinForms fixture (targets/winforms-fx/Fixture.cs), x64 and x86, with the
+// compilers that come with Windows. Returns { <exe name>: path }.
+export async function compileFrameworkFixtures(dir) {
+  const folder = path.join(dir, 'winforms-fx');
+  await fs.mkdir(folder, { recursive: true });
+  const source = path.join(here, 'targets', 'winforms-fx', 'Fixture.cs');
+  const out = {};
+  for (const [framework, platform, exe, define] of [['Framework64', 'x64', 'BeeDazzleFixtureWinFormsFx.exe', []], ['Framework', 'x86', 'BeeDazzleFixtureWinFormsFxx86.exe', ['/define:X86']]]) {
+    const csc = path.join(windir, 'Microsoft.NET', framework, 'v4.0.30319', 'csc.exe');
+    const file = path.join(folder, exe);
+    await exec(csc, ['/nologo', '/optimize+', '/target:winexe', `/platform:${platform}`, `/out:${file}`, '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll', ...define, source], { windowsHide: true, timeout: 120000 });
+    out[exe] = file;
+  }
+  return out;
 }
 
 export function makeProbe(exe) {

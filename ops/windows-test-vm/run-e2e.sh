@@ -47,6 +47,7 @@ mkdir -p "$job/e2e"
 cp "$bundle" "$job/bundle.zip"
 cp -r "$targets" "$job/targets"
 cp "$REPO"/test/windows-native-e2e/{e2e.test.mjs,real-apps.test.mjs,discover-apps.mjs,lib.mjs,probe.cs} "$job/e2e/"
+mkdir -p "$job/e2e/targets/winforms-fx" && cp "$REPO"/test/windows-native-e2e/targets/winforms-fx/Fixture.cs "$job/e2e/targets/winforms-fx/"
 sed -e "s/__ONLY__/$only/" -e "s/__REAL_ONLY__/$real/" -e "s/__SKIP_E2E__/$skip/" "$HERE/guest/e2e-job.ps1" >"$job/job.ps1"
 args=(); (( keep )) && args+=(--keep-running)
 bash "$HERE/run-job.sh" "$job" "${args[@]}"
