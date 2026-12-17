@@ -321,17 +321,24 @@ button.group-title[aria-expanded=false] svg { transform: rotate(-90deg); }
 .working .top time { font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 
 /* What the agent did: one quiet line that opens into its steps; a step with details opens too. */
-.trace { margin: 14px 0 0 30px; max-width: 600px; }
+.trace { container: trace / inline-size; margin: 14px 0 0 30px; max-width: 600px; }
 .msg + .trace, .trace:first-child { margin-top: 14px; }
 .trace + .msg.bee { margin-top: 8px; }
 .working .trace { margin: 0 0 10px 30px; }
+/* Always one line: who worked and for how long stays whole; the rest gives way first, the model most. */
 .trace-head {
-  display: inline-flex; align-items: center; gap: 6px; height: 26px; margin-left: -8px; padding: 0 6px 0 8px; border-radius: var(--control);
-  font-size: 12.5px; font-weight: 500; color: var(--ink-2); transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out);
+  display: inline-flex; align-items: center; gap: 6px; max-width: calc(100% + 8px); height: 26px; margin-left: -8px; padding: 0 6px 0 8px; border-radius: var(--control);
+  font-size: 12.5px; font-weight: 500; white-space: nowrap; color: var(--ink-2); transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out);
 }
 .trace-head:hover { background: var(--hover); color: var(--ink); }
-.trace-head .count { color: var(--ink-3); font-weight: 400; }
+.trace-head .title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.trace-head .count { flex: 0 100 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink-3); font-weight: 400; }
+.trace-head .count.model { flex-shrink: 10000; }
 .trace-head .count::before { content: '·'; margin-right: 6px; }
+/* A narrow column (the side bee's box): the model is left to the first step, "Sent your request to…",
+   and tool names to the steps' details, so what each step did gets the room. */
+@container trace (width < 480px) { .trace-head .count.model { display: none; } }
+@container trace (width < 420px) { .trace .tool-name { display: none; } }
 .trace .chev { width: 12px; height: 12px; stroke-width: 2.2; color: var(--ink-3); transform: rotate(-90deg); transition: transform 200ms var(--ease-out); flex: none; }
 .trace.open > .trace-head .chev, .step.open > .step-head .chev { transform: rotate(0); }
 .trace-steps { display: none; list-style: none; margin: 4px 0 2px 1px; padding: 0 0 0 12px; border-left: 1px solid var(--line-strong); }

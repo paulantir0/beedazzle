@@ -608,7 +608,9 @@ function trace(key, { handoff, steps = [], seconds, live, since, appName, usage 
   } }, svg(allOpen() ? ICONS.collapse : ICONS.expand), document.createTextNode(allOpen() ? 'Collapse all' : 'Expand all')) : null;
   const how = handoff ? [handoff.model, handoff.effort && `${handoff.effort.toLowerCase()} thinking`].filter(Boolean).join(', ') : '';
   const tools = usage?.tokens || expand ? el('div', { class: 'trace-tools' }, el('span', { class: 'cost', text: costText(usage), title: usage?.tokens ? (priced(usage) ? 'What this request would have cost on the API. You pay through your subscription.' : 'BeeDazzle doesn’t know this model’s API price, so it shows tokens only.') : '' }), expand) : null;
-  box.append(el('button', { class: 'trace-head', type: 'button', 'aria-expanded': String(open), onclick: e => {
+  // The whole line on hover, for when the column is too narrow to show all of it.
+  const whole = [title, n && `${n} step${n === 1 ? '' : 's'}`, how, usage?.tokens && costShort(usage)].filter(Boolean).join(' · ');
+  box.append(el('button', { class: 'trace-head', type: 'button', title: whole, 'aria-expanded': String(open), onclick: e => {
     const on = !box.classList.contains('open');
     if (live) on ? closedTraces.delete(key) : closedTraces.add(key); else on ? openTraces.add(key) : openTraces.delete(key);
     box.classList.toggle('open', on); e.currentTarget.setAttribute('aria-expanded', String(on));
