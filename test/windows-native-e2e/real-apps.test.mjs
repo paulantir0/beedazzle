@@ -20,6 +20,8 @@ const skip = !live && 'set BEEDAZZLE_WINDOWS_NATIVE_REAL=1 on Windows (test/wind
 const APP = path.resolve(env.BEEDAZZLE_E2E_APP || '.');
 const OUT = path.resolve(env.BEEDAZZLE_E2E_OUT || path.join(os.tmpdir(), 'beedazzle-native-real'));
 const BLUE = '#1E3A5F';
+// BEEDAZZLE_REAL_ONLY: which inbox apps to run (calculator,notepad,paint); all by default.
+const ONLY = (env.BEEDAZZLE_REAL_ONLY || '').split(',').map((s) => s.trim()).filter(Boolean);
 
 const INBOX = [
   { kind: 'calculator', family: 'Microsoft.WindowsCalculator_8wekyb3d8bbwe', image: 'CalculatorApp.exe', uwp: true },
@@ -80,6 +82,7 @@ test('discovery: every app BeeDazzle lists, read-only', { skip }, async () => {
 
 for (const a of INBOX) {
   test(`${a.kind}: attach, a visible change, screenshot_app, undo, close`, { skip, timeout: 300000 }, async (t) => {
+    if (ONLY.length && !ONLY.includes(a.kind)) { record(a.kind, 'skipped', 'skip', 'not selected'); return t.skip('not selected'); }
     const installed = (await ps(`Get-StartApps | Where-Object { $_.AppID -like ($env:BEE_FAMILY + '!*') } | Select-Object -First 1 | ConvertTo-Json -Compress`, { BEE_FAMILY: a.family })).trim();
     if (!installed) { record(a.kind, 'skipped', 'skip', 'not installed'); return t.skip('not installed'); }
     const { Name: name, AppID: aumid } = JSON.parse(installed);
@@ -105,6 +108,11 @@ for (const a of INBOX) {
       steps.push(`framework ${found.framework}, arch ${found.arch}, elevated ${found.elevated}, kits ${JSON.stringify(found.kits)}`);
       const attached = await mcp.ok('attach_runtime', { app: a.app });
       assert.equal(attached.pid, a.pid, 'attached to another process');
+      // Which XAML is loaded (for the xaml kit): module names of this Windows app, nothing else.
+      if (found.framework === 'xaml') {
+        const modules = await ps(`(Get-Process -Id ([int]$env:BEE_PID)).Modules | Where-Object ModuleName -match 'xaml|FrameworkUdk|WindowsAppRuntime' | ForEach-Object { $_.ModuleName + ' ' + $_.FileVersion }`, { BEE_PID: String(a.pid) }).catch((e) => e.message);
+        steps.push(`XAML modules: ${modules.trim().split(/\r?\n/).join(', ')}`);
+      }
 
       const screenshot = async () => {
         const r = await mcp.call('screenshot_app', { app: a.app });
