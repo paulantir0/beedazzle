@@ -23,6 +23,7 @@ import { promisify } from 'node:util';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { BUNDLE, appFiles, readZip, writeZip } from '../scripts/build-windows.mjs';
+import { compileProbe, compileRegistryGuard, makeProbe } from './windows-native-e2e/lib.mjs';
 
 const exec = promisify(execFile);
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -63,7 +64,7 @@ test('Windows: “Update to …” installs the next version in place, and the o
     const { stdout } = await exec(powershell, ['-NoProfile', '-NonInteractive', '-Command', `Get-CimInstance Win32_Process -Filter "Name = 'BeeDazzle.exe'" | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith('${dest.replace(/'/g, "''")}\\', [StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { $_.ProcessId }`]);
     return stdout.split(/\s+/).filter(Boolean).map(Number);
   };
-  let server;
+  let server, work;
   t.after(async () => {
     // Asked to quit, as a person would.
     if (existsSync(exe)) await exec(exe, ['--quit'], { env: baseEnv, timeout: 30000 }).catch(() => {});
@@ -71,6 +72,7 @@ test('Windows: “Update to …” installs the next version in place, and the o
     server?.close();
     await log('update.log', await fs.readFile(path.join(data, 'update.log'), 'utf8').catch(() => '(no update.log)'));
     await fs.rm(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 }).catch(() => {});
+    await fs.rm(work, { recursive: true, force: true }).catch(() => {});
   });
 
   const v0bytes = await fs.readFile(zipPath), entries = readZip(v0bytes);
@@ -89,7 +91,15 @@ test('Windows: “Update to …” installs the next version in place, and the o
   });
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   const port = await freePort(), devtools = await freePort();
-  var baseEnv = { ...process.env, BEEDAZZLE_DATA_DIR: data, BEEDAZZLE_PORT: String(port), BEEDAZZLE_UPDATE_BASE: `http://127.0.0.1:${server.address().port}/download/`, BEEDAZZLE_DEVTOOLS_PORT: String(devtools),
+  // A person's BeeDazzle runs at medium integrity; the runner is elevated, and an elevated installer
+  // never starts BeeDazzle. probe.exe starts it with this account's normal-user token (and our
+  // environment); the copies an update starts inherit that. A stand-in reg.exe first on PATH keeps
+  // the runner's registry as it is.
+  work = await fs.mkdtemp(path.join(os.tmpdir(), 'bd-update-tools-'));
+  const probeExe = await compileProbe(work), probe = makeProbe(probeExe), guard = await compileRegistryGuard(work);
+  const medium = ['High', 'System'].includes((await probe('elevation')).integrity);
+  const pathKey = Object.keys(process.env).find(k => k.toLowerCase() === 'path') || 'Path';
+  var baseEnv = { ...process.env, [pathKey]: `${guard};${process.env[pathKey] || ''}`, BEEDAZZLE_DATA_DIR: data, BEEDAZZLE_PORT: String(port), BEEDAZZLE_UPDATE_BASE: `http://127.0.0.1:${server.address().port}/download/`, BEEDAZZLE_DEVTOOLS_PORT: String(devtools),
     BEEDAZZLE_UPDATE_FIRST_MS: '300', BEEDAZZLE_UPDATE_EVERY_MS: '2000', BEEDAZZLE_UPDATE_POLL_MS: '300', BEEDAZZLE_UPDATE_IDLE_MS: '3000' };
   delete baseEnv.ELECTRON_RUN_AS_NODE;
 
@@ -106,8 +116,12 @@ test('Windows: “Update to …” installs the next version in place, and the o
   await fs.writeFile(path.join(data, 'chats.json'), JSON.stringify({ 'app:example': [chat] }));
   await fs.writeFile(path.join(data, 'window.json'), JSON.stringify({ models: {}, efforts: { claude: 'low' }, sideBee: false, autoUpdate: false }));
 
-  const first = spawn(exe, [], { env: baseEnv, stdio: 'ignore' });
+  const [file, args] = medium ? [probeExe, ['start', 'medium', 'wait', app, exe]] : [exe, []];
+  const first = spawn(file, args, { env: baseEnv, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+  let said = '';
+  for (const stream of [first.stdout, first.stderr]) stream.on('data', b => { said = (said + b).slice(-20000); });
   const firstExit = new Promise(r => first.once('exit', (code, signal) => r({ code, signal })));
+  t.after(() => log('beedazzle-first.log', said));
   const health = async () => { try { return (await (await fetch(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(2000) })).json()).version; } catch { return null; } };
   await until('BeeDazzle to start', async () => (await health()) === v0, 90000);
   const firstPids = await ours();
@@ -132,6 +146,8 @@ test('Windows: “Update to …” installs the next version in place, and the o
   // A click on it: real mouse events through Chromium's input pipeline.
   const spot = await page.evaluate(`(() => { const r = document.getElementById('update-pill').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
   for (const type of ['mousePressed', 'mouseReleased']) await page.call('Input.dispatchMouseEvent', { type, x: spot.x, y: spot.y, button: 'left', clickCount: 1 });
+  // What the window says while it updates (kept for the artifacts).
+  for (let i = 0; i < 20; i++) { const p = await pill().catch(() => null); await log('after-click.log', `${new Date().toISOString()} ${JSON.stringify(p)}`); if (!p || /Restarting/.test(p.text)) break; await sleep(1000); }
   page.socket.close();
 
   const exit = await Promise.race([firstExit, sleep(180000).then(() => null)]);
