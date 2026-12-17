@@ -52,11 +52,13 @@ allow in the app). For JavaScript changes, also turn on **Allow User Scripts**; 
 | The installed Discord app | ✓ | ✓ (deb, tar and snap; Flatpak not yet tested) | ✓ |
 | The installed Notion app | ✓ | Notion has no Linux app | ✓ |
 | Other apps built on Electron, Chromium or CEF (Slack, VS Code, Obsidian, Spotify…) | ✓ | ✓ | ✓ |
-| Native apps: Accessibility mappings, the side toggle, Java runtime injection | ✓ | – | – |
+| The side bee: a tab at the right edge of the app you're in, with a box to ask for a change there | ✓ | ✓ (X11; on Wayland it waits at the screen's edge and asks which app) | ✓ |
+| Native apps: Accessibility mappings, Java runtime injection | ✓ | – | – |
 | Native apps changed while they run, no restart (Win32, WinForms and WPF, .NET Framework, Qt, WinUI and Store apps such as Calculator, Notepad and Paint) | – | – | ✓ |
 | Connect any MCP agent to the app (stdio or HTTP) | ✓ | ✓ | ✓ |
 | The app's window | menu bar app (SwiftUI) | its own window (Electron) | its own window (Electron) |
 | Open at login | ✓ | ✓ | ✓ |
+| Updates itself: “Update to …” by its version, or by itself while you aren't using it | – | ✓ | ✓ |
 
 To change an installed app, BeeDazzle reopens it once with a debugging port bound to `127.0.0.1`,
 checks that the port really belongs to that app, and connects. It asks the app to quit normally and

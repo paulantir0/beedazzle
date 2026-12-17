@@ -6,6 +6,8 @@
 # and, for "irm | iex", which cannot pass parameters, as environment variables:
 #   -Destination <dir>   BEEDAZZLE_DESTINATION   install into <dir>\BeeDazzle (default %LOCALAPPDATA%\Programs)
 #   -NoOpen              BEEDAZZLE_NO_OPEN=1     do not start BeeDazzle afterwards
+#   -Background          BEEDAZZLE_BACKGROUND=1  start it without its window, as at login (in-app updates)
+#   -LogFile <file>      BEEDAZZLE_LOG_FILE      also write what it says to <file> (in-app updates read it)
 #   -Archive <zip>       BEEDAZZLE_ARCHIVE       a local release zip ...
 #   -Manifest <json>     BEEDAZZLE_MANIFEST      ... and its windows-release.json (give both or neither)
 # It changes only <dir>\BeeDazzle (keeping the previous copy next to it as BeeDazzle-backup-*) and the
@@ -14,14 +16,19 @@ param(
   [string]$Archive = $env:BEEDAZZLE_ARCHIVE,
   [string]$Manifest = $env:BEEDAZZLE_MANIFEST,
   [string]$Destination = $env:BEEDAZZLE_DESTINATION,
-  [switch]$NoOpen = ($env:BEEDAZZLE_NO_OPEN -eq '1')
+  [switch]$NoOpen = ($env:BEEDAZZLE_NO_OPEN -eq '1'),
+  [switch]$Background = ($env:BEEDAZZLE_BACKGROUND -eq '1'),
+  [string]$LogFile = $env:BEEDAZZLE_LOG_FILE
 )
+# An in-app update runs this hidden: what it says goes to the log file the app reads.
+$logging = $false
+if ($LogFile) { try { Start-Transcript -LiteralPath $LogFile -Append | Out-Null; $logging = $true } catch {} }
 
 try {
   # A script block keeps the installer's variables and helpers out of the caller's session (irm | iex
   # runs in it) and makes every failure an exception, so nothing below continues after an error.
   & {
-    param([string]$Archive, [string]$Manifest, [string]$Destination, [bool]$NoOpen)
+    param([string]$Archive, [string]$Manifest, [string]$Destination, [bool]$NoOpen, [bool]$Background)
     $ErrorActionPreference = 'Stop'
     # Windows PowerShell 5.1 downloads many times slower while it draws a progress bar.
     $ProgressPreference = 'SilentlyContinue'
@@ -58,9 +65,24 @@ try {
     }
     # Processes of BeeDazzle: the installed BeeDazzle.exe (the app, Electron's helper processes and
     # the companion all run it), or an older copy's node.exe (the installed one, or any copy's shell).
+    # A path in its long form. Windows keeps a program's path as it was started, so a copy started
+    # through a short 8.3 name (C:\Users\RUNNER~1\...) has to be compared in the same form as ours.
+    function Get-LongPath([string]$Path) {
+      if (-not $Path) { return $Path }
+      try {
+        if (-not ('BeeDazzleInstall.LongPath' -as [type])) {
+          Add-Type -Namespace BeeDazzleInstall -Name LongPath -MemberDefinition '[DllImport("kernel32.dll", CharSet = CharSet.Unicode)] public static extern uint GetLongPathNameW(string shortPath, System.Text.StringBuilder longPath, uint size);'
+        }
+        $buffer = New-Object System.Text.StringBuilder 32768
+        $length = [BeeDazzleInstall.LongPath]::GetLongPathNameW($Path, $buffer, [uint32]$buffer.Capacity)
+        if ($length -gt 0 -and $length -lt $buffer.Capacity) { return $buffer.ToString() }
+      } catch { }
+      return $Path
+    }
+    function Test-SamePath([string]$A, [string]$B) { return [bool]$A -and [bool]$B -and ($A -ieq $B -or (Get-LongPath $A) -ieq (Get-LongPath $B)) }
     function Get-BeeDazzleProcess([string]$AppExe, [string]$NodeExe) {
       @(Get-CimInstance -ClassName Win32_Process -Filter "Name = 'BeeDazzle.exe' OR Name = 'node.exe'" -ErrorAction SilentlyContinue | Where-Object {
-        ($_.ExecutablePath -and ($_.ExecutablePath -ieq $AppExe -or $_.ExecutablePath -ieq $NodeExe)) -or
+        ($_.ExecutablePath -and ((Test-SamePath $_.ExecutablePath $AppExe) -or (Test-SamePath $_.ExecutablePath $NodeExe))) -or
         ($_.Name -ieq 'node.exe' -and $_.CommandLine -and $_.CommandLine -match '[\\/]desktop[\\/]host[\\/]host\.mjs')
       })
     }
@@ -92,6 +114,9 @@ try {
 
     $temp = [IO.Path]::Combine([IO.Path]::GetTempPath(), 'beedazzle-install-' + [guid]::NewGuid().ToString('N'))
     $stage = $null
+    $stopped = $false
+    $startArgs = @()
+    if ($Background) { $startArgs = @('--background') }
     [void][IO.Directory]::CreateDirectory($temp)
     try {
       if ($Manifest) { $manifestPath = Resolve-UserPath $Manifest }
@@ -141,7 +166,7 @@ try {
         throw 'An agent app is connected to BeeDazzle (Claude Desktop, Cursor or another MCP client). Close it, then run this installer again.'
       }
       if ($running.Count -gt 0) {
-        $ours = @($running | Where-Object { $_.ExecutablePath -ieq $appExe -or $_.ExecutablePath -ieq $nodeExe })
+        $ours = @($running | Where-Object { (Test-SamePath $_.ExecutablePath $appExe) -or (Test-SamePath $_.ExecutablePath $nodeExe) })
         $quit = $null
         # The running copy quits normally (it saves and stops the companion); nothing is force-closed.
         if ($ours.Count -gt 0 -and [IO.File]::Exists($appExe)) {
@@ -153,6 +178,7 @@ try {
           $quit = Start-Process -FilePath $nodeExe -ArgumentList @(('"' + $hostMjs + '"'), '--quit') -WorkingDirectory $installDir -WindowStyle Hidden -PassThru
         }
         if ($quit) {
+          $stopped = $true
           try {
             if (-not $quit.WaitForExit(15000)) { throw 'BeeDazzle is still closing. Wait for it to quit and try again.' }
           } finally { $quit.Dispose() }
@@ -218,15 +244,26 @@ try {
       if ($backup) { Write-Host "Previous copy kept at $backup" }
       Write-Host 'Start it any time from the Start menu: BeeDazzle.'
       if (-not $NoOpen -and -not $elevated) {
-        Start-Process -FilePath $appExe -WorkingDirectory $installDir
+        if ($startArgs.Count -gt 0) { Start-Process -FilePath $appExe -ArgumentList $startArgs -WorkingDirectory $installDir }
+        else { Start-Process -FilePath $appExe -WorkingDirectory $installDir }
       }
+    } catch {
+      # It was running before this update stopped it: the copy that is back starts again the same way.
+      if ($stopped -and [IO.File]::Exists($appExe) -and (Get-BeeDazzleProcess $appExe $nodeExe).Count -eq 0 -and -not $elevated) {
+        Write-Host 'The update did not finish; starting the previous copy again.'
+        if ($startArgs.Count -gt 0) { Start-Process -FilePath $appExe -ArgumentList $startArgs -WorkingDirectory $installDir }
+        else { Start-Process -FilePath $appExe -WorkingDirectory $installDir }
+      }
+      throw
     } finally {
       if ($stage -and [IO.Directory]::Exists($stage)) { Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue }
       if ([IO.Directory]::Exists($temp)) { Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue }
     }
-  } -Archive $Archive -Manifest $Manifest -Destination $Destination -NoOpen ([bool]$NoOpen)
+  } -Archive $Archive -Manifest $Manifest -Destination $Destination -NoOpen ([bool]$NoOpen) -Background ([bool]$Background)
+  if ($logging) { Stop-Transcript | Out-Null }
 } catch {
   Write-Host ('BeeDazzle was not installed: ' + $_.Exception.Message) -ForegroundColor Red
+  if ($logging) { Stop-Transcript | Out-Null }
   # Run as a file, report failure in the exit code. Through irm | iex, exit would close the
   # person's PowerShell window, so the message above is the whole answer.
   if ($PSCommandPath) { exit 1 }

@@ -2,7 +2,8 @@
 // window on the page ui-server.mjs serves on 127.0.0.1 (the same one-time code and session header
 // as any other client of that page), and an icon in the tray. Only BeeDazzle's own page loads in
 // it; web links open in the default browser. The page may use the microphone (dictation) and
-// write to the clipboard (the Copy buttons); every other permission is refused.
+// write to the clipboard (the Copy buttons); every other permission is refused. The side bee's box
+// (sidebee-electron.mjs) is another view of the same page and follows the same rules (guard).
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -12,10 +13,13 @@ const MIN = { width: 720, height: 500 };
 const OVERLAY = { height: 48, light: { color: '#ffffff', symbolColor: '#1f2124' }, dark: { color: '#232427', symbolColor: '#f2f3f4' } };
 const SIZE = { width: 1120, height: 760 };
 
-export function createAppWindow(electron, { link, icon, trayIcon = icon, dataDir, quit, tray: withTray = true }) {
+// origin(): the page's address (http://127.0.0.1:<port>). bee: the tray's side bee items, { change(), undo() }.
+// onFocus(): the window came to the front.
+// update: the tray's "Update to …" ({ install() }). onOpen(): the window opened. onInput(): a key was pressed in it.
+export function createAppWindow(electron, { link, origin: originOf = null, icon, trayIcon = icon, dataDir, quit, tray: withTray = true, bee = null, update = null, onFocus = () => {}, onOpen = () => {}, onInput = () => {} }) {
   const { BrowserWindow, Menu, Tray, Notification, nativeImage, nativeTheme, screen, shell, session, clipboard } = electron;
   const boundsFile = path.join(dataDir, 'window-bounds.json');
-  let win = null, origin = '', tray = null;
+  let win = null, origin = originOf?.() || '', tray = null, beeTray = null, updateTray = null;
 
   const ours = url => { try { return !!origin && new URL(url).origin === origin; } catch { return false; } };
   const outside = url => { if (/^https:\/\//i.test(url)) shell.openExternal(url).catch(() => {}); };
@@ -53,14 +57,22 @@ export function createAppWindow(electron, { link, icon, trayIcon = icon, dataDir
   }
 
   // Cut, copy and paste where the page has text, as any app has.
-  function contextMenu(contents, p) {
+  function contextMenu(contents, p, owner = win) {
     const items = [];
     for (const word of (p.dictionarySuggestions || []).slice(0, 5)) items.push({ label: word, click: () => contents.replaceMisspelling(word) });
     if (p.misspelledWord) items.push({ label: 'Add to dictionary', click: () => contents.session.addWordToSpellCheckerDictionary(p.misspelledWord) }, { type: 'separator' });
     if (p.isEditable) items.push({ role: 'cut', enabled: !!p.editFlags?.canCut }, { role: 'copy', enabled: !!p.editFlags?.canCopy }, { role: 'paste', enabled: !!p.editFlags?.canPaste }, { type: 'separator' }, { role: 'selectAll' });
     else if (p.selectionText?.trim()) items.push({ role: 'copy' });
     if (/^https:\/\//i.test(p.linkURL || '')) items.push(...(items.length ? [{ type: 'separator' }] : []), { label: 'Open link in browser', click: () => outside(p.linkURL) }, { label: 'Copy link', click: () => clipboard.writeText(p.linkURL) });
-    if (items.length) Menu.buildFromTemplate(items).popup({ window: win });
+    if (items.length) Menu.buildFromTemplate(items).popup({ window: owner });
+  }
+  // What a page of BeeDazzle's may open: only its own pages load; web links go to the default browser.
+  function guard(contents, owner) {
+    contents.on('will-navigate', (event, to) => { if (!ours(to)) { event.preventDefault(); outside(to); } });
+    contents.on('will-redirect', (event, to) => { if (!ours(to)) event.preventDefault(); });
+    contents.on('will-attach-webview', event => event.preventDefault());
+    contents.setWindowOpenHandler(({ url: to }) => { outside(to); return { action: 'deny' }; });
+    if (owner) contents.on('context-menu', (event, params) => contextMenu(contents, params, owner));
   }
 
   const overlayColors = () => nativeTheme.shouldUseDarkColors ? OVERLAY.dark : OVERLAY.light;
@@ -68,6 +80,7 @@ export function createAppWindow(electron, { link, icon, trayIcon = icon, dataDir
   // The page asks for this frame's top bar with ?frame=; a plain browser tab never gets it.
   const framed = url => { const u = new URL(url); u.searchParams.set('frame', process.platform === 'win32' ? 'windows' : 'linux'); return u.toString(); };
   function open() {
+    try { onOpen(); } catch {}
     if (win && !win.isDestroyed()) {
       if (win.isMinimized()) win.restore();
       win.show(); win.focus();
@@ -94,13 +107,10 @@ export function createAppWindow(electron, { link, icon, trayIcon = icon, dataDir
     });
     if (saved?.maximized) win.maximize();
     const contents = win.webContents;
-    contents.on('will-navigate', (event, to) => { if (!ours(to)) { event.preventDefault(); outside(to); } });
-    contents.on('will-redirect', (event, to) => { if (!ours(to)) event.preventDefault(); });
-    contents.on('will-attach-webview', event => event.preventDefault());
-    contents.setWindowOpenHandler(({ url: to }) => { outside(to); return { action: 'deny' }; });
-    contents.on('context-menu', (event, params) => contextMenu(contents, params));
+    guard(contents, win);
     // Zoom, the one browser shortcut worth keeping. Reload is left out: it would end the page's session.
     contents.on('before-input-event', (event, input) => {
+      if (input.type === 'keyDown') { try { onInput(); } catch {} }
       if (input.type !== 'keyDown' || !(input.control || input.meta) || input.alt) return;
       const zoom = { '=': 0.5, '+': 0.5, '-': -0.5, '0': null }[input.key];
       if (zoom === undefined) return;
@@ -108,7 +118,7 @@ export function createAppWindow(electron, { link, icon, trayIcon = icon, dataDir
       contents.setZoomLevel(zoom === null ? 0 : Math.min(3, Math.max(-3, contents.getZoomLevel() + zoom)));
     });
     win.once('ready-to-show', () => { win?.show(); win?.focus(); if (working) win?.setProgressBar(2, { mode: 'indeterminate' }); });
-    win.on('focus', () => { if (process.platform === 'win32') win?.flashFrame(false); });
+    win.on('focus', () => { if (process.platform === 'win32') win?.flashFrame(false); onFocus(); });
     // Shown anyway if the page is slow, so a click on the app icon never seems to do nothing.
     const fallback = setTimeout(() => { if (win && !win.isDestroyed() && !win.isVisible()) win.show(); }, 4000);
     win.on('close', remember);
@@ -121,13 +131,23 @@ export function createAppWindow(electron, { link, icon, trayIcon = icon, dataDir
       const image = typeof trayIcon === 'string' ? nativeImage.createFromPath(trayIcon) : trayIcon;
       tray = new Tray(process.platform === 'win32' || !image || image.isEmpty() ? (image || trayIcon) : image.resize({ width: 32, height: 32, quality: 'best' }));
       tray.setToolTip('BeeDazzle');
-      tray.setContextMenu(Menu.buildFromTemplate([
-        { label: 'Open BeeDazzle', click: () => open() },
-        { type: 'separator' },
-        { label: 'Quit BeeDazzle', click: () => quit() },
-      ]));
+      trayMenu();
       tray.on('click', () => open());
     } catch { tray = null; } // no tray on this desktop: the app menu entry opens the window again
+  }
+
+  // The tray's menu. With the side bee: change, or undo in, the app last in front (sidebee.mjs says which).
+  function trayMenu() {
+    if (!tray) return;
+    tray.setContextMenu(Menu.buildFromTemplate([
+      { label: 'Open BeeDazzle', click: () => open() },
+      ...(update && updateTray ? [{ type: 'separator' }, { label: `Update to ${updateTray}`, click: () => update.install() }] : []),
+      ...(bee && beeTray?.available ? [{ type: 'separator' },
+        { label: 'Change the current app…', enabled: beeTray?.on !== false, click: () => bee.change() },
+        { label: 'Undo in the current app', enabled: !!beeTray?.app, click: () => bee.undo() }] : []),
+      { type: 'separator' },
+      { label: 'Quit BeeDazzle', click: () => quit() },
+    ]));
   }
 
   // Work in progress shows on the taskbar button; an answer that lands while BeeDazzle is in the
@@ -161,6 +181,13 @@ export function createAppWindow(electron, { link, icon, trayIcon = icon, dataDir
     open,
     activity,
     control,
+    guard,
+    isFocused: () => !!win && !win.isDestroyed() && win.isFocused(),
+    isOpen: () => !!win && !win.isDestroyed() && win.isVisible() && !win.isMinimized(),
+    // The tray's "Update to …", while an update is waiting to be installed.
+    setUpdate(state) { const next = state?.status === 'available' && state.installable && state.latest ? state.latest : null; if (next !== updateTray) { updateTray = next; trayMenu(); } },
+    // The side bee's tray items: { on, available, app, name } (app: the app they act on, or none yet).
+    setBee(state) { const next = state ? { on: state.on !== false, available: state.available === true, app: state.app || null } : null; if (JSON.stringify(next) !== JSON.stringify(beeTray)) { beeTray = next; trayMenu(); } },
     close() {
       remember();
       try { tray?.destroy(); } catch {}

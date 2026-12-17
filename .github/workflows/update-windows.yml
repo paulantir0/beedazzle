@@ -1,0 +1,59 @@
+name: In-app updates on Windows
+# BeeDazzle updating itself on real Windows (desktop/host/updater.mjs, web/public/install-windows.ps1):
+# builds the Windows bundle, then test/update-windows.e2e.mjs installs it into a temp folder with the
+# website's installer, serves two "newer" copies from 127.0.0.1, clicks "Update to …" in its window and
+# checks the old copy quit by itself, the new one runs, the backup is kept and chats and settings
+# survived; then the next version installs by itself while BeeDazzle is idle, without its window.
+# Everything is in the runner's temp folder (install folder, data folder, port). Nothing is published.
+on:
+  push:
+    branches: ['side-bee']
+    paths:
+      - 'desktop/host/**'
+      - 'web/public/install-windows.ps1'
+      - 'scripts/build-windows.mjs'
+      - 'scripts/stage-windows-download.mjs'
+      - 'test/update-windows.e2e.mjs'
+      - 'test/updater.test.mjs'
+      - '.github/workflows/update-windows.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: update-windows-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  update:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      OUT: ${{ github.workspace }}\dist\update-e2e
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci # resedit, for BeeDazzle.exe's icon and version information
+      - name: Unit tests (the same as on Linux)
+        run: node --test test/updater.test.mjs test/windows-release.test.mjs
+      - uses: actions/cache@v4
+        with:
+          path: dist/cache
+          key: windows-bundle-downloads-${{ hashFiles('scripts/build-windows.mjs') }}
+      - name: Build the BeeDazzle Windows bundle
+        run: node scripts/build-windows.mjs
+      - name: Update in place, by the button and by itself
+        env:
+          BEEDAZZLE_UPDATE_E2E: '1'
+          BEEDAZZLE_E2E_ZIP: ${{ github.workspace }}\dist\BeeDazzle-windows-x64.zip
+          BEEDAZZLE_E2E_OUT: ${{ env.OUT }}
+        run: node --test --test-reporter=spec test/update-windows.e2e.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: update-windows-results
+          path: dist/update-e2e/
+          retention-days: 14

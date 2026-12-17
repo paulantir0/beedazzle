@@ -2,16 +2,20 @@
 # BeeDazzle installer for Linux (x86-64). Source: https://github.com/paulantir0/beedazzle
 #   curl -fsSL https://beedazzle.app/install-linux.sh | bash
 #   ... | bash -s -- --no-open             install without starting it
+#   ... | bash -s -- --background          start it without its window, as at login (in-app updates)
 #   ... | bash -s -- --destination DIR     install in DIR/BeeDazzle (default ~/.local/opt)
 #   ... | bash -s -- --uninstall           remove the app and its menu entry (your settings stay)
 # It installs for your user only: no sudo, nothing outside your home folder.
 set -euo pipefail
 
 main() {
+  close_inherited_sockets
   local launch=true archive='' manifest='' parent="$HOME/.local/opt" uninstall=false
+  BEEDAZZLE_INSTALL_ARGS=()
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --no-open) launch=false; shift ;;
+      --background) BEEDAZZLE_INSTALL_ARGS=(--background); shift ;;
       --destination) parent="${2:?Provide an installation directory}"; shift 2 ;;
       --archive) archive="${2:?Provide a release archive}"; shift 2 ;;
       --manifest) manifest="${2:?Provide its release manifest}"; shift 2 ;;
@@ -48,7 +52,7 @@ main() {
 
   umask 077
   BEEDAZZLE_INSTALL_TEMP="$(mktemp -d "${TMPDIR:-/tmp}/beedazzle-install.XXXXXX")"
-  BEEDAZZLE_INSTALL_STAGE=''; BEEDAZZLE_INSTALL_BACKUP=''; BEEDAZZLE_INSTALL_DEST="$dest"
+  BEEDAZZLE_INSTALL_STAGE=''; BEEDAZZLE_INSTALL_BACKUP=''; BEEDAZZLE_INSTALL_DEST="$dest"; BEEDAZZLE_INSTALL_STOPPED=false
   trap cleanup EXIT
   if [[ -z "$manifest" ]]; then
     manifest="$BEEDAZZLE_INSTALL_TEMP/linux-release.json"
@@ -104,9 +108,27 @@ main() {
   if [[ -n "$BEEDAZZLE_INSTALL_BACKUP" ]]; then echo "Previous copy kept at $BEEDAZZLE_INSTALL_BACKUP (delete it once this one works)."; fi
   case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) echo "Tip: add ~/.local/bin to your PATH to start it with the beedazzle command." ;; esac
   if [[ "$launch" == true ]]; then
-    if ! { command -v setsid >/dev/null 2>&1 && setsid -f "$dest/BeeDazzle" </dev/null >/dev/null 2>&1; }; then nohup "$dest/BeeDazzle" </dev/null >/dev/null 2>&1 & fi
+    start_app "$dest"
     echo 'BeeDazzle is starting.'
   fi
+}
+
+# Starts the copy in $1 in its own session, so it outlives this script (and the app that ran it).
+start_app() {
+  if ! { command -v setsid >/dev/null 2>&1 && setsid -f "$1/BeeDazzle" ${BEEDAZZLE_INSTALL_ARGS[@]+"${BEEDAZZLE_INSTALL_ARGS[@]}"} </dev/null >/dev/null 2>&1; }; then
+    nohup "$1/BeeDazzle" ${BEEDAZZLE_INSTALL_ARGS[@]+"${BEEDAZZLE_INSTALL_ARGS[@]}"} </dev/null >/dev/null 2>&1 &
+  fi
+}
+
+# Run by the app to update itself, this script inherits whatever the app had open without close-on-exec
+# (a listening socket, say): closed here, so the copy it starts gets none of it and can open its own.
+close_inherited_sockets() {
+  local fd
+  for fd in /proc/$$/fd/*; do
+    fd="${fd##*/}"
+    [[ "$fd" =~ ^[0-9]+$ && "$fd" -gt 2 && "$(readlink -- "/proc/$$/fd/$fd" 2>/dev/null)" == socket:* ]] && eval "exec $fd>&-" 2>/dev/null
+  done
+  return 0
 }
 
 # A folder this installer made: it has VERSION and the companion.
@@ -154,6 +176,7 @@ running_pids() {
 }
 stop_running() {
   [[ -n "$(running_pids "$1")" ]] || return 0
+  BEEDAZZLE_INSTALL_STOPPED=true
   echo 'Asking the running BeeDazzle to quit…'
   "$1/BeeDazzle" --quit </dev/null >/dev/null 2>&1 || true
   local i
@@ -165,6 +188,11 @@ stop_running() {
 cleanup() {
   local result=$?
   if [[ $result -ne 0 && -n "$BEEDAZZLE_INSTALL_BACKUP" && ! -e "$BEEDAZZLE_INSTALL_DEST" ]]; then mv -- "$BEEDAZZLE_INSTALL_BACKUP" "$BEEDAZZLE_INSTALL_DEST"; fi
+  # It was running before this update stopped it: the copy that is back starts again the same way.
+  if [[ $result -ne 0 && "${BEEDAZZLE_INSTALL_STOPPED:-false}" == true ]] && is_ours "$BEEDAZZLE_INSTALL_DEST" && [[ -z "$(running_pids "$BEEDAZZLE_INSTALL_DEST")" ]]; then
+    echo 'The update did not finish; starting the previous copy again.' >&2
+    start_app "$BEEDAZZLE_INSTALL_DEST"
+  fi
   [[ -z "$BEEDAZZLE_INSTALL_STAGE" ]] || rm -rf -- "$BEEDAZZLE_INSTALL_STAGE"
   rm -rf -- "$BEEDAZZLE_INSTALL_TEMP"
   exit "$result"

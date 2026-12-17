@@ -64,6 +64,7 @@ const pictureType = b => b[0] === 0x89 && b[1] === 0x50 ? 'image/png' : b[0] ===
 export { codexModels } from '../models.mjs';
 // Browsers are changed through the Chrome extension (the Websites row), not as apps.
 const BROWSER = /^(google-chrome|chrome|chromium|microsoft-edge|msedge|edge|brave|vivaldi|opera|firefox|librewolf|waterfox|zen|floorp|thorium|arc)(\b|-|$)/;
+export const isBrowser = (id, name = '') => BROWSER.test(String(id).replace(/^app:/, '')) || BROWSER.test(String(name).toLowerCase().replace(/\s+/g, '-'));
 const IDEAS = {
   discord: ['Hide the member list', 'Make messages easier to read', 'A calmer, darker sidebar'],
   notion: ['A wider page', 'Hide the sidebar until I hover', 'Serif headings'],
@@ -108,11 +109,12 @@ export function initialState(adapter) {
 }
 
 export class Shell {
-  constructor({ adapter, desktopDir, bundleDir, dataDir, node = process.execPath, spawn = spawnChild, env = process.env, launcher, onQuit = () => {}, onActivity = () => {}, onWindow = null, api = env.BEEDAZZLE_API || API, fetch = globalThis.fetch, connect }) {
+  constructor({ adapter, desktopDir, bundleDir, dataDir, node = process.execPath, spawn = spawnChild, env = process.env, launcher, onQuit = () => {}, onActivity = () => {}, onWindow = null, onBee = null, onUpdate = null, api = env.BEEDAZZLE_API || API, fetch = globalThis.fetch, connect }) {
     // onActivity({ busy }) when work starts or stops, ({ done }) when a request is answered: the
     // app window shows them on the taskbar and as a notification. onWindow(op): the window's own
-    // minimise, maximise and close buttons (a frameless app window only).
-    Object.assign(this, { adapter, desktopDir, bundleDir, dataDir, node, spawn, env, launcher, onQuit, onActivity, onWindow });
+    // minimise, maximise and close buttons (a frameless app window only). onBee({ op, … }): the side
+    // bee (sidebee.mjs): its box's buttons and the setting. onUpdate({ op, … }): in-app updates (updater.mjs).
+    Object.assign(this, { adapter, desktopDir, bundleDir, dataDir, node, spawn, env, launcher, onQuit, onActivity, onWindow, onBee, onUpdate });
     this.uploadsDir = path.join(dataDir, 'uploads');
     this.mediaDir = path.join(dataDir, 'media');
     this.spendFile = path.join(dataDir, 'spend.json');
@@ -122,7 +124,11 @@ export class Shell {
     this.state = initialState(adapter);
     this.subscribers = new Set(); this.pending = new Map(); this.uploads = new Map(); this.sending = new Set();
     this.child = null; this.stopping = false; this.restarts = []; this.stderr = '';
-    this.listed = []; this.installed = new Map(); this.chats = {}; this.prefs = { models: {}, efforts: {} };
+    this.listed = []; this.installed = new Map(); this.chats = {}; this.prefs = { models: {}, efforts: {}, sideBee: true, autoUpdate: true };
+    // The side bee's state for its box (sidebee.mjs publishes it), and a chat a window should open ("Open in BeeDazzle").
+    this.bee = null; this.show = null; this.appsLoaded = false;
+    // In-app updates (updater.mjs): where this copy stands, for the window's version badge.
+    this.update = null;
     this.catalog = { ...Object.fromEntries(Object.entries(AGENTS).map(([n, a]) => [n, a.models])) };
     // Per app: the saved changes last seen (id -> updatedAt), a request in flight, change cards held until its reply.
     this.mods = new Map(); this.asking = new Map(); this.held = new Map(); this.undoing = new Map(); this.focus = null;
@@ -143,7 +149,15 @@ export class Shell {
   publish() {
     if (this.publishing) return;
     this.publishing = true;
-    queueMicrotask(() => { this.publishing = false; if (this.stopping) return; const line = JSON.stringify(this.view()) + '\n'; for (const write of this.subscribers) { try { write(line); } catch {} } });
+    // A state the windows already have is not sent again (the companion reports every second or two).
+    queueMicrotask(() => {
+      this.publishing = false;
+      if (this.stopping) return;
+      const line = JSON.stringify(this.view()) + '\n';
+      if (line === this.published) return;
+      this.published = line;
+      for (const write of this.subscribers) { try { write(line); } catch {} }
+    });
   }
   subscribe(write) { this.subscribers.add(write); write(this.stopping ? QUIT : JSON.stringify(this.view()) + '\n'); return () => this.subscribers.delete(write); }
   view() {
@@ -160,8 +174,14 @@ export class Shell {
       // Every app's saved changes (no code), for the home page and each app's Changes.
       mods: Object.fromEntries([...this.installed].filter(([, info]) => info.mods.length).map(([id, info]) => [id, info.mods])),
       spend: this.spendView(),
+      sideBee: this.prefs.sideBee !== false, bee: this.bee, show: this.show,
+      update: this.update,
     };
   }
+  setBee(state) { this.bee = state && typeof state === 'object' ? state : null; this.publish(); }
+  setUpdate(state) { this.update = state && typeof state === 'object' ? state : null; this.publish(); }
+  // An agent is working (one of the window's requests, or one from elsewhere): an update waits for it.
+  busy() { return this.state.runs.length > 0 || this.asking.size > 0; }
   // What the agents' work would have cost at API prices: today, and since BeeDazzle started counting.
   spendView() {
     const today = this.spend.days[day()] || { usd: 0, tokens: 0 };
@@ -198,7 +218,7 @@ export class Shell {
     const out = [];
     for (const item of rows.values()) {
       const info = this.installed.get(item.id), name = String(item.name || info?.name || NAMES[item.id] || item.id);
-      const browser = BROWSER.test(item.id.replace(/^app:/, '')) || BROWSER.test(name.toLowerCase().replace(/\s+/g, '-'));
+      const browser = isBrowser(item.id, name);
       // Native apps (Windows, no web engine): changed while they run by the native engine.
       const native = !browser && !item.engine && item.native && !item.native.refused ? item.native : null;
       // A web-frontend app that is a game, a game launcher or has anti-cheat: listed with why.
@@ -340,7 +360,7 @@ export class Shell {
     const num = v => Number.isFinite(v) && v >= 0 ? v : 0;
     if (spend.days && typeof spend.days === 'object') this.spend = { days: Object.fromEntries(Object.entries(spend.days).filter(([k, v]) => /^\d{4}-\d\d-\d\d$/.test(k) && v && typeof v === 'object').map(([k, v]) => [k, { usd: num(v.usd), tokens: num(v.tokens) }])), total: { usd: num(spend.total?.usd), tokens: num(spend.total?.tokens) } };
     const prefs = await this.readJson(this.prefsFile, {});
-    this.prefs = { models: prefs.models && typeof prefs.models === 'object' ? prefs.models : {}, efforts: prefs.efforts && typeof prefs.efforts === 'object' ? prefs.efforts : {} };
+    this.prefs = { models: prefs.models && typeof prefs.models === 'object' ? prefs.models : {}, efforts: prefs.efforts && typeof prefs.efforts === 'object' ? prefs.efforts : {}, sideBee: prefs.sideBee !== false, autoUpdate: prefs.autoUpdate !== false };
     await this.loadModels();
     await this.account.load();
     const source = await fs.readFile(path.join(this.desktopDir, 'companion.mjs'), 'utf8').catch(() => '');
@@ -350,9 +370,11 @@ export class Shell {
     await this.startCompanion();
   }
   async loadApps(refresh = false) {
-    if (!this.adapter.listApps) return;
-    try { this.listed = (await this.adapter.listApps({ refresh })).filter(a => a && typeof a.id === 'string'); this.publish(); }
-    catch (e) { this.change({ error: `BeeDazzle couldn’t list your apps: ${e.message}` }); }
+    if (!this.adapter.listApps) { this.appsLoaded = true; return; }
+    try { this.listed = (await this.adapter.listApps({ refresh })).filter(a => a && typeof a.id === 'string'); this.appsLoaded = true; this.publish(); }
+    catch (e) { this.appsLoaded = true; this.change({ error: `BeeDazzle couldn’t list your apps: ${e.message}` }); }
+    // The side bee looks again at the app in front with the new list.
+    try { await this.onBee?.({ op: 'apps' }); } catch {}
   }
   async startCompanion() {
     const extra = await this.adapter.agentPath();
@@ -599,6 +621,40 @@ export class Shell {
       case 'window': {
         if (!['minimize', 'maximize', 'close'].includes(body.op)) throw fail('Unknown window action.');
         if (this.onWindow) this.onWindow(body.op); return;
+      }
+      // "Show the side bee in my apps", kept with the window's other choices.
+      case 'side-bee': {
+        this.prefs = { ...this.prefs, sideBee: body.on === true };
+        await this.writeJson(this.prefsFile, this.prefs).catch(() => {});
+        this.publish();
+        await this.onBee?.({ op: 'setting', on: body.on === true }); return;
+      }
+      // The side bee's box: its tab (toggle), its X and Escape (close), an app chosen in it (pick), its
+      // "Another app" where the bee can't see which app is in front (choose).
+      case 'bee': {
+        if (!this.onBee) throw fail('The side bee isn’t available here.');
+        if (!['toggle', 'close', 'pick', 'choose'].includes(body.op)) throw fail('Unknown side bee action.');
+        await this.onBee({ op: body.op, ...(body.op === 'pick' ? { app: app() } : {}) }); return;
+      }
+      // In-app updates: check now, update now (or once the agent working is done), stop waiting for it,
+      // "Update BeeDazzle by itself" (kept with the window's other choices), and "Updated to …" seen.
+      case 'update-check': case 'update-install': case 'update-cancel': case 'update-seen': {
+        if (!this.onUpdate) throw fail('Updates aren’t available here.');
+        await this.onUpdate({ op: body.type.slice(7) }); return;
+      }
+      case 'update-auto': {
+        this.prefs = { ...this.prefs, autoUpdate: body.on === true };
+        await this.writeJson(this.prefsFile, this.prefs).catch(() => {});
+        await this.onUpdate?.({ op: 'auto', on: body.on === true }); this.publish(); return;
+      }
+      // "Open in BeeDazzle" in the box: the main window opens that app's chat.
+      case 'show-chat': {
+        const a = appOrWeb(), chat = body.chat == null ? null : this.chatIn(a, body.chat);
+        if (body.chat != null && !chat) throw fail('This chat was deleted.');
+        this.show = { app: a, ...(chat ? { chat: chat.id } : {}), nonce: randomUUID(), at: Date.now() };
+        if (chat) this.focusChat.set(a, chat.id);
+        this.publish();
+        await this.openWindow?.(); return;
       }
       // Chats: start one (an empty one is reused), open one, or delete one.
       case 'new-chat': { const a = chatApp(), chat = this.newChat(a); this.look(a, chat.id, body.page); this.publish(); return { chat: chat.id }; }

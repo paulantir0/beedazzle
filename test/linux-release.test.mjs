@@ -48,6 +48,7 @@ async function fixture({ bin = ELECTRON_BIN } = {}) {
     await put(`scripts/${name}`, await fs.readFile(path.join(root, 'scripts', name)));
   }
   await put('desktop/companion.mjs', `json(res, 200, { name: 'BeeDazzle', version: '${VERSION}' });\n`);
+  await put('web/public/install-linux.sh', await fs.readFile(path.join(root, 'web/public/install-linux.sh')), 0o755);
   await put('desktop/paths.mjs', 'export {};\n');
   await put('desktop/host/host.mjs', '// shell\n');
   await put('desktop/host/linux.mjs', '// adapter\n');
@@ -207,9 +208,10 @@ test('staging refuses Mac-only files, changed Electron files, leftovers, extra t
     ...appFiles(VERSION).map((e) => ({ ...e, name: `BeeDazzle/${e.name}`, mode: 0o644 })),
     ...[['BeeDazzle', LAUNCHER, 0o755], ['VERSION', `${VERSION}\n`], ['beedazzle.png', Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])], ['THIRD_PARTY_LICENSES.txt', 'x'],
       ['desktop/host/host.mjs', ''], ['desktop/host/linux.mjs', ''], ['desktop/companion.mjs', ''], ['desktop/paths.mjs', ''], ['extension/manifest.json', '{}'],
+      ['installer/install-linux.sh', '#!/bin/bash\n# the installer\n', 0o755],
     ].map(([n, d, mode = 0o644]) => ({ name: `BeeDazzle/${n}`, data: Buffer.from(d), mode })),
   ];
-  const check = (files) => checkLinuxArchive(writeTarGz(files), { version: VERSION, pins, official });
+  const check = (files) => checkLinuxArchive(writeTarGz(files), { version: VERSION, pins, official, installer: Buffer.from('#!/bin/bash\n# the installer\n') });
   const swap = (name, change) => base.map((e) => (e.name === `BeeDazzle/${name}` ? { ...e, ...change } : e));
   const add = (name, mode = 0o644) => [...base, { name, data: Buffer.from('x'), mode }];
   assert.ok(check(base).files >= 20);
@@ -225,6 +227,10 @@ test('staging refuses Mac-only files, changed Electron files, leftovers, extra t
   assert.throws(() => check(swap('BeeDazzle', { data: Buffer.from(`#!/bin/sh\nhere=/tmp\n${LAUNCH_LINE}\n`) })), /not the one this build writes/);
   assert.throws(() => check(swap('resources/app/main.mjs', { data: Buffer.from("import './other.mjs';\n") })), /not the entry this build writes/);
   assert.throws(() => check(base.filter((e) => e.name !== 'BeeDazzle/desktop/host/linux.mjs')), /missing/);
+  // The installer the app updates itself with: present, executable, and the website's own.
+  assert.throws(() => check(base.filter((e) => e.name !== 'BeeDazzle/installer/install-linux.sh')), /missing BeeDazzle\/installer\/install-linux\.sh/);
+  assert.throws(() => check(swap('installer/install-linux.sh', { data: Buffer.from('#!/bin/bash\nrm -rf ~\n') })), /not the website's installer/);
+  assert.throws(() => check(swap('installer/install-linux.sh', { mode: 0o644 })), /not executable/);
   assert.throws(() => check(base.filter((e) => e.name !== 'BeeDazzle/locales/en-US.pak')), /missing BeeDazzle\/locales\/en-US\.pak/);
   for (const leftover of ['BeeDazzle/node', 'BeeDazzle/version', 'BeeDazzle/LICENSE', 'BeeDazzle/resources/default_app.asar', 'BeeDazzle/locales/de.pak']) {
     assert.throws(() => check(add(leftover)), /files this build does not make/, leftover);

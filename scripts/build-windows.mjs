@@ -606,6 +606,9 @@ export async function fridaBundleFiles(root, pins = fridaPins()) {
 // 3.1 and the LGPL 2.0 it refers to, as published in Frida's source tree.
 export const FRIDA_LICENSE = 'desktop/windows-native/engine/LICENSE-frida.txt';
 
+// The installer the bundle carries for in-app updates: the website's, byte for byte.
+export const INSTALLER = { name: 'installer/install-windows.ps1', source: 'web/public/install-windows.ps1' };
+
 export async function bundleFiles(root, zipBytes, pins, frida = fridaPins()) {
   const version = companionVersion(root);
   if (!fs.existsSync(path.join(root, 'desktop/host/host.mjs'))) throw new Error('desktop/host/host.mjs is missing; the Windows bundle has no entry point without it.');
@@ -630,6 +633,7 @@ export async function bundleFiles(root, zipBytes, pins, frida = fridaPins()) {
     { name: `${BUNDLE}/THIRD_PARTY_LICENSES.txt`, data: crlf(licenses) },
     { name: `${BUNDLE}/VERSION`, data: Buffer.from(version + '\r\n') },
     { name: `${BUNDLE}/beedazzle.ico`, data: ico },
+    { name: `${BUNDLE}/${INSTALLER.name}`, data: fs.readFileSync(path.join(root, INSTALLER.source)) },
     ...await fridaBundleFiles(root, frida),
     ...repo('desktop', skipDesktop(root)),
     ...(await kitHelperFiles(root)).map((f) => ({ ...f, name: `${BUNDLE}/${f.name}` })),

@@ -70,6 +70,7 @@ async function fixture() {
   }
   await fs.symlink(path.join(root, 'node_modules'), path.join(dir, 'node_modules'), 'junction');
   await put('desktop/companion.mjs', `json(res, 200, { name: 'BeeDazzle', version: '${VERSION}' });\n`);
+  await put('web/public/install-windows.ps1', await fs.readFile(path.join(root, 'web/public/install-windows.ps1')));
   await put('desktop/paths.mjs', 'export {};\n');
   await put('desktop/host/host.mjs', '// shell\n');
   await put('desktop/BeeDazzle.swift', 'import SwiftUI\n');
@@ -342,7 +343,12 @@ test('install-windows.ps1 stays within its own paths and runs on Windows PowerSh
   assert.match(code, /\$link\.Arguments = ''\n/);
   assert.match(code, /\$link\.WindowStyle = 1\b/);
   assert.match(code, /\$link\.IconLocation = \$appExe \+ ',0'\n/);
-  assert.match(code, /Start-Process -FilePath \$appExe -WorkingDirectory \$installDir\n/);
+  assert.match(code, /else \{ Start-Process -FilePath \$appExe -WorkingDirectory \$installDir \}\n/);
+  // An in-app update can start it the way the login item does (-Background), and logs to a file.
+  assert.match(code, /Start-Process -FilePath \$appExe -ArgumentList \$startArgs -WorkingDirectory \$installDir/);
+  assert.match(code, /\$startArgs = @\('--background'\)/);
+  assert.match(code, /Start-Transcript -LiteralPath \$LogFile -Append/);
+  for (const v of ['BEEDAZZLE_BACKGROUND', 'BEEDAZZLE_LOG_FILE']) assert.ok(code.includes(`$env:${v}`), v);
   assert.doesNotMatch(code, /BeeDazzle\.cmd/);
 });
 

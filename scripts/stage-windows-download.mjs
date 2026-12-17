@@ -11,19 +11,20 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { ARCHIVE_NAME, BUNDLE, ELECTRON_ZIP_NAME, appFiles, appIco, electronBundleFiles, electronPins, electronZip, fridaBundleFiles, fridaPins, kitHelpers, peCertificate, readZip, sha256 } from './build-windows.mjs';
+import { ARCHIVE_NAME, BUNDLE, ELECTRON_ZIP_NAME, INSTALLER, appFiles, appIco, electronBundleFiles, electronPins, electronZip, fridaBundleFiles, fridaPins, kitHelpers, peCertificate, readZip, sha256 } from './build-windows.mjs';
 import { companionVersion, runDirectly } from './companion-version.mjs';
 
 const unpacksTo = (packed, original) => { try { return zlib.brotliDecompressSync(packed, { maxOutputLength: original.length + 1 }).equals(original); } catch { return false; } };
 
 // official: electronBundleFiles() of the verified official zip; ico: the beedazzle.ico the build makes;
-// frida: fridaBundleFiles() of the verified Frida tarballs; helpers: kitHelpers() (file, sha256).
-export function checkWindowsArchive(bytes, { version, official, ico, frida = [], helpers = [] }) {
+// frida: fridaBundleFiles() of the verified Frida tarballs; helpers: kitHelpers() (file, sha256);
+// installer: the website's install-windows.ps1, which the bundle must carry unchanged (in-app updates).
+export function checkWindowsArchive(bytes, { version, official, ico, frida = [], helpers = [], installer }) {
   const entries = readZip(bytes); // refuses unsafe names, links and names that differ only in case
   if (entries.some((e) => e.name.split('/')[0] !== BUNDLE)) throw new Error(`The archive must hold exactly one folder, ${BUNDLE}\\.`);
   const files = new Map(entries.filter((e) => !e.dir).map((e) => [e.name, e]));
   const required = ['BeeDazzle.exe', 'VERSION', 'beedazzle.ico', 'THIRD_PARTY_LICENSES.txt', 'resources/app/package.json', 'resources/app/main.mjs', 'desktop/host/host.mjs', 'desktop/companion.mjs', 'desktop/paths.mjs', 'extension/manifest.json',
-    'frida/node_modules/frida/build/frida_binding.node.br', 'frida/binding.json', 'frida/node_modules/frida/build/src/frida.js'];
+    'frida/node_modules/frida/build/frida_binding.node.br', 'frida/binding.json', 'frida/node_modules/frida/build/src/frida.js', INSTALLER.name];
   for (const file of required) if (!files.has(`${BUNDLE}/${file}`)) throw new Error(`The archive is missing ${BUNDLE}/${file}.`);
   const macOnly = [...files.keys()].filter((p) => /\.(swift|plist)$/i.test(p) || p.startsWith(`${BUNDLE}/desktop/injection/runtime/`));
   if (macOnly.length) throw new Error(`The archive contains Mac-only files: ${macOnly.slice(0, 5).join(', ')}`);
@@ -52,6 +53,7 @@ export function checkWindowsArchive(bytes, { version, official, ico, frida = [],
     if (!have || sha256(have.read()) !== helper.sha256) throw new Error(`The kit helper ${helper.file} in the archive does not match its pinned SHA-256. Publication stopped.`);
   }
   if (!read('beedazzle.ico').equals(ico)) throw new Error('beedazzle.ico is not the icon this build makes.');
+  if (installer && !read(INSTALLER.name).equals(installer)) throw new Error(`${BUNDLE}/${INSTALLER.name} is not the website's installer (${INSTALLER.source}). Rebuild it.`);
   for (const want of appFiles(version)) if (!read(want.name).equals(want.data)) throw new Error(`${BUNDLE}/${want.name} is not the entry this build writes.`);
   // Nothing else: no node.exe or BeeDazzle.cmd from the older layout, no Electron default app,
   // version file or other locales.
@@ -71,7 +73,7 @@ if (runDirectly(import.meta.filename)) {
     const ico = appIco(root);
     const official = await electronBundleFiles(await electronZip(root, ELECTRON_ZIP_NAME, pins.zip), pins, { version, ico });
     const frida = fridaPins();
-    checkWindowsArchive(bytes, { version, official, ico, frida: await fridaBundleFiles(root, frida), helpers: await kitHelpers(root) });
+    checkWindowsArchive(bytes, { version, official, ico, frida: await fridaBundleFiles(root, frida), helpers: await kitHelpers(root), installer: fs.readFileSync(path.join(root, INSTALLER.source)) });
     const file = `BeeDazzle-windows-${version}-x64.zip`;
     const out = path.join(root, 'web/public/download');
     fs.mkdirSync(out, { recursive: true });

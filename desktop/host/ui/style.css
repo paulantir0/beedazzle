@@ -677,3 +677,60 @@ button.said-text:hover { background: var(--hover); }
   .crew { animation: none !important; }
   .shimmer { animation: none !important; color: var(--ink-2); background: none; }
 }
+
+/* ---------- the side bee's box (/box): this page, compact, in a 370x480 window beside the app ---------- */
+html.box-mode, .box-mode body { background: transparent; }
+.box-mode .titlebar, .box-mode .side, .box-mode .head, .box-mode #window-controls, .box-mode #pairing { display: none !important; }
+.box-mode .frame { display: flex; height: 100vh; }
+.box-mode .pane { flex: 1; margin: 0; border-radius: var(--window); box-shadow: none; outline: 1px solid var(--line-strong); outline-offset: -1px; }
+/* No compositor: the window is a plain rectangle, and so is the box. */
+.box-mode.solid .pane { border-radius: 0; }
+.box-head { display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 8px 0 14px; flex: none; }
+.box-head .app-icon.mark { background: none; }
+.box-head .app-icon.mark img { width: 26px; height: 26px; }
+.box-who { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.box-who strong, .box-who small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.box-who strong { font-size: 13.5px; font-weight: 600; line-height: 1.3; }
+.box-who small { font-size: 11.5px; line-height: 1.3; color: var(--ink-3); }
+.box-title { flex: none; padding: 0 16px 8px; font-size: 21px; line-height: 1.2; letter-spacing: -.02em; }
+.box-mode .banner { margin: 0 10px 8px; }
+.box-mode .thread { padding: 4px 14px 10px; scrollbar-gutter: auto; }
+.box-mode .msg.you { padding-left: 28px; }
+.box-mode .trace, .box-mode .working .trace { margin-left: 0; }
+.box-mode .working .top { margin: 0 -4px; padding: 6px 4px; }
+.box-mode .welcome { justify-items: start; text-align: left; gap: 10px; padding: 0 2px; }
+.box-mode .welcome h2 { font-size: 16px; line-height: 1.3; }
+.box-mode .welcome p { font-size: 13px; color: var(--ink-2); }
+.box-mode .welcome .actions { justify-content: flex-start; margin-top: 2px; gap: 6px; }
+.box-picker { flex: 1; min-height: 0; overflow-y: auto; padding: 0 8px 12px; }
+.box-picker .group-hint { padding: 4px 8px; }
+.box-foot { display: flex; align-items: center; gap: 2px; padding: 0 10px 6px 8px; flex: none; }
+.box-foot .spacer { flex: 1; }
+.box-mode .composer { padding: 0 10px 10px; }
+.box-mode .composer-box { border-radius: 14px; box-shadow: none; }
+.box-mode .composer textarea { min-height: 40px; max-height: 120px; }
+.box-mode .effort-label { display: none; }
+.box-mode .model-menu { width: 280px; max-height: 300px; }
+
+/* ---------- updates: by the version (desktop/host/updater.mjs) ---------- */
+.update-check {
+  flex: none; height: 22px; padding: 0 8px; margin-right: 2px; border-radius: 999px; font: 500 11.5px/22px Inter, sans-serif; letter-spacing: 0; color: var(--ink-3);
+  transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out);
+}
+.update-check:hover { background: var(--hover); color: var(--ink-2); }
+.update-pill {
+  position: relative; display: flex; align-items: center; justify-content: center; flex: none; height: 30px; margin: -4px 0 0; overflow: hidden;
+  border-radius: 999px; font-size: 12.5px; font-weight: 500; color: var(--ink); background: var(--field);
+  transition: background-color 150ms var(--ease-out), transform 150ms var(--ease-out);
+}
+.update-pill:active:not(:disabled) { transform: scale(.98); }
+.update-pill[data-kind=go] { background: var(--honey); color: var(--honey-ink); box-shadow: inset 0 1px 0 rgb(255 255 255 / .35), 0 0 0 1px var(--honey-ring); }
+.update-pill[data-kind=go]:hover { background: var(--honey-hover); }
+.update-pill[data-kind=wait] { background: var(--honey-tint); box-shadow: 0 0 0 1px var(--honey-ring); }
+.update-pill[data-kind=busy] { background: var(--field); cursor: default; }
+.update-pill[data-kind=bad] { background: var(--red-tint); color: var(--red); }
+.update-pill[data-kind=done] { background: none; color: var(--ink-2); box-shadow: 0 0 0 1px var(--line-strong); }
+.update-fill { position: absolute; left: 0; bottom: 0; height: 3px; width: 0; background: var(--honey); transition: width 300ms var(--ease-out); }
+.update-pill:not([data-kind=busy]) .update-fill { display: none; }
+.update-text { position: relative; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 12px; }
+.update-why { margin: -2px 4px 0; font-size: 11.5px; line-height: 1.4; color: var(--ink-3); overflow-wrap: anywhere; }

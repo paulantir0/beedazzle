@@ -44,8 +44,13 @@ export function createUiServer({ shell, uiDir, assets = {}, master = random(), n
     const code = random(); codes.set(code, now() + CODE_TTL);
     return code;
   };
+  // /box: the same page in its compact view, the side bee's box (sidebee.mjs). /bee.html: the bee's tab,
+  // a static page with no script of its own (bee-preload.cjs passes its click on).
   const files = {
     '/': [path.join(uiDir, 'index.html'), 'text/html; charset=utf-8'],
+    '/box': [path.join(uiDir, 'index.html'), 'text/html; charset=utf-8'],
+    '/bee.html': [path.join(uiDir, 'bee.html'), 'text/html; charset=utf-8'],
+    '/bee.css': [path.join(uiDir, 'bee.css'), 'text/css; charset=utf-8'],
     '/app.js': [path.join(uiDir, 'app.js'), 'text/javascript; charset=utf-8'],
     '/style.css': [path.join(uiDir, 'style.css'), 'text/css; charset=utf-8'],
     '/icon.png': [assets.icon, 'image/png'],
@@ -72,11 +77,15 @@ export function createUiServer({ shell, uiDir, assets = {}, master = random(), n
       const origin = req.headers.origin;
       if (!url.pathname.startsWith('/api/')) {
         if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { error: 'GET only.' });
-        if (entry && url.pathname === entry) { res.writeHead(302, headers('text/plain', { location: `/${url.search}#${mint()}` })); return res.end(); }
+        if (entry && url.pathname === entry) {
+          // ?box: the side bee's box instead of the window.
+          const query = new URLSearchParams(url.search), box = query.has('box'); query.delete('box');
+          res.writeHead(302, headers('text/plain', { location: `${box ? '/box' : '/'}${query.size ? `?${query}` : ''}#${mint()}` })); return res.end();
+        }
         const file = files[url.pathname];
         if (!file?.[0]) return json(res, 404, { error: 'Not found.' });
         const data = await fs.readFile(file[0]);
-        res.writeHead(200, headers(file[1], url.pathname === '/' ? { 'content-security-policy': CSP, 'x-frame-options': 'DENY' } : {}));
+        res.writeHead(200, headers(file[1], file[1].startsWith('text/html') ? { 'content-security-policy': CSP, 'x-frame-options': 'DENY' } : {}));
         return res.end(req.method === 'HEAD' ? undefined : data);
       }
       if (peerCheck && !await peerAllowed(req.socket)) return json(res, 403, { error: 'BeeDazzle could not confirm that this connection comes from the account it runs for.' });
@@ -161,8 +170,8 @@ export function createUiServer({ shell, uiDir, assets = {}, master = random(), n
     master,
     get port() { return port; },
     listen(at = 0) { return new Promise((resolve, reject) => { server.once('error', reject); server.listen(at, '127.0.0.1', () => { port = server.address().port; resolve(port); }); }); },
-    // A fresh one-time link for a window.
-    link() { return `http://127.0.0.1:${port}/#${mint()}`; },
+    // A fresh one-time link for a window: the main window's page, or another view of it (/box).
+    link(view = '/') { return `http://127.0.0.1:${port}${view === '/box' ? '/box' : '/'}#${mint()}`; },
     close() { for (const p of pages.values()) clearTimeout(p.timer); pages.clear(); return new Promise(resolve => { server.closeAllConnections?.(); server.close(() => resolve()); }); },
   };
 }

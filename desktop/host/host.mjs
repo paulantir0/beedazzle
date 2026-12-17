@@ -12,7 +12,7 @@
 //   --no-window                              like --background, and print the window link (tests)
 //   node desktop/host/host.mjs [same flags]  the same, without Electron
 import fs from 'node:fs/promises';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -77,6 +77,17 @@ if (electron) {
   // Windows groups taskbar buttons, pins and notifications by this id; the Start menu shortcut
   // gets the same one below, so a pinned BeeDazzle and its running window share one button.
   if (process.platform === 'win32') app.setAppUserModelId(AUMID);
+  // On Wayland no app may place its own windows or keep them on top, so with the side bee on (the
+  // default, window.json) BeeDazzle runs through XWayland, where it can: the bee then follows apps that
+  // run through XWayland too, and waits at the right edge of the screen otherwise (linux.mjs).
+  // Tests only: DevTools for BeeDazzle's own pages on 127.0.0.1, also in the copy an update starts
+  // (0: a free port, written to DevToolsActivePort in the window's profile folder).
+  if (/^(0|\d{4,5})$/.test(process.env.BEEDAZZLE_DEVTOOLS_PORT || '')) app.commandLine.appendSwitch('remote-debugging-port', process.env.BEEDAZZLE_DEVTOOLS_PORT);
+  if (process.platform === 'linux' && (process.env.WAYLAND_DISPLAY || process.env.XDG_SESSION_TYPE === 'wayland') && process.env.DISPLAY) {
+    let on = true;
+    try { on = JSON.parse(readFileSync(path.join(dataDir, 'window.json'), 'utf8')).sideBee !== false; } catch {}
+    if (on) app.commandLine.appendSwitch('ozone-platform', 'x11');
+  }
 }
 
 // Electron points CHROME_DESKTOP at BeeDazzle's menu entry; the apps BeeDazzle starts (Chrome among
@@ -142,10 +153,12 @@ const png = await exists(path.join(bundleDir, 'beedazzle.png')) ? path.join(bund
 const ico = path.join(bundleDir, 'beedazzle.ico');
 const windowIcon = process.platform === 'win32' && await exists(ico) ? ico : png;
 
-let ui, appWindow;
+let ui, appWindow, sideBee, beeWindows, updater;
 // The companion runs on the same binary: Electron's is Node with ELECTRON_RUN_AS_NODE=1.
 const companionEnv = electron ? { ...childEnv, ELECTRON_RUN_AS_NODE: '1' } : childEnv;
-const shell = new Shell({ adapter, desktopDir, bundleDir, dataDir, launcher, env: companionEnv, onActivity: event => appWindow?.activity(event), onWindow: op => appWindow?.control?.(op), onQuit: async () => {
+const shell = new Shell({ adapter, desktopDir, bundleDir, dataDir, launcher, env: companionEnv, onActivity: event => { appWindow?.activity(event); if (event.busy === false) updater?.tick(); }, onWindow: op => appWindow?.control?.(op), onQuit: async () => {
+  updater?.stop();
+  await sideBee?.stop(); beeWindows?.close();
   appWindow?.close();
   await ui?.close();
   await fs.rm(uiFile, { force: true }); await fs.rm(lockFile, { force: true });
@@ -157,6 +170,47 @@ ui = createUiServer({ shell, uiDir: path.join(here, 'ui'), assets: { icon: png, 
 await ui.listen();
 await fs.writeFile(uiFile + '.tmp', JSON.stringify({ port: ui.port, master: ui.master, pid: process.pid }), { mode: 0o600 });
 await fs.rename(uiFile + '.tmp', uiFile);
+
+// The side bee (sidebee.mjs): only in the app (it draws Electron windows), and only where the adapter can
+// say which window is in front. Without that the window has no switch for it and nothing else changes.
+async function startSideBee() {
+  if (typeof adapter.watchForeground !== 'function' && typeof adapter.foreground !== 'function') return;
+  const { SideBee } = await import('./sidebee.mjs');
+  const { createSideBeeWindows } = await import('./sidebee-electron.mjs');
+  const { screen, nativeTheme } = electron;
+  // See-through windows need a compositor; X11 desktops without one get plain rectangles.
+  const transparent = process.platform !== 'linux' || await import('./linux-x11.mjs').then(m => m.compositing({ env: childEnv })).catch(() => false);
+  beeWindows = createSideBeeWindows(electron, { origin: () => `http://127.0.0.1:${ui.port}`, boxLink: () => ui.link('/box'), guard: appWindow.guard, transparent,
+    onToggle: () => sideBee?.toggle(), mainFocused: () => appWindow.isFocused(), tray: state => appWindow.setBee(state), dark: () => nativeTheme.shouldUseDarkColors, onInput: () => updater?.noteInput() });
+  // Adapters report physical pixels; Electron places windows in DIPs. Windows converts per monitor; on
+  // X11 one scale applies to every screen.
+  const toDip = process.platform === 'win32' ? r => screen.screenToDipRect(null, r)
+    : r => { const k = screen.getPrimaryDisplay().scaleFactor || 1; return { x: r.x / k, y: r.y / k, width: r.width / k, height: r.height / k }; };
+  sideBee = new SideBee({ adapter, shell, view: beeWindows, toDip, on: shell.prefs.sideBee !== false, own: pid => pid === process.pid,
+    displays: () => screen.getAllDisplays().map(d => ({ bounds: d.bounds, workArea: d.workArea, primary: d.id === screen.getPrimaryDisplay().id })),
+    log: line => process.stderr.write(`BeeDazzle ${line}\n`) });
+  shell.onBee = body => sideBee.handle(body);
+  for (const event of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(event, () => sideBee.decide());
+  if (sideBee.on) beeWindows.prepare();
+  await sideBee.start();
+}
+
+// In-app updates (updater.mjs): the version badge's state, the window's update commands, and updates
+// that install by themselves when BeeDazzle is idle. Only an installed copy can replace itself; a
+// source checkout still checks, and says why it can't update.
+async function startUpdater() {
+  if (!shell.state.version) return;
+  const { Updater } = await import('./updater.mjs');
+  updater = new Updater({ system: process.platform === 'win32' ? 'windows' : 'linux', version: shell.state.version, bundleDir, dataDir, packaged: !!electron && !process.defaultApp,
+    auto: shell.prefs.autoUpdate !== false, env: childEnv,
+    host: { busy: () => shell.busy(), windowOpen: () => !!appWindow?.isOpen?.(), windowFocused: () => !!appWindow?.isFocused?.(), boxOpen: () => !!sideBee?.open },
+    onChange: state => { shell.setUpdate(state); appWindow?.setUpdate?.(state); }, log: line => process.stderr.write(`BeeDazzle ${line}\n`) });
+  // Updating from the window or the tray: the new copy starts as this one runs (with its window, or without).
+  shell.onUpdate = ({ op, on }) => op === 'check' ? updater.check() : op === 'install' ? updater.install({ background: !appWindow?.isOpen?.() })
+    : op === 'cancel' ? updater.cancel() : op === 'seen' ? updater.seen() : op === 'auto' ? updater.setAuto(on) : undefined;
+  shell.setUpdate(updater.view());
+  await updater.start();
+}
 
 // The installer's Start menu shortcut starts this exe; give it the app's id (see AUMID) if it lacks it.
 function tagShortcut(shellApi) {
@@ -178,7 +232,10 @@ if (electron) {
   // its callback; awaiting it up here would never return.
   electron.app.whenReady().then(async () => {
     const { createAppWindow } = await import('./window.mjs');
-    appWindow = createAppWindow(electron, { link: () => ui.link(), icon: windowIcon, dataDir, quit: () => shell.quit(), tray: !flag('--no-window') });
+    appWindow = createAppWindow(electron, { link: () => ui.link(), origin: () => `http://127.0.0.1:${ui.port}`, icon: windowIcon, dataDir, quit: () => shell.quit(), tray: !flag('--no-window'),
+      bee: { change: () => sideBee?.openCurrent(), undo: () => sideBee?.undoCurrent().catch(e => shell.change({ error: e.message })) }, onFocus: () => sideBee?.decide(),
+      update: { install: () => updater?.install({ background: !appWindow.isOpen() }).catch(e => shell.change({ error: e.message })) },
+      onOpen: () => updater?.windowOpened(), onInput: () => updater?.noteInput() });
     shell.openWindow = async () => appWindow.open();
     fromSecond = argv => {
       if (argv.includes('--quit')) shell.quit();
@@ -187,8 +244,11 @@ if (electron) {
     for (const argv of early.splice(0)) fromSecond(argv);
     if (process.platform === 'win32' && !process.defaultApp) tagShortcut(electron.shell);
     await run();
+    await startUpdater().catch(e => process.stderr.write(`BeeDazzle update: ${e.message}\n`));
+    await startSideBee().catch(e => process.stderr.write(`BeeDazzle side bee: ${e.message}\n`));
   }).catch(e => die(`BeeDazzle couldn’t start: ${e.message}`));
 } else {
   shell.openWindow = () => adapter.openWindow(ui.link());
   await run();
+  await startUpdater().catch(e => process.stderr.write(`BeeDazzle update: ${e.message}\n`));
 }
