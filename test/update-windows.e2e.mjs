@@ -138,8 +138,14 @@ test('Windows: “Update to …” installs the next version in place, and the o
     let id = 0;
     const call = (method, params) => new Promise((resolve, reject) => {
       const k = ++id;
-      const on = e => { const m = JSON.parse(e.data); if (m.id !== k) return; socket.removeEventListener('message', on); m.error ? reject(new Error(m.error.message)) : resolve(m.result); };
+      // The window goes away while it restarts: a call then ends instead of waiting for an answer forever.
+      const done = () => { clearTimeout(timer); socket.removeEventListener('message', on); socket.removeEventListener('close', closed); };
+      const on = e => { const m = JSON.parse(e.data); if (m.id !== k) return; done(); m.error ? reject(new Error(m.error.message)) : resolve(m.result); };
+      const closed = () => { done(); reject(new Error('the window closed')); };
+      const timer = setTimeout(() => { done(); reject(new Error(`${method} got no answer`)); }, 10000);
       socket.addEventListener('message', on);
+      socket.addEventListener('close', closed);
+      if (socket.readyState !== WebSocket.OPEN) return closed();
       socket.send(JSON.stringify({ id: k, method, params }));
     });
     const evaluate = async expression => { const r = await call('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.text); return r.result?.value; };
