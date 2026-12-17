@@ -80,7 +80,7 @@ export class MockShell {
       pairing: pairing ? { id: 'p1', code: '4F2K-9Q' } : null,
       browserConnected: !empty,
       connections: empty ? [] : [{ id: 'k1', name: 'Claude Code in my terminal' }], connectionExport: null, externalActivity: '',
-      autostart: true, version: '0.16.5',
+      autostart: true, version: '0.17.0',
       account: { signedIn: !empty, linking: null, message: '' }, focus: null,
     };
     this.dictations = new Map();

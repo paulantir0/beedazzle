@@ -52,7 +52,8 @@ allow in the app). For JavaScript changes, also turn on **Allow User Scripts**; 
 | The installed Discord app | ✓ | ✓ (deb, tar and snap; Flatpak not yet tested) | ✓ |
 | The installed Notion app | ✓ | Notion has no Linux app | ✓ |
 | Other apps built on Electron, Chromium or CEF (Slack, VS Code, Obsidian, Spotify…) | ✓ | ✓ | ✓ |
-| Native apps: Accessibility mappings, the side toggle, Java runtime injection | ✓ | – | – (being built) |
+| Native apps: Accessibility mappings, the side toggle, Java runtime injection | ✓ | – | – |
+| Native apps changed while they run, no restart (Win32, WinForms and WPF, .NET Framework, Qt, WinUI and Store apps such as Calculator, Notepad and Paint) | – | – | ✓ |
 | Connect any MCP agent to the app (stdio or HTTP) | ✓ | ✓ | ✓ |
 | The app's window | menu bar app (SwiftUI) | its own window (Electron) | its own window (Electron) |
 | Open at login | ✓ | ✓ | ✓ |

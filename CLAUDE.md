@@ -62,7 +62,12 @@ docs/API.md is the contract between the parts; docs/SECURITY.md is the security 
   native messaging host that lets the paired extension start the app); `*.swift` is the Mac shell. On Linux and
   Windows the shell is `desktop/host/host.mjs` (Node: starts the companion, answers its host requests through
   `linux.mjs`/`windows.mjs`, and serves its window as a local page in `host/ui/`, opened as a Chrome/Edge app window).
-  host/PLATFORMS.md is the adapter contract. Data folder: desktop/paths.mjs. Never force-quit an app: SIGTERM or
+  host/PLATFORMS.md is the adapter contract. Native Windows apps (not Electron) are changed while they run by
+  `desktop/windows-native/`: engine/ (the pinned Frida 17 that build-windows.mjs bundles, attached from a helper process;
+  pe.mjs/policy.mjs read an app and refuse system, security, elevated, anti-cheat and game apps, with desktop/games.mjs)
+  and kits/ (win32, qt, xaml, dotnet, uia: how each UI framework is restyled). Each folder's README is its contract.
+  .github/workflows/windows-native.yml drives real BeeDazzle.exe against fixture apps on windows-latest;
+  ops/windows-test-vm/ runs the same on a throwaway Windows VM. Data folder: desktop/paths.mjs. Never force-quit an app: SIGTERM or
   `taskkill` without /F only. Builds: `npm run build:macos|build:linux|build:windows`, then `scripts/stage-<os>-download.mjs`;
   Linux and Windows bundle the pinned official Electron 45.6.1 (zip and binary SHA-256s in the build scripts, cached in
   dist/cache) with resources/app/main.mjs importing host.mjs: Linux's `beedazzle` is Electron's binary, unchanged, behind the
