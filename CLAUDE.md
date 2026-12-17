@@ -62,7 +62,11 @@ docs/API.md is the contract between the parts; docs/SECURITY.md is the security 
   native messaging host that lets the paired extension start the app); `*.swift` is the Mac shell. On Linux and
   Windows the shell is `desktop/host/host.mjs` (Node: starts the companion, answers its host requests through
   `linux.mjs`/`windows.mjs`, and serves its window as a local page in `host/ui/`, opened as a Chrome/Edge app window).
-  host/PLATFORMS.md is the adapter contract. Native Windows apps (not Electron) are changed while they run by
+  host/PLATFORMS.md is the adapter contract. Linux and Windows also have the side bee (host/sidebee.mjs places it from
+  the adapter's `watchForeground`, sidebee-electron.mjs draws the tab and the box, which is the window's page at `/box`)
+  and update themselves (host/updater.mjs checks /download/<os>-release.json, downloads and checks the SHA-256, then
+  runs the installer the bundle carries in installer/, which quits the app, keeps one backup and restarts it).
+  test/update-linux.e2e.mjs and .github/workflows/update-windows.yml update a real installed copy twice. Native Windows apps (not Electron) are changed while they run by
   `desktop/windows-native/`: engine/ (the pinned Frida 17 that build-windows.mjs bundles, attached from a helper process;
   pe.mjs/policy.mjs read an app and refuse system, security, elevated, anti-cheat and game apps, with desktop/games.mjs)
   and kits/ (win32, qt, xaml, dotnet, uia: how each UI framework is restyled). Each folder's README is its contract.
