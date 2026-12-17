@@ -201,10 +201,12 @@ export class Shell {
       const browser = BROWSER.test(item.id.replace(/^app:/, '')) || BROWSER.test(name.toLowerCase().replace(/\s+/g, '-'));
       // Native apps (Windows, no web engine): changed while they run by the native engine.
       const native = !browser && !item.engine && item.native && !item.native.refused ? item.native : null;
-      const changeable = !browser && (APPS.includes(item.id) || item.engine === 'electron' || item.engine === 'chromium' || !!native || !!info?.native);
+      // A web-frontend app that is a game, a game launcher or has anti-cheat: listed with why.
+      const refused = typeof item.refused === 'string' ? item.refused : null;
+      const changeable = !browser && !refused && (APPS.includes(item.id) || item.engine === 'electron' || item.engine === 'chromium' || !!native || !!info?.native);
       const row = { id: item.id, name, icon: typeof item.icon === 'string' && item.icon.startsWith('data:image/') ? item.icon : null, group: changeable ? 'ready' : 'other', state: 'unsupported', changes: Number(info?.changes) || 0, note: '' };
       if (browser) row.note = 'Use Websites in Chrome';
-      else if (!changeable && typeof item.native?.refused === 'string') row.note = item.native.refused;
+      else if (!changeable && (refused || typeof item.native?.refused === 'string')) row.note = refused || item.native.refused;
       if (changeable) Object.assign(row, native || info?.native ? { native: true, ...this.nativeState(native, info) } : this.appState(item, info));
       out.push(row);
     }
