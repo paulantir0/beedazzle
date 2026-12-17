@@ -23,7 +23,7 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { FIXTURES, REFUSALS, AppWindow, appIdFor, compileProbe, compileRegistryGuard, exec, exists, freePort, makeProbe, makeShortcuts, sleep, startBeeDazzle, until } from './windows-native-e2e/lib.mjs';
+import { FIXTURES, REFUSALS, AppWindow, appIdFor, compileProbe, compileRegistryGuard, exec, exists, freePort, makeProbe, makeShortcuts, ps, sleep, startBeeDazzle, until } from './windows-native-e2e/lib.mjs';
 
 const env = process.env;
 const live = process.platform === 'win32' && env.BEEDAZZLE_SIDE_BEE_E2E === '1';
@@ -151,6 +151,7 @@ test.after(async () => {
     await fs.writeFile(path.join(OUT, 'beedazzle-stderr.log'), bee.stderr()).catch(() => {});
   }
   for (const f of fixtures) if (f.pid) await probe('close', f.pid, 15000).catch(() => {});
+  if (CALCULATOR.pid) await probe('close-frame', CALCULATOR.pid, 20000).catch(() => {});
   if (startMenu) await fs.rm(startMenu, { recursive: true, force: true }).catch(() => {});
   if (work) await fs.rm(work, { recursive: true, force: true }).catch(() => {});
   await fs.writeFile(path.join(OUT, 'events.jsonl'), events.map(e => JSON.stringify(e)).join('\n') + '\n').catch(() => {});
@@ -204,8 +205,38 @@ for (const kind of KINDS) {
       await shot(`${kind}-resized`);
       return `followed after ${e.after} ms`;
     });
+    // A frameless window over its whole monitor is full screen (a video, a game, F11); one with a title bar never is.
+    if (kind === 'electron') await step('electron: full screen', async () => {
+      const { monitor: m } = await driver('frame', hwnd);
+      await driver('place', hwnd, m.x, m.y, m.width, m.height);
+      await seen(e => e.target?.window === hwnd && e.target.fullscreen === true, `${f.title} over its whole monitor was not full screen`);
+      await shot('electron-fullscreen');
+      const frame = await driver('place', hwnd, 200, 140, f.window.width, f.window.height);
+      await seen(e => at(f, frame)(e) && e.target.fullscreen === false, `${f.title} back from full screen was not followed`);
+    });
   });
 }
+
+// A UWP app: its window is ApplicationFrameHost's frame, its app the CoreWindow's process inside. Windows 11
+// has Calculator (the VM); Windows Server (CI) has none.
+const CALCULATOR = { family: 'Microsoft.WindowsCalculator_8wekyb3d8bbwe', image: 'CalculatorApp.exe' };
+test('the watch names a UWP app (Calculator) through its ApplicationFrameHost frame', { skip }, async t => {
+  const installed = (await ps(`Get-StartApps | Where-Object { $_.AppID -like ($env:BEE_FAMILY + '!*') } | Select-Object -First 1 | ConvertTo-Json -Compress`, { BEE_FAMILY: CALCULATOR.family })).trim();
+  if (!installed) { t.skip('Calculator is not installed'); return; }
+  if ((await probe('pids', CALCULATOR.image)).length) { t.skip('Calculator is already open: not touched'); return; }
+  const { Name: name, AppID: aumid } = JSON.parse(installed);
+  const app = await appIdFor(APP, name);
+  await step('calculator: its frame, its app', async () => {
+    await probe('start', medium ? 'medium' : 'normal', 'nowait', '-', path.join(env.SystemRoot || 'C:\\Windows', 'explorer.exe'), `shell:AppsFolder\\${aumid}`);
+    const found = await until(async () => { for (const pid of await probe('pids', CALCULATOR.image)) { const frames = await probe('frames', pid); if (frames.length) return { pid, frame: String(frames[0]) }; } return null; }, 60000, 'Calculator did not open');
+    CALCULATOR.pid = found.pid;
+    await driver('activate', found.frame);
+    const frame = await driver('frame', found.frame);
+    const e = await seen(e => e.target?.app === app && e.target.window === found.frame && e.target.pid === found.pid && same(e.target.bounds, frame), `Calculator in front was not reported as ${app} (pid ${found.pid}) at its frame ${JSON.stringify(frame)}`, { ms: 60000 });
+    await shot('calculator-front');
+    return `${app} pid ${e.target.pid} at ${JSON.stringify(e.target.bounds)}`;
+  });
+});
 
 test('the watch hides for a minimized window and is back when it is restored', { skip }, async t => {
   const f = fixture('win32');
@@ -317,6 +348,14 @@ for (const kind of KINDS) {
       const { after } = await beeAt(f, `${f.title} resized`, since);
       await shot(`bee-${kind}-resized`);
       return `after ${after} ms`;
+    });
+    if (kind === 'electron') await step('bee electron: hidden in full screen, back after', async () => {
+      const { monitor: m } = await driver('frame', f.window.hwnd);
+      await driver('place', f.window.hwnd, m.x, m.y, m.width, m.height);
+      await beeGone(`${f.title} full screen`);
+      await shot('bee-electron-fullscreen');
+      await placeIn(f, 0.1, 0.15, 720, 520);
+      await beeAt(f, `${f.title} back from full screen`);
     });
   });
 }

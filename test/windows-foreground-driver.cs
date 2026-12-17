@@ -2,8 +2,8 @@
 // the front, clicks, and takes pictures of the whole screen, as a person would. Compiled on the test
 // machine with the .NET Framework's own csc.exe. Per-monitor DPI aware: every number is a physical
 // pixel. One command per run, JSON out:
-//   frame <hwnd>                  { x, y, width, height, dpi, work: {x,y,width,height}, minimized, foreground }
-//                                 (DWM's visible frame; dpi and work area of the monitor it is on)
+//   frame <hwnd>                  { x, y, width, height, dpi, monitor, work, minimized, foreground }
+//                                 (DWM's visible frame; the DPI, rectangle and work area of its monitor)
 //   main <pid>                    { hwnd, ...frame } of its largest visible window without an owner
 //   windows <pid>                 [{ hwnd, cls, title, x, y, width, height, toolwindow, noactivate, topmost, appwindow }] (visible, top-level)
 //   foreground                    { hwnd, pid, cls }
@@ -75,8 +75,10 @@ public static class Driver {
     var r = Visible(h);
     var mon = MonitorFromWindow(h, 2); var mi = new MonitorInfo(); mi.Size = Marshal.SizeOf(typeof(MonitorInfo)); GetMonitorInfoW(mon, ref mi);
     uint dpi = 96, dy; try { if (GetDpiForMonitor(mon, 0, out dpi, out dy) != 0) dpi = 96; } catch (Exception) { dpi = 96; }
-    var work = Obj("x", (long)mi.Work.Left, "y", (long)mi.Work.Top, "width", (long)(mi.Work.Right - mi.Work.Left), "height", (long)(mi.Work.Bottom - mi.Work.Top));
-    return Obj("hwnd", h.ToInt64().ToString(), "x", (long)r.Left, "y", (long)r.Top, "width", (long)(r.Right - r.Left), "height", (long)(r.Bottom - r.Top), "dpi", (long)dpi, "work", work, "minimized", IsIconic(h), "foreground", GetForegroundWindow() == h);
+    return Obj("hwnd", h.ToInt64().ToString(), "x", (long)r.Left, "y", (long)r.Top, "width", (long)(r.Right - r.Left), "height", (long)(r.Bottom - r.Top), "dpi", (long)dpi,
+      "monitor", Box(mi.Monitor), "work", Box(mi.Work), "minimized", IsIconic(h), "foreground", GetForegroundWindow() == h);
+  }
+  static Dictionary<string, object> Box(Rect r) { return Obj("x", (long)r.Left, "y", (long)r.Top, "width", (long)(r.Right - r.Left), "height", (long)(r.Bottom - r.Top));
   }
   static List<IntPtr> Top(uint pid) {
     var list = new List<IntPtr>();
