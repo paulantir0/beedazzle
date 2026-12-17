@@ -108,11 +108,12 @@ export function initialState(adapter) {
 }
 
 export class Shell {
-  constructor({ adapter, desktopDir, bundleDir, dataDir, node = process.execPath, spawn = spawnChild, env = process.env, launcher, onQuit = () => {}, onActivity = () => {}, onWindow = null, api = env.BEEDAZZLE_API || API, fetch = globalThis.fetch, connect }) {
+  constructor({ adapter, desktopDir, bundleDir, dataDir, node = process.execPath, spawn = spawnChild, env = process.env, launcher, onQuit = () => {}, onActivity = () => {}, onWindow = null, onBee = null, api = env.BEEDAZZLE_API || API, fetch = globalThis.fetch, connect }) {
     // onActivity({ busy }) when work starts or stops, ({ done }) when a request is answered: the
     // app window shows them on the taskbar and as a notification. onWindow(op): the window's own
-    // minimise, maximise and close buttons (a frameless app window only).
-    Object.assign(this, { adapter, desktopDir, bundleDir, dataDir, node, spawn, env, launcher, onQuit, onActivity, onWindow });
+    // minimise, maximise and close buttons (a frameless app window only). onBee({ op, … }): the side
+    // bee (sidebee.mjs): its box's buttons and the setting.
+    Object.assign(this, { adapter, desktopDir, bundleDir, dataDir, node, spawn, env, launcher, onQuit, onActivity, onWindow, onBee });
     this.uploadsDir = path.join(dataDir, 'uploads');
     this.mediaDir = path.join(dataDir, 'media');
     this.spendFile = path.join(dataDir, 'spend.json');
@@ -122,7 +123,9 @@ export class Shell {
     this.state = initialState(adapter);
     this.subscribers = new Set(); this.pending = new Map(); this.uploads = new Map(); this.sending = new Set();
     this.child = null; this.stopping = false; this.restarts = []; this.stderr = '';
-    this.listed = []; this.installed = new Map(); this.chats = {}; this.prefs = { models: {}, efforts: {} };
+    this.listed = []; this.installed = new Map(); this.chats = {}; this.prefs = { models: {}, efforts: {}, sideBee: true };
+    // The side bee's state for its box (sidebee.mjs publishes it), and a chat a window should open ("Open in BeeDazzle").
+    this.bee = null; this.show = null;
     this.catalog = { ...Object.fromEntries(Object.entries(AGENTS).map(([n, a]) => [n, a.models])) };
     // Per app: the saved changes last seen (id -> updatedAt), a request in flight, change cards held until its reply.
     this.mods = new Map(); this.asking = new Map(); this.held = new Map(); this.undoing = new Map(); this.focus = null;
@@ -160,8 +163,10 @@ export class Shell {
       // Every app's saved changes (no code), for the home page and each app's Changes.
       mods: Object.fromEntries([...this.installed].filter(([, info]) => info.mods.length).map(([id, info]) => [id, info.mods])),
       spend: this.spendView(),
+      sideBee: this.prefs.sideBee !== false, bee: this.bee, show: this.show,
     };
   }
+  setBee(state) { this.bee = state && typeof state === 'object' ? state : null; this.publish(); }
   // What the agents' work would have cost at API prices: today, and since BeeDazzle started counting.
   spendView() {
     const today = this.spend.days[day()] || { usd: 0, tokens: 0 };
@@ -340,7 +345,7 @@ export class Shell {
     const num = v => Number.isFinite(v) && v >= 0 ? v : 0;
     if (spend.days && typeof spend.days === 'object') this.spend = { days: Object.fromEntries(Object.entries(spend.days).filter(([k, v]) => /^\d{4}-\d\d-\d\d$/.test(k) && v && typeof v === 'object').map(([k, v]) => [k, { usd: num(v.usd), tokens: num(v.tokens) }])), total: { usd: num(spend.total?.usd), tokens: num(spend.total?.tokens) } };
     const prefs = await this.readJson(this.prefsFile, {});
-    this.prefs = { models: prefs.models && typeof prefs.models === 'object' ? prefs.models : {}, efforts: prefs.efforts && typeof prefs.efforts === 'object' ? prefs.efforts : {} };
+    this.prefs = { models: prefs.models && typeof prefs.models === 'object' ? prefs.models : {}, efforts: prefs.efforts && typeof prefs.efforts === 'object' ? prefs.efforts : {}, sideBee: prefs.sideBee !== false };
     await this.loadModels();
     await this.account.load();
     const source = await fs.readFile(path.join(this.desktopDir, 'companion.mjs'), 'utf8').catch(() => '');
@@ -599,6 +604,28 @@ export class Shell {
       case 'window': {
         if (!['minimize', 'maximize', 'close'].includes(body.op)) throw fail('Unknown window action.');
         if (this.onWindow) this.onWindow(body.op); return;
+      }
+      // "Show the side bee in my apps", kept with the window's other choices.
+      case 'side-bee': {
+        this.prefs = { ...this.prefs, sideBee: body.on === true };
+        await this.writeJson(this.prefsFile, this.prefs).catch(() => {});
+        this.publish();
+        await this.onBee?.({ op: 'setting', on: body.on === true }); return;
+      }
+      // The side bee's box: its tab (toggle), its X and Escape (close), an app chosen in it (pick).
+      case 'bee': {
+        if (!this.onBee) throw fail('The side bee isn’t available here.');
+        if (!['toggle', 'close', 'pick'].includes(body.op)) throw fail('Unknown side bee action.');
+        await this.onBee({ op: body.op, ...(body.op === 'pick' ? { app: app() } : {}) }); return;
+      }
+      // "Open in BeeDazzle" in the box: the main window opens that app's chat.
+      case 'show-chat': {
+        const a = appOrWeb(), chat = body.chat == null ? null : this.chatIn(a, body.chat);
+        if (body.chat != null && !chat) throw fail('This chat was deleted.');
+        this.show = { app: a, ...(chat ? { chat: chat.id } : {}), nonce: randomUUID(), at: Date.now() };
+        if (chat) this.focusChat.set(a, chat.id);
+        this.publish();
+        await this.openWindow?.(); return;
       }
       // Chats: start one (an empty one is reused), open one, or delete one.
       case 'new-chat': { const a = chatApp(), chat = this.newChat(a); this.look(a, chat.id, body.page); this.publish(); return { chat: chat.id }; }

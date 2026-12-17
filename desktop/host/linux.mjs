@@ -8,6 +8,7 @@ import { procOwnsListener } from '../listeners.mjs';
 import { isAppId, assignIds, slug, byName, debugFlags, runtimeOf, notEngine, mapLimit } from './apps.mjs';
 import { createLinuxApps, parseDesktopEntry, rewriteEntry, execWithFlags } from './linux-apps.mjs';
 import { gameRefusal, gameEngineIn } from '../games.mjs';
+import { connectX11, followForeground } from './linux-x11.mjs';
 
 // The Linux adapter for desktop/host/host.mjs (contract: PLATFORMS.md). Discord ships official
 // Linux builds (deb, rpm, tar, Snap, Flatpak); Notion has no official Linux app, so it is reported
@@ -44,6 +45,7 @@ export function createAdapter({
   spawn = spawnChild, kill = (pid, signal) => process.kill(pid, signal), now = Date.now,
   sleep = ms => new Promise(r => setTimeout(r, ms)), proc = '/proc', tmp = os.tmpdir(), installs: findInstalls,
   snapRoot = '/snap', flatpakRoots, snapdDesktop = '/var/lib/snapd/desktop', iconTheme,
+  pid: selfPid = process.pid, x11 = connectX11, log = line => process.stderr.write(`BeeDazzle ${line}\n`),
 } = {}) {
   const exists = p => fs.access(p).then(() => true, () => false);
   const which = async name => {
@@ -306,6 +308,47 @@ export function createAdapter({
     },
   };
 
+  // ---- the window in front, for the side bee (PLATFORMS.md, "The foreground") ----
+  // Whose window a process's is: the listed app whose main process it is, or whose child it is (its
+  // parents are walked up as inventory would find the app), BeeDazzle itself, or nobody.
+  async function ownerOf(pid) {
+    const { generic, mapped } = await catalogue();
+    const known = [];
+    for (const app of ['discord', 'notion']) for (const inst of await installs(app)) known.push([app, inst, mapped.get(app)?.name || name(app)]);
+    for (const r of generic.values()) known.push([r.app, r, r.name]);
+    for (let p = pid, depth = 0; p > 1 && depth < 8; depth++, p = await parentPid(p)) {
+      if (p === selfPid) return { self: true };
+      const exe = (await fs.readlink(`${proc}/${p}/exe`).catch(() => '')).replace(/ \(deleted\)$/, '');
+      if (!exe) continue;
+      for (const [app, inst, label] of known) {
+        if (!await inst.owns(exe, p).catch(() => false)) continue;
+        if (isAppId(app) && !await exists(inst.check)) continue;
+        const game = await gameOf(inst);
+        return game ? { refused: game.message } : { app, name: label };
+      }
+    }
+    return null;
+  }
+  const wayland = () => !!env.WAYLAND_DISPLAY || env.XDG_SESSION_TYPE === 'wayland';
+  async function watchForeground(onChange, { toDip } = {}) {
+    const desktop = (env.XDG_CURRENT_DESKTOP || '').split(':').filter(Boolean).pop() || 'this desktop';
+    let x;
+    try {
+      if (!env.DISPLAY) throw new Error(wayland() ? 'this Wayland session has no XWayland (DISPLAY is not set)' : 'DISPLAY is not set');
+      x = await x11({ env, home });
+    } catch (e) {
+      log(`side bee: off, no X display to follow windows on: ${e.message}.`);
+      try { onChange(null, 'unavailable'); } catch {}
+      return () => {};
+    }
+    // On Wayland only XWayland's windows can be read (BeeDazzle itself runs through XWayland so that its
+    // bee can be placed at all): those are followed, and with anything else in front the bee docks.
+    log(wayland()
+      ? `side bee: ${desktop} on Wayland: where a window can't be read, the bee waits at the right edge of the screen and asks which app; apps that run through XWayland are followed.`
+      : `side bee: X11 (${desktop}): following the window in front.`);
+    return followForeground(x, { appOf: ownerOf, onChange, toDip, docked: wayland(), log });
+  }
+
   async function chrome() { for (const c of CHROMES) { const p = await which(c); if (p) return p; } return null; }
 
   return {
@@ -477,5 +520,15 @@ export function createAdapter({
       return items.map((x, i) => ({ id: x.id, name: x.name, icon: icons[i], engine: x.engine, path: x.path, running: x.running, ...(x.refused ? { refused: x.refused } : {}) })).sort(byName);
     },
     downloads: { discord: 'https://discord.com/download', notion: null },
+    watchForeground,
+    // One look at the window in front, the same way the watch sees it.
+    async foreground({ toDip } = {}) {
+      let stop = () => {}, done;
+      const first = new Promise(resolve => { done = resolve; });
+      stop = await watchForeground(target => done(target), { toDip });
+      const target = await first;
+      stop();
+      return target;
+    },
   };
 }
