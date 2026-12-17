@@ -317,7 +317,10 @@ test('the shipped app starts with the bee on', { skip }, async t => {
     beePid = JSON.parse(await fs.readFile(path.join(dataDir, 'ui.json'), 'utf8')).pid;
     win = await new AppWindow(bee.ready.link).open();
     const state = await win.waitFor(s => s.bee?.on && s.bee?.available, 60000, 'The window does not say the bee is on');
-    return `pid ${beePid}, bee ${JSON.stringify(state.bee)}`;
+    // The bee shows only for apps in the window's list, which is ready once the Start menu is scanned.
+    const started = Date.now(), wanted = fixtures.filter(f => f.window && KINDS.includes(f.kind)).map(f => f.app);
+    await win.waitFor(s => wanted.every(app => s.apps?.some(a => a.id === app)), 180000, `The window's app list does not have ${wanted.join(', ')}`);
+    return `pid ${beePid}, bee ${JSON.stringify(state.bee)}, app list ready ${Date.now() - started} ms after the bee`;
   });
 });
 
