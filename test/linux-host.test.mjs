@@ -390,7 +390,9 @@ const LISTED = [
   { id: 'not an id', name: 'Bad' },
 ];
 test('every app on the computer is listed: web-built ones can be changed, browsers go through the extension', async () => {
-  const { shell, companion, dataDir } = await shellFixture({ listApps: async () => LISTED });
+  // A game launcher built on CEF: refused by the adapter (desktop/games.mjs), so listed with why.
+  const steam = { id: 'app:steam', name: 'Steam', icon: null, engine: 'chromium', path: '/st', running: false, refused: 'Steam is a game launcher. Changing it could get your account banned, so BeeDazzle doesn’t change game launchers.' };
+  const { shell, companion, dataDir } = await shellFixture({ listApps: async () => [...LISTED, steam] });
   try {
     companion.emit({ type: 'status', agents: [], busy: false, browserConnected: false });
     companion.emit({ type: 'installed-status', apps: [{ app: 'discord', status: 'ready', installed: true, enabled: true, changes: 1, mods: [] }, { app: 'app:old', name: 'Old App', status: 'missing', enabled: true, changes: 3, mods: [] }] });
@@ -398,7 +400,8 @@ test('every app on the computer is listed: web-built ones can be changed, browse
     const apps = shell.view().apps;
     assert.deepEqual(apps.map(a => [a.id, a.group, a.state]), [
       ['discord', 'ready', 'ready'], ['app:old', 'ready', 'missing'], ['app:slack', 'ready', 'enable'], ['web', 'web', 'enable'],
-      ['app:gimp', 'other', 'unsupported'], ['app:google-chrome', 'other', 'unsupported']]);
+      ['app:gimp', 'other', 'unsupported'], ['app:google-chrome', 'other', 'unsupported'], ['app:steam', 'other', 'unsupported']]);
+    assert.equal(apps.find(a => a.id === 'app:steam').note, steam.refused);
     assert.equal(apps[0].icon, 'data:image/png;base64,AAAA');
     assert.equal(apps.find(a => a.id === 'app:slack').icon, null, 'only image data URLs are passed on');
     assert.equal(apps.find(a => a.id === 'app:google-chrome').note, 'Use Websites in Chrome');

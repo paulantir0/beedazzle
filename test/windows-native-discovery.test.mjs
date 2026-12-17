@@ -356,3 +356,48 @@ test('the app list shows the packaged Notepad instead of its classic stub, and S
     ['app:paint', 'C:\\Windows\\System32', 'win32', null],
   ]);
 });
+
+test('apps with a web engine that are game launchers, games or have anti-cheat are listed as refused and never relaunched with a port', async () => {
+  const files = {
+    // Launchers and games whose frontend is Chromium (CEF) or Electron.
+    'C:\\Riot Games\\Riot Client\\RiotClientServices.exe': makePe({ imports: WIN32 }), 'C:\\Riot Games\\Riot Client\\libcef.dll': 'MZ',
+    'C:\\Program Files (x86)\\Battle.net\\Battle.net.15000\\Battle.net.exe': makePe({ machine: 0x14c, imports: WIN32 }), 'C:\\Program Files (x86)\\Battle.net\\Battle.net.15000\\libcef.dll': 'MZ',
+    'D:\\SteamLibrary\\steamapps\\common\\Example Game\\Example Game.exe': makePe({ imports: WIN32 }), 'D:\\SteamLibrary\\steamapps\\common\\Example Game\\resources\\app.asar': 'asar',
+    'C:\\Games\\Example Unity\\Example Unity.exe': makePe({ imports: WIN32 }), 'C:\\Games\\Example Unity\\libcef.dll': 'MZ', 'C:\\Games\\Example Unity\\UnityPlayer.dll': 'MZ',
+    'C:\\Program Files\\FACEIT\\FACEIT.exe': makePe({ imports: WIN32 }), 'C:\\Program Files\\FACEIT\\resources\\app.asar': 'asar',
+    // An ordinary Electron app: Chromium's own vulkan-1.dll beside it does not make it a game.
+    'C:\\Users\\Example User\\AppData\\Local\\Programs\\Example Chat\\Example Chat.exe': makePe({ imports: WIN32 }),
+    'C:\\Users\\Example User\\AppData\\Local\\Programs\\Example Chat\\resources\\app.asar': 'asar',
+    'C:\\Users\\Example User\\AppData\\Local\\Programs\\Example Chat\\vulkan-1.dll': 'MZ', 'C:\\Users\\Example User\\AppData\\Local\\Programs\\Example Chat\\d3dcompiler_47.dll': 'MZ',
+  };
+  const menu = 'C:\\ProgramData\\Microsoft\\Windows\\Start Menu\\Programs';
+  const shortcut = (name, target) => ({ Link: `${menu}\\${name}.lnk`, Name: name, Target: target, Arguments: '', WorkingDirectory: '', Icon: '' });
+  const shortcuts = [shortcut('Riot Client', 'C:\\Riot Games\\Riot Client\\RiotClientServices.exe'), shortcut('Battle.net', 'C:\\Program Files (x86)\\Battle.net\\Battle.net.15000\\Battle.net.exe'),
+    shortcut('Example Game', 'D:\\SteamLibrary\\steamapps\\common\\Example Game\\Example Game.exe'), shortcut('Example Unity', 'C:\\Games\\Example Unity\\Example Unity.exe'),
+    shortcut('FACEIT', 'C:\\Program Files\\FACEIT\\FACEIT.exe'), shortcut('Example Chat', 'C:\\Users\\Example User\\AppData\\Local\\Programs\\Example Chat\\Example Chat.exe')];
+  const calls = [], spawned = [];
+  const run = async (file, args, opts) => {
+    calls.push(win.basename(file).toLowerCase());
+    if (/tasklist/i.test(file)) return { stdout: '"RiotClientServices.exe","4242","Console","1","10 K"\r\n' };
+    if (/powershell/i.test(file)) return { stdout: opts.env.BEEDAZZLE_FOLDERS ? JSON.stringify(shortcuts) : opts.env.BEEDAZZLE_IMAGE ? JSON.stringify([{ ProcessId: 4242, ParentProcessId: 1, ExecutablePath: 'C:\\Riot Games\\Riot Client\\RiotClientServices.exe', CommandLine: '"C:\\Riot Games\\Riot Client\\RiotClientServices.exe"', CreationDate: 1000 }]) : '[]' };
+    throw new Error('unexpected ' + file);
+  };
+  const adapter = createAdapter({ env: { USERPROFILE: 'C:\\Users\\Example User', APPDATA: 'C:\\Users\\Example User\\AppData\\Roaming', SystemRoot: 'C:\\Windows', ProgramData: 'C:\\ProgramData' },
+    home: 'C:\\Users\\Example User', fs: fakeFs(files), run, spawn: (...a) => { spawned.push(a); throw new Error('nothing may start'); }, readScript: async name => name, scriptDir: 'C:\\BeeDazzle\\desktop\\host', inspector: inspectorOver(files) });
+  const apps = await adapter.listApps();
+  assert.deepEqual(apps.map(a => [a.id, a.engine, a.refused ?? null]), [
+    ['app:battle.net', 'chromium', 'Battle.net is a game launcher. Changing it could get your account banned, so BeeDazzle doesn’t change game launchers.'],
+    ['app:example-chat', 'electron', null],
+    ['app:example-game', 'electron', 'Example Game is a game from Steam. Changing it could get your account banned, so BeeDazzle doesn’t change games.'],
+    ['app:example-unity', 'chromium', 'Example Unity looks like a game. Changing it could get your account banned, so BeeDazzle doesn’t change games.'],
+    ['app:faceit', 'electron', 'FACEIT uses anti-cheat (FACEIT). Changing it could get your account banned, so BeeDazzle doesn’t change games with anti-cheat.'],
+    ['app:riot-client', 'chromium', 'Riot Client (Riot Games) is a game launcher. Changing it could get your account banned, so BeeDazzle doesn’t change game launchers.'],
+  ]);
+  // The inventory says so too (installed.mjs never restarts it), and launch refuses before asking it to quit.
+  const inventory = await adapter.inventory(['app:riot-client', 'app:example-chat']);
+  assert.match(inventory.find(i => i.app === 'app:riot-client').refused, /^Riot Client \(Riot Games\) is a game launcher\./);
+  assert.equal(inventory.find(i => i.app === 'app:example-chat').refused, undefined);
+  calls.length = 0;
+  await assert.rejects(adapter.launch({ app: 'app:riot-client', expectedPID: 4242, port: 9555 }), /is a game launcher/);
+  assert.equal(calls.includes('taskkill.exe'), false, 'never asked to quit'); assert.equal(spawned.length, 0);
+});

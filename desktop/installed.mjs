@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import { APPS, AppEndpoint, freePort, portFree, ownsListener, rendererResources } from './cdp.mjs';
 import { isMacApp } from './mac-apps.mjs';
 import { isGenericApp, isGenericAppId, displayName, GENERIC_ON_MAC } from './generic-apps.mjs';
+import { gameRefusal } from './games.mjs';
 
 const NAMES = { discord: 'Discord', notion: 'Notion' };
 const DISABLED = 'Disabled. Saved changes are kept. Quit and reopen the app to close its local connection.';
@@ -19,6 +20,8 @@ const DISABLED_NATIVE = 'Disabled. Saved changes are kept and no longer applied.
 // Windows apps with no web frontend (`native`, injection.mjs's RuntimeInjection) are never
 // restarted: enabling marks them, and while they run the native engine attaches to them and puts
 // their saved changes back each time they start.
+// Games, game launchers and apps with anti-cheat (games.mjs) are never restarted with a debugging
+// port, attached to or kept: one enabled before is turned off, and its launchers are put back.
 export class InstalledApps {
   constructor({ state, persist, host, runtime, patches, emit, reapply, endpoint = (...args) => new AppEndpoint(...args), allocate = freePort, now = Date.now, platform = process.platform, stat = fs.stat,
     free = portFree, owns = (pid, port) => ownsListener(pid, port, platform), native = null }) {
@@ -40,6 +43,13 @@ export class InstalledApps {
     return { name: typeof name === 'string' && name ? name : null, mods };
   }
   isNative(app) { return !!this.native && !!this.state.installed[app]?.native; }
+  // Why BeeDazzle refuses an app with a web frontend, or null: the adapter says so in its inventory
+  // for app:<slug> (it sees the program and its folder); a Mac app is judged by its bundle here.
+  refusalOf(app, item = {}) {
+    if (typeof item.refused === 'string' && item.refused) return item.refused;
+    if (!isMacApp(app)) return null;
+    return gameRefusal({ name: this.details(app).name || 'This app', exe: item.path || '', identity: app.slice(4) })?.message || null;
+  }
   status(app, status, message, extra = {}) {
     const details = this.details(app);
     this.info[app] = { app, ...this.info[app], ...extra, enabled: !!this.state.installed[app]?.enabled, status, message, changes: details.mods.length, ...details };
@@ -68,6 +78,15 @@ export class InstalledApps {
     this.info[app] = { ...this.info[app], installed: !!item.installed, path: item.path || '', pid: item.pid || 0 };
     if (isGenericApp(app, this.platform)) await this.learnName(app, item.name);
     if (!item.installed) { await this.drop(app); this.status(app, 'missing', 'The app’s web frontend is unavailable. Open the app and reconnect. BeeDazzle will not substitute a popup.'); return; }
+    const refused = this.refusalOf(app, item);
+    if (refused) {
+      await this.drop(app);
+      if (settings?.enabled) {
+        this.state.installed[app] = { ...settings, enabled: false }; await this.persist();
+        if (this.platform !== 'darwin') await this.host('forget-launcher', { app }).catch(() => {});
+      }
+      this.status(app, 'blocked', refused); return;
+    }
     if (!settings?.enabled) { this.status(app, 'disabled', 'Enable once to keep changes when this app reopens.'); return; }
     if (this.isNative(app)) { const watched = this.native.watchApp(app, item); this.status(app, watched.status, watched.message); return; }
     if (!item.pid) { await this.drop(app); this.status(app, 'closed', 'Ready. Open the app normally; saved changes will return.'); return; }
@@ -135,6 +154,8 @@ export class InstalledApps {
     const generic = isGenericApp(app, this.platform);
     const attempts = (this.restarts.get(app) || []).filter(t => this.now() - t < 60000);
     if (!manual && attempts.length >= 2) throw new Error('The app relaunched repeatedly. BeeDazzle paused reconnecting; click Reconnect when its update has finished.');
+    const refused = this.refusalOf(app, item);
+    if (refused) throw new Error(refused);
     if (generic) await this.checkInstall(item.path); // before the app is asked to quit
     this.restarts.set(app, [...attempts, this.now()]);
     this.status(app, 'connecting', item.pid ? 'Reopening the app to connect…' : 'Opening your installed app…');
@@ -175,6 +196,8 @@ export class InstalledApps {
     await this.refreshInventory(generic ? [app] : []);
     const item = this.inventory.find(x => x.app === app);
     if (!item?.installed) throw new Error(APPS.includes(app) ? 'Install this app first, then reconnect.' : generic ? 'BeeDazzle could not find this app on this computer. Install it, then try again.' : 'This app does not expose a supported Electron or CEF frontend. Only its own native controls can be changed.');
+    const refused = this.refusalOf(app, item);
+    if (refused) { if (this.state.installed[app]) this.status(app, 'blocked', refused); throw new Error(refused); }
     const label = generic && (displayName(item.name) || displayName(name) || this.state.installed[app]?.name);
     // No web frontend: the native engine says whether it can change this app (or why not).
     const meta = generic && this.native ? await this.host('engine-discover', { app }) : null;

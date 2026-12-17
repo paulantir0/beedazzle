@@ -11,6 +11,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { readPe, fileReader } from './pe.mjs';
 import { frameworkOf, refusal, antiCheatIn, isGameFile, elevatedOf, FRAMEWORK_NOTES, ANTI_CHEAT_SERVICES } from './policy.mjs';
 import { packageOf, dotnetOf } from './manifests.mjs';
+import { gameRefusal, gameEngineIn } from '../../games.mjs';
 
 const win = path.win32;
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -129,6 +130,18 @@ export function createInspector(options = {}) {
     return value;
   }
 
+  // A packaged program's package name, from its manifest or its folder in WindowsApps.
+  const identityOf = (info, exe) => info.package?.name || /\\windowsapps\\([^\\_]+)_[^\\]*\\/i.exec(exe)?.[1] || '';
+
+  // Whether an app with a web engine (Electron, Chromium, CEF) is a game, a game launcher or has
+  // anti-cheat, from its program and folder alone, before it is restarted with a debugging port:
+  // null or { code, message }. Only a game engine's own libraries count as game signals here:
+  // Chromium ships vulkan-1.dll and the like beside every Electron app.
+  async function game({ name, exe }) {
+    const info = await program(exe), names = [...info.folder, ...info.imports, ...info.delayImports];
+    return gameRefusal({ name, exe, names, files: [...info.folder, ...info.above], identity: identityOf(info, exe), framework: gameEngineIn(names) ? 'game' : '' });
+  }
+
   // Everything discover_app and the app list report for one engine-less app.
   //   app: { name, exe, pid, startedAt }   (pid 0: not running)
   async function describe(app, { fresh = false } = {}) {
@@ -149,7 +162,7 @@ export function createInspector(options = {}) {
     // AnyCPU .NET runs as x64 here (BeeDazzle for Windows is x64); a packaged program BeeDazzle may
     // not read has its package's architecture.
     const arch = info.anyCpu ? 'x64' : info.arch || pkg?.arch || null;
-    const identity = pkg?.name || /\\windowsapps\\([^\\_]+)_[^\\]*\\/i.exec(app.exe)?.[1] || '';
+    const identity = identityOf(info, app.exe);
     let refused = refusal({ app: { name: app.name, exe: app.exe, arch, framework, level: info.level, identity }, place: { systemRoot, bundleDir }, seen: { names: moduleNames, files: [...info.folder, ...info.above] }, probe: seen });
     // A process whose program file CIM could not read (one above BeeDazzle) is this app only if
     // Windows names the same file; without that, nothing is attached to it.
@@ -176,5 +189,5 @@ export function createInspector(options = {}) {
     return run('capture.ps1', { BEEDAZZLE_PID: String(pid), BEEDAZZLE_MAX: String(max), ...(window ? { BEEDAZZLE_WINDOW: window } : {}), ...(list ? { BEEDAZZLE_LIST: '1' } : {}) }, 30000);
   }
 
-  return { available, describe, program, processInfo, selfInfo, capture, fridaDir };
+  return { available, describe, game, program, processInfo, selfInfo, capture, fridaDir };
 }

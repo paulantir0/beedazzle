@@ -486,6 +486,12 @@ export function createAdapter(options = {}) {
       return found.native?.available ? { framework: found.framework, arch: found.arch, note: found.native.note } : null;
     } catch { return null; }
   }
+  // An app:<slug> with a web engine that is a game, a game launcher or has anti-cheat (games.mjs,
+  // from its program and folder): listed as refused and never restarted with a debugging port.
+  async function gameOf(install) {
+    if (!install?.engine || !inspector.game) return null;
+    return inspector.game({ name: install.name, exe: install.exe }).catch(() => null);
+  }
 
   return {
     os: 'windows',
@@ -509,8 +515,8 @@ export function createAdapter(options = {}) {
         if (!Object.hasOwn(APPS, app) && !isAppId(app)) return { app, installed: false, path: '', pid: 0 };
         const install = isAppId(app) ? await locate(app).catch(() => null) : await locate(app);
         if (!install) { cache.delete(app); return { app, installed: false, path: '', pid: 0 }; }
-        const main = await running(app, install);
-        return { app, installed: true, path: install.root, pid: main?.ProcessId || 0 };
+        const main = await running(app, install), game = isAppId(app) ? await gameOf(install) : null;
+        return { app, installed: true, path: install.root, pid: main?.ProcessId || 0, ...(game ? { refused: game.message } : {}) };
       }));
     },
 
@@ -521,6 +527,8 @@ export function createAdapter(options = {}) {
       if (!install) throw new Error('Install the app first, then refresh BeeDazzle.');
       const { name, image } = install;
       if (!install.engine) throw notEngine(name);
+      const game = isAppId(app) ? await gameOf(install) : null;
+      if (game) throw new Error(game.message);
       const current = (await running(app, install))?.ProcessId || 0;
       if (current !== (Number.isInteger(expectedPID) && expectedPID > 0 ? expectedPID : 0)) throw new Error('The app restarted while connecting. Click Reconnect.');
       if (current) {
@@ -615,8 +623,8 @@ export function createAdapter(options = {}) {
       const rows = await mapLimit([...apps], 8, async ([id, item]) => {
         const install = await locate(id);
         if (!install) return null;
-        const native = isAppId(id) ? await nativeRow({ ...item, exe: install.exe }) : null;
-        return { id, name: item.name, icon: item.icon, engine: item.engine, path: install.root, running: !!images?.has(install.image.toLowerCase()), ...(native ? { native } : {}) };
+        const native = isAppId(id) ? await nativeRow({ ...item, exe: install.exe }) : null, game = isAppId(id) ? await gameOf({ ...item, exe: install.exe }) : null;
+        return { id, name: item.name, icon: item.icon, engine: item.engine, path: install.root, running: !!images?.has(install.image.toLowerCase()), ...(native ? { native } : {}), ...(game ? { refused: game.message } : {}) };
       });
       items.push(...rows.filter(Boolean));
       return items.sort(byName);
