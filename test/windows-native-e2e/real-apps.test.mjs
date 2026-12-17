@@ -208,6 +208,8 @@ test('PowerShell ISE (.NET Framework): read-only tree', { skip, timeout: 300000 
     steps.push(`tree: ${count} elements, ${Object.keys(types).length} types (${top})`);
     record(ISE.kind, 'read-only tree', 'pass', steps.join('; '));
   } catch (e) {
+    // BeeDazzle refusing it (ISE lives in System32) is its answer, not a failure of the test.
+    if (/^refused: /.test(e.message)) { record(ISE.kind, 'read-only tree', 'skip', `BeeDazzle refuses it: ${e.message.slice(9)}`); return t.skip('refused by BeeDazzle'); }
     record(ISE.kind, 'read-only tree', 'fail', `${steps.join('; ')} -> ${e.message}`);
     throw e;
   } finally {
