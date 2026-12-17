@@ -191,6 +191,31 @@
     return (free.length ? free : full).map(s => s.n);
   }
 
+  // Win32 text areas hosted in the app's windows beside its XAML (Notepad's editor is a RichEdit
+  // window between XAML islands for the tabs, menu and status bar): `background` colours them too,
+  // with EM_SETBKGNDCOLOR, which hands back the colour it replaces.
+  const RICH_EDIT = /^(RICHEDIT|RichEdit)\w*$/;
+  function richEdits() {
+    const user32 = lib.api.user32, out = [];
+    for (const top of lib.topWindows()) for (const hwnd of lib.descendants(top)) if (RICH_EDIT.test(lib.className(hwnd)) && user32.IsWindowVisible(hwnd)) out.push(hwnd);
+    return out;
+  }
+  function colourRichEdit(hwnd, color) {
+    const user32 = lib.api.user32;
+    const SET = 0x443; // EM_SETBKGNDCOLOR: wParam 1 = the system colour, else lParam
+    const set = (system, ref) => user32.SendMessageW(hwnd, SET, ptr(system ? 1 : 0), ptr(system ? 0 : ref)).toUInt32();
+    const was = lib.onThread(hwnd, () => { const old = set(false, color.ref); user32.InvalidateRect(hwnd, lib.NULL, 1); return old; });
+    const system = was === user32.GetSysColor(5 /* COLOR_WINDOW */);
+    return () => {
+      if (!user32.IsWindow(hwnd)) return;
+      lib.onThread(hwnd, () => {
+        const now = set(system, was);
+        if (now !== color.ref) set(false, now); // the app has changed it since: keep the app's colour
+        user32.InvalidateRect(hwnd, lib.NULL, 1);
+      });
+    };
+  }
+
   // style(spec): XAML properties and app resources, all restored on remove().
   //   background, foreground: '#RRGGBB' for the window's full-size layers and its text
   //   set: [{ match: { type, name, text } or id, props: { Background: '#1E3A5F', FontSize: 16, Visibility: 'Collapsed' } }]
@@ -205,8 +230,10 @@
       const { roots, byId } = snapshot();
       if (spec.background !== undefined || spec.foreground !== undefined) {
         const layers = windowLayers(byId, roots);
-        if (!layers.length) throw new Error('Found no window content to colour.');
-        if (spec.background !== undefined) for (const n of layers) { try { undo.push(setProp(n, 'Background', lib.color(spec.background).hex)); count++; coloured.push(shortType(n.t)); } catch (e) {} }
+        if (spec.background !== undefined) {
+          for (const n of layers) { try { undo.push(setProp(n, 'Background', lib.color(spec.background).hex)); count++; coloured.push(shortType(n.t)); } catch (e) {} }
+          for (const hwnd of richEdits()) { try { undo.push(colourRichEdit(hwnd, lib.color(spec.background))); count++; coloured.push(lib.className(hwnd)); } catch (e) {} }
+        }
         if (spec.foreground !== undefined) {
           const color = lib.color(spec.foreground).hex;
           for (const n of byId.values()) {

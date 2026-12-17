@@ -424,7 +424,8 @@ for (const app of inboxApps) {
       console.log(`  ${app.name}: coloured ${JSON.stringify(styled.coloured)}`);
       assert.ok(styled.changes >= 1, JSON.stringify(styled));
       if (before) {
-        const after = await until(`${app.name} to show #1E3A5F`, async () => { const c = await count(started.pid, `${app.name.toLowerCase()}-styled`); return c.near > 2000 ? c : (console.log(`    ${c.near} px #1E3A5F`), false); }, 20000);
+        // Most of the window, not a strip: Notepad's text area is a RichEdit window between XAML islands.
+        const after = await until(`${app.name} to show #1E3A5F over most of its window`, async () => { const c = await count(started.pid, `${app.name.toLowerCase()}-styled`); return c.near > c.pixels * 0.3 ? c : (console.log(`    ${c.near} px #1E3A5F`), false); }, 20000);
         console.log(`  ${app.name} styled: ${after.near} px #1E3A5F (${(100 * after.near / after.pixels).toFixed(1)} %)`);
       }
       await host.send({ op: 'remove', id: 'style' });
