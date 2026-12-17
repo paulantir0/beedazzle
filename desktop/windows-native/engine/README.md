@@ -8,10 +8,11 @@ agent code reaches as `ctx.kit.<name>` live in `../kits`.
 | --- | --- |
 | `frida-host.mjs` | The helper process: BeeDazzle's own binary as Node (`ELECTRON_RUN_AS_NODE=1`) with the bundled Frida (`BEEDAZZLE_FRIDA_DIR`). Speaks `desktop/injection/native-host.py`'s JSON lines (attach, status, modules, inspect-module, apply, remove, reset, plus `ready`) and sends `exit` / `detached` events. Every script gets `ctx.onCleanup`, the kits' prelude, `cleanup()` and `dispose()`; changes are undone newest first. One helper per attached app, so a crash takes down only that helper. |
 | `probe-agent.js` | The engine's own script in the target: pid, program file, start time, modules, whether the first window is up, and a normal exit (`RtlExitUserProcess`). |
-| `pe.mjs` | Reads a program file: architecture, imports, delay imports, .NET references, the manifest's execution level, RCDATA names. |
-| `policy.mjs` | Which framework an app is built with, and which apps are refused, with the words the person sees. |
+| `pe.mjs` | Reads a program file: architecture (and whether it is AnyCPU .NET, which runs as x64), imports, delay imports, .NET references, the manifest's execution level, RCDATA names. |
+| `manifests.mjs` | Reads an app's own description files: a packaged app's AppxManifest.xml (package name, architecture, framework packages, UWP or desktop program) and a .NET app's `<name>.runtimeconfig.json` / `<name>.exe.config` (which .NET runs it). |
+| `policy.mjs` | Which framework an app is built with (a packaged app also from its framework packages: Microsoft.UI.Xaml.* or Microsoft.WindowsAppRuntime.* is XAML, Microsoft.VCLibs alone is not), and which apps are refused, with the words the person sees. |
 | `probe.ps1` | Run by `inspect.mjs` through the adapter's PowerShell: BeeDazzle's and the target's account, integrity level, elevation, session, protection, program file and modules, and running anti-cheat services. Only queries and reads. |
-| `inspect.mjs` | Discovery for `host/windows.mjs`: `describe(app)` gives framework, arch, elevated, kits and `native: { available, note, refusal }`. |
+| `inspect.mjs` | Discovery for `host/windows.mjs`: `describe(app)` gives framework, arch, `dotnet` (`core`, `framework`, `framework2`), elevated, kits and `native: { available, note, refusal }`. A program in the Windows folder is judged by its own imports, never by the DLLs beside it. |
 | `binding.mjs` | Unpacks Frida's binary on first use: the download carries it brotli-compressed (`frida_binding.node.br`, about 44 MB of the zip instead of 60) with `binding.json` (size, pinned SHA-256); the result is checked against that hash, and a read-only install gets a copy in the data folder. |
 | `capture.ps1` | The app's own windows from outside: their list, or one drawn with PrintWindow (PW_RENDERFULLCONTENT) as a PNG, for `screenshot_app` / `list_windows`. Only reads. |
 | `LICENSE-frida.txt` | Frida's licence (wxWindows Library Licence 3.1 and the LGPL 2.0 it refers to), copied into the bundle's THIRD_PARTY_LICENSES.txt. |
@@ -32,12 +33,16 @@ How an app is changed (`desktop/injection.mjs`, `RuntimeInjection`):
    newest change is turned off and the app's chat says so; Undo brings it back.
 
 Refused: apps running above BeeDazzle (compared by integrity level), protected processes, processes of
-other accounts or services, parts of Windows (csrss, lsass, winlogon, svchost, dwm, explorer, …),
-security software, browsers, BeeDazzle itself, ARM64 builds, and games with anti-cheat (a module or
-file of EasyAntiCheat, BattlEye, Vanguard, FACEIT, … in or above the game's folder, or an anti-cheat
-service running for a game).
+other accounts or services, parts of Windows (csrss, lsass, winlogon, svchost, dwm, explorer, every
+program in the Windows folder except the Notepad and Paint stubs, Game Bar and its overlays), security
+software, browsers, BeeDazzle itself, ARM64 builds, anti-cheat (a module or file of EasyAntiCheat,
+BattlEye, Vanguard, FACEIT, … in or above the game's folder, or an anti-cheat service running for a
+game), game launchers (Steam, Battle.net and its Agent, Epic, EA, Ubisoft Connect, Riot Client, the
+Xbox app, …) and games (from their store's folder or files, such as steamapps, `.build.info`,
+`.egstore`, XboxGames or MicrosoftGame.config, or from a game engine's DLLs: when in doubt, a game is
+refused).
 
-Tests: `test/windows-native-engine.test.mjs` (any OS, in `npm run test:quickstart`),
+Tests: `test/windows-native-engine.test.mjs` and `test/windows-native-discovery.test.mjs` (any OS, in `npm run test:quickstart`),
 `test/windows-native-engine-windows.test.mjs` (Windows: constrained language mode, capture, packaged apps
 built as signed MSIX by `test/windows-native-engine-windows/packaged.ps1`; CI:
 `.github/workflows/windows-native-engine.yml`) and

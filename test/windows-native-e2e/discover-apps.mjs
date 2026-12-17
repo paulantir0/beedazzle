@@ -16,7 +16,6 @@ if (!app || !out || !process.env.BEEDAZZLE_DATA_DIR) {
 }
 const { createAdapter } = await import(pathToFileURL(path.join(app, 'desktop', 'host', 'windows.mjs')).href);
 const adapter = createAdapter({ env: process.env });
-const exists = (file) => fs.access(file).then(() => true, () => false);
 
 const rows = [];
 for (const a of await adapter.listApps({ refresh: true })) {
@@ -29,8 +28,8 @@ for (const a of await adapter.listApps({ refresh: true })) {
       try {
         const m = await adapter.metadata(a.id);
         Object.assign(row, { kits: m.kits || [], elevated: !!m.elevated, ...(m.native?.refusal ? { refused: m.native.refusal.message } : {}) });
-        // .NET Framework apps have no <name>.runtimeconfig.json beside the program; .NET 5 and later do.
-        if (['winforms', 'wpf'].includes(m.framework) && m.executable) row.dotnet = await exists(m.executable.replace(/\.exe$/i, '.runtimeconfig.json')) ? '.NET 5+' : '.NET Framework';
+        // Which .NET runs it, as discover_app says (its runtimeconfig.json or .exe.config).
+        if (m.dotnet) row.dotnet = { core: '.NET (Core)', framework: '.NET Framework', framework2: '.NET Framework 2–3.5' }[m.dotnet] || m.dotnet;
       } catch (e) { row.error = String(e.message).slice(0, 200); }
     }
   }
