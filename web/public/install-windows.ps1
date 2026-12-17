@@ -65,9 +65,24 @@ try {
     }
     # Processes of BeeDazzle: the installed BeeDazzle.exe (the app, Electron's helper processes and
     # the companion all run it), or an older copy's node.exe (the installed one, or any copy's shell).
+    # A path in its long form. Windows keeps a program's path as it was started, so a copy started
+    # through a short 8.3 name (C:\Users\RUNNER~1\...) has to be compared in the same form as ours.
+    function Get-LongPath([string]$Path) {
+      if (-not $Path) { return $Path }
+      try {
+        if (-not ('BeeDazzleInstall.LongPath' -as [type])) {
+          Add-Type -Namespace BeeDazzleInstall -Name LongPath -MemberDefinition '[DllImport("kernel32.dll", CharSet = CharSet.Unicode)] public static extern uint GetLongPathNameW(string shortPath, System.Text.StringBuilder longPath, uint size);'
+        }
+        $buffer = New-Object System.Text.StringBuilder 32768
+        $length = [BeeDazzleInstall.LongPath]::GetLongPathNameW($Path, $buffer, [uint32]$buffer.Capacity)
+        if ($length -gt 0 -and $length -lt $buffer.Capacity) { return $buffer.ToString() }
+      } catch { }
+      return $Path
+    }
+    function Test-SamePath([string]$A, [string]$B) { return [bool]$A -and [bool]$B -and ($A -ieq $B -or (Get-LongPath $A) -ieq (Get-LongPath $B)) }
     function Get-BeeDazzleProcess([string]$AppExe, [string]$NodeExe) {
       @(Get-CimInstance -ClassName Win32_Process -Filter "Name = 'BeeDazzle.exe' OR Name = 'node.exe'" -ErrorAction SilentlyContinue | Where-Object {
-        ($_.ExecutablePath -and ($_.ExecutablePath -ieq $AppExe -or $_.ExecutablePath -ieq $NodeExe)) -or
+        ($_.ExecutablePath -and ((Test-SamePath $_.ExecutablePath $AppExe) -or (Test-SamePath $_.ExecutablePath $NodeExe))) -or
         ($_.Name -ieq 'node.exe' -and $_.CommandLine -and $_.CommandLine -match '[\\/]desktop[\\/]host[\\/]host\.mjs')
       })
     }
@@ -151,7 +166,7 @@ try {
         throw 'An agent app is connected to BeeDazzle (Claude Desktop, Cursor or another MCP client). Close it, then run this installer again.'
       }
       if ($running.Count -gt 0) {
-        $ours = @($running | Where-Object { $_.ExecutablePath -ieq $appExe -or $_.ExecutablePath -ieq $nodeExe })
+        $ours = @($running | Where-Object { (Test-SamePath $_.ExecutablePath $appExe) -or (Test-SamePath $_.ExecutablePath $nodeExe) })
         $quit = $null
         # The running copy quits normally (it saves and stops the companion); nothing is force-closed.
         if ($ours.Count -gt 0 -and [IO.File]::Exists($appExe)) {
