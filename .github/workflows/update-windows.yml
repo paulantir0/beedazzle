@@ -35,16 +35,26 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
+          cache: npm
           node-version: '24'
       - run: npm ci # resedit, for BeeDazzle.exe's icon and version information
       - name: Unit tests (the same as on Linux)
         run: node --test test/updater.test.mjs test/windows-release.test.mjs
-      - uses: actions/cache@v4
+      # The bundle's pinned inputs and Frida's brotli-packed binding (about four minutes of CPU), shared
+      # with companion-preview.yml: saved right after the build, even if the test after it fails.
+      - uses: actions/cache/restore@v4
+        id: bundle-cache
         with:
           path: dist/cache
-          key: windows-bundle-downloads-${{ hashFiles('scripts/build-windows.mjs') }}
+          key: windows-bundle-inputs-${{ hashFiles('scripts/build-windows.mjs') }}
+          restore-keys: windows-bundle-inputs-
       - name: Build the BeeDazzle Windows bundle
         run: node scripts/build-windows.mjs
+      - uses: actions/cache/save@v4
+        if: steps.bundle-cache.outputs.cache-hit != 'true'
+        with:
+          path: dist/cache
+          key: ${{ steps.bundle-cache.outputs.cache-primary-key }}
       - name: Update in place, by the button and by itself
         env:
           BEEDAZZLE_UPDATE_E2E: '1'

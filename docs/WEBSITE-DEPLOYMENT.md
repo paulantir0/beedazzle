@@ -16,6 +16,8 @@ gh workflow run deploy.yml --repo paulantir0/beedazzle --ref main -f part=websit
 
 The workflow builds and verifies the Apple Silicon Mac preview, the Linux x64 tarball (on `ubuntu-22.04`) and the Windows x64 zip (on `windows-2022`) from the same commit, installs and smoke-tests the Linux and Windows builds, runs the extension/server and website tests, stages the download and checks its SHA-256 manifest, then builds and publishes the site. It uses the existing production AWS role and restricted SSH key; no local server login is needed. The runner's temporary SSH firewall allowance is closed after deployment. The final checks compare the live manifests, every download and both new installer scripts byte-for-byte with the build, and check that `install-windows.ps1` is served as `text/plain; charset=utf-8` (Windows PowerShell 5.1's `irm` needs a text type).
 
+Every push to `main` runs Companion preview, which builds, installs and tests the same three downloads. When its run for the very commit being deployed has passed a platform's jobs, the Deploy workflow takes that run's download instead of building it again (its `reuse` job says which run in the summary), and waits for that run if it is still going. So a deploy takes about two and a half minutes instead of eight, or about four when started right after a merge. With no such run (a squash message containing `[skip ci]` skips it), a failed one, or **notarized**, it builds them itself as before. Either way it verifies them before publishing.
+
 Choose **api** only for a server deployment; it skips the app builds. **everything** publishes both. Only `main` may use the production environment.
 
 ## Deploy manually
@@ -35,7 +37,7 @@ npm run deploy -- --web-only
 
 The existing script uses `ubuntu@beedazzle.app` and `~/.ssh/beedazzle_lightsail`; override these with `BD_HOST` and `BD_KEY` if needed. Do not commit the private key. The script builds the website and publishes to `/opt/beedazzle/web`, preserving the API deployment. It refuses to publish unless the Mac, Linux and Windows downloads match their release manifests and the companion's version, so a source-only build cannot silently remove a download. The Linux and Windows builds run on any OS (Node reads the pinned official Node.js archives and writes the bundles itself); a Companion preview run's `BeeDazzle-linux-download` and `BeeDazzle-windows-download` artifacts work too.
 
-The linked original Mac artifact expires on 18 December 2026. Use a new successful Companion preview run for a newer app revision and substitute its run ID above. The GitHub Deploy workflow builds a fresh artifact every time and has no dependency on this expiry. The website-only workflow artifact omits the Mac package and is for preview, not direct production deployment.
+The linked original Mac artifact expires on 18 December 2026. Use a new successful Companion preview run for a newer app revision and substitute its run ID above. The GitHub Deploy workflow uses the Companion preview run of the commit it deploys, or builds a fresh artifact, and has no dependency on this expiry. The website-only workflow artifact omits the Mac package and is for preview, not direct production deployment.
 
 ## Release status to preserve
 

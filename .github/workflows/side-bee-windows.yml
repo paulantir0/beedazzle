@@ -54,6 +54,7 @@ jobs:
           git log --oneline -8
       - uses: actions/setup-node@v4
         with:
+          cache: npm
           node-version: '24' # the Node inside Electron 45.6.1
       - uses: actions/setup-dotnet@v4 # the .NET 8 SDK for the WinForms and WPF fixtures
         with:
@@ -61,14 +62,35 @@ jobs:
       - run: npm ci # resedit, for BeeDazzle.exe's icon and version information
       - name: Unit tests (the same as on Linux)
         run: node --test test/windows-foreground.test.mjs test/windows-adapter.test.mjs
+      # Kept until test/windows-native-e2e/targets (all build.ps1 reads) changes.
+      - uses: actions/cache/restore@v4
+        id: fixtures
+        with:
+          path: dist/side-bee-targets
+          key: side-bee-fixtures-${{ hashFiles('test/windows-native-e2e/targets/**') }}
       - name: Fixtures (Win32 with the AntiCheat and Elevated copies, WinForms, WPF)
+        if: steps.fixtures.outputs.cache-hit != 'true'
         run: test/windows-native-e2e/targets/build.ps1 -Out $env:TARGETS -Only win32,winforms,wpf
-      - uses: actions/cache@v4
+      - uses: actions/cache/save@v4
+        if: steps.fixtures.outputs.cache-hit != 'true'
+        with:
+          path: dist/side-bee-targets
+          key: ${{ steps.fixtures.outputs.cache-primary-key }}
+      # The bundle's pinned inputs and Frida's brotli-packed binding (about four minutes of CPU), shared
+      # with companion-preview.yml: saved right after the build, even if the test after it fails.
+      - uses: actions/cache/restore@v4
+        id: bundle-cache
         with:
           path: dist/cache
-          key: windows-bundle-downloads-${{ hashFiles('scripts/build-windows.mjs') }}
+          key: windows-bundle-inputs-${{ hashFiles('scripts/build-windows.mjs') }}
+          restore-keys: windows-bundle-inputs-
       - name: Build the BeeDazzle Windows bundle
         run: node scripts/build-windows.mjs
+      - uses: actions/cache/save@v4
+        if: steps.bundle-cache.outputs.cache-hit != 'true'
+        with:
+          path: dist/cache
+          key: ${{ steps.bundle-cache.outputs.cache-primary-key }}
       - name: Unzip it
         run: Expand-Archive dist/BeeDazzle-windows-x64.zip -DestinationPath "$env:RUNNER_TEMP\app"
       - name: The runner (elevation, UAC, screen, DPI)
