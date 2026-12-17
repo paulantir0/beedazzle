@@ -23,9 +23,10 @@ export function createSideBeeWindows(electron, { origin, boxLink, guard, transpa
   const solid = transparent ? '' : '?solid';
   let bee = null, box = null, beeState = null, closing = false, beeReady = false, beeWanted = false;
   const displays = new WeakMap();
-  // Back on top of a window that came forward. Electron's moveTop asks the window manager, which leaves
-  // an override-redirect window (the tab, on Linux) alone, so on X11 the server is asked directly, and
-  // the two go back on top by themselves whenever another app's window is stacked over them.
+  // Back on top of a window that came forward. On Windows topmost is set again (SetWindowPos with
+  // HWND_TOPMOST, never activating). On X11 Electron's moveTop asks the window manager, which leaves an
+  // override-redirect window (the tab) alone, so the X server is asked directly, and the two go back on
+  // top by themselves whenever another app's window is stacked over them.
   const xid = win => win.getNativeWindowHandle().readUInt32LE(0);
   const shown = () => [box, bee].filter(w => w && !w.isDestroyed() && w.isVisible()).map(xid);
   let x11 = null;
@@ -36,7 +37,7 @@ export function createSideBeeWindows(electron, { origin, boxLink, guard, transpa
     return x;
   });
   function lift(win) {
-    if (process.platform !== 'linux') return win.moveTop();
+    if (process.platform !== 'linux') return win.setAlwaysOnTop(true, level);
     connection().then(x => x.raise(xid(win))).catch(() => { x11 = null; win.moveTop(); });
   }
   // Shown, and on top: a window made earlier than the app's sits below it in the stack, where it would
@@ -44,7 +45,7 @@ export function createSideBeeWindows(electron, { origin, boxLink, guard, transpa
   function reveal(win, active = false) {
     if (active) win.show(); else win.showInactive();
     win.setAlwaysOnTop(true, level);
-    lift(win);
+    if (process.platform === 'linux') lift(win);
   }
 
   // Across monitors of different scale Electron may size a window wrongly on its first move there:
@@ -123,8 +124,6 @@ export function createSideBeeWindows(electron, { origin, boxLink, guard, transpa
     hideBox() { if (box?.isVisible()) box.hide(); },
     mainFocused,
     tray,
-    // For tests: where the two windows are.
-    bounds() { return { bee: bee?.isVisible() ? bee.getBounds() : null, box: box?.isVisible() ? box.getBounds() : null }; },
     close() {
       closing = true;
       x11?.then(x => x.close()).catch(() => {});

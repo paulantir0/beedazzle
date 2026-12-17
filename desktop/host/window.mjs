@@ -138,7 +138,7 @@ export function createAppWindow(electron, { link, origin: originOf = null, icon,
     if (!tray) return;
     tray.setContextMenu(Menu.buildFromTemplate([
       { label: 'Open BeeDazzle', click: () => open() },
-      ...(bee ? [{ type: 'separator' },
+      ...(bee && beeTray?.available ? [{ type: 'separator' },
         { label: 'Change the current app…', enabled: beeTray?.on !== false, click: () => bee.change() },
         { label: 'Undo in the current app', enabled: !!beeTray?.app, click: () => bee.undo() }] : []),
       { type: 'separator' },
@@ -179,8 +179,8 @@ export function createAppWindow(electron, { link, origin: originOf = null, icon,
     control,
     guard,
     isFocused: () => !!win && !win.isDestroyed() && win.isFocused(),
-    // The side bee's tray items: { on, app, name } (app: the app they act on, or none yet).
-    setBee(state) { const next = state ? { on: state.on !== false, app: state.app || null } : null; if (JSON.stringify(next) !== JSON.stringify(beeTray)) { beeTray = next; trayMenu(); } },
+    // The side bee's tray items: { on, available, app, name } (app: the app they act on, or none yet).
+    setBee(state) { const next = state ? { on: state.on !== false, available: state.available === true, app: state.app || null } : null; if (JSON.stringify(next) !== JSON.stringify(beeTray)) { beeTray = next; trayMenu(); } },
     close() {
       remember();
       try { tray?.destroy(); } catch {}

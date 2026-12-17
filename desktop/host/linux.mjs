@@ -323,6 +323,8 @@ export function createAdapter({
       for (const [app, inst, label] of known) {
         if (!await inst.owns(exe, p).catch(() => false)) continue;
         if (isAppId(app) && !await exists(inst.check)) continue;
+        // Listed, but with no web engine BeeDazzle can't change it on Linux: not an app for the bee.
+        if (isAppId(app) && !inst.engine) return null;
         const game = await gameOf(inst);
         return game ? { refused: game.message } : { app, name: label };
       }

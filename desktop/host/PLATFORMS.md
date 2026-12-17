@@ -11,9 +11,9 @@ the shell is `desktop/host/host.mjs`, a Node process that plays the same part:
   (Chrome/Chromium/Edge `--app=`) or in the default browser.
 
 The companion (all of `desktop/*.mjs`) is shared with the Mac app and must keep working there.
-What the shell does not have on Linux/Windows: the side toggle, Accessibility mappings, attached
-native surfaces, the WebKit demo fixtures and Java runtime injection; Linux also has no native
-engine. Requests for those fail with a clear message; nothing pretends to work. Windows has the
+The Mac's side toggle is here too, as the side bee (see "The side bee" below). What the shell does
+not have on Linux/Windows: Accessibility mappings, attached native surfaces, the WebKit demo
+fixtures and Java runtime injection; Linux also has no native engine. Requests for those fail with a clear message; nothing pretends to work. Windows has the
 native engine (`desktop/windows-native/engine`, Frida bundled in the download): apps with no
 Electron or Chromium engine are changed inside their running process, never restarted.
 
@@ -47,6 +47,8 @@ The adapter object:
 | `reveal(dir)` | undefined | show a folder in the file manager |
 | `openInChrome(url)` | undefined | open an https URL (the extension's Chrome Web Store page) in Chrome even when another browser is the default; throw a helpful error when Chrome isn't installed |
 | `downloads` | `{ discord, notion }` | where to get each app for this OS (`notion` may be `null` on Linux, where Notion has no official app) |
+| `watchForeground(onChange, { toDip })` (optional) | `stop()` | the window in front, for the side bee: calls `onChange(target \| null, why)` at once and whenever it changes. See "The foreground" below. |
+| `foreground({ toDip })` (optional) | `target \| null` | one look, the same shape. Without `watchForeground` the shell asks this every 250 ms; with neither there is no side bee, and nothing else changes. |
 
 Security rules that hold on every OS: only `discord`/`notion` and `app:<slug>` ids of the scanned list are accepted; never kill or
 signal a process that isn't the expected main pid of that app; never pass user or agent text to a
@@ -110,6 +112,245 @@ out: only files are read.
   (WScript.Shell) and packaged apps (Get-StartApps) cannot be read: the scan says so.
 - Browsers are listed with `engine: 'chromium'`; whether to offer them is the caller's choice
   (Chrome 136 and later ignore `--remote-debugging-port` on the default profile).
+
+## The side bee
+
+Diana's hovering tab from the Mac (`desktop/SideToggle.swift`, `desktop/DesktopGeometry.swift`): a
+42×56 pale-honey tab with the cat-bee at the right edge of the app you're in. Click it for a box,
+"What do you want to change?", that sends the request without leaving the app.
+
+- `sidebee.mjs` decides where and when, from the adapter's foreground watch. It is shared, and has no
+  Electron or OS code.
+- `sidebee-electron.mjs` draws the two windows.
+- The box is the window's own page in a compact view (`/box`, `ui/app.js`). Other than its two windows
+  it talks to BeeDazzle only through the window's API (one-time code, session header), so the Mac app
+  can show it in a WKWebView.
+
+**Where.** In Electron's screen DIPs, as in `DesktopGeometry`:
+- The tab is at `right − 50`, `top + height/2 − 28`. It is kept 6 px inside the work area of the
+  screen the window is mostly on.
+- The box is 370×480, at `tab.x − 380`, `tab.y + 28 − 240`. It is kept 8 px inside the visible part
+  of the window when that can hold it, otherwise 8 px inside the screen.
+- The two follow the window as it moves and resizes.
+- Docked (where no window can be read), the tab is at the right edge of the main screen, centred.
+
+**When.**
+- Only for apps the window lists under "Apps you can change": Discord, Notion, and listed apps with
+  an engine (or, on Windows, `native`) that aren't refused. An app that isn't enabled yet gets the bee
+  too; its box offers Restart (or Turn on), as on the Mac.
+- Never for browsers (websites go through the extension), refused apps and games, unknown windows,
+  full-screen or minimized windows, the desktop, taskbar, panels, menus, the lock screen, or while
+  "Show the side bee in my apps" is off.
+- Never for BeeDazzle's own windows. While its box has focus (or a file chooser it opened), the
+  box's app is kept. When the main window comes forward, both hide.
+- Another app in front closes the box (each app keeps its own draft in the box's page). Another window
+  of the same app (a second window, or the app restarted by Restart) keeps it open, beside the new
+  window.
+- Until the window's app list is in (the first scan with icons can take a while), the adapter's word
+  is taken, browsers still left out. The box says it is getting the apps ready.
+
+**The windows** (`sidebee-electron.mjs`), titled `BeeDazzle side bee` and `BeeDazzle box`:
+- Frameless, always on top, not in the taskbar or Alt+Tab.
+- The tab never takes focus. It is shown with `showInactive()`, and its click reaches BeeDazzle
+  through `ui/bee-preload.cjs`. The tab's page, `ui/bee.html`, runs no script of its own.
+- The box takes focus when it opens.
+- Both are see-through with rounded corners where a compositor runs (always on Windows). On an X11
+  desktop without one, they are plain rectangles.
+- Windows: `type: 'toolbar'`, `setAlwaysOnTop(true, 'pop-up-menu')`.
+- X11: a window that can't take focus is override-redirect, which the window manager leaves alone.
+  So BeeDazzle raises the two over X itself when they show and when another window comes forward.
+  When another app's normal window is mapped or stacked over them, they go back on top (menus and
+  tooltips stay above them: `keepOnTop` in `linux-x11.mjs`).
+
+**The box** (`/box`):
+- The app's icon, name and state, and "What do you want to change?".
+- The app's newest chat, from its last request on: the live steps with their clocks, the agents'
+  screenshots, the cost, and Stop. The window's composer: agent, model and thinking level,
+  attachments (paste, drag, pick), dictation with send-while-dictating, and Send.
+- Undo, and "Open in BeeDazzle", which opens that chat in the main window (`show-chat`; the window
+  follows the state's `show`).
+- Escape or the X closes it.
+- Docked, it starts with "Choose an open app" (the running apps it can change); "Another app" goes
+  back to that list.
+- A host that names the app itself can open `/box?app=<id>`.
+
+**The window's commands:**
+- `side-bee { on }`: the setting, kept as `sideBee` in `window.json` in the data folder. On by
+  default.
+- `bee { op: 'toggle' | 'close' | 'pick' (app) | 'choose' }`.
+- `show-chat { app, chat? }`.
+- The state stream's `bee` is `{ on, available, mode: 'follow' | 'docked' | 'unavailable', app,
+  docked, open, opened, running? }`. `opened` counts openings, so the page can focus the box's text.
+
+**The tray** adds "Change the current app…" (the box for the app last in front, or the picker) and
+"Undo in the current app".
+
+### The foreground
+
+`watchForeground(onChange, { toDip }) → stop()` calls `onChange(target, why)` once at start, then
+whenever something changes:
+- another window comes forward;
+- the window moves or resizes (at most about 60 calls a second while dragging);
+- it goes full screen or back;
+- it is minimized or closes.
+
+Calls with nothing changed are dropped. `stop()` ends the watch and its helpers, and may be called
+twice. The watch never throws into the shell. If it can't run, it calls `onChange(null,
+'unavailable')` once, writes one line to stderr, and stops.
+
+```
+target = { app,        // listApps id of the app owning the window: its main process or a child of it, matched as inventory does;
+                       // only listed apps that aren't refused (not yet enabled is fine)
+           name,       // the app's list name
+           pid,        // the window's process
+           window,     // a string id of that top-level window, stable while it exists ('0x…' on X11, the HWND in decimal on Windows)
+           title,      // at most 200 characters, for logs
+           bounds,     // { x, y, width, height }: the visible frame (title bar and borders the system draws; no invisible borders or shadows),
+                       // in Electron screen DIPs (toDip converts); null where the system can't say (docked)
+           fullscreen, minimized }
+```
+
+`null` comes with `why`:
+- `'none'`: no window, or the desktop.
+- `'system'`: taskbar, panels, docks, Start, notifications, menus, tooltips.
+- `'secure'`: the lock screen, UAC.
+- `'self'`: a window of BeeDazzle's process tree.
+- `'unknown'`: an app that isn't listed, or (Linux) one with no web engine.
+- `'refused'`, `'elevated'`, `'minimized'`, `'fullscreen'`, `'unavailable'`.
+
+`why` is for logs and tests; the shell decides from `target`. Full-screen and minimized targets are
+hidden like `null`.
+
+**Docked:** `{ app: null, name: '', pid: 0, window: '', title: '', bounds: null, fullscreen: false,
+minimized: false }` with why `'docked'`. Something is in front, but nobody can say what or where. A
+target with an `app` and `bounds: null` is that app, at an unknown place.
+
+**toDip** comes from the shell:
+- Windows: `electron.screen.screenToDipRect(null, rect)`.
+- X11: the primary display's scale factor, which Electron applies to every screen there.
+
+### The window in front on Linux
+
+`linux.mjs` and `linux-x11.mjs`: a small X11 client in Node, with no dependency and no helper
+process. It connects to `DISPLAY`'s socket and signs in with the session's MIT-MAGIC-COOKIE-1 from
+`XAUTHORITY` (or `~/.Xauthority`).
+
+Why not xprop and xwininfo (x11-utils, on a stock Ubuntu desktop): xprop can watch
+`_NET_ACTIVE_WINDOW`, but a window moving is a ConfigureNotify event, not a property. Following a
+window would mean starting xwininfo four times a second for as long as BeeDazzle runs. Here, focus
+changes, moves, resizes and state changes arrive as events, at most one look per 16 ms, and nothing
+runs while nothing changes.
+
+- **The window:**
+  - `_NET_ACTIVE_WINDOW` on the root (PropertyNotify, with SubstructureNotify for the frames
+    moving).
+  - A dialog stands for its `WM_TRANSIENT_FOR` window.
+  - `_NET_WM_WINDOW_TYPE` desktop, dock, menu, tooltip, notification and the like count as
+    `'system'`.
+  - `_NET_WM_STATE` gives full screen and hidden (minimized).
+- **Its process:** X-Resource's client pid, as the X server sees the socket. Unlike `_NET_WM_PID`,
+  this is right inside a flatpak's own pid namespace; `_NET_WM_PID` is used where X-Resource is
+  missing.
+- **Its app:** the listed app whose main process that is, or whose child it is (parents walked up,
+  with inventory's matching). BeeDazzle's own pid is `'self'`. An app without a web engine is
+  `'unknown'`, and a refused one is `'refused'`.
+- **Bounds:** the window's position in the root, its size, plus `_NET_FRAME_EXTENTS` (the window
+  manager's title bar and borders), minus `_GTK_FRAME_EXTENTS` (a client-side-decorated window's
+  shadow margin).
+- **A window that closed** before the window manager names another reads as `'none'`. The watch
+  looks again in 500 ms: X servers reuse a gone client's ids, so a restarted app's window may come
+  back with the same one.
+- **The log says which case it is in.**
+  - X11: "following the window in front".
+  - GNOME on Wayland: where a window can't be read the bee waits at the right edge of the screen and
+    asks which app; apps that run through XWayland are followed.
+  - Wayland without XWayland: off.
+- **Wayland:** no app may place its windows there or keep them on top. So with the side bee on,
+  `host.mjs` starts Electron with `--ozone-platform=x11` (XWayland) when a Wayland session has a
+  `DISPLAY`. The setting is read from `window.json` at start, so turning the bee on later needs a
+  restart there. Apps that run through XWayland (Discord does by default) are followed. With
+  anything else in front, `_NET_ACTIVE_WINDOW` is empty and the watch reports docked.
+
+### The window in front on Windows
+
+`watchForeground` starts one helper per watch, `windows-foreground.ps1`, the way the other helpers
+run (powershell.exe -EncodedCommand, no inherited PSModulePath).
+- It compiles `windows-foreground.cs` with Add-Type. The C# comes in BEEDAZZLE_SOURCE, since an
+  -EncodedCommand has to fit in a 32,767-character command line.
+- The helper runs until its stdin ends (the watch stops, or BeeDazzle quits; it is never killed). It
+  prints one JSON line whenever what it sees changes.
+- It only reads. No window is moved, raised or sent input. Other processes are opened for
+  PROCESS_QUERY_LIMITED_INFORMATION only, and their token for TOKEN_QUERY only.
+
+What the helper reads:
+- **Events:** SetWinEventHook, out of context.
+  - For every process: the foreground, minimize and restore, move/size start and end, desktop
+    switches, cloaking.
+  - For the process that owns the reported window only (hooked again when it changes): location,
+    title, hide and destroy.
+  - A 250 ms timer looks again in case an event was missed.
+- **The window:** the foreground window. For a dialog, its visible owner in the same process, so the
+  bee stays on the app's main window. `window` is that HWND in decimal.
+- **Bounds:** DWM's extended frame bounds (the visible frame, without the invisible resize border
+  and shadow), in physical pixels. The helper's thread is per-monitor DPI aware (v2), and it also
+  reports the monitor, the work area and the effective DPI. `toDip` converts to DIPs, exact across
+  monitors with different scaling. `fullscreen`: the frame covers its whole monitor and isn't a
+  maximized window with a title bar.
+- **The process:** a UWP app's ApplicationFrameWindow (ApplicationFrameHost's) holds the app's
+  CoreWindow, whose process is the app (as in capture.ps1). The helper reports the program file,
+  the start time and the parent (only one that started earlier). From the token it reports the
+  integrity level, elevation, account and session. A token BeeDazzle may not read has integrity -1.
+- **Secure desktops:** when OpenInputDesktop fails or names a desktop other than Default (UAC's
+  secure desktop, the lock screen's sign-in, Ctrl+Alt+Del, an inactive session), it reports
+  `{ type: 'none', reason: 'secure' }`.
+
+`windows.mjs` turns each line into a target or a reason:
+
+| Reason | When |
+| --- | --- |
+| `'self'` | BeeDazzle's own process (Electron's main process owns all its windows), or any BeeDazzle.exe. Not its children: the apps it starts are apps. |
+| `'none'` | no window, the desktop (Progman, WorkerW), a hidden or cloaked window (another virtual desktop) |
+| `'secure'` | another desktop has the input; LockApp, LogonUI, consent.exe (UAC on the normal desktop), CredentialUIBroker |
+| `'system'` | the taskbar, Start, search, notifications and quick settings, Alt+Tab and Task View, menus, tooltips (by window class); Windows' own programs (the native policy's SYSTEM list) |
+| `'minimized'` | minimized |
+| `'elevated'` | a higher integrity level than BeeDazzle's, or a token it may not read (an elevated BeeDazzle accepts apps at its level) |
+| `'refused'` | another account or session; a listed app that's refused: a game, launcher or anti-cheat (games.mjs), or an app with no web engine that the native engine refuses or this copy can't change |
+| `'unknown'` | not in the list |
+
+Which app the window belongs to:
+- The list is the scan without icons, plus Discord and Notion without a shortcut. It is kept 10 s.
+- The window's program file must be the app's exe, or inside the app's own folder: a Squirrel app's
+  other app-* folder, an Electron/Chromium app's helper, a package's other program. Never a shared
+  folder like the Windows folder; the deepest folder wins.
+- Otherwise, if its parent is an Electron or Chromium app, the window is that app's.
+
+If PowerShell may not compile the helper (constrained language mode, AppLocker/WDAC script rules),
+it exits 3 and the watch reports `'unavailable'` once. A helper that stops is started again after
+2, 4, 8 and 16 s. After five starts in two minutes, the watch gives up the same way.
+
+### Tests
+
+- `test/side-bee.test.mjs` (any OS, in `test:quickstart`) covers, on fakes:
+  - the geometry;
+  - the show and hide rules;
+  - the setting and the box's commands in the shell, and the pages;
+  - the X11 client, the watch, and the Linux adapter against a stand-in X server and /proc.
+- `test/side-bee-linux.e2e.mjs` runs the real Electron shell on a private Xvfb display, with its
+  own cookie and no D-Bus session, against a stand-in Electron app; the test plays the window
+  manager. It checks:
+  - the tab at the window's right edge, following it;
+  - a real click (XTEST) opening the box;
+  - Restart in the box connecting the app;
+  - a request typed in the box, with the agent's steps and screenshot streaming in;
+  - Escape;
+  - Open in BeeDazzle;
+  - hiding for nothing in front, full screen, BeeDazzle's own window and the setting.
+
+  Run it with `BEEDAZZLE_ELECTRON=<electron binary> node --test test/side-bee-linux.e2e.mjs`.
+  `BEEDAZZLE_SHOTS=<folder>` saves screenshots, and `BEEDAZZLE_THEME=dark` makes them dark.
+- Windows: `test/windows-foreground.test.mjs` (any OS, in `test:quickstart`), and
+  `test/windows-foreground.windows.test.mjs` (real Windows: `.github/workflows/side-bee-windows.yml`
+  and the test VM).
 
 ## Ports and files
 

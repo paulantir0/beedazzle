@@ -263,6 +263,25 @@ test('the side bee follows a real X window, opens its box on a click and shows a
   await active(appWindow);
   await until('the bee at the app', () => where('BeeDazzle side bee'));
 
+  // Open in BeeDazzle: the main window opens on this app's chat, the box closes, and with BeeDazzle's own
+  // window in front the bee hides.
+  await wm.click(spot.x + 21, spot.y + 28);
+  await until('the box again', () => where('BeeDazzle box'));
+  await active(await titled('BeeDazzle box'));
+  const open = await until('Open in BeeDazzle', () => evaluate(`(() => { const b = [...document.querySelectorAll('#box-foot button')].find(b => b.textContent.includes('Open in BeeDazzle')); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`));
+  await wm.click(Math.round(box.x + open.x), Math.round(box.y + open.y));
+  const mainPage = await until('the main window', async () => (await (await fetch(`http://127.0.0.1:${devtools}/json/list`)).json()).find(p => p.type === 'page' && new URL(p.url).pathname === '/'));
+  const main = new WebSocket(mainPage.webSocketDebuggerUrl);
+  await new Promise((resolve, reject) => { main.onopen = resolve; main.onerror = reject; });
+  t.after(() => main.close());
+  const inMain = expression => new Promise(resolve => { main.onmessage = e => resolve(JSON.parse(e.data).result?.result?.value); main.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression, returnByValue: true } })); });
+  await until('the app\'s chat in the main window', async () => (await inMain(`document.getElementById('head-name')?.textContent`)) === 'Fake Notes' && /nothing to undo/.test(await inMain(`document.getElementById('thread').textContent`)));
+  await until('the box to close', async () => !(await where('BeeDazzle box')) && state.bee.open === false);
+  await active(await until('the main window on screen', async () => { const w = await titled('BeeDazzle'); return w && (await wm.attributes(w)).viewable ? w : 0; }));
+  await until('the bee to hide (BeeDazzle in front)', async () => !(await where('BeeDazzle side bee')));
+  await active(appWindow);
+  await until('the bee back', () => where('BeeDazzle side bee'));
+
   // Nothing in front, full screen, and the setting: no bee.
   await active(0);
   await until('the bee to hide (no window)', async () => !(await where('BeeDazzle side bee')));

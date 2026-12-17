@@ -1,3 +1,5 @@
+import { isBrowser } from './shell.mjs';
+
 // The side bee on Linux and Windows: Diana's honey tab at the right edge of the app you're in
 // (desktop/SideToggle.swift on the Mac), and the box it opens, "What do you want to change?". This file
 // decides where the two go and when they show, from the adapter's foreground watch (PLATFORMS.md, "The
@@ -61,7 +63,7 @@ export class SideBee {
     this.on = on !== false;
     this.fg = null; this.why = 'none';
     this.current = null; // what the bee is at: { app, name, window, bounds } (app null: docked, choose an app)
-    this.open = false; this.pinned = null; this.last = null; this.opened = 0;
+    this.open = false; this.pinned = null; this.last = null; this.opened = 0; this.raise = false;
     this.running = null; this.stopWatch = null; this.published = undefined; this.trayed = undefined;
   }
   get available() { return typeof this.adapter?.watchForeground === 'function' || typeof this.adapter?.foreground === 'function'; }
@@ -101,8 +103,15 @@ export class SideBee {
   // ---- what decides ----
   row(app) { try { return (this.shell.apps?.() || []).find(a => a.id === app) || null; } catch { return null; } }
   // Discord, Notion and apps with a web engine or Windows' native engine that aren't refused: the
-  // window's "Apps you can change". Browsers and refused apps are "Other apps" there.
-  changeable(app) { const r = app ? this.row(app) : null; return !!r && r.group === 'ready'; }
+  // window's "Apps you can change". Browsers and refused apps are "Other apps" there. Until the window's
+  // list is in (a first scan with icons can take a while) the adapter's word is taken: it reports only
+  // listed apps that aren't refused; browsers are still left out.
+  changeable(app, name = '') {
+    if (!app) return false;
+    const r = this.row(app);
+    if (r) return r.group === 'ready';
+    return this.shell.appsLoaded === false && /^(discord|notion|app:.+)$/.test(app) && !isBrowser(app, name);
+  }
   onForeground(target, why) {
     const fg = target && typeof target === 'object' ? target : null;
     // Another window came forward: the two go back on top of it (a window manager that raises the
@@ -121,7 +130,7 @@ export class SideBee {
     let next = null;
     if (fg && !fg.fullscreen && !fg.minimized) {
       if (!fg.app && !fg.bounds) next = { app: null, name: '', window: '', bounds: null };
-      else if (this.changeable(fg.app)) next = { app: fg.app, name: this.row(fg.app)?.name || fg.name || '', window: String(fg.window || ''), bounds: fg.bounds || null };
+      else if (this.changeable(fg.app, fg.name)) next = { app: fg.app, name: this.row(fg.app)?.name || fg.name || '', window: String(fg.window || ''), bounds: fg.bounds || null };
     }
     if (!next) return this.hide();
     // Another app: the box closes, as on the Mac (its draft stays in the box's page). Another window of the
@@ -152,7 +161,7 @@ export class SideBee {
     const t = this.target();
     const state = { on: this.on, available: this.available, mode: this.mode(), app: t?.app || null, docked: !!t && !t.bounds, open: this.open, opened: this.opened, ...(this.open && t && !t.app ? { running: this.running || null } : {}) };
     if (!same(state, this.published)) { this.published = state; try { this.shell.setBee?.(state); } catch {} }
-    const tray = { on: this.on, app: this.last?.app || null, name: this.last?.app ? this.row(this.last.app)?.name || this.last.name : '' };
+    const tray = { on: this.on, available: this.available, app: this.last?.app || null, name: this.last?.app ? this.row(this.last.app)?.name || this.last.name : '' };
     if (!same(tray, this.trayed)) { this.trayed = tray; try { this.view.tray?.(tray); } catch {} }
   }
   mode() {
@@ -169,6 +178,7 @@ export class SideBee {
     if (op === 'close') return this.close();
     if (op === 'pick') return this.pick(app);
     if (op === 'choose') return this.choose();
+    if (op === 'apps') return this.decide();
   }
   // The tab: opens the box, or closes it (it shows an X while open).
   toggle() {
@@ -215,7 +225,7 @@ export class SideBee {
   }
   // The tray's "Change the current app…": the box for the app last in front (or the picker), wherever it is.
   openCurrent() {
-    if (!this.on) return;
+    if (!this.on || !this.available) return;
     if (this.open) { const spot = this.target() && place(this.target(), this.displays()); if (spot) this.view.showBox(spot.box, { focus: true }); return; }
     const app = this.current?.app ? this.current : this.last;
     this.pinned = app?.app && this.changeable(app.app) ? { ...app } : { app: null, name: '', window: '', bounds: null };

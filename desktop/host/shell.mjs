@@ -64,6 +64,7 @@ const pictureType = b => b[0] === 0x89 && b[1] === 0x50 ? 'image/png' : b[0] ===
 export { codexModels } from '../models.mjs';
 // Browsers are changed through the Chrome extension (the Websites row), not as apps.
 const BROWSER = /^(google-chrome|chrome|chromium|microsoft-edge|msedge|edge|brave|vivaldi|opera|firefox|librewolf|waterfox|zen|floorp|thorium|arc)(\b|-|$)/;
+export const isBrowser = (id, name = '') => BROWSER.test(String(id).replace(/^app:/, '')) || BROWSER.test(String(name).toLowerCase().replace(/\s+/g, '-'));
 const IDEAS = {
   discord: ['Hide the member list', 'Make messages easier to read', 'A calmer, darker sidebar'],
   notion: ['A wider page', 'Hide the sidebar until I hover', 'Serif headings'],
@@ -125,7 +126,7 @@ export class Shell {
     this.child = null; this.stopping = false; this.restarts = []; this.stderr = '';
     this.listed = []; this.installed = new Map(); this.chats = {}; this.prefs = { models: {}, efforts: {}, sideBee: true };
     // The side bee's state for its box (sidebee.mjs publishes it), and a chat a window should open ("Open in BeeDazzle").
-    this.bee = null; this.show = null;
+    this.bee = null; this.show = null; this.appsLoaded = false;
     this.catalog = { ...Object.fromEntries(Object.entries(AGENTS).map(([n, a]) => [n, a.models])) };
     // Per app: the saved changes last seen (id -> updatedAt), a request in flight, change cards held until its reply.
     this.mods = new Map(); this.asking = new Map(); this.held = new Map(); this.undoing = new Map(); this.focus = null;
@@ -203,7 +204,7 @@ export class Shell {
     const out = [];
     for (const item of rows.values()) {
       const info = this.installed.get(item.id), name = String(item.name || info?.name || NAMES[item.id] || item.id);
-      const browser = BROWSER.test(item.id.replace(/^app:/, '')) || BROWSER.test(name.toLowerCase().replace(/\s+/g, '-'));
+      const browser = isBrowser(item.id, name);
       // Native apps (Windows, no web engine): changed while they run by the native engine.
       const native = !browser && !item.engine && item.native && !item.native.refused ? item.native : null;
       // A web-frontend app that is a game, a game launcher or has anti-cheat: listed with why.
@@ -355,9 +356,11 @@ export class Shell {
     await this.startCompanion();
   }
   async loadApps(refresh = false) {
-    if (!this.adapter.listApps) return;
-    try { this.listed = (await this.adapter.listApps({ refresh })).filter(a => a && typeof a.id === 'string'); this.publish(); }
-    catch (e) { this.change({ error: `BeeDazzle couldn’t list your apps: ${e.message}` }); }
+    if (!this.adapter.listApps) { this.appsLoaded = true; return; }
+    try { this.listed = (await this.adapter.listApps({ refresh })).filter(a => a && typeof a.id === 'string'); this.appsLoaded = true; this.publish(); }
+    catch (e) { this.appsLoaded = true; this.change({ error: `BeeDazzle couldn’t list your apps: ${e.message}` }); }
+    // The side bee looks again at the app in front with the new list.
+    try { await this.onBee?.({ op: 'apps' }); } catch {}
   }
   async startCompanion() {
     const extra = await this.adapter.agentPath();

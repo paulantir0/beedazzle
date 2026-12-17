@@ -1247,8 +1247,8 @@ function renderBox() {
   $('box-picker').hidden = !!app; $('thread').hidden = $('box-foot').hidden = !app;
   $('box-icon').replaceWith(Object.assign(app ? appIcon(app, 'large') : el('span', { class: 'app-icon large mark' }, el('img', { src: '/cat-bee.png', alt: '' })), { id: 'box-icon' }));
   $('box-name').textContent = app ? app.name : 'BeeDazzle';
-  $('box-note').textContent = app ? headNote(app) : 'Choose the app to change';
-  if (!app) { $('composer').hidden = true; return renderPicker(); }
+  $('box-note').textContent = app ? headNote(app) : bee?.app ? '' : 'Choose the app to change';
+  if (!app) { $('composer').hidden = true; return renderPicker(!!bee?.app); }
   renderThread(app, false);
   renderComposer(app, false);
   renderBoxFoot(app);
@@ -1257,13 +1257,15 @@ function renderBox() {
 }
 // Where the bee can't tell which app is in front (Wayland), the box asks: the open apps it can change.
 let pickerKey = '';
-function renderPicker() {
-  const ids = state.bee?.running, list = Array.isArray(ids) ? ids.map(appById).filter(a => a?.group === 'ready') : null;
-  const key = JSON.stringify([ids, list?.map(a => [a.id, a.name, a.state, a.icon ? 1 : 0])]);
+// loading: the bee is at an app the window's list doesn't have yet (BeeDazzle just started).
+function renderPicker(loading) {
+  const ids = state.bee?.running, list = loading ? null : Array.isArray(ids) ? ids.map(appById).filter(a => a?.group === 'ready') : null;
+  const key = JSON.stringify([loading, ids, list?.map(a => [a.id, a.name, a.state, a.icon ? 1 : 0])]);
   if (key === pickerKey) return;
   pickerKey = key;
   const box = $('box-picker');
   glide(box);
+  if (loading) return fill(box, el('p', { class: 'group-hint', text: 'Getting your apps ready…' }));
   fill(box, el('div', { class: 'group-title', text: 'Choose an open app' }), ...(!list ? [el('p', { class: 'group-hint', text: 'Looking for your open apps…' })]
     : !list.length ? [el('p', { class: 'group-hint', text: 'None of the apps BeeDazzle can change is open. Open one, then click the bee again.' })]
     : list.map(a => el('button', { class: 'row', type: 'button', 'data-id': a.id, onclick: () => act('bee', { op: 'pick', app: a.id }) },
