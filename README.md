@@ -176,13 +176,16 @@ copy, checks it end to end and quits it.
 
 ### CI and releases
 
-- **Companion preview** (`.github/workflows/companion-preview.yml`, every push and pull request)
-  builds and tests all three: macOS on `macos-15`, Linux on `ubuntu-22.04` (installed with
-  `install-linux.sh`, started, updated while running, uninstalled), Windows on `windows-2022` (real
-  process, quit, shortcut and preview checks, the installer under Windows PowerShell 5.1 and 7, the
-  installed copy started and updated). The website is built with all three downloads.
-- **Deploy** (`.github/workflows/deploy.yml`, run by hand from `main`) rebuilds the three
-  downloads from the same commit, runs the tests, publishes the site and API, then compares the live
+- **Companion preview** (`.github/workflows/companion-preview.yml`, every push to `main` and every
+  pull request that touches more than the website, `docs/` or top-level notes) builds and tests all
+  three: macOS on `macos-15`, Linux on `ubuntu-22.04` (installed with `install-linux.sh`, started,
+  updated while running, uninstalled), Windows on `windows-2022` (real process, quit, shortcut and
+  preview checks, the installer under Windows PowerShell 5.1 and 7, the installed copy started and
+  updated). The website is built with all three downloads. Its jobs run side by side; a new push
+  stops a pull request's older run.
+- **Deploy** (`.github/workflows/deploy.yml`, run by hand from `main`) takes the three downloads
+  from main's Companion preview run of the same commit (waiting for it if needed), or builds them
+  when there is none, runs the tests, publishes the site and API, then compares the live
   manifests, downloads and installers byte for byte. `npm run deploy` does the same from a laptop
   once the downloads are staged. See [docs/WEBSITE-DEPLOYMENT.md](docs/WEBSITE-DEPLOYMENT.md) and
   [docs/MACOS-DISTRIBUTION.md](docs/MACOS-DISTRIBUTION.md).
