@@ -27,9 +27,9 @@ export const KIT_RULES = {
 export const KIT_HELPERS = [
   { name: 'dotnet', file: 'dotnet/bin/BeeDazzle.DotnetKit.dll', sha256: 'aacef69b2c99d52fa7a0079eeeba9ec81ce741acc17b8c7ea53660ceca788df7' },
   { name: 'dotnet-config', file: 'dotnet/bin/BeeDazzle.DotnetKit.runtimeconfig.json', sha256: 'e9ed66284d119834daa3814b2260d71557053cb44438cbe8d92aa08e74ff3326' },
-  { name: 'xaml', arch: 'x64', file: 'xaml/bin/x64/beedazzle-xaml.dll', sha256: 'b542a83ffd36381a6ae18e32c04257539b138254b1eec4ef10838c88aae15c0b' },
-  { name: 'xaml', arch: 'ia32', file: 'xaml/bin/x86/beedazzle-xaml.dll', sha256: '50055b04f9700b8d15545b3f36afe77b18c3728c0c6c3b232312810e71fec2a6' },
-  { name: 'xaml', arch: 'arm64', file: 'xaml/bin/arm64/beedazzle-xaml.dll', sha256: '74d1a36e03bd5152ec83b9a67dd136b2080f62bf907edf7daf5c894244b59199' },
+  { name: 'xaml', arch: 'x64', file: 'xaml/bin/x64/beedazzle-xaml.dll', sha256: 'daa1653fbfec70abea468c5384cb99f79707302dfc8364756f3cebe8008c078d' },
+  { name: 'xaml', arch: 'ia32', file: 'xaml/bin/x86/beedazzle-xaml.dll', sha256: '422be69ddda13aef3aa1adcfa1dd7f1ffa175942739ab648c85210bff2b867eb' },
+  { name: 'xaml', arch: 'arm64', file: 'xaml/bin/arm64/beedazzle-xaml.dll', sha256: 'b9dfa6aff92002b6711cd2b9ed854f5f7738655bb34ecafa13e62e0544e93fff' },
 ];
 
 export const KIT_GUIDE = {
