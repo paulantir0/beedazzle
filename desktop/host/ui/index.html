@@ -63,6 +63,14 @@
     </section>
 
     <section id="chat" class="chat" aria-labelledby="head-name">
+      <!-- The side bee's box (/box): this chat, compact, for the app the bee is at. -->
+      <header id="box-head" class="box-head" hidden>
+        <span id="box-icon" class="app-icon large" aria-hidden="true"></span>
+        <div class="box-who"><strong id="box-name"></strong><small id="box-note"></small></div>
+        <button id="box-close" class="icon-button" type="button" aria-label="Close" title="Close (Esc)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 6 8 8M14 6l-8 8"/></svg></button>
+      </header>
+      <h1 id="box-title" class="box-title" hidden>What do you want to change?</h1>
+      <div id="box-picker" class="box-picker glide" role="group" aria-label="Choose an open app" hidden></div>
       <header class="head">
         <span id="head-icon" class="app-icon" aria-hidden="true"></span>
         <h1 id="head-name"></h1>
@@ -71,6 +79,7 @@
         <div id="app-menu" class="menu glide" role="menu" popover></div>
       </header>
       <div id="thread" class="thread" role="log" aria-live="polite" aria-label="Conversation"></div>
+      <div id="box-foot" class="box-foot" hidden></div>
       <form id="composer" class="composer" novalidate>
         <div id="model-menu" class="menu model-menu glide" role="menu" aria-label="Agent and model" hidden></div>
         <div id="mic-menu" class="menu model-menu mic-menu glide" role="menu" aria-label="Microphone" hidden></div>
@@ -164,6 +173,8 @@
         <section class="setting" aria-labelledby="app-title">
           <h2 id="app-title">BeeDazzle</h2>
           <label class="switch"><input id="autostart" type="checkbox" role="switch"><span class="track" aria-hidden="true"></span>Open BeeDazzle when I log in</label>
+          <label id="side-bee-row" class="switch" hidden><input id="side-bee" type="checkbox" role="switch"><span class="track" aria-hidden="true"></span>Show the side bee in my apps</label>
+          <p id="side-bee-note" class="fine" hidden></p>
           <p class="fine">Closing this window keeps BeeDazzle running, so your changes come back whenever an app reopens.</p>
           <div class="inline-form"><button id="quit" class="button" type="button">Quit BeeDazzle</button><span id="about" class="fine"></span></div>
         </section>

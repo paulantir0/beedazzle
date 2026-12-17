@@ -1,0 +1,103 @@
+name: Side bee on Windows
+# The side bee on real Windows (desktop/host/windows.mjs, watchForeground): builds the Win32, WinForms
+# and WPF fixture apps of test/windows-native-e2e and the BeeDazzle Windows bundle, then runs
+# test/windows-foreground.windows.test.mjs: the window in front is reported as the right app at the
+# right frame, followed through moves and resizes, and hidden for refused and elevated apps, the
+# desktop and the taskbar. Pictures of the whole screen, the helper's lines and results.json are
+# uploaded, and the fixtures and the bundle too, for the local test VM (ops/windows-test-vm).
+# Nothing is published or deployed.
+on:
+  push:
+    branches: ['side-bee-windows']
+    paths:
+      - 'desktop/**'
+      - 'test/windows-foreground*'
+      - 'test/windows-native-e2e/**'
+      - 'scripts/build-windows.mjs'
+      - '.github/workflows/side-bee-windows.yml'
+  workflow_dispatch:
+    inputs:
+      merge:
+        description: Branches to merge in before building, space-separated (e.g. side-bee), to test them together without pushing a merge
+        required: false
+        default: ''
+permissions:
+  contents: read
+concurrency:
+  group: side-bee-windows-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+jobs:
+  side-bee:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      TARGETS: ${{ github.workspace }}\dist\side-bee-targets
+      OUT: ${{ github.workspace }}\dist\side-bee-e2e
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Merge ${{ inputs.merge }}
+        if: inputs.merge != ''
+        env:
+          MERGE: ${{ inputs.merge }}
+        run: |
+          git config user.name 'BeeDazzle CI'; git config user.email 'ci@example.com'
+          foreach ($b in $env:MERGE -split '\s+' | Where-Object { $_ }) {
+            if ($b -notmatch '^[\w./-]+$') { throw "Not a branch name: $b" }
+            git fetch origin $b; if ($LASTEXITCODE) { throw "fetching $b failed" }
+            git merge --no-edit FETCH_HEAD; if ($LASTEXITCODE) { throw "merging $b failed" }
+          }
+          git log --oneline -8
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24' # the Node inside Electron 45.6.1
+      - uses: actions/setup-dotnet@v4 # the .NET 8 SDK for the WinForms and WPF fixtures
+        with:
+          dotnet-version: '8.0.x'
+      - run: npm ci # resedit, for BeeDazzle.exe's icon and version information
+      - name: Unit tests (the same as on Linux)
+        run: node --test test/windows-foreground.test.mjs test/windows-adapter.test.mjs
+      - name: Fixtures (Win32 with the AntiCheat and Elevated copies, WinForms, WPF)
+        run: test/windows-native-e2e/targets/build.ps1 -Out $env:TARGETS -Only win32,winforms,wpf
+      - uses: actions/cache@v4
+        with:
+          path: dist/cache
+          key: windows-bundle-downloads-${{ hashFiles('scripts/build-windows.mjs') }}
+      - name: Build the BeeDazzle Windows bundle
+        run: node scripts/build-windows.mjs
+      - name: Unzip it
+        run: Expand-Archive dist/BeeDazzle-windows-x64.zip -DestinationPath "$env:RUNNER_TEMP\app"
+      - name: The runner (elevation, UAC, screen, DPI)
+        run: |
+          whoami /groups /fo csv | Select-String 'Mandatory Level'
+          Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Screen]::AllScreens | Format-List DeviceName, Bounds, Primary
+          Get-ItemProperty 'HKCU:\Control Panel\Desktop' -Name LogPixels -ErrorAction SilentlyContinue | Select-Object LogPixels
+      - name: The side bee, end to end
+        env:
+          BEEDAZZLE_SIDE_BEE_E2E: '1'
+          BEEDAZZLE_E2E_APP: ${{ runner.temp }}\app\BeeDazzle
+          BEEDAZZLE_E2E_TARGETS: ${{ env.TARGETS }}
+          BEEDAZZLE_E2E_OUT: ${{ env.OUT }}
+        run: node --test --test-reporter=spec test/windows-foreground.windows.test.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: side-bee-windows-results
+          path: dist/side-bee-e2e/
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: side-bee-windows-bundle
+          path: dist/BeeDazzle-windows-x64.zip
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: side-bee-windows-targets
+          path: dist/side-bee-targets/
+          retention-days: 14

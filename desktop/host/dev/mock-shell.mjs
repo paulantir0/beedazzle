@@ -53,7 +53,8 @@ const SUGGESTIONS = {
 };
 
 export class MockShell {
-  constructor({ pairing = false, empty = false } = {}) {
+  // bee: the side bee's box at /box is for this app ('docked': it asks which app, as on Wayland).
+  constructor({ pairing = false, empty = false, bee = 'discord' } = {}) {
     this.subscribers = new Set();
     this.uploads = new Map();
     this.timers = [];
@@ -82,6 +83,8 @@ export class MockShell {
       connections: empty ? [] : [{ id: 'k1', name: 'Claude Code in my terminal' }], connectionExport: null, externalActivity: '',
       autostart: true, version: '0.17.0',
       account: { signedIn: !empty, linking: null, message: '' }, focus: null,
+      sideBee: true, show: null,
+      bee: { on: true, available: true, mode: bee === 'docked' ? 'docked' : 'follow', app: bee === 'docked' ? null : bee, docked: bee === 'docked', open: true, opened: 1, ...(bee === 'docked' ? { running: ['discord', 'slack', 'code'] } : {}) },
     };
     this.dictations = new Map();
     // Chats per app, like the real shell: { id, at, updated, messages }; the window gets the list and
@@ -350,6 +353,16 @@ export class MockShell {
         this.setApp(body.app, { changes: this.mods[body.app].length });
         return;
       }
+      // The side bee: what sidebee.mjs would do, without windows.
+      case 'side-bee': this.change({ sideBee: body.on === true, bee: { ...s.bee, on: body.on === true } }); return;
+      case 'bee': {
+        const bee = s.bee;
+        if (body.op === 'toggle' || body.op === 'close') this.change({ bee: { ...bee, open: body.op === 'toggle' ? !bee.open : false, opened: bee.opened + (body.op === 'toggle' && !bee.open ? 1 : 0) } });
+        else if (body.op === 'pick') { this.app(body.app); this.change({ bee: { ...bee, app: body.app, open: true } }); }
+        else if (body.op === 'choose') this.change({ bee: { ...bee, app: null, running: ['discord', 'slack', 'code'] } });
+        return;
+      }
+      case 'show-chat': this.change({ show: { app: body.app, ...(body.chat ? { chat: body.chat } : {}), nonce: randomUUID(), at: Date.now() } }); return;
       case 'agents': case 'refresh-apps': case 'open-extension-store': case 'open-link': case 'quit': case 'window': return;
       default: throw Object.assign(new Error('Unknown command.'), { expected: true });
     }

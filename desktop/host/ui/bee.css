@@ -1,0 +1,17 @@
+/* Diana's tab (SideToggleButton in desktop/SideToggle.swift): 42x56, pale honey, 16px corners, the
+   cat-bee, and a black X while its box is open. The same in light and dark. */
+html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+button {
+  display: grid; place-items: center; width: 42px; height: 56px; padding: 0; border: 0; border-radius: 16px;
+  background: #ffebad; color: #0a0a0a; cursor: pointer; -webkit-user-select: none; user-select: none;
+  transition: background-color 150ms cubic-bezier(.23, 1, .32, 1);
+}
+button:hover { background: #ffe38a; }
+button:active img { transform: scale(.94); }
+img { width: 40px; height: 40px; pointer-events: none; transition: transform 150ms cubic-bezier(.23, 1, .32, 1); }
+svg { display: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.open img { display: none; }
+.open svg { display: block; }
+/* No compositor (no see-through windows): the window itself is the tab. */
+.solid button { border-radius: 0; }
+@media (prefers-reduced-motion: reduce) { button, img { transition: none; } }
