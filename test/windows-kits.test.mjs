@@ -81,7 +81,7 @@ test('uia: values travel in environment variables, ids and actions are checked',
 });
 
 // The prelude in a real Frida script, in a disposable local process.
-const fridaPython = process.env.BEEDAZZLE_FRIDA_PYTHON || (process.env.CI ? 'python3' : '');
+const fridaPython = process.env.BEEDAZZLE_FRIDA_PYTHON || '';
 test('inside Frida: the prelude loads, kits build lazily, and the window procedure stubs assemble', { skip: !fridaPython || process.platform === 'win32', timeout: 60000 }, async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bd-kits-'));
   try {

@@ -477,7 +477,7 @@ test('InstalledApps enables a native app without restarting it, follows it throu
   assert.equal(refusing.state.installed['app:example']?.enabled, undefined);
 });
 
-test('requests for a native app get its tools only, after attaching, with the kits for its framework', async () => {
+test('requests for a native app get its tools only, after attaching, with the kits for its framework', { skip: process.platform === 'darwin' && 'app:<id> apps are Linux and Windows ones' }, async () => {
   const names = pinnedGenericTools('native').map(t => t.name).sort();
   assert.deepEqual(names, ['attach_runtime', 'detach_runtime', 'discover_app', 'focus_app', 'inspect_runtime_module', 'list_attachments', 'list_runtime_modules', 'list_windows', 'read_attachment', 'remove_runtime_mod', 'run_native_code', 'runtime_status', 'save_runtime_mod', 'screenshot_app', 'undo_runtime_mod', ...UIA_TOOLS.map(t => t.name)].filter(n => PINNED_TOOLS.some(t => t.name === n)).sort());
   assert.ok(!names.includes('save_mod') && !names.includes('run_runtime_code'));

@@ -32,7 +32,8 @@ async function compile(file, source, type) {
 let base, adapterFor;
 test.before(async () => {
   if (!live) return;
-  base = await fs.mkdtemp(path.join(os.tmpdir(), 'bee-win-live-'));
+  // The adapter reports long paths, and the runner's TEMP is an 8.3 one (C:\Users\RUNNER~1\…).
+  base = String(await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'bee-win-live-')))).replace(/^\\\\\?\\/, '');
   const { createAdapter } = await import('../desktop/host/windows.mjs');
   const env = { ...process.env, LOCALAPPDATA: path.join(base, 'Local'), APPDATA: path.join(base, 'Roaming') };
   adapterFor = () => createAdapter({ env });
