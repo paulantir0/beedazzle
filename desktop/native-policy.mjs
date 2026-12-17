@@ -29,7 +29,7 @@ export async function nativeRequestContext(target, discover, attachRuntime) {
     if (attached?.inProcess !== true || attached.pid !== metadata.pid) throw new Error('BeeDazzle could not confirm it reached the right process. Nothing was changed.');
     const kits = Array.isArray(attached.kits) ? attached.kits : metadata.kits || [];
     return { runtime: 'native', engine: 'injection', ui_mode: 'original_window', framework: metadata.framework, arch: metadata.arch, kits,
-      attachment: { provider: 'frida', pid: attached.pid, in_process: true, verified: true, reapplied: attached.reapplied || 0 },
+      attachment: { provider: 'frida', pid: attached.pid, in_process: true, verified: true, reapplied: attached.reapplied || 0, ...(attached.kitsError ? { kits_error: attached.kitsError } : {}) },
       instructions: `${WINDOWS_NATIVE_INSTRUCTIONS} Framework: ${metadata.framework}. Kits: ${kits.length ? kits.join(', ') : 'none for this framework yet'}. ${await guideFor(kits)}`.trim() };
   }
   if (!isMacApp(target.key)) return null;

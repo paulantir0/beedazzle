@@ -44,7 +44,7 @@ const json = text => JSON.parse(String(text).replace(/^\uFEFF/, '').trim().repla
 const until = async (fn, ms, what) => { for (const end = Date.now() + ms; Date.now() < end; await delay(500)) { const v = await fn().catch(() => null); if (v) return v; } throw new Error(`Timed out: ${what}`); };
 
 // The colour at (x, y) of a PNG (8-bit RGB or RGBA, not interlaced: what System.Drawing writes).
-function pixel(png, fx, fy) {
+function decode(png) {
   let width = 0, height = 0, type = 0; const idat = [];
   for (let p = 8; p < png.length;) { const len = png.readUInt32BE(p), kind = png.toString('latin1', p + 4, p + 8), body = png.subarray(p + 8, p + 8 + len);
     if (kind === 'IHDR') { width = body.readUInt32BE(0); height = body.readUInt32BE(4); type = body[9]; } else if (kind === 'IDAT') idat.push(body); p += 12 + len; }
@@ -52,8 +52,18 @@ function pixel(png, fx, fy) {
   for (let y = 0; y < height; y++) { const f = raw[y * (stride + 1)];
     for (let x = 0; x < stride; x++) { const v = raw[y * (stride + 1) + 1 + x], a = x >= bpp ? out[y * stride + x - bpp] : 0, b = y ? out[(y - 1) * stride + x] : 0, c = x >= bpp && y ? out[(y - 1) * stride + x - bpp] : 0;
       out[y * stride + x] = (v + (f === 1 ? a : f === 2 ? b : f === 3 ? (a + b) >> 1 : f === 4 ? (Math.abs(b - c) <= Math.abs(a - c) && Math.abs(b - c) <= Math.abs(a + b - 2 * c) ? a : Math.abs(a - c) <= Math.abs(a + b - 2 * c) ? b : c) : 0)) & 255; } }
-  const i = Math.floor(fy * (height - 1)) * stride + Math.floor(fx * (width - 1)) * bpp;
-  return { width, height, hex: '#' + [out[i], out[i + 1], out[i + 2]].map(v => v.toString(16).padStart(2, '0')).join('').toUpperCase() };
+  return { width, height, bpp, stride, out };
+}
+const hexAt = ({ out }, i) => '#' + [out[i], out[i + 1], out[i + 2]].map(v => v.toString(16).padStart(2, '0')).join('').toUpperCase();
+function pixel(png, fx, fy) {
+  const image = decode(png);
+  return { width: image.width, height: image.height, hex: hexAt(image, Math.floor(fy * (image.height - 1)) * image.stride + Math.floor(fx * (image.width - 1)) * image.bpp) };
+}
+// How many pixels of a PNG are near a colour.
+function countNear(png, want, tolerance = 12) {
+  const image = decode(png); let n = 0;
+  for (let i = 0; i < image.out.length; i += image.bpp) if (near(hexAt(image, i), want, tolerance)) n++;
+  return n;
 }
 const near = (hex, want, tolerance = 12) => [1, 3, 5].every(i => Math.abs(parseInt(hex.slice(i, i + 2), 16) - parseInt(want.slice(i, i + 2), 16)) <= tolerance);
 
@@ -257,7 +267,7 @@ test('a UWP-style window, held by an ApplicationFrameHost frame of another proce
 // runner, has neither unless the workflow could install them). Opened the way BeeDazzle opens them,
 // found the way it finds them, captured, attached. What processes and windows they had is written to
 // BEEDAZZLE_ENGINE_TEST_OUT/inbox-<app>.json.
-for (const inbox of [{ kind: 'calculator', package: 'Microsoft.WindowsCalculator', image: 'CalculatorApp.exe' }, { kind: 'notepad', package: 'Microsoft.WindowsNotepad', image: 'Notepad.exe' }]) {
+for (const inbox of [{ kind: 'calculator', package: 'Microsoft.WindowsCalculator', image: 'CalculatorApp.exe', kit: 'xaml' }, { kind: 'notepad', package: 'Microsoft.WindowsNotepad', image: 'Notepad.exe' }]) {
   test(`${inbox.kind}: opened through its Start menu id, its window found and captured, attached`, { skip, timeout: 600000 }, async (t) => {
     const installed = (await ps(`Get-AppxPackage -Name $env:BEE_PACKAGE | Select-Object -First 1 -ExpandProperty PackageFamilyName`, { BEE_PACKAGE: inbox.package }, 60000)).trim();
     if (!installed) return t.skip(`${inbox.package} is not installed on this Windows`);
@@ -286,6 +296,24 @@ for (const inbox of [{ kind: 'calculator', package: 'Microsoft.WindowsCalculator
       await until(async () => runtime.watchApp(row.id, { pid }).status === 'ready', 90000, 'the watcher to attach');
       evidence.watch = (await runtime.status(row.id)).watch;
       assert.ok(evidence.watch.timing.window < 3000, `waited ${evidence.watch.timing.window} ms for its window`);
+      if (inbox.kit) {
+        // The kit's helper DLL loaded inside the app (for Calculator: inside its AppContainer), a
+        // visible change through it, and undo.
+        const call = async (name, args = {}) => JSON.parse((await runtime.invoke(name, { app: row.id, ...args })).content);
+        const status = await call('runtime_status');
+        evidence.kitsError = status.session?.kitsError || null;
+        assert.equal(evidence.kitsError, null);
+        const tree = (await call('run_native_code', { code: `return ctx.kit.${inbox.kit}.tree({ depth: 6, limit: 80 });` })).result;
+        evidence.tree = JSON.stringify(tree).slice(0, 2000);
+        assert.ok(Array.isArray(tree) && tree.length, `the ${inbox.kit} kit's tree is empty`);
+        const before = Buffer.from((await adapter.capture(row.id, { pid })).image, 'base64');
+        await call('save_runtime_mod', { id: 'blue', name: 'Blue background', version: status.version, code: `ctx.kit.${inbox.kit}.style({ background: '#1E3A5F' }); return true;` });
+        const blue = await until(async () => { const png = Buffer.from((await adapter.capture(row.id, { pid })).image, 'base64'); return countNear(png, '#1E3A5F') > 500 && png; }, 20000, 'the background in a screenshot');
+        await fs.writeFile(path.join(OUT, `inbox-${inbox.kind}-styled.png`), blue);
+        evidence.styled = countNear(blue, '#1E3A5F');
+        await call('undo_runtime_mod');
+        await until(async () => countNear(Buffer.from((await adapter.capture(row.id, { pid })).image, 'base64'), '#1E3A5F') <= countNear(before, '#1E3A5F') + 50, 20000, 'the original look after undo');
+      }
     } finally {
       await fs.writeFile(path.join(OUT, `inbox-${inbox.kind}.json`), JSON.stringify(evidence, null, 2)).catch(() => {});
       await runtime?.close();

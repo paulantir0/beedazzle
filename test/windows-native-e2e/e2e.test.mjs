@@ -14,7 +14,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { FIXTURES, REFUSALS, START_MENU_FOLDER, AppWindow, Mcp, appIdFor, compileProbe, compileRegistryGuard, exists, freePort, installPackages, makeProbe, makeShortcuts, near, pngPixel, ps, removePackages, startBeeDazzle, until } from './lib.mjs';
+import { FIXTURES, REFUSALS, START_MENU_FOLDER, AppWindow, Mcp, appIdFor, compileFrameworkFixtures, compileProbe, compileRegistryGuard, exists, freePort, installPackages, makeProbe, makeShortcuts, near, pngPixel, ps, removePackages, startBeeDazzle, until } from './lib.mjs';
 
 const env = process.env;
 const live = process.platform === 'win32' && env.BEEDAZZLE_WINDOWS_NATIVE_E2E === '1';
@@ -166,7 +166,17 @@ test.before(async () => {
   if (!await exists(path.join(APP, 'BeeDazzle.exe'))) throw new Error(`No BeeDazzle.exe in ${APP}: set BEEDAZZLE_E2E_APP.`);
   engine = await exists(path.join(APP, 'desktop', 'windows-native', 'engine'));
   for (const name of ['win32', 'qt', 'xaml', 'dotnet', 'uia']) kits[name] = await exists(path.join(APP, 'desktop', 'windows-native', 'kits', name));
+  // The .NET Framework fixtures are compiled here, with Windows' own compilers.
+  const compiled = await compileFrameworkFixtures(work).catch((e) => ({ error: e.message }));
   for (const f of [...FIXTURES, ...REFUSALS]) {
+    if (f.compiled) {
+      f.path = compiled[f.compiled] || null;
+      f.built = !!f.path;
+      if (!f.built) f.exe = `${f.compiled} (compiling failed: ${compiled.error})`;
+      f.wanted = !ONLY.length || ONLY.includes(f.kind);
+      f.app = await appIdFor(APP, f.title);
+      continue;
+    }
     f.path = f.package ? null : f.system ? path.join(env.SystemRoot || 'C:\\Windows', 'System32', f.system) : path.join(TARGETS, f.exe);
     f.built = await exists(f.package ? path.join(TARGETS, 'packaged', `${f.package}.msix`) : f.path);
     f.wanted = !ONLY.length || ONLY.includes(f.kind) || REFUSALS.includes(f);
