@@ -115,10 +115,14 @@ test('Linux: “Update to …” in the window installs the next version in plac
 
   // Install the current one, as the website's installer does, into the temp folders.
   for (const d of [home, opt, data, path.join(tmp, 'share'), path.join(tmp, 'config')]) await fs.mkdir(d, { recursive: true });
-  const port = await freePort(), devtools = await freePort();
+  const port = await freePort();
+  // DevTools (tests only) on a free port each copy picks itself: an update's new copy may inherit the
+  // old one's socket on Windows. Chromium writes the port to DevToolsActivePort in the window's profile.
+  const activePort = path.join(data, 'window', 'DevToolsActivePort');
+  const devtoolsPort = async () => Number((await fs.readFile(activePort, 'utf8')).split(/\r?\n/)[0]);
   var baseEnv = { PATH: '/usr/bin:/bin', HOME: home, XDG_DATA_HOME: path.join(tmp, 'share'), XDG_CONFIG_HOME: path.join(tmp, 'config'), XDG_DATA_DIRS: path.join(tmp, 'system'),
     XDG_CURRENT_DESKTOP: 'Test', DISPLAY: display, XAUTHORITY: xauthority, DBUS_SESSION_BUS_ADDRESS: 'disabled:', LANG: 'C.UTF-8',
-    BEEDAZZLE_DATA_DIR: data, BEEDAZZLE_PORT: String(port), BEEDAZZLE_UPDATE_BASE: base, BEEDAZZLE_DEVTOOLS_PORT: String(devtools),
+    BEEDAZZLE_DATA_DIR: data, BEEDAZZLE_PORT: String(port), BEEDAZZLE_UPDATE_BASE: base, BEEDAZZLE_DEVTOOLS_PORT: '0',
     // Short timers for the automatic path: check soon and every 2 s, idle after 3 s.
     BEEDAZZLE_UPDATE_FIRST_MS: '300', BEEDAZZLE_UPDATE_EVERY_MS: '2000', BEEDAZZLE_UPDATE_POLL_MS: '300', BEEDAZZLE_UPDATE_IDLE_MS: '3000' };
   await fs.writeFile(path.join(tmp, 'current.json'), manifestOf(v0, builds[v0]));
@@ -144,7 +148,7 @@ test('Linux: “Update to …” in the window installs the next version in plac
 
   // The window's page, through DevTools (tests only: BEEDAZZLE_DEVTOOLS_PORT).
   const devtoolsPage = async () => {
-    const page = await until('the window', async () => (await (await fetch(`http://127.0.0.1:${devtools}/json/list`, { signal: AbortSignal.timeout(3000) })).json()).find(p => p.type === 'page' && new URL(p.url).pathname === '/'));
+    const page = await until('the window', async () => (await (await fetch(`http://127.0.0.1:${await devtoolsPort()}/json/list`, { signal: AbortSignal.timeout(3000) })).json()).find(p => p.type === 'page' && new URL(p.url).pathname === '/'));
     const socket = new WebSocket(page.webSocketDebuggerUrl);
     await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
     let id = 0;
@@ -184,19 +188,7 @@ test('Linux: “Update to …” in the window installs the next version in plac
   assert.equal(backups.length, 1);
   assert.equal((await fs.readFile(path.join(opt, backups[0], 'VERSION'), 'utf8')).trim(), v0, 'the old copy is kept');
   assert.ok(requests.includes(`/download/BeeDazzle-linux-${v1}-x64.tar.gz`), 'downloaded by the app');
-  page = await devtoolsPage().catch(async e => {
-    const lines = [];
-    for (const pid of await ours()) {
-      const stat = await fs.readFile(`/proc/${pid}/stat`, 'utf8').catch(() => '');
-      const cmd = (await fs.readFile(`/proc/${pid}/cmdline`, 'utf8').catch(() => '')).replace(/\0/g, ' ').slice(0, 90);
-      const tasks = await fs.readdir(`/proc/${pid}/task`).catch(() => []);
-      const waits = {};
-      for (const k of tasks) { const w = `${(await fs.readFile(`/proc/${pid}/task/${k}/comm`, 'utf8').catch(() => '')).trim()}:${(await fs.readFile(`/proc/${pid}/task/${k}/wchan`, 'utf8').catch(() => '')).trim()}:${(await fs.readFile(`/proc/${pid}/task/${k}/stat`, 'utf8').catch(() => '')).split(') ')[1]?.[0]}`; waits[w] = (waits[w] || 0) + 1; }
-      lines.push(`${pid} ${stat.split(') ')[1]?.slice(0, 1)} ${cmd}\n   ${JSON.stringify(waits)}`);
-    }
-    await shoot('debug-after-update.png');
-    throw new Error(`${e.message}\n${lines.join('\n')}\n${execFileSync('ss', ['-ltnp']).toString().split('\n').filter(l => l.includes(String(devtools)) || l.includes(String(port))).join('\n')}`);
-  });
+  page = await devtoolsPage();
   await until(`"Updated to ${v1}"`, async () => (await pill())?.text === `Updated to ${v1}`);
   assert.equal(await page.evaluate(`document.getElementById('brand-version').textContent`), `v${v1}`);
   await shoot('updated.png');
@@ -221,7 +213,7 @@ test('Linux: “Update to …” in the window installs the next version in plac
   assert.ok(!(await ours()).some(p => secondPids.includes(p)), `${v1} quit by itself`);
   await sleep(1500);
   assert.equal(await titled('BeeDazzle'), 0, 'started the way it ran: no window');
-  const pages = await (await fetch(`http://127.0.0.1:${devtools}/json/list`, { signal: AbortSignal.timeout(3000) })).json();
+  const pages = await (await fetch(`http://127.0.0.1:${await devtoolsPort()}/json/list`, { signal: AbortSignal.timeout(3000) })).json();
   assert.ok(!pages.some(p => p.type === 'page' && new URL(p.url).pathname === '/'), 'no window page');
   // Only the newest backup is kept (the copy it just replaced).
   const left = await until('the older backup to go', async () => { const l = (await fs.readdir(opt)).filter(n => n.startsWith('BeeDazzle-backup-')); return l.length === 1 ? l : null; });

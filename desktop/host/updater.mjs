@@ -93,6 +93,13 @@ export async function pruneBackups(parent, { fs = fsp, keep = 1 } = {}) {
 }
 
 const ms = (value, fallback, min = 50) => { const n = Number(value); return Number.isFinite(n) && n >= min ? n : fallback; };
+// Windows: one argument of a command line, quoted (paths can't hold a quote; a trailing backslash is doubled).
+export const winArg = a => `"${String(a).replace(/(\\+)$/, '$1$1')}"`;
+// Windows: what starts the installer. A process Node starts is in the job Node kills with it, but the
+// processes that one starts are not (libuv lets them break away), and a PowerShell started detached has
+// no console and doesn't run its script. So a short PowerShell starts the installer's, hidden, with
+// its own console, and says its process id.
+const START_HIDDEN = 'Start-Process -FilePath $env:BEEDAZZLE_PS -ArgumentList $env:BEEDAZZLE_PS_ARGS -WorkingDirectory $env:BEEDAZZLE_PS_DIR -WindowStyle Hidden -PassThru | ForEach-Object { [Console]::Out.Write($_.Id) }';
 
 export class Updater {
   // system: 'linux' | 'windows'. bundleDir: the folder this copy runs from. host: what the app says
@@ -103,8 +110,6 @@ export class Updater {
     this.copy = installedCopy(bundleDir, { system, packaged, exists });
     this.marker = path.join(dataDir, 'update.json');
     this.logFile = path.join(dataDir, 'update.log');
-    // What the installer process itself printed (Windows: PowerShell's own errors, before its log starts).
-    this.outFile = path.join(dataDir, 'update.out');
     this.every = ms(env.BEEDAZZLE_UPDATE_EVERY_MS, 6 * HOUR);
     this.first = ms(env.BEEDAZZLE_UPDATE_FIRST_MS, 15000, 0);
     this.idleMs = ms(env.BEEDAZZLE_UPDATE_IDLE_MS, 10 * MINUTE, 0);
@@ -147,8 +152,7 @@ export class Updater {
   }
   async logTail() {
     try {
-      const text = [await this.fs.readFile(this.logFile, 'utf8').catch(() => ''), await this.fs.readFile(this.outFile, 'utf8').catch(() => '')].join('\n');
-      const lines = text.split(/\r?\n/).map(l => l.replace(/^\*+.*$/, '').trim()).filter(Boolean);
+      const lines = (await this.fs.readFile(this.logFile, 'utf8')).split(/\r?\n/).map(l => l.replace(/^\*+.*$/, '').trim()).filter(Boolean);
       const said = lines.reverse().find(l => /not installed|wrong|refused|still running|Unexpected|does not|Close it|did not finish|^[A-Z][^:]*:/.test(l)) || lines[0] || '';
       return said.replace(/^BeeDazzle was not installed:\s*/, '').slice(0, 300);
     } catch { return ''; }
@@ -256,27 +260,17 @@ export class Updater {
     if (hash.digest('hex') !== sha256) throw fail('the download’s checksum is wrong. Nothing was changed.');
   }
   // The installer, on its own: it outlives this copy, which it asks to quit. Linux: its own session
-  // (setsid). Windows: powershell -File, detached (outside the job Node keeps its children in, and with
-  // no console, so nothing shows; -WindowStyle would need one).
+  // (setsid). Windows: a hidden powershell -File, outside the job Node keeps its children in (START_HIDDEN).
   launch({ installer, archive, manifestFile, background, tmp }) {
     const env = { ...this.env };
     delete env.ELECTRON_RUN_AS_NODE;
+    if (this.system === 'windows') return this.launchWindows({ installer, archive, manifestFile, background, tmp, env });
     let child;
-    if (this.system === 'windows') {
-      const ps = path.join(env.SystemRoot || env.windir || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-      const args = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', installer,
-        '-Archive', archive, '-Manifest', manifestFile, '-Destination', this.copy.parent, '-LogFile', this.logFile, ...(background ? ['-Background'] : [])];
-      for (const f of [this.logFile, this.outFile]) try { rmSync(f, { force: true }); } catch {}
-      const fd = openSync(this.outFile, 'w', 0o600);
-      try { child = this.spawn(ps, args, { detached: true, windowsHide: true, stdio: ['ignore', fd, fd], env, cwd: tmp }); }
-      finally { closeSync(fd); }
-    } else {
-      const fd = openSync(this.logFile, 'w', 0o600);
-      try {
-        child = this.spawn(existsSync('/bin/bash') ? '/bin/bash' : 'bash', [installer, '--archive', archive, '--manifest', manifestFile, '--destination', this.copy.parent, ...(background ? ['--background'] : [])],
-          { detached: true, stdio: ['ignore', fd, fd], env, cwd: tmp });
-      } finally { closeSync(fd); }
-    }
+    const fd = openSync(this.logFile, 'w', 0o600);
+    try {
+      child = this.spawn(existsSync('/bin/bash') ? '/bin/bash' : 'bash', [installer, '--archive', archive, '--manifest', manifestFile, '--destination', this.copy.parent, ...(background ? ['--background'] : [])],
+        { detached: true, stdio: ['ignore', fd, fd], env, cwd: tmp });
+    } finally { closeSync(fd); }
     this.log(`update: the installer started (pid ${child.pid})`);
     child.on?.('error', e => { this.log(`update: the installer didn’t start: ${e.message}`); this.set({ status: 'failed', error: `Couldn’t start the installer: ${e.message}` }); });
     // Still running when it ends: it refused (a download it didn't like, an agent app holding BeeDazzle
@@ -290,5 +284,36 @@ export class Updater {
     });
     child.unref?.();
     return child;
+  }
+  launchWindows({ installer, archive, manifestFile, background, tmp, env }) {
+    const ps = path.join(env.SystemRoot || env.windir || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+    const args = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', winArg(installer), '-Archive', winArg(archive), '-Manifest', winArg(manifestFile),
+      '-Destination', winArg(this.copy.parent), '-LogFile', winArg(this.logFile), ...(background ? ['-Background'] : [])].join(' ');
+    try { rmSync(this.logFile, { force: true }); } catch {}
+    const encoded = Buffer.from(START_HIDDEN, 'utf16le').toString('base64');
+    const starter = this.spawn(ps, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded],
+      { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...env, BEEDAZZLE_PS: ps, BEEDAZZLE_PS_ARGS: args, BEEDAZZLE_PS_DIR: tmp }, cwd: tmp });
+    let said = '';
+    starter.stdout?.on('data', b => { said += b; });
+    starter.stderr?.on('data', b => { said += b; });
+    const failed = async text => {
+      await this.fs.rm(this.marker, { force: true }).catch(() => {});
+      this.set({ status: 'failed', progress: 0, error: `Couldn’t update: ${text}` });
+    };
+    starter.on?.('error', e => { this.log(`update: the installer didn’t start: ${e.message}`); failed(`the installer didn’t start (${e.message}).`); });
+    starter.on?.('exit', code => {
+      const pid = Number(/^\s*(\d+)\s*$/.exec(said)?.[1]);
+      if (code !== 0 || !pid) { this.log(`update: the installer didn’t start: ${said.trim().slice(0, 300)}`); failed('the installer didn’t start.'); return; }
+      this.log(`update: the installer started (pid ${pid})`);
+      // It ends while this copy still runs: it stopped before asking it to quit, and its log says why.
+      const watch = this.timers.setInterval(async () => {
+        try { process.kill(pid, 0); return; } catch {}
+        this.timers.clearInterval(watch);
+        this.log('update: the installer ended while BeeDazzle still runs');
+        failed(await this.logTail() || 'the installer stopped.');
+      }, 2000);
+      watch?.unref?.();
+    });
+    return starter;
   }
 }

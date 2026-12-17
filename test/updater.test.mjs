@@ -109,7 +109,7 @@ async function setup({ served = '0.17.1', archive = Buffer.from('the new BeeDazz
     return new Response('nope', { status: 404 });
   };
   const spawned = [], states = [];
-  const spawn = (file, args, opts) => { const child = new EventEmitter(); child.unref = () => {}; spawned.push({ file, args, opts, child }); return child; };
+  const spawn = (file, args, opts) => { const child = new EventEmitter(); child.unref = () => {}; child.stdout = new EventEmitter(); child.stderr = new EventEmitter(); spawned.push({ file, args, opts, child }); return child; };
   const host = { busy: () => busy, windowOpen: () => false, windowFocused: () => false, boxOpen: () => false };
   const updater = new Updater({ system, version: '0.17.0', bundleDir: app, dataDir: data, packaged: true, env: { PATH: '/usr/bin', ...env }, fetch, spawn, tmp: dir, host, onChange: s => states.push(s),
     timers: { setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {} } });
@@ -181,14 +181,29 @@ test('a download whose SHA-256 doesn’t match is refused and nothing starts; Wi
   const w = await setup({ system: 'windows', env: { SystemRoot: 'C:\\Windows' } });
   try {
     await w.updater.install({ background: false });
+    // A short PowerShell starts the installer's, hidden (Start-Process -WindowStyle Hidden), so it has
+    // its own console and is outside the job Node kills its children with; it says the installer's pid.
     const { file, args, opts } = w.spawned[0];
-    assert.equal(file, path.join('C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'));
-    assert.deepEqual(args.slice(0, 5), ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File']);
-    assert.equal(path.basename(args[5]), 'install-windows.ps1');
-    assert.deepEqual(args.slice(6, 12).filter((_, i) => i % 2 === 0), ['-Archive', '-Manifest', '-Destination']);
-    assert.ok(args.includes('-LogFile'));
-    assert.ok(!args.includes('-Background'), 'the window was open: the new copy opens it again');
-    assert.equal(opts.detached, true); assert.equal(opts.windowsHide, true);
+    const ps = path.join('C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+    assert.equal(file, ps);
+    assert.deepEqual(args.slice(0, 5), ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand']);
+    assert.match(Buffer.from(args[5], 'base64').toString('utf16le'), /^Start-Process -FilePath \$env:BEEDAZZLE_PS -ArgumentList \$env:BEEDAZZLE_PS_ARGS .*-WindowStyle Hidden -PassThru/);
+    assert.equal(opts.env.BEEDAZZLE_PS, ps);
+    const line = opts.env.BEEDAZZLE_PS_ARGS;
+    assert.match(line, /^-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "[^"]+install-windows\.ps1" -Archive "[^"]+\.zip" -Manifest "[^"]+windows-release\.json" -Destination "[^"]+" -LogFile "[^"]+update\.log"$/);
+    assert.ok(!line.includes('-Background'), 'the window was open: the new copy opens it again');
+    assert.equal(opts.detached, undefined, 'the starter itself is an ordinary child');
+    w.spawned[0].child.stdout.emit('data', '4242'); w.spawned[0].child.emit('exit', 0);
+    assert.equal(w.updater.state.status, 'installing');
+    const nope = await setup({ system: 'windows', env: { SystemRoot: 'C:\\Windows' } });
+    try {
+      await nope.updater.install({ background: true });
+      assert.match(nope.spawned[0].opts.env.BEEDAZZLE_PS_ARGS, / -Background$/);
+      nope.spawned[0].child.stderr.emit('data', 'Start-Process : This command cannot be run.'); nope.spawned[0].child.emit('exit', 1);
+      await tick();
+      assert.equal(nope.updater.state.status, 'failed');
+      assert.match(nope.updater.state.error, /didn’t start/);
+    } finally { await nope.cleanup(); }
   } finally { await w.cleanup(); }
 });
 

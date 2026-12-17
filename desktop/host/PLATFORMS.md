@@ -394,9 +394,11 @@ To update, the host:
 4. writes `update.json` in the data folder (`from`, `to`, when, the temp folder, how it was running);
 5. starts the installer on its own with `--archive`, `--manifest` and `--destination` (the folder that
    holds this copy). On Linux that is `bash`, detached (its own session, `setsid`), its output in
-   `update.log`. On Windows it is `powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass
-   -File`, detached (so outside the job Node keeps its children in, and with no console, so no
-   window), with `-LogFile update.log`; what PowerShell itself prints goes to `update.out`.
+   `update.log`. On Windows it is a hidden `powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass
+   -File` with `-LogFile update.log`, started by a short PowerShell with `Start-Process -WindowStyle
+   Hidden`. That puts it outside the job Node kills its children with (libuv lets grandchildren break
+   away) and gives it a console of its own: a PowerShell started detached, with no console, doesn't
+   run its script. The app watches the installer's process id.
 
 The installer then does the rest, as it does for a person:
 - it asks this copy to quit (`--quit`, never forced);

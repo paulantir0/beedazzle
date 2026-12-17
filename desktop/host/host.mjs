@@ -80,8 +80,9 @@ if (electron) {
   // On Wayland no app may place its own windows or keep them on top, so with the side bee on (the
   // default, window.json) BeeDazzle runs through XWayland, where it can: the bee then follows apps that
   // run through XWayland too, and waits at the right edge of the screen otherwise (linux.mjs).
-  // Tests only: DevTools for BeeDazzle's own pages on 127.0.0.1, also in the copy an update starts.
-  if (/^\d{4,5}$/.test(process.env.BEEDAZZLE_DEVTOOLS_PORT || '')) app.commandLine.appendSwitch('remote-debugging-port', process.env.BEEDAZZLE_DEVTOOLS_PORT);
+  // Tests only: DevTools for BeeDazzle's own pages on 127.0.0.1, also in the copy an update starts
+  // (0: a free port, written to DevToolsActivePort in the window's profile folder).
+  if (/^(0|\d{4,5})$/.test(process.env.BEEDAZZLE_DEVTOOLS_PORT || '')) app.commandLine.appendSwitch('remote-debugging-port', process.env.BEEDAZZLE_DEVTOOLS_PORT);
   if (process.platform === 'linux' && (process.env.WAYLAND_DISPLAY || process.env.XDG_SESSION_TYPE === 'wayland') && process.env.DISPLAY) {
     let on = true;
     try { on = JSON.parse(readFileSync(path.join(dataDir, 'window.json'), 'utf8')).sideBee !== false; } catch {}

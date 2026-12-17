@@ -91,7 +91,11 @@ test('Windows: “Update to …” installs the next version in place, and the o
     res.writeHead(200, { 'content-type': 'application/zip', 'content-length': builds[m[1]].length }); res.end(builds[m[1]]);
   });
   await new Promise(r => server.listen(0, '127.0.0.1', r));
-  const port = await freePort(), devtools = await freePort();
+  const port = await freePort();
+  // DevTools (tests only) on a free port each copy picks itself: an update's new copy may inherit the
+  // old one's socket on Windows. Chromium writes the port to DevToolsActivePort in the window's profile.
+  const activePort = path.join(data, 'window', 'DevToolsActivePort');
+  const devtoolsPort = async () => Number((await fs.readFile(activePort, 'utf8')).split(/\r?\n/)[0]);
   // A person's BeeDazzle runs at medium integrity; the runner is elevated, and an elevated installer
   // never starts BeeDazzle. probe.exe starts it with this account's normal-user token (and our
   // environment); the copies an update starts inherit that. A stand-in reg.exe first on PATH keeps
@@ -100,7 +104,7 @@ test('Windows: “Update to …” installs the next version in place, and the o
   const probeExe = await compileProbe(work), probe = makeProbe(probeExe), guard = await compileRegistryGuard(work);
   const medium = ['High', 'System'].includes((await probe('elevation')).integrity);
   const pathKey = Object.keys(process.env).find(k => k.toLowerCase() === 'path') || 'Path';
-  var baseEnv = { ...process.env, [pathKey]: `${guard};${process.env[pathKey] || ''}`, BEEDAZZLE_DATA_DIR: data, BEEDAZZLE_PORT: String(port), BEEDAZZLE_UPDATE_BASE: `http://127.0.0.1:${server.address().port}/download/`, BEEDAZZLE_DEVTOOLS_PORT: String(devtools),
+  var baseEnv = { ...process.env, [pathKey]: `${guard};${process.env[pathKey] || ''}`, BEEDAZZLE_DATA_DIR: data, BEEDAZZLE_PORT: String(port), BEEDAZZLE_UPDATE_BASE: `http://127.0.0.1:${server.address().port}/download/`, BEEDAZZLE_DEVTOOLS_PORT: '0',
     BEEDAZZLE_UPDATE_FIRST_MS: '300', BEEDAZZLE_UPDATE_EVERY_MS: '2000', BEEDAZZLE_UPDATE_POLL_MS: '300', BEEDAZZLE_UPDATE_IDLE_MS: '3000' };
   delete baseEnv.ELECTRON_RUN_AS_NODE;
 
@@ -128,7 +132,7 @@ test('Windows: “Update to …” installs the next version in place, and the o
   const firstPids = await ours();
 
   const devtoolsPage = async () => {
-    const page = await until('the window', async () => (await (await fetch(`http://127.0.0.1:${devtools}/json/list`, { signal: AbortSignal.timeout(3000) })).json()).find(p => p.type === 'page' && new URL(p.url).pathname === '/'), 60000);
+    const page = await until('the window', async () => (await (await fetch(`http://127.0.0.1:${await devtoolsPort()}/json/list`, { signal: AbortSignal.timeout(3000) })).json()).find(p => p.type === 'page' && new URL(p.url).pathname === '/'), 60000);
     const socket = new WebSocket(page.webSocketDebuggerUrl);
     await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
     let id = 0;
@@ -178,7 +182,7 @@ test('Windows: “Update to …” installs the next version in place, and the o
   await until(`BeeDazzle ${v2} running`, async () => (await health()) === v2, 240000).catch(async e => { throw new Error(`${e.message}\n${await fs.readFile(path.join(data, 'update.log'), 'utf8').catch(() => '')}`); });
   assert.equal((await fs.readFile(path.join(app, 'VERSION'), 'utf8')).trim(), v2);
   await sleep(2000);
-  const pages = await (await fetch(`http://127.0.0.1:${devtools}/json/list`, { signal: AbortSignal.timeout(3000) })).json();
+  const pages = await (await fetch(`http://127.0.0.1:${await devtoolsPort()}/json/list`, { signal: AbortSignal.timeout(3000) })).json();
   assert.ok(!pages.some(p => p.type === 'page' && new URL(p.url).pathname === '/'), 'started without its window');
   const left = await until('the older backup to go', async () => { const l = (await fs.readdir(dest)).filter(n => n.startsWith('BeeDazzle-backup-')); return l.length === 1 ? l : null; });
   assert.equal((await fs.readFile(path.join(dest, left[0], 'VERSION'), 'utf8')).trim(), v1);
