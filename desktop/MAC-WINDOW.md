@@ -122,6 +122,8 @@ All small, and marked `[mac]` where they are code:
 - `desktop/host/ui/app.js`: the `frame=mac` value, a `beedazzle:render` event (also in the box), and
   `window.beeDazzleWindow.open`.
 - `index.html` loads `mac.css` and `mac.js`; `ui-server.mjs` serves them.
+- `style.css`, the box's rules: the trace's line (agent, time, steps, model, cost) broke into columns in the 370-pixel
+  box, on every OS. It stays one line now, without the model, which the trace's first step names.
 - `ui-server.mjs`, one fix for every WebKit: WebKit can keep the end of what a stream last received from the page until
   more data arrives, and the window's state lines are often tens of KB, so the window sat on "Connecting…" (reproduced
   with WebKitGTK 2.52). It now sends an empty line 30 ms after each burst of lines, as its 15-second heartbeat already
