@@ -14,6 +14,7 @@ on:
       - 'scripts/build-windows.mjs'
       - 'scripts/stage-windows-download.mjs'
       - 'test/update-windows.e2e.mjs'
+      - 'test/updater.test.mjs'
       - '.github/workflows/update-windows.yml'
   workflow_dispatch:
 permissions:

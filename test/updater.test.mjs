@@ -152,7 +152,7 @@ test('an update downloads, checks the SHA-256, and starts the bundled installer 
     assert.equal(path.basename(args[0]), 'install-linux.sh', 'a copy of the installer the bundle carries');
     assert.equal(await fs.readFile(args[0], 'utf8'), '# installer');
     assert.ok(tmp.startsWith(path.join(t.dir, 'beedazzle-update-')), 'in a temp folder, not in the folder about to move');
-    assert.deepEqual(args.slice(1), ['--archive', path.join(tmp, 'BeeDazzle-linux-0.17.1-x64.tar.gz'), '--manifest', path.join(tmp, 'linux-release.json'), '--destination', path.join(t.dir, 'opt'), '--background']);
+    assert.deepEqual(args.slice(1), ['--archive', path.join(tmp, 'BeeDazzle-linux-0.17.1-x64.tar.gz'), '--manifest', path.join(tmp, 'linux-release.json'), '--destination', await fs.realpath(path.join(t.dir, 'opt')), '--background']);
     assert.equal(await fs.readFile(args[2], 'utf8'), 'the new BeeDazzle');
     assert.equal(opts.detached, true, 'its own session: it outlives BeeDazzle');
     assert.equal(opts.env.ELECTRON_RUN_AS_NODE, undefined);
