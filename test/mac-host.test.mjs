@@ -187,10 +187,18 @@ test('the Mac adapter opens only https links, Chrome’s store page in Chrome, a
 });
 
 test('the window page loads the Mac pieces from its own server, and app.js keeps the hooks they use', async () => {
-  const ui = createUiServer({ shell: { subscribe: () => () => {} }, uiDir: path.join(root, 'desktop/host/ui'), assets: {} });
+  const big = JSON.stringify({ icon: 'data:image/png;base64,' + 'A'.repeat(40000) }) + '\n';
+  const ui = createUiServer({ shell: { subscribe: write => { write(big); return () => {}; } }, uiDir: path.join(root, 'desktop/host/ui'), assets: {} });
   await ui.listen();
   try {
     const get = route => fetch(`http://127.0.0.1:${ui.port}${route}`);
+    // WebKit keeps a stream's last chunk from the page until more data comes: every line is followed by an empty one.
+    const { session } = await (await fetch(`http://127.0.0.1:${ui.port}/api/session`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: new URL(ui.link()).hash.slice(1) }) })).json();
+    const controller = new AbortController(), events = await fetch(`http://127.0.0.1:${ui.port}/api/events`, { headers: { 'x-beedazzle-session': session }, signal: controller.signal });
+    let text = '';
+    for await (const chunk of events.body.pipeThrough(new TextDecoderStream())) { text += chunk; if (text.length > big.length) break; }
+    controller.abort();
+    assert.equal(text, big + '\n');
     const html = await (await get('/')).text();
     assert.match(html, /<link rel="stylesheet" href="\/mac.css">/);
     assert.ok(html.indexOf('src="/app.js"') < html.indexOf('src="/mac.js"'), 'mac.js runs after app.js');

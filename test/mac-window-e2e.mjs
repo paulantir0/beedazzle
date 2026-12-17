@@ -64,6 +64,12 @@ async function launch(look) {
   const tell = line => child.stdin.write(line + '\n');
   const shot = async name => { await sleep(1500); await exec('screencapture', ['-x', '-o', `-l${window}`, path.join(out, `${name}.png`)]); log(`screenshot ${name}.png`); };
   const probe = async () => { delete said.PROBE; tell('probe'); return JSON.parse(await heard('PROBE', 15000)); };
+  // The window's own page is up: its frame class is set and its state has arrived.
+  const shown = async () => {
+    let last = {};
+    for (const until = Date.now() + 30000; Date.now() < until; await sleep(500)) { last = await probe(); if (/frame-mac/.test(last.frame) && last.ready === 'complete' && last.shown) return last; }
+    throw new Error(`The window never showed its page: ${JSON.stringify(last)}`);
+  };
   // Quit as a second launch would ask (the master token in ui.json): the app must end on its own, exit 0.
   const quit = async () => {
     const ui = JSON.parse(await fs.readFile(path.join(data, 'ui.json'), 'utf8'));
@@ -74,21 +80,21 @@ async function launch(look) {
     await assert.rejects(fs.access(path.join(data, 'ui.json')), 'ui.json is removed on quit');
     await logFile.close();
   };
-  return { child, view, command, tell, shot, probe, quit, page };
+  return { child, view, command, tell, shot, probe, shown, quit, page };
 }
 
-let failed = false;
+let failed = false, current = null;
 try {
   // ---- light: a request from the window, watched live, then Settings ----
   const light = await launch('light');
   const ready = await light.view(v => v.agents.some(a => a.name === 'claude' && a.ready) && v.apps.some(a => a.id === 'discord'), 'Claude Code signed in and Discord listed');
   assert.equal(ready.os, 'macOS'); assert.ok(ready.mac, 'the Mac state reaches the window');
   await light.view(v => v.mac.accessibility.path.endsWith('.app'), 'Swift’s Mac state');
-  const probe = await light.probe();
+  current = light;
+  const probe = await light.shown();
   await fs.writeFile(path.join(out, 'webkit.json'), JSON.stringify(probe, null, 2));
   log(`WebKit: ${JSON.stringify(probe)}`);
   assert.ok(probe.secure && probe.uuid, 'the page is a secure context with crypto.randomUUID');
-  assert.match(probe.frame, /frame-mac/);
   await light.shot('home-light');
   await fs.writeFile(hold, '');
   const asked = await light.command({ type: 'ask', app: 'discord', text: 'A calmer sidebar', page: light.page });
@@ -109,6 +115,8 @@ try {
 
   // ---- dark: the same chats after a restart ----
   const dark = await launch('dark');
+  current = dark;
+  await dark.shown();
   await dark.view(v => (v.chats.discord || []).length === 1, 'the Discord chat kept from the last run');
   await dark.shot('home-dark');
   dark.tell('show discord');
@@ -120,6 +128,7 @@ try {
 } catch (e) {
   failed = true;
   console.error(`[mac-window] FAILED: ${e.stack || e.message}`);
+  await current?.shot('failure').catch(() => {});
 } finally {
   // A copy that didn't quit is asked to (SIGTERM; never a force-quit).
   for (const child of children) if (child.exitCode === null && child.signalCode === null) { child.kill('SIGTERM'); await Promise.race([new Promise(r => child.once('exit', r)), sleep(10000)]); }
