@@ -40,7 +40,14 @@
     if (!usesXaml()) throw new Error('This app does not use XAML (no Windows.UI.Xaml.dll or Microsoft.UI.Xaml.dll loaded).');
     const file = lib.env.helpers.xaml;
     if (!file) throw new Error('This BeeDazzle build has no XAML helper for ' + Process.arch + '.');
-    const dll = Process.findModuleByName('beedazzle-xaml.dll') || Module.load(file);
+    let dll = Process.findModuleByName('beedazzle-xaml.dll');
+    if (!dll) {
+      try { dll = Module.load(file); }
+      catch (error) {
+        if (/0x0*5\b|access/i.test(error.message)) throw new Error('Windows did not let this sandboxed app (AppContainer) read BeeDazzle\'s XAML helper (' + error.message + '). BeeDazzle opens its helper folder to sandboxed apps before attaching; that fails when BeeDazzle is installed in a folder it does not own.');
+        throw error;
+      }
+    }
     const f = (name, ret, args) => new NativeFunction(dll.getExportByName(name), ret, args);
     const optional = (name, ret, args) => { const at = dll.findExportByName(name); return at ? new NativeFunction(at, ret, args) : null; };
     helper = {
@@ -184,6 +191,31 @@
     return (free.length ? free : full).map(s => s.n);
   }
 
+  // Win32 text areas hosted in the app's windows beside its XAML (Notepad's editor is a RichEdit
+  // window between XAML islands for the tabs, menu and status bar): `background` colours them too,
+  // with EM_SETBKGNDCOLOR, which hands back the colour it replaces.
+  const RICH_EDIT = /^(RICHEDIT|RichEdit)\w*$/;
+  function richEdits() {
+    const user32 = lib.api.user32, out = [];
+    for (const top of lib.topWindows()) for (const hwnd of lib.descendants(top)) if (RICH_EDIT.test(lib.className(hwnd)) && user32.IsWindowVisible(hwnd)) out.push(hwnd);
+    return out;
+  }
+  function colourRichEdit(hwnd, color) {
+    const user32 = lib.api.user32;
+    const SET = 0x443; // EM_SETBKGNDCOLOR: wParam 1 = the system colour, else lParam
+    const set = (system, ref) => user32.SendMessageW(hwnd, SET, ptr(system ? 1 : 0), ptr(system ? 0 : ref)).toUInt32();
+    const was = lib.onThread(hwnd, () => { const old = set(false, color.ref); user32.InvalidateRect(hwnd, lib.NULL, 1); return old; });
+    const system = was === user32.GetSysColor(5 /* COLOR_WINDOW */);
+    return () => {
+      if (!user32.IsWindow(hwnd)) return;
+      lib.onThread(hwnd, () => {
+        const now = set(system, was);
+        if (now !== color.ref) set(false, now); // the app has changed it since: keep the app's colour
+        user32.InvalidateRect(hwnd, lib.NULL, 1);
+      });
+    };
+  }
+
   // style(spec): XAML properties and app resources, all restored on remove().
   //   background, foreground: '#RRGGBB' for the window's full-size layers and its text
   //   set: [{ match: { type, name, text } or id, props: { Background: '#1E3A5F', FontSize: 16, Visibility: 'Collapsed' } }]
@@ -198,8 +230,10 @@
       const { roots, byId } = snapshot();
       if (spec.background !== undefined || spec.foreground !== undefined) {
         const layers = windowLayers(byId, roots);
-        if (!layers.length) throw new Error('Found no window content to colour.');
-        if (spec.background !== undefined) for (const n of layers) { try { undo.push(setProp(n, 'Background', lib.color(spec.background).hex)); count++; coloured.push(shortType(n.t)); } catch (e) {} }
+        if (spec.background !== undefined) {
+          for (const n of layers) { try { undo.push(setProp(n, 'Background', lib.color(spec.background).hex)); count++; coloured.push(shortType(n.t)); } catch (e) {} }
+          for (const hwnd of richEdits()) { try { undo.push(colourRichEdit(hwnd, lib.color(spec.background))); count++; coloured.push(lib.className(hwnd)); } catch (e) {} }
+        }
         if (spec.foreground !== undefined) {
           const color = lib.color(spec.foreground).hex;
           for (const n of byId.values()) {
@@ -256,9 +290,10 @@
   }
 
   // Effective values of some properties of one element, as strings: props(id, ['FontSize', 'Background']).
-  function props(id, names) {
+  // With details, also '<name>@type' (the value's type) and '<name>@source' ('local' or 'other').
+  function props(id, names, details) {
     const all = getProps(nodeOf(id), [].concat(names));
-    return Object.fromEntries(Object.entries(all).filter(([k]) => !k.includes('@')));
+    return details ? all : Object.fromEntries(Object.entries(all).filter(([k]) => !k.includes('@')));
   }
 
   return { name: 'xaml', detect, tree, find, style, act, props, framework: () => (usesXaml() ? framework() : null) };

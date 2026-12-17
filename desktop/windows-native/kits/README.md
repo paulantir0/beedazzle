@@ -89,7 +89,9 @@ helper. The committed copies under `*/bin/` are what ships; their hashes are `KI
   says nothing about the framework. `ctx.kit.xaml.framework()` is `'system'` or `'winui3'`;
   some locked-down system processes refuse. Acting goes through UI Automation, so it needs an x:Name
   or text to find an element. `background` colours the full-window layers that have no background of
-  their own (the framework's root keeps its theme brush), because a theme-resource value cannot
+  their own, and RichEdit text areas hosted beside the XAML (Notepad's editor is a RichEdit window
+  between small XAML islands; EM_SETBKGNDCOLOR gives back the colour it replaces, so undo is exact).
+  The framework's root keeps its theme brush, because a theme-resource value cannot
   always be recreated: if one cannot be put back, undo removes BeeDazzle's value and the element
   falls back to its default. Property values read back as the framework writes them (IsChecked
   is "1"/"0"). Resources added later do not change values already resolved with StaticResource.
