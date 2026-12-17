@@ -158,9 +158,17 @@ test('Windows: “Update to …” installs the next version in place, and the o
   let page = await devtoolsPage();
   const pill = () => page.evaluate(`(() => { const b = document.getElementById('update-pill'); return b.hidden ? null : { text: b.textContent.trim(), kind: b.dataset.kind }; })()`);
   await until(`"Update to ${v1}"`, async () => (await pill())?.text === `Update to ${v1}`);
-  // A click on it: real mouse events through Chromium's input pipeline.
-  const spot = await page.evaluate(`(() => { const r = document.getElementById('update-pill').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
-  for (const type of ['mousePressed', 'mouseReleased']) await page.call('Input.dispatchMouseEvent', { type, x: spot.x, y: spot.y, button: 'left', clickCount: 1 });
+  // A click on it: real mouse events through Chromium's input pipeline, once the button is laid out and
+  // is what sits under its centre (nothing over it, the window shown). A click that changes nothing in
+  // 5 s is tried again, as a person would, and each try is logged with what was under the pointer.
+  const spot = () => page.evaluate(`(() => { const b = document.getElementById('update-pill'), r = b.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2, under = document.elementFromPoint(x, y); return { x, y, w: r.width, hit: !!under && b.contains(under), under: under ? under.id || under.className || under.tagName : null, visible: document.visibilityState }; })()`);
+  for (let attempt = 1; ; attempt++) {
+    const at = await until('the button laid out under the pointer', async () => { const p = await spot(); return p.w > 0 && p.hit ? p : null; }, 30000);
+    await log('after-click.log', `${new Date().toISOString()} click ${attempt} at ${JSON.stringify(at)}`);
+    for (const type of ['mousePressed', 'mouseReleased']) await page.call('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, button: 'left', clickCount: 1 });
+    const moved = await until('the click to start the update', async () => { const p = await pill().catch(() => null); return !p || p.text !== `Update to ${v1}` ? true : null; }, 5000).catch(() => false);
+    if (moved || attempt === 3) break;
+  }
   // What the window says while it updates (kept for the artifacts).
   for (let i = 0, last = ''; i < 60; i++) { const p = JSON.stringify(await pill().catch(e => ({ gone: e.message }))); if (p !== last) await log('after-click.log', `${new Date().toISOString()} ${p}`); last = p; if (/gone/.test(p)) break; await sleep(1000); }
   page.socket.close();
