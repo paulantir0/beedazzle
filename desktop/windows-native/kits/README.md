@@ -8,7 +8,7 @@ without knowing the framework's internals. `ctx.kit.<name>` is there in every sc
 | --- | --- | --- | --- |
 | `win32` | any program with classic windows: plain C, MFC, Delphi/VCL, wxWidgets, dialogs of everything | USER32: window tree, subclassing on the owning thread, uxtheme/DWM dark mode, GetSysColor hooks, fonts | none |
 | `qt` | Qt 5 and Qt 6 Widgets (MSVC and 64-bit MinGW builds) | Qt's exported C++ functions on the GUI thread: style sheets, QObject tree, buttons and line edits | none |
-| `xaml` | UWP, WinUI 2, WinUI 3, Windows 11's own apps | XAML diagnostics (InitializeXamlDiagnosticsEx, IVisualTreeService3), UI Automation for acting | `xaml/bin/<arch>/beedazzle-xaml.dll` (C++) |
+| `xaml` | UWP, WinUI 2, XAML Islands (Paint), WinUI 3, Windows 11's own apps | XAML diagnostics (InitializeXamlDiagnosticsEx, IVisualTreeService3), UI Automation for acting | `xaml/bin/<arch>/beedazzle-xaml.dll` (C++) |
 | `dotnet` | WPF and Windows Forms on .NET Framework 4.7.1+ and .NET Core 3.1 / .NET 5+ | a managed helper in the app's own runtime (CLR hosting API / hostfxr), reflection only | `dotnet/bin/BeeDazzle.DotnetKit.dll` (C#, netstandard2.0) |
 | `uia` | any app, from outside (no injection) | UI Automation through Windows PowerShell | none |
 
@@ -81,8 +81,12 @@ helper. The committed copies under `*/bin/` are what ships; their hashes are `KI
   Restoring a control's theme sets it back to the default (an app that had chosen "Explorer" for a
   list view gets the default look back).
 - qt: Qt Quick/QML apps have no widgets (use win32 for their window); 32-bit MinGW builds are refused.
-- xaml: connects through the framework's own diagnostics port (system XAML: Windows.UI.Xaml.dll,
-  `VisualDiagConnectionN`; WinUI 3: Microsoft.Internal.FrameworkUdk.dll, `WinUIVisualDiagConnectionN`);
+- xaml: connects through the diagnostics port of the XAML framework the app actually runs, found
+  from its loaded modules: system XAML (UWP, WinUI 2, XAML Islands) through Windows.UI.Xaml.dll,
+  `VisualDiagConnectionN`; WinUI 3 through the Microsoft.Internal.FrameworkUdk.dll beside its
+  Microsoft.UI.Xaml.dll (app-local or the Windows App SDK framework package),
+  `WinUIVisualDiagConnectionN`. WinUI 2's controls DLL is also called Microsoft.UI.Xaml.dll and
+  says nothing about the framework. `ctx.kit.xaml.framework()` is `'system'` or `'winui3'`;
   some locked-down system processes refuse. Acting goes through UI Automation, so it needs an x:Name
   or text to find an element. `background` colours the full-window layers that have no background of
   their own (the framework's root keeps its theme brush), because a theme-resource value cannot

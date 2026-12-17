@@ -115,6 +115,19 @@ jobs:
             $hits = cmd /c "call `"$vcvars`" x64 >nul && dumpbin /nologo /exports `"$dll`"" | Select-String -Pattern 'Diagnostic|InitializeXaml'
             if ($hits) { "== $dll"; $hits | ForEach-Object { '   ' + $_.Line.Trim() } }
           }
+      - name: Windows' own XAML apps on this runner (Paint, Calculator, Settings)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          "Windows $([Environment]::OSVersion.Version) $((Get-CimInstance Win32_OperatingSystem).Caption)"
+          foreach ($name in 'Microsoft.WindowsCalculator', 'Microsoft.Paint', 'Microsoft.UI.Xaml.2*', 'Microsoft.WindowsAppRuntime*') {
+            $found = @(powershell -NoProfile -Command "Get-AppxPackage -Name '$name' | ForEach-Object { `$_.Name + ' ' + `$_.Version }")
+            if ($found) { $found | ForEach-Object { "package: $_" } } else { "package: $name not installed" }
+          }
+          foreach ($exe in 'calc.exe', 'mspaint.exe', 'ImmersiveControlPanel\SystemSettings.exe') {
+            $file = Join-Path $env:SystemRoot $(if ($exe -like '*\*') { $exe } else { "System32\$exe" })
+            if (Test-Path $file) { "file: $file $((Get-Item $file).VersionInfo.FileVersion)" } else { "file: $file missing" }
+          }
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
       - uses: actions/setup-python@v5

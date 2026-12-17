@@ -12,6 +12,7 @@
 #include <ocidl.h>
 #include <xamlom.h>
 #include <UIAutomation.h>
+#include <psapi.h>
 #include <algorithm>
 #include <atomic>
 #include <mutex>
@@ -43,7 +44,7 @@ IXamlDiagnostics *diagnostics = nullptr;
 std::atomic<int> state{0};  // 0 not started, 1 starting, 2 connected, -1 failed
 std::atomic<HRESULT> startResult{S_OK};
 std::wstring lastError;
-std::wstring helperPath, xamlModule;
+std::wstring helperPath, xamlModule;  // xamlModule: what the kit asked for, kept for older kits
 
 // keep holds the previous value object: diagnostics handles are weak, and a value we replaced can
 // lose its handle before we put it back.
@@ -200,45 +201,78 @@ class Factory : public IClassFactory {
 
 typedef HRESULT(WINAPI *InitializeXamlDiagnosticsExFn)(LPCWSTR, DWORD, LPCWSTR, LPCWSTR, CLSID, LPCWSTR);
 
-// System XAML exports InitializeXamlDiagnosticsEx from Windows.UI.Xaml.dll; WinUI 3 (the Windows App
-// SDK) from Microsoft.Internal.FrameworkUdk.dll, which sits beside its Microsoft.UI.Xaml.dll.
-InitializeXamlDiagnosticsExFn findInitialize() {
-  HMODULE xaml = GetModuleHandleW(xamlModule.c_str());
-  if (!xaml) return nullptr;
-  auto found = reinterpret_cast<InitializeXamlDiagnosticsExFn>(GetProcAddress(xaml, "InitializeXamlDiagnosticsEx"));
-  if (found) return found;
-  HMODULE udk = GetModuleHandleW(L"Microsoft.Internal.FrameworkUdk.dll");
-  if (!udk) {
+std::atomic<int> connectedFramework{0};  // 1 system XAML (UWP, WinUI 2, XAML Islands), 3 WinUI 3
+
+std::wstring baseName(const std::wstring &path) { return path.substr(path.find_last_of(L"\\/") + 1); }
+bool same(const std::wstring &a, const wchar_t *b) { return _wcsicmp(a.c_str(), b) == 0; }
+
+// Where diagnostics can start, from the modules this process has actually loaded (never a fixed
+// folder): system XAML exports InitializeXamlDiagnosticsEx from Windows.UI.Xaml.dll; WinUI 3 (the
+// Windows App SDK, app-local or from its framework package) from Microsoft.Internal.FrameworkUdk.dll
+// beside its Microsoft.UI.Xaml.dll. WinUI 2 is a controls library with the same Microsoft.UI.Xaml.dll
+// name on top of system XAML, and exports none: it never decides anything here.
+struct Entry { InitializeXamlDiagnosticsExFn initialize; std::wstring module; int framework; };
+std::vector<Entry> findEntries(std::wstring &loaded) {
+  std::vector<Entry> winui, system;
+  HMODULE modules[1024];
+  DWORD bytes = 0;
+  if (!K32EnumProcessModules(GetCurrentProcess(), modules, sizeof(modules), &bytes)) return {};
+  for (DWORD i = 0; i < bytes / sizeof(HMODULE) && i < 1024; i++) {
     wchar_t path[MAX_PATH];
-    DWORD n = GetModuleFileNameW(xaml, path, MAX_PATH);
-    if (n == 0 || n >= MAX_PATH) return nullptr;
-    std::wstring dir(path, n);
-    dir = dir.substr(0, dir.find_last_of(L'\\') + 1);
-    udk = LoadLibraryExW((dir + L"Microsoft.Internal.FrameworkUdk.dll").c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+    DWORD n = GetModuleFileNameW(modules[i], path, MAX_PATH);
+    if (n == 0 || n >= MAX_PATH) continue;
+    std::wstring file(path, n), name = baseName(file);
+    const bool udk = same(name, L"Microsoft.Internal.FrameworkUdk.dll"), wux = same(name, L"Windows.UI.Xaml.dll"), mux = same(name, L"Microsoft.UI.Xaml.dll");
+    if (!udk && !wux && !mux) continue;
+    loaded += (loaded.empty() ? L"" : L"; ") + file;
+    auto initialize = reinterpret_cast<InitializeXamlDiagnosticsExFn>(GetProcAddress(modules[i], "InitializeXamlDiagnosticsEx"));
+    if (initialize) (wux ? system : winui).push_back({ initialize, file, wux ? 1 : 3 });
+    if (mux) {
+      // A WinUI 3 Microsoft.UI.Xaml.dll has its FrameworkUdk beside it, loaded or not yet.
+      std::wstring beside = file.substr(0, file.size() - name.size()) + L"Microsoft.Internal.FrameworkUdk.dll";
+      if (GetFileAttributesW(beside.c_str()) != INVALID_FILE_ATTRIBUTES) {
+        HMODULE udkModule = LoadLibraryExW(beside.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+        auto found = udkModule ? reinterpret_cast<InitializeXamlDiagnosticsExFn>(GetProcAddress(udkModule, "InitializeXamlDiagnosticsEx")) : nullptr;
+        if (found) winui.push_back({ found, beside, 3 });
+      }
+    }
   }
-  return udk ? reinterpret_cast<InitializeXamlDiagnosticsExFn>(GetProcAddress(udk, "InitializeXamlDiagnosticsEx")) : nullptr;
+  // WinUI 3 first (a WinUI 3 app may also have system XAML loaded for a dialog), then system XAML.
+  winui.insert(winui.end(), system.begin(), system.end());
+  return winui;
 }
 
 DWORD WINAPI Start(LPVOID) {
   CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-  auto initialize = findInitialize();
-  if (!initialize) { startResult = HRESULT_FROM_WIN32(ERROR_PROC_NOT_FOUND); fail(L"This XAML framework has no InitializeXamlDiagnosticsEx", startResult); state = -1; return 0; }
+  std::wstring loaded, tried;
+  std::vector<Entry> entries = findEntries(loaded);
+  if (entries.empty()) {
+    startResult = HRESULT_FROM_WIN32(ERROR_PROC_NOT_FOUND);
+    fail(L"No XAML framework loaded in this app starts diagnostics (loaded: " + (loaded.empty() ? std::wstring(L"none") : loaded) + L")", startResult);
+    state = -1;
+    return 0;
+  }
   HRESULT hr = E_FAIL;
   // The end point names the framework's diagnostics port: VisualDiagConnection<n> for system XAML,
-  // WinUIVisualDiagConnection<n> for WinUI 3. A number another tool (Visual Studio, say) holds, or
-  // one with no port, gives an error; try the next.
-  const wchar_t *families[] = { xamlModule == L"Microsoft.UI.Xaml.dll" ? L"WinUIVisualDiagConnection" : L"VisualDiagConnection",
-                                xamlModule == L"Microsoft.UI.Xaml.dll" ? L"VisualDiagConnection" : L"WinUIVisualDiagConnection" };
-  for (const wchar_t *family : families) {
-    for (int n = 1; n <= 16; n++) {
-      wchar_t endpoint[64];
-      swprintf_s(endpoint, L"%s%d", family, n);
-      hr = initialize(endpoint, GetCurrentProcessId(), L"", helperPath.c_str(), CLSID_BeeTap, nullptr);
+  // WinUIVisualDiagConnection<n> for WinUI 3. A port that does not exist (that framework is loaded
+  // but shows nothing) or one another tool holds gives an error; try the next.
+  for (const Entry &entry : entries) {
+    const wchar_t *families[] = { entry.framework == 3 ? L"WinUIVisualDiagConnection" : L"VisualDiagConnection",
+                                  entry.framework == 3 ? L"VisualDiagConnection" : L"WinUIVisualDiagConnection" };
+    for (const wchar_t *family : families) {
+      for (int n = 1; n <= 8 && FAILED(hr); n++) {
+        wchar_t endpoint[64];
+        swprintf_s(endpoint, L"%s%d", family, n);
+        hr = entry.initialize(endpoint, GetCurrentProcessId(), L"", helperPath.c_str(), CLSID_BeeTap, nullptr);
+      }
       if (SUCCEEDED(hr)) break;
     }
-    if (SUCCEEDED(hr)) break;
+    if (SUCCEEDED(hr)) { connectedFramework = entry.framework; break; }
+    wchar_t code[16];
+    swprintf_s(code, L"0x%08X", static_cast<unsigned>(hr));
+    tried += (tried.empty() ? L"" : L"; ") + baseName(entry.module) + L" " + code;
   }
-  if (FAILED(hr)) { startResult = hr; fail(L"XAML diagnostics refused to start", hr); state = -1; }
+  if (FAILED(hr)) { startResult = hr; fail(L"No XAML diagnostics port answered (" + tried + L")", hr); state = -1; }
   return 0;
 }
 
@@ -356,13 +390,13 @@ STDAPI DllGetClassObject(REFCLSID clsid, REFIID riid, void **out) {
 }
 STDAPI DllCanUnloadNow() { return S_FALSE; }  // the framework keeps our TAP for the app's lifetime
 
-// Starts the connection (once per process). path: this DLL; module: Windows.UI.Xaml.dll or
-// Microsoft.UI.Xaml.dll. Returns at once; BdXamlState says when the tree is there.
+// Starts the connection (once per process). path: this DLL; module: unused (the framework is found
+// from the loaded modules). Returns at once; BdXamlState says when the tree is there.
 extern "C" HRESULT __cdecl BdXamlStart(const wchar_t *path, const wchar_t *module) {
   int expected = 0;
   if (!state.compare_exchange_strong(expected, 1)) return state == -1 ? startResult.load() : S_OK;
   helperPath = path;
-  xamlModule = module;
+  xamlModule = module ? module : L"";
   HANDLE thread = CreateThread(nullptr, 0, Start, nullptr, 0, nullptr);
   if (!thread) { state = -1; startResult = HRESULT_FROM_WIN32(GetLastError()); return startResult; }
   CloseHandle(thread);
@@ -371,6 +405,9 @@ extern "C" HRESULT __cdecl BdXamlStart(const wchar_t *path, const wchar_t *modul
 
 // 2 connected, 1 starting, 0 not started, -1 failed (BdXamlError says why).
 extern "C" int __cdecl BdXamlState() { return state; }
+
+// The framework connected to: 1 system XAML (UWP, WinUI 2, XAML Islands), 3 WinUI 3, 0 not yet.
+extern "C" int __cdecl BdXamlFramework() { return connectedFramework; }
 
 extern "C" int __cdecl BdXamlError(wchar_t *buffer, int capacity) { std::lock_guard<std::mutex> guard(lock); return copyOut(lastError, buffer, capacity); }
 
