@@ -1,7 +1,9 @@
 # The native engine on real Windows, without the shipped app (that is windows-native.yml, the test
 # rig's): its PowerShell programs in full and constrained language mode, window capture, the Start
 # menu's packaged apps (built here as signed MSIX: full trust and AppContainer) and the bundled Frida
-# attaching to them. See test/windows-native-engine-windows.test.mjs.
+# attaching to them, UWP windows held by ApplicationFrameHost, and the Store's Calculator and Notepad
+# (Windows Server has neither; winget installs them from the Store here). See
+# test/windows-native-engine-windows.test.mjs.
 name: Native engine on Windows
 on:
   push:
