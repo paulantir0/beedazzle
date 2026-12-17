@@ -108,7 +108,9 @@ To look at the page without building: `node desktop/host/dev/mac-preview.mjs`, t
 `http://127.0.0.1:8796/start?frame=mac` in Safari (demo data; no traffic lights in a browser).
 
 CI: `.github/workflows/mac-window.yml` does all of the above on `macos-15` for every push to `mac-window*` and uploads
-the screenshots as the `mac-window-shots` artifact.
+the screenshots as the `mac-window-shots` artifact. Run 49999432004 passed all of it. Its WebKit (macOS 15) gave the page
+everything it uses: a secure context, `crypto.randomUUID`, the microphone API, MediaRecorder with WebM/Opus (the format
+dictation sends), popovers, `light-dark()` and the clipboard, with no page errors.
 
 ## What to look at when reviewing
 

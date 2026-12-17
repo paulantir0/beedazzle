@@ -5,6 +5,7 @@ name: Mac window
 on:
   push:
     branches: ['mac-window*']
+    paths-ignore: ['**/*.md']
   workflow_dispatch:
 permissions:
   contents: read
