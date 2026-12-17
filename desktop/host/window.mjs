@@ -15,10 +15,11 @@ const SIZE = { width: 1120, height: 760 };
 
 // origin(): the page's address (http://127.0.0.1:<port>). bee: the tray's side bee items, { change(), undo() }.
 // onFocus(): the window came to the front.
-export function createAppWindow(electron, { link, origin: originOf = null, icon, trayIcon = icon, dataDir, quit, tray: withTray = true, bee = null, onFocus = () => {} }) {
+// update: the tray's "Update to …" ({ install() }). onOpen(): the window opened. onInput(): a key was pressed in it.
+export function createAppWindow(electron, { link, origin: originOf = null, icon, trayIcon = icon, dataDir, quit, tray: withTray = true, bee = null, update = null, onFocus = () => {}, onOpen = () => {}, onInput = () => {} }) {
   const { BrowserWindow, Menu, Tray, Notification, nativeImage, nativeTheme, screen, shell, session, clipboard } = electron;
   const boundsFile = path.join(dataDir, 'window-bounds.json');
-  let win = null, origin = originOf?.() || '', tray = null, beeTray = null;
+  let win = null, origin = originOf?.() || '', tray = null, beeTray = null, updateTray = null;
 
   const ours = url => { try { return !!origin && new URL(url).origin === origin; } catch { return false; } };
   const outside = url => { if (/^https:\/\//i.test(url)) shell.openExternal(url).catch(() => {}); };
@@ -79,6 +80,7 @@ export function createAppWindow(electron, { link, origin: originOf = null, icon,
   // The page asks for this frame's top bar with ?frame=; a plain browser tab never gets it.
   const framed = url => { const u = new URL(url); u.searchParams.set('frame', process.platform === 'win32' ? 'windows' : 'linux'); return u.toString(); };
   function open() {
+    try { onOpen(); } catch {}
     if (win && !win.isDestroyed()) {
       if (win.isMinimized()) win.restore();
       win.show(); win.focus();
@@ -108,6 +110,7 @@ export function createAppWindow(electron, { link, origin: originOf = null, icon,
     guard(contents, win);
     // Zoom, the one browser shortcut worth keeping. Reload is left out: it would end the page's session.
     contents.on('before-input-event', (event, input) => {
+      if (input.type === 'keyDown') { try { onInput(); } catch {} }
       if (input.type !== 'keyDown' || !(input.control || input.meta) || input.alt) return;
       const zoom = { '=': 0.5, '+': 0.5, '-': -0.5, '0': null }[input.key];
       if (zoom === undefined) return;
@@ -138,6 +141,7 @@ export function createAppWindow(electron, { link, origin: originOf = null, icon,
     if (!tray) return;
     tray.setContextMenu(Menu.buildFromTemplate([
       { label: 'Open BeeDazzle', click: () => open() },
+      ...(update && updateTray ? [{ type: 'separator' }, { label: `Update to ${updateTray}`, click: () => update.install() }] : []),
       ...(bee && beeTray?.available ? [{ type: 'separator' },
         { label: 'Change the current app…', enabled: beeTray?.on !== false, click: () => bee.change() },
         { label: 'Undo in the current app', enabled: !!beeTray?.app, click: () => bee.undo() }] : []),
@@ -179,6 +183,9 @@ export function createAppWindow(electron, { link, origin: originOf = null, icon,
     control,
     guard,
     isFocused: () => !!win && !win.isDestroyed() && win.isFocused(),
+    isOpen: () => !!win && !win.isDestroyed() && win.isVisible() && !win.isMinimized(),
+    // The tray's "Update to …", while an update is waiting to be installed.
+    setUpdate(state) { const next = state?.status === 'available' && state.installable && state.latest ? state.latest : null; if (next !== updateTray) { updateTray = next; trayMenu(); } },
     // The side bee's tray items: { on, available, app, name } (app: the app they act on, or none yet).
     setBee(state) { const next = state ? { on: state.on !== false, available: state.available === true, app: state.app || null } : null; if (JSON.stringify(next) !== JSON.stringify(beeTray)) { beeTray = next; trayMenu(); } },
     close() {

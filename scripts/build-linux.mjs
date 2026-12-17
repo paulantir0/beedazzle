@@ -2,8 +2,9 @@
 // Builds dist/BeeDazzle-linux-x64.tar.gz: one folder BeeDazzle/ with Electron 45.6.1 for
 // linux-x64 (its `electron` program as `beedazzle`, and its runtime files, all unmodified),
 // resources/app (the entry that loads desktop/host/host.mjs), desktop/ (the shell and companion;
-// no Swift sources or plists), extension/, beedazzle.png, VERSION, THIRD_PARTY_LICENSES.txt and
-// the BeeDazzle launcher.
+// no Swift sources or plists), extension/, beedazzle.png, VERSION, THIRD_PARTY_LICENSES.txt, the
+// BeeDazzle launcher and installer/install-linux.sh (the website's installer, which the app runs to
+// update itself: desktop/host/updater.mjs).
 //   node scripts/build-linux.mjs [outDir]
 // Node itself reads the official zip and writes our tarball, so the build needs no unzip, tar or
 // image tools and gives the same bytes for the same inputs.
@@ -23,6 +24,8 @@ const ELECTRON_ZIP_SHA256 = 'c0970f342bf3d1483195437015f1bb0d319478f6c3d210d538e
 const ELECTRON_BIN_SHA256 = '22c9a270398df8c10980cf5607c41f3f6fccb52d943cd29b3f415c7535681d09';
 export const BUNDLE = 'BeeDazzle';
 export const ARCHIVE_NAME = 'BeeDazzle-linux-x64.tar.gz';
+// The installer the bundle carries for in-app updates: the website's, byte for byte.
+export const INSTALLER = { name: 'installer/install-linux.sh', source: 'web/public/install-linux.sh' };
 // What the launcher runs; staging looks for exactly this line.
 export const LAUNCH_LINE = 'exec "$here/beedazzle" "$@"';
 // readlink -f follows the ~/.local/bin/beedazzle link back to the install folder. Chromium's
@@ -173,6 +176,7 @@ export function bundleFiles(root, zipBytes, pins) {
     { name: `${BUNDLE}/THIRD_PARTY_LICENSES.txt`, data: Buffer.from(licenses), mode: 0o644 },
     { name: `${BUNDLE}/VERSION`, data: Buffer.from(version + '\n'), mode: 0o644 },
     { name: `${BUNDLE}/beedazzle.png`, data: pngIcon(fs.readFileSync(path.join(root, 'desktop/assets/BeeDazzle.png')), 256), mode: 0o644 },
+    { name: `${BUNDLE}/${INSTALLER.name}`, data: fs.readFileSync(path.join(root, INSTALLER.source)), mode: 0o755 },
     ...repo('desktop', skipDesktop(root)),
     ...repo('extension'),
   ];

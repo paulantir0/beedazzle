@@ -54,7 +54,8 @@ const SUGGESTIONS = {
 
 export class MockShell {
   // bee: the side bee's box at /box is for this app ('docked': it asks which app, as on Wayland).
-  constructor({ pairing = false, empty = false, bee = 'discord' } = {}) {
+  // update: the version badge's state ('current', 'available', 'waiting', 'downloading', 'installing', 'failed', 'updated').
+  constructor({ pairing = false, empty = false, bee = 'discord', update = 'current' } = {}) {
     this.subscribers = new Set();
     this.uploads = new Map();
     this.timers = [];
@@ -84,6 +85,8 @@ export class MockShell {
       autostart: true, version: '0.17.0',
       account: { signedIn: !empty, linking: null, message: '' }, focus: null,
       sideBee: true, show: null,
+      update: { version: '0.17.0', status: update === 'updated' ? 'current' : update, latest: update === 'current' || update === 'updated' ? null : '0.17.1', progress: 42, auto: true, installable: true, checkedAt: now,
+        error: update === 'failed' ? 'Couldn’t update: the download’s checksum is wrong. Nothing was changed.' : '', updated: update === 'updated' ? '0.17.0' : null },
       bee: { on: true, available: true, mode: bee === 'docked' ? 'docked' : 'follow', app: bee === 'docked' ? null : bee, docked: bee === 'docked', open: true, opened: 1, ...(bee === 'docked' ? { running: ['discord', 'slack', 'code'] } : {}) },
     };
     this.dictations = new Map();
@@ -362,6 +365,16 @@ export class MockShell {
         else if (body.op === 'choose') this.change({ bee: { ...bee, app: null, running: ['discord', 'slack', 'code'] } });
         return;
       }
+      // Updates, as updater.mjs would answer, without downloading anything.
+      case 'update-check': this.change({ update: { ...s.update, status: s.update.latest ? 'available' : 'current' } }); return;
+      case 'update-install': {
+        this.change({ update: { ...s.update, status: 'downloading', progress: 0, error: '' } });
+        for (let p = 10; p <= 100; p += 10) this.later(p * 30, () => this.change({ update: { ...this.state.update, ...(p < 100 ? { progress: p } : { status: 'installing' }) } }));
+        return;
+      }
+      case 'update-cancel': this.change({ update: { ...s.update, status: 'available' } }); return;
+      case 'update-seen': this.change({ update: { ...s.update, updated: null } }); return;
+      case 'update-auto': this.change({ update: { ...s.update, auto: body.on === true } }); return;
       case 'show-chat': this.change({ show: { app: body.app, ...(body.chat ? { chat: body.chat } : {}), nonce: randomUUID(), at: Date.now() } }); return;
       case 'agents': case 'refresh-apps': case 'open-extension-store': case 'open-link': case 'quit': case 'window': return;
       default: throw Object.assign(new Error('Unknown command.'), { expected: true });

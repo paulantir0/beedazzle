@@ -15,7 +15,8 @@ export const TITLE = { bee: 'BeeDazzle side bee', box: 'BeeDazzle box' };
 // origin(): the window server's address. boxLink(): a fresh one-time link to /box. guard(contents):
 // the main window's rules for what a page may open (window.mjs). transparent: whether this desktop
 // draws see-through windows (a compositor runs); without one both windows are plain rectangles.
-export function createSideBeeWindows(electron, { origin, boxLink, guard, transparent = true, onToggle, mainFocused = () => false, tray = () => {}, dark = () => false }) {
+// onInput(): a key was pressed in the box (an update that installs by itself waits for quiet).
+export function createSideBeeWindows(electron, { origin, boxLink, guard, transparent = true, onToggle, mainFocused = () => false, tray = () => {}, dark = () => false, onInput = () => {} }) {
   const { BrowserWindow, ipcMain, screen } = electron;
   const win32 = process.platform === 'win32';
   // Above other apps' windows; on Windows also above the taskbar, so an auto-hiding one never cuts the tab.
@@ -89,6 +90,7 @@ export function createSideBeeWindows(electron, { origin, boxLink, guard, transpa
     });
     box.setAlwaysOnTop(true, level);
     box.on('page-title-updated', event => event.preventDefault());
+    box.webContents.on('before-input-event', (event, input) => { if (input.type === 'keyDown') { try { onInput(); } catch {} } });
     guard(box.webContents, box);
     // Closed from the system (Alt+F4): it only hides, like its X.
     box.on('close', event => { if (!closing) { event.preventDefault(); box.hide(); } });

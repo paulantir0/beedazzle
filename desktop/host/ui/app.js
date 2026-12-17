@@ -240,6 +240,7 @@ function render(next) {
   $('pairing').hidden = !state.pairing;
   if (state.pairing) $('pair-code').textContent = state.pairing.code;
   $('brand-version').textContent = state.version ? `v${state.version}` : '';
+  renderUpdate();
   renderSide();
   if (view === 'settings') renderSettings(); else if (view === 'home') renderHome(); else renderChat(first);
   renderDictateCard();
@@ -1303,6 +1304,61 @@ async function openInMain() {
 }
 function closeBox() { if (dict.on) finishDictation(); act('bee', { op: 'close' }); }
 
+// ---------- updates (desktop/host/updater.mjs) ----------
+// By the version: a quiet "Latest" (click: check again), or under it a button for what is going on: an
+// update to install, one waiting for the agent, its download, the restart, a failure and its retry,
+// and once, after an update, what it updated to. Every element is updated in place, never rebuilt.
+function updateLook(u) {
+  if (!u) return { quiet: '', pill: null };
+  const v = u.version, latest = u.latest;
+  const quiet = u.status === 'current' ? { text: 'Latest', title: `BeeDazzle ${v} is the latest version. Click to check again.` }
+    : u.status === 'checking' ? { text: 'Checking…', title: 'Looking for a newer BeeDazzle.' }
+    : u.status === 'check-failed' ? { text: 'Couldn’t check', title: `${u.error} Click to try again.` } : null;
+  const pill = u.status === 'available' ? { kind: 'go', text: `Update to ${latest}`, title: u.installable ? `Download BeeDazzle ${latest} and restart into it. Your chats and settings stay.` : 'This copy runs from its source folder.', op: 'install', why: u.error }
+    : u.status === 'waiting' ? { kind: 'wait', text: 'Update when the agent finishes', title: `BeeDazzle updates to ${latest} as soon as the agent working now is done. Click to update later instead.`, op: 'cancel' }
+    : u.status === 'downloading' ? { kind: 'busy', text: `Downloading ${u.progress || 0}%`, title: `Downloading BeeDazzle ${latest}.`, progress: u.progress || 0 }
+    : u.status === 'installing' ? { kind: 'busy', text: 'Restarting…', title: `Installing BeeDazzle ${latest}. It opens again by itself.`, progress: 100 }
+    : u.status === 'failed' ? { kind: 'bad', text: 'Couldn’t update. Try again', title: u.error, op: 'install', why: u.error }
+    : u.updated ? { kind: 'done', text: `Updated to ${u.updated}`, title: 'Click to hide.', op: 'seen' } : null;
+  return { quiet, pill };
+}
+let seenTimer = null;
+function renderUpdate() {
+  const u = state.update, { quiet, pill } = updateLook(u), check = $('update-check'), button = $('update-pill');
+  check.hidden = !quiet;
+  if (quiet && check.textContent !== quiet.text) check.textContent = quiet.text;
+  if (quiet) check.title = quiet.title;
+  button.hidden = !pill;
+  $('update-why').hidden = !pill?.why;
+  if (!pill) return;
+  if ($('update-text').textContent !== pill.text) $('update-text').textContent = pill.text;
+  button.title = pill.title; button.dataset.kind = pill.kind; button.dataset.op = pill.op || '';
+  button.disabled = !pill.op;
+  $('update-fill').style.setProperty('width', `${pill.progress ?? 0}%`);
+  if (pill.why && $('update-why').textContent !== pill.why) $('update-why').textContent = pill.why;
+  // "Updated to …" is said once: seen a few seconds after it shows.
+  if (pill.kind === 'done' && !seenTimer) seenTimer = setTimeout(() => { seenTimer = null; command('update-seen').catch(() => {}); }, 8000);
+}
+// Settings: the same status in words, its button, and "Update BeeDazzle by itself".
+function renderUpdateSettings() {
+  const u = state.update;
+  $('update-row').hidden = $('update-auto-row').hidden = $('update-note').hidden = !u;
+  if (!u) return;
+  const said = u.status === 'current' ? `Version ${u.version} is the latest` : u.status === 'available' ? `Version ${u.latest} is out (you have ${u.version})`
+    : u.status === 'waiting' ? `Updating to ${u.latest} when the agent finishes` : u.status === 'downloading' ? `Downloading ${u.latest}: ${u.progress || 0}%`
+    : u.status === 'installing' ? `Installing ${u.latest}; BeeDazzle restarts by itself` : u.status === 'failed' ? u.error
+    : u.status === 'check-failed' ? u.error : u.status === 'checking' ? 'Looking for a newer version…' : `Version ${u.version}`;
+  $('update-state').replaceChildren(el('i', { class: u.status === 'current' ? 'on' : '' }), document.createTextNode(said));
+  const op = u.status === 'available' ? ['install', `Update to ${u.latest}`, true] : u.status === 'failed' ? ['install', 'Try again', true]
+    : u.status === 'waiting' ? ['cancel', 'Update later', false] : ['downloading', 'installing', 'checking'].includes(u.status) ? null : ['check', 'Check now', false];
+  keyed($('update-actions'), op, () => $('update-actions').replaceChildren(...(op ? [el('button', { class: `button small${op[2] ? ' primary' : ''}`, type: 'button', text: op[1], onclick: () => act(`update-${op[0]}`) })] : [])));
+  $('update-auto').checked = u.auto !== false;
+  $('update-auto').disabled = !u.installable;
+  $('update-note').textContent = u.installable
+    ? 'It installs a new version once no agent is working and you haven’t used BeeDazzle for 10 minutes, then opens again the way it was. The previous copy is kept next to it.'
+    : 'This copy runs from its source folder, so it can’t replace itself: update it with git, or install BeeDazzle from beedazzle.app.';
+}
+
 // ---------- settings ----------
 function openSettings() { if (dict.on) finishDictation(); saveDraft(); closeMenus(); dictateCard = false; setView('settings'); render(state); $('settings').scrollTop = 0; }
 function renderSettings() {
@@ -1331,6 +1387,7 @@ function renderSettings() {
     el('button', { class: 'button small', type: 'button', text: 'Copy setup', onclick: () => { pendingCopy = true; act('export-connection', { id: c.id }); } }),
     el('button', { class: 'button small quiet danger', type: 'button', text: 'Revoke', onclick: () => act('revoke-connection', { id: c.id }) })))));
   $('autostart').checked = !!state.autostart;
+  renderUpdateSettings();
   // The side bee, where this computer can tell which app is in front (sidebee.mjs).
   const bee = state.bee, beeOn = state.sideBee !== false;
   $('side-bee-row').hidden = !bee?.available;
@@ -1428,6 +1485,9 @@ $('copy-config').addEventListener('click', () => copy(state.connectionExport.con
 $('copy-http').addEventListener('click', () => copy(`URL: ${state.connectionExport.url}\nAuthorization: Bearer ${state.connectionExport.token}`, 'HTTP credentials copied.'));
 $('autostart').addEventListener('change', e => act('autostart', { on: e.target.checked }));
 $('side-bee').addEventListener('change', e => act('side-bee', { on: e.target.checked }));
+$('update-auto').addEventListener('change', e => act('update-auto', { on: e.target.checked }));
+$('update-check').addEventListener('click', () => act('update-check'));
+$('update-pill').addEventListener('click', () => { const op = $('update-pill').dataset.op; if (op) act(`update-${op}`); });
 $('box-close').addEventListener('click', closeBox);
 if (boxMode) $('chat').setAttribute('aria-labelledby', 'box-name');
 $('quit').addEventListener('click', () => act('quit').then(() => gate('BeeDazzle has quit. Open it again from your apps menu.')));

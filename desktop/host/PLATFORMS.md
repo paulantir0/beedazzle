@@ -353,6 +353,87 @@ it exits 3 and the watch reports `'unavailable'` once. A helper that stops is st
   `test/windows-foreground.windows.test.mjs` (real Windows: `.github/workflows/side-bee-windows.yml`
   and the test VM).
 
+## Updates
+
+`updater.mjs`: the app keeps itself up to date. The Mac app has no updater; this is Linux and Windows only.
+
+**Check.** `https://beedazzle.app/download/<linux|windows>-release.json` (the manifest the stage scripts
+write) is fetched:
+- at start (after 15 s), then every 6 hours;
+- when the window opens, at most once per 10 minutes.
+
+Versions compare part by part, as numbers. `BEEDAZZLE_UPDATE_BASE` moves the base, for tests only:
+https anywhere, or http on 127.0.0.1 only; anything else is refused. The manifest must name
+`BeeDazzle-<os>-<version>-x64.<tar.gz|zip>`, `architecture: 'x64'` and a SHA-256; on Windows,
+`signed: false`. These are the installers' own checks.
+
+**The window.**
+- By the version (upper left): a quiet **Latest** (click: check again), **Checking…**, or **Couldn’t check**.
+- Under it, a button:
+  - **Update to 0.x.y** (honey);
+  - **Update when the agent finishes**: it never quits under a running agent; click to update later instead;
+  - **Downloading 42%**, then **Restarting…**;
+  - **Couldn’t update. Try again**, with the reason under it;
+  - once after an update, **Updated to 0.x.y**.
+- Settings shows the same status with its button, and **Update BeeDazzle by itself** (`autoUpdate` in
+  `window.json`, on by default).
+- The tray gets **Update to 0.x.y** while one is waiting.
+- The window commands are `update-check`, `update-install`, `update-cancel`, `update-seen` and
+  `update-auto { on }`. The state stream's `update` is `{ version, status, latest, progress, error,
+  auto, installable, checkedAt, updated }`.
+
+**Installing.** Only a copy an installer put in place can replace itself: the packaged app, in a folder
+named `BeeDazzle` with `VERSION`, the companion, its launcher and `installer/install-<os>`. The
+bundles carry the website's installer byte for byte; the build scripts add it, and the stage and verify
+scripts refuse a bundle without it or with another one. A source checkout says so instead of updating.
+
+To update, the host:
+1. downloads the manifest and the archive itself, with progress;
+2. checks the archive's SHA-256 against the manifest;
+3. copies its installer to a temp folder;
+4. writes `update.json` in the data folder (`from`, `to`, when, the temp folder, how it was running);
+5. starts the installer on its own with `--archive`, `--manifest` and `--destination` (the folder that
+   holds this copy). On Linux that is `bash`, detached (its own session, `setsid`), its output in
+   `update.log`. On Windows it is `powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass
+   -WindowStyle Hidden -File`, detached (so outside the job Node keeps its children in), with
+   `-LogFile update.log`.
+
+The installer then does the rest, as it does for a person:
+- it asks this copy to quit (`--quit`, never forced);
+- it keeps the old copy as `BeeDazzle-backup-*`;
+- it puts it back if anything fails, and then also starts it again;
+- it starts the new copy the way this one ran. With its window: as normal. With only the tray and
+  bee: `--background` (`-Background`), as the login item starts it.
+
+An installer that refuses before it stops anything (a checksum, an agent app holding BeeDazzle open
+on Windows) leaves this copy running, and the window shows the reason from `update.log`.
+
+**By itself.** With the switch on, a waiting update installs only while BeeDazzle is idle:
+- no agent is running;
+- no key was pressed in its window or a side bee box for 10 minutes;
+- the window doesn't have the focus;
+- no box is open.
+
+**After.** The new copy reads `update.json`:
+- it says **Updated to …** once (the page marks it seen);
+- it removes the temp folder;
+- it removes every `BeeDazzle-backup-*` next to it but the newest. It removes only real folders that
+  hold `VERSION` and `desktop/companion.mjs`, as the installers' `is_ours` checks; links, files and
+  anything else stay.
+
+A copy whose update didn't finish (the old one came back) says why.
+
+**Tests.**
+- `test/updater.test.mjs` (in `test:quickstart`), on fakes: version order, manifest and address checks,
+  installed-copy detection, the idle rules, which backups go, and the check, download, start, wait and
+  settle flows.
+- `test/update-linux.e2e.mjs` (Xvfb, the official Electron zip): three real builds; the current one
+  installed with `install-linux.sh` into temp folders (HOME and XDG_* too); a real click on
+  **Update to …**; the automatic path with short timers.
+- `test/update-windows.e2e.mjs`: the same on GitHub's Windows runner (`.github/workflows/update-windows.yml`).
+- Test timers: `BEEDAZZLE_UPDATE_FIRST_MS`, `_EVERY_MS`, `_POLL_MS`, `_IDLE_MS`, `_THROTTLE_MS`.
+  `BEEDAZZLE_DEVTOOLS_PORT` (tests only) opens DevTools on 127.0.0.1, also in the copy an update starts.
+
 ## Ports and files
 
 - Companion: `127.0.0.1:8798` (fixed; the Chrome extension and agent configs use it).

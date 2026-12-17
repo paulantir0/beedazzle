@@ -711,3 +711,26 @@ html.box-mode, .box-mode body { background: transparent; }
 .box-mode .composer textarea { min-height: 40px; max-height: 120px; }
 .box-mode .effort-label { display: none; }
 .box-mode .model-menu { width: 280px; max-height: 300px; }
+
+/* ---------- updates: by the version (desktop/host/updater.mjs) ---------- */
+.update-check {
+  flex: none; height: 22px; padding: 0 8px; margin-right: 2px; border-radius: 999px; font: 500 11.5px/22px Inter, sans-serif; letter-spacing: 0; color: var(--ink-3);
+  transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out);
+}
+.update-check:hover { background: var(--hover); color: var(--ink-2); }
+.update-pill {
+  position: relative; display: flex; align-items: center; justify-content: center; flex: none; height: 30px; margin: -4px 0 0; overflow: hidden;
+  border-radius: 999px; font-size: 12.5px; font-weight: 500; color: var(--ink); background: var(--field);
+  transition: background-color 150ms var(--ease-out), transform 150ms var(--ease-out);
+}
+.update-pill:active:not(:disabled) { transform: scale(.98); }
+.update-pill[data-kind=go] { background: var(--honey); color: var(--honey-ink); box-shadow: inset 0 1px 0 rgb(255 255 255 / .35), 0 0 0 1px var(--honey-ring); }
+.update-pill[data-kind=go]:hover { background: var(--honey-hover); }
+.update-pill[data-kind=wait] { background: var(--honey-tint); box-shadow: 0 0 0 1px var(--honey-ring); }
+.update-pill[data-kind=busy] { background: var(--field); cursor: default; }
+.update-pill[data-kind=bad] { background: var(--red-tint); color: var(--red); }
+.update-pill[data-kind=done] { background: none; color: var(--ink-2); box-shadow: 0 0 0 1px var(--line-strong); }
+.update-fill { position: absolute; left: 0; bottom: 0; height: 3px; width: 0; background: var(--honey); transition: width 300ms var(--ease-out); }
+.update-pill:not([data-kind=busy]) .update-fill { display: none; }
+.update-text { position: relative; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 12px; }
+.update-why { margin: -2px 4px 0; font-size: 11.5px; line-height: 1.4; color: var(--ink-3); overflow-wrap: anywhere; }

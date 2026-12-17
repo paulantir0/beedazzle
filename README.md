@@ -58,6 +58,7 @@ allow in the app). For JavaScript changes, also turn on **Allow User Scripts**; 
 | Connect any MCP agent to the app (stdio or HTTP) | ✓ | ✓ | ✓ |
 | The app's window | menu bar app (SwiftUI) | its own window (Electron) | its own window (Electron) |
 | Open at login | ✓ | ✓ | ✓ |
+| Updates itself: “Update to …” by its version, or by itself while you aren't using it | – | ✓ | ✓ |
 
 To change an installed app, BeeDazzle reopens it once with a debugging port bound to `127.0.0.1`,
 checks that the port really belongs to that app, and connects. It asks the app to quit normally and

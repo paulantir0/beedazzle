@@ -125,6 +125,11 @@ export function DocsContent({ startTitle = true }: { startTitle?: boolean }) {
           {/* ---- install ---- */}
           <section className="docs-sec" id="install" {...(startTitle ? { 'aria-labelledby': 'install-title' } : { 'aria-label': 'Get started' })}>
             <Installation title={startTitle} />
+            <p className="docs-lede" id="updates">
+              On Linux and Windows the app keeps itself up to date: next to its version it says <b>Latest</b>, or offers <b>Update to …</b>, which installs
+              the new version in place in one click. With <b>Update BeeDazzle by itself</b> on (in its Settings) it does that on its own while you aren’t using
+              it. Your chats and settings stay, and the previous copy is kept next to it.
+            </p>
           </section>
 
           {/* ---- connect ---- */}

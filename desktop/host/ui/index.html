@@ -15,7 +15,11 @@
   <aside class="side">
     <div class="brand-row">
       <button id="home" class="brand" type="button" title="All your changes" aria-label="BeeDazzle: all your changes"><img src="/icon.png" alt="" width="24" height="24"><span class="brand-name">BeeDazzle</span><span id="brand-version" class="brand-version"></span></button>
+      <button id="update-check" class="update-check" type="button" hidden></button>
     </div>
+    <!-- In-app updates (desktop/host/updater.mjs): Update to …, Downloading, Restarting…, a failure and its retry. -->
+    <button id="update-pill" class="update-pill" type="button" hidden><span id="update-fill" class="update-fill" aria-hidden="true"></span><span id="update-text" class="update-text"></span></button>
+    <p id="update-why" class="update-why" role="status" hidden></p>
     <label class="find">
       <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.75" cy="8.75" r="5.25"/><path d="m12.75 12.75 3.75 3.75"/></svg>
       <input id="find" type="search" placeholder="Find an app" aria-label="Find an app" autocomplete="off" spellcheck="false">
@@ -173,6 +177,12 @@
           <label class="switch"><input id="autostart" type="checkbox" role="switch"><span class="track" aria-hidden="true"></span>Open BeeDazzle when I log in</label>
           <label id="side-bee-row" class="switch" hidden><input id="side-bee" type="checkbox" role="switch"><span class="track" aria-hidden="true"></span>Show the side bee in my apps</label>
           <p id="side-bee-note" class="fine" hidden></p>
+          <div id="update-row" class="setting-row" hidden>
+            <p id="update-state" class="state-line"></p>
+            <div id="update-actions" class="card-actions"></div>
+          </div>
+          <label id="update-auto-row" class="switch" hidden><input id="update-auto" type="checkbox" role="switch"><span class="track" aria-hidden="true"></span>Update BeeDazzle by itself</label>
+          <p id="update-note" class="fine" hidden></p>
           <p class="fine">Closing this window keeps BeeDazzle running, so your changes come back whenever an app reopens.</p>
           <div class="inline-form"><button id="quit" class="button" type="button">Quit BeeDazzle</button><span id="about" class="fine"></span></div>
         </section>

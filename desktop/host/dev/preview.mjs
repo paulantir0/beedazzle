@@ -4,6 +4,7 @@
 //   --port N     listen on N (default 8797)
 //   --pair       start with a Chrome pairing request showing
 //   --empty      a first run: no agent signed in, no changes yet
+//   --update S   the version badge: current, available, waiting, downloading, installing, failed, updated
 //   --bee APP    the side bee's box (/box, also /start?box) is for APP (default discord); `--bee docked` asks which app
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,7 +17,8 @@ const args = process.argv.slice(2);
 const port = Number(args[args.indexOf('--port') + 1]) || 8797;
 
 const bee = args.includes('--bee') ? args[args.indexOf('--bee') + 1] || 'discord' : 'discord';
-const shell = new MockShell({ pairing: args.includes('--pair'), empty: args.includes('--empty'), bee });
+const update = args.includes('--update') ? args[args.indexOf('--update') + 1] || 'current' : 'current';
+const shell = new MockShell({ pairing: args.includes('--pair'), empty: args.includes('--empty'), bee, update });
 const ui = createUiServer({
   shell, uiDir: path.join(here, '..', 'ui'),
   assets: { icon: path.join(repo, 'desktop/assets/BeeDazzle.png'), beeCat: path.join(repo, 'extension/icons/cat-bee.png') },
