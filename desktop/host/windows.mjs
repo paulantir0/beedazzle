@@ -8,6 +8,7 @@ import { defaultDataDir } from '../paths.mjs';
 import { parseNetstat, verifyNetstatListeners } from '../listeners-windows.mjs';
 import { isAppId, assignIds, slug, byName, iconUrl, debugFlags, withFlags, runtimeOf, notEngine, mapLimit } from './apps.mjs';
 import { createInspector } from '../windows-native/engine/inspect.mjs';
+import { SYSTEM } from '../windows-native/engine/policy.mjs';
 
 // The Windows platform adapter for desktop/host/host.mjs (contract: PLATFORMS.md).
 // Every path is built with path.win32 so the tests behave the same on Linux, and every system
@@ -204,6 +205,60 @@ const encoded = script => Buffer.from(script, 'utf16le').toString('base64');
 
 const TRAY = name => `${name} is still running, probably in the system tray. Right-click its tray icon and choose Quit, then click Reconnect. BeeDazzle never force-quits apps.`;
 
+// ---- the window in front (the side bee; PLATFORMS.md, "The window in front") ----
+
+// One line of windows-foreground.cs, or null for anything else.
+export function parseForegroundLine(line) {
+  let value;
+  try { value = JSON.parse(String(line).trim()); } catch { return null; }
+  return value && typeof value === 'object' && typeof value.type === 'string' ? value : null;
+}
+
+// Windows' own pieces of the screen, by window class. The desktop is "no window".
+const DESKTOP_CLASSES = new Set(['progman', 'workerw']);
+// The taskbar and its overflow, Alt+Tab and Task View (Windows 10 and 11), Start, search, notifications
+// and quick settings (a CoreWindow on its own: an app's is inside an ApplicationFrameWindow), menus,
+// tooltips, the input switcher, taskbar thumbnails.
+const SHELL_CLASSES = new Set(['shell_traywnd', 'shell_secondarytraywnd', 'notifyiconoverflowwindow', 'toplevelwindowforoverflowxamlisland', 'multitaskingviewframe',
+  'xamlexplorerhostislandwindow', 'foregroundstaging', 'taskswitcherwnd', 'tasklistthumbnailwnd', 'windows.ui.core.corewindow', 'immersivelauncher', 'immersiveswitchlist',
+  'applicationmanager_immersiveshellwindow', 'shell_inputswitchtoplevelwindow', '#32768', 'tooltips_class32']);
+// The lock screen, sign-in and UAC when they show on the normal desktop.
+const SECURE_IMAGES = new Set(['lockapp.exe', 'logonui.exe', 'consent.exe', 'credentialuibroker.exe']);
+
+// Why the bee hides for this helper line, or null when it belongs to an app (then matchWindowApp
+// says which). self: the helper's own token ({ integrity, elevated, user, session }), which is
+// BeeDazzle's; pid: BeeDazzle's process, which owns all its windows (not its children: the apps it
+// starts are those).
+export function foregroundHidden(row, { self = {}, pid = 0 } = {}) {
+  if (!row || row.type === 'none') return row?.reason === 'secure' ? 'secure' : 'none';
+  if (row.type !== 'window') return 'none';
+  const exe = typeof row.exe === 'string' ? row.exe : '', image = win.basename(exe).toLowerCase(), cls = String(row.class || '').toLowerCase();
+  if (pid && (row.pid === pid || row.windowPid === pid) || image === 'beedazzle.exe') return 'self';
+  if (DESKTOP_CLASSES.has(cls)) return 'none';
+  if (SECURE_IMAGES.has(image)) return 'secure';
+  if (SHELL_CLASSES.has(cls) || SYSTEM.has(image)) return 'system';
+  if (row.visible === false || row.cloaked) return 'none';
+  if (row.minimized) return 'minimized';
+  // Above BeeDazzle: a higher integrity level, or a token BeeDazzle may not even read.
+  if (!Number.isInteger(row.integrity) || row.integrity < 0) return 'elevated';
+  if (Number.isInteger(self.integrity) && self.integrity >= 0 ? row.integrity > self.integrity : row.elevated === true && self.elevated !== true) return 'elevated';
+  if (row.user && self.user && row.user !== self.user || Number.isInteger(self.session) && row.session !== self.session) return 'refused';
+  if (!exe) return 'unknown';
+  return null;
+}
+
+// The listed app a program file belongs to: its exe, else the app whose own folder holds it (a
+// Squirrel app's other app-* folder, a helper of an Electron or Chromium app, another program of a
+// package), never a shared folder such as the Windows folder. The deepest folder wins.
+export function matchWindowApp(exe, list, { systemRoot = 'C:\\Windows' } = {}) {
+  if (typeof exe !== 'string' || !win.isAbsolute(exe)) return null;
+  const file = exe.toLowerCase();
+  const exact = list.find(i => typeof i.exe === 'string' && i.exe.toLowerCase() === file);
+  if (exact) return exact;
+  return list.filter(i => (i.squirrel || i.engine || i.packaged) && typeof i.root === 'string' && !inside(win.join(i.root, 'x'), systemRoot) && inside(exe, i.root))
+    .sort((a, b) => b.root.length - a.root.length)[0] || null;
+}
+
 export function createAdapter(options = {}) {
   const env = options.env || process.env;
   const home = options.home || (env.USERPROFILE && win.isAbsolute(env.USERPROFILE) ? env.USERPROFILE : os.homedir());
@@ -244,10 +299,14 @@ export function createAdapter(options = {}) {
 
   // Windows PowerShell with its own module path: one inherited from PowerShell 7 (BeeDazzle started
   // from a pwsh terminal) makes it load modules it cannot use (no Cert: drive, no Get-StartApps).
-  async function ps(script, extra = {}, timeout = 15000, maxBuffer = 4 << 20) {
+  const psEnv = extra => {
     const childEnv = { ...env, ...extra };
     for (const key of Object.keys(childEnv)) if (key.toLowerCase() === 'psmodulepath') delete childEnv[key];
-    const { stdout } = await run(powershell(), ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', encoded(script)], { env: childEnv, windowsHide: true, timeout, maxBuffer });
+    return childEnv;
+  };
+  const psArgs = script => ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', encoded(script)];
+  async function ps(script, extra = {}, timeout = 15000, maxBuffer = 4 << 20) {
+    const { stdout } = await run(powershell(), psArgs(script), { env: psEnv(extra), windowsHide: true, timeout, maxBuffer });
     return String(stdout);
   }
 
@@ -515,6 +574,133 @@ export function createAdapter(options = {}) {
     return inspector.game({ name: install.name, exe: install.exe }).catch(() => null);
   }
 
+  // ---- the window in front (the side bee) ----
+
+  // BeeDazzle's own process: in the app it is Electron's main process, which owns every window of it.
+  const selfPid = Number.isInteger(options.pid) ? options.pid : process.pid;
+  const logError = options.logError || (text => process.stderr.write(text + '\n'));
+  // The apps a window can belong to: the scanned list (without icons, scanned if it is not yet), and
+  // Discord and Notion when they have no Start menu shortcut. Kept for 10 s; a new scan also forgets
+  // which apps were refused.
+  let windowList = null;
+  const verdicts = new Map();
+  async function windowApps() {
+    const apps = await catalogue();
+    if (windowList?.apps === apps && now() - windowList.at < 10000) return windowList.list;
+    if (windowList?.apps !== apps) verdicts.clear();
+    const list = [...apps].map(([id, item]) => ({ ...item, id }));
+    for (const app of Object.keys(APPS)) if (!apps.has(app)) { const install = await locate(app).catch(() => null); if (install) list.push({ ...install, id: app }); }
+    windowList = { apps, at: now(), list };
+    return list;
+  }
+  // The bee shows for an app the window lists without a refusal: not a game, launcher or app with
+  // anti-cheat, and, with no web engine, one the native engine in this copy can change.
+  function refusedApp(item) {
+    if (!isAppId(item.id)) return Promise.resolve(false);
+    const key = item.id + '|' + item.exe;
+    if (!verdicts.has(key)) verdicts.set(key, (item.engine ? gameOf(item).then(game => !!game) : nativeRow(item).then(native => !native || !!native.refused)).catch(() => true));
+    return verdicts.get(key);
+  }
+  // { app, name } for a window's process, or { why }. A window of a child process of an Electron or
+  // Chromium app whose program is elsewhere counts as the app's.
+  async function windowOwner(row) {
+    const list = await windowApps(), place = { systemRoot: systemRoot() };
+    let item = matchWindowApp(await longPath(row.exe), list, place);
+    if (!item && row.parentExe) { const parent = matchWindowApp(await longPath(row.parentExe), list, place); if (parent?.engine) item = parent; }
+    if (!item) return { why: 'unknown' };
+    if (await refusedApp(item)) return { why: 'refused' };
+    return { app: item.id, name: item.name };
+  }
+
+  // Follows the window in front with windows-foreground.cs, one helper for the whole watch. onChange
+  // gets (target, why) only when either changed; see PLATFORMS.md. toDip: Electron's
+  // screen.screenToDipRect(null, rect), since the helper reports physical pixels.
+  function watchForeground(onChange, { toDip } = {}) {
+    let stopped = false, child = null, self = null, problem = '', last = null, seq = 0, failures = [];
+    const owners = new Map();
+    const emit = (target, why) => {
+      const key = JSON.stringify([target, why]);
+      if (stopped || key === last) return;
+      last = key;
+      try { onChange(target, why); } catch {}
+    };
+    const unavailable = message => {
+      if (stopped) return;
+      emit(null, 'unavailable');
+      stopped = true;
+      logError(`BeeDazzle: the side bee can’t follow the window in front: ${message || 'its helper stopped'}`);
+    };
+    async function handle(row) {
+      if (row.type === 'ready') { self = row; return; }
+      if (row.type === 'error') { problem = String(row.message || ''); return; }
+      if (row.type !== 'window' && row.type !== 'none') return;
+      const n = ++seq;
+      let why = foregroundHidden(row, { self: self || {}, pid: selfPid }), target = null;
+      if (!why) {
+        // The same process while it is dragged: looked up once (for 30 s).
+        const key = `${row.pid}|${row.started}|${row.exe}|${row.parentExe}`;
+        if (!(now() - owners.get(key)?.at < 30000)) { if (owners.size > 200) owners.clear(); owners.set(key, { at: now(), owner: windowOwner(row).catch(() => ({ why: 'unknown' })) }); }
+        const owner = await owners.get(key).owner;
+        if (n !== seq) return; // a newer line came in meanwhile
+        why = owner.why || null;
+        if (!why) {
+          let bounds = { x: row.x, y: row.y, width: row.width, height: row.height };
+          if (toDip) { try { const r = toDip(bounds); bounds = { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) }; } catch {} }
+          target = { app: owner.app, name: owner.name, pid: row.pid, window: String(row.hwnd), title: String(row.title || '').slice(0, 200), bounds, fullscreen: !!row.fullscreen, minimized: false };
+        }
+      }
+      emit(target, why);
+    }
+    function exited(mine, code, stderr) {
+      if (mine !== child) return;
+      child = null;
+      if (stopped) return;
+      // Exit 3: this computer doesn't let PowerShell compile it. Otherwise started again, a few times.
+      failures = [...failures.filter(t => now() - t < 120000), now()];
+      if (code === 3 || failures.length > 4) { unavailable(problem || String(stderr || '').trim().split(/\r?\n/)[0]); return; }
+      emit(null, 'restarting');
+      sleep(1000 * 2 ** failures.length).then(() => { if (!stopped) start(); });
+    }
+    async function start() {
+      let script, source;
+      try { [script, source] = await Promise.all([shipped('windows-foreground.ps1'), shipped('windows-foreground.cs')]); }
+      catch (e) { unavailable(e.message); return; }
+      if (stopped) return;
+      let mine;
+      try { mine = spawn(powershell(), psArgs(script), { env: psEnv({ BEEDAZZLE_SOURCE: source }), stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true }); }
+      catch (e) { unavailable(e.message); return; }
+      child = mine;
+      let out = '', err = '';
+      mine.stdout.setEncoding?.('utf8');
+      mine.stdout.on('data', chunk => {
+        out += chunk;
+        for (let i; (i = out.indexOf('\n')) >= 0;) { const row = parseForegroundLine(out.slice(0, i)); out = out.slice(i + 1); if (row) handle(row).catch(() => {}); }
+        if (out.length > 1 << 20) out = '';
+      });
+      mine.stderr?.on('data', chunk => { err = (err + chunk).slice(-2000); });
+      mine.stdin?.on?.('error', () => {});
+      mine.on('error', e => exited(mine, null, e.message));
+      mine.on('exit', code => exited(mine, code, err));
+    }
+    start();
+    // Ending its input ends the helper (it is never killed); it also ends when BeeDazzle does.
+    return () => {
+      stopped = true;
+      const mine = child;
+      child = null;
+      try { mine?.stdin?.end(); } catch {}
+    };
+  }
+  // One look, with a helper of its own (tests; the shell watches instead).
+  function foreground({ toDip, timeout = 30000 } = {}) {
+    return new Promise(resolve => {
+      let done = false, stop = null;
+      const finish = target => { if (done) return; done = true; resolve(target); Promise.resolve().then(() => stop?.()); };
+      stop = watchForeground((target, why) => { if (why !== 'restarting') finish(target); }, { toDip });
+      sleep(timeout).then(() => finish(null));
+    });
+  }
+
   return {
     os: 'windows',
     label: 'Windows',
@@ -607,6 +793,9 @@ export function createAdapter(options = {}) {
       if (main.ProcessId !== pid) throw new Error(`${install.name} restarted. Try again.`);
       return inspector.capture(pid, { window, list });
     },
+
+    watchForeground,
+    foreground,
 
     // `fresh`: the native engine is about to attach, so a running process is looked at again.
     async metadata(app, { fresh = false } = {}) {
