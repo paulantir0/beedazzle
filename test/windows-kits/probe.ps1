@@ -3,7 +3,7 @@
 # optionally saves a PNG. Env: PROBE_PID, PROBE_X, PROBE_Y, PROBE_SHOT (path or empty).
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
-Add-Type @'
+Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
 public static class BeeProbe {

@@ -40,7 +40,14 @@
     if (!usesXaml()) throw new Error('This app does not use XAML (no Windows.UI.Xaml.dll or Microsoft.UI.Xaml.dll loaded).');
     const file = lib.env.helpers.xaml;
     if (!file) throw new Error('This BeeDazzle build has no XAML helper for ' + Process.arch + '.');
-    const dll = Process.findModuleByName('beedazzle-xaml.dll') || Module.load(file);
+    let dll = Process.findModuleByName('beedazzle-xaml.dll');
+    if (!dll) {
+      try { dll = Module.load(file); }
+      catch (error) {
+        if (/0x0*5\b|access/i.test(error.message)) throw new Error('Windows did not let this sandboxed app (AppContainer) read BeeDazzle\'s XAML helper (' + error.message + '). BeeDazzle opens its helper folder to sandboxed apps before attaching; that fails when BeeDazzle is installed in a folder it does not own.');
+        throw error;
+      }
+    }
     const f = (name, ret, args) => new NativeFunction(dll.getExportByName(name), ret, args);
     const optional = (name, ret, args) => { const at = dll.findExportByName(name); return at ? new NativeFunction(at, ret, args) : null; };
     helper = {

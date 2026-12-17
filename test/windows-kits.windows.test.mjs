@@ -359,12 +359,14 @@ for (const [kind, title, framework] of [['winforms', 'BeeDazzle Fixture WinForms
 
 // Windows' own XAML apps, on runners that have them (windows-latest is Windows Server: the workflow
 // installs Store Calculator and Notepad with winget; Paint stays absent, so it skips and says so).
-// Calculator is UWP in an AppContainer with WinUI 2 on system XAML; Notepad and Paint are packaged
-// desktop apps with XAML Islands (system XAML + WinUI 2); Settings is system XAML too. The helper
+// Calculator is UWP in an AppContainer with WinUI 2 on system XAML; Paint is a packaged desktop app
+// with XAML Islands (system XAML + WinUI 2); Notepad is WinUI 3 or islands, by version; Settings is
+// system XAML too. The helper
 // folders are opened to AppContainers exactly the way the engine's prepareHelpers() does it.
 const inboxApps = [
   { name: 'Calculator', vars: { APP_PACKAGE: 'Microsoft.WindowsCalculator', APP_EXE: 'CalculatorApp' }, framework: 'system' },
-  { name: 'Notepad', vars: { APP_PACKAGE: 'Microsoft.WindowsNotepad', APP_EXE: 'Notepad' }, framework: 'system', pixels: true },
+  // Notepad's framework depends on its version (WinUI 3 since 11.2609, which needs WindowsAppRuntime 2).
+  { name: 'Notepad', vars: { APP_PACKAGE: 'Microsoft.WindowsNotepad', APP_EXE: 'Notepad' }, pixels: true },
   { name: 'Paint', vars: { APP_PACKAGE: 'Microsoft.Paint', APP_EXE: 'mspaint' }, framework: 'system', pixels: true },
   { name: 'Settings', vars: { APP_URI: 'ms-settings:', APP_EXE: 'SystemSettings' }, framework: 'system' },
 ];
