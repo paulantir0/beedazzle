@@ -40,8 +40,8 @@ jobs:
   # of it for this very commit (github.sha) passed a platform's jobs, that run's download is this
   # commit's, made by this commit's own workflow and scripts: the job below that would build it again
   # is skipped and the deploy job takes that run's artifact, and still verifies it. A run still going
-  # is waited for (up to 20 minutes). With no such run, a failed one, an expired download, or a
-  # notarized Mac download, the jobs below build as before.
+  # is waited for (up to 20 minutes), and one not listed yet for a minute and a half. With no such
+  # run, a failed one, an expired download, or a notarized Mac download, the jobs below build as before.
   reuse:
     if: inputs.part != 'api'
     runs-on: ubuntu-24.04
@@ -72,6 +72,8 @@ jobs:
             # This repository's push runs of Companion preview for exactly this commit.
             runs=$(gh api "repos/$REPO/actions/workflows/companion-preview.yml/runs?head_sha=$SHA&event=push&per_page=20" \
               --jq '.workflow_runs[] | select(.head_sha == env.SHA and .event == "push" and .repository.full_name == env.REPO and .head_repository.full_name == env.REPO) | "\(.id):\(.status)"')
+            # GitHub lists a push's runs some seconds after it starts them (a deploy right after a merge).
+            if [ -z "$runs" ] && [ $SECONDS -lt 90 ]; then echo "no Companion preview run of $SHA listed yet"; sleep 15; continue; fi
             waiting=()
             for p in "${todo[@]}"; do
               found='' pending=''
