@@ -348,6 +348,7 @@ it exits 3 and the watch reports `'unavailable'` once. A helper that stops is st
 
   Run it with `BEEDAZZLE_ELECTRON=<electron binary> node --test test/side-bee-linux.e2e.mjs`.
   `BEEDAZZLE_SHOTS=<folder>` saves screenshots, and `BEEDAZZLE_THEME=dark` makes them dark.
+  `BEEDAZZLE_APP=<bundle>/BeeDazzle` runs a built bundle instead of `host.mjs`.
 - Windows: `test/windows-foreground.test.mjs` (any OS, in `test:quickstart`), and
   `test/windows-foreground.windows.test.mjs` (real Windows: `.github/workflows/side-bee-windows.yml`
   and the test VM).

@@ -11,7 +11,9 @@
 // Needs Linux with Xvfb and xauth, and an Electron binary; skipped otherwise. Nothing reaches the
 // person's own screen or session: its own display, no D-Bus session (no tray, no notifications).
 //   BEEDAZZLE_ELECTRON=/path/to/electron node --test test/side-bee-linux.e2e.mjs
-//   BEEDAZZLE_SHOTS=<folder>   also saves screenshots of the display (light and dark), bee alone, box open, box working
+//   BEEDAZZLE_SHOTS=<folder>   also saves screenshots of the display (bee alone, box open, working, answered)
+//   BEEDAZZLE_THEME=dark       as on a desktop set to dark
+//   BEEDAZZLE_APP=<folder>/BeeDazzle   runs a built bundle's launcher (npm run build:linux) instead of desktop/host/host.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -124,7 +126,8 @@ test('the side bee follows a real X window, opens its box on a click and shows a
   // BEEDAZZLE_THEME=dark: as on a desktop set to dark (Electron reads that from the desktop portal over
   // D-Bus, which this test leaves out, so Chromium is told directly).
   const dark = process.env.BEEDAZZLE_THEME === 'dark' ? ['--force-dark-mode'] : [];
-  const bee = spawn(electron, [path.join(repo, 'desktop/host/host.mjs'), '--no-window', '--no-sandbox', `--remote-debugging-port=${devtools}`, '--disable-gpu', ...dark], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const [program, ...script] = process.env.BEEDAZZLE_APP ? [process.env.BEEDAZZLE_APP] : [electron, path.join(repo, 'desktop/host/host.mjs')];
+  const bee = spawn(program, [...script, '--no-window', '--no-sandbox', `--remote-debugging-port=${devtools}`, '--disable-gpu', ...dark], { env, stdio: ['ignore', 'pipe', 'pipe'] });
   children.push(bee);
   let errors = '';
   bee.stderr.on('data', d => { errors = (errors + d).slice(-6000); });
