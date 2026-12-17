@@ -12,6 +12,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import { realpathSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { FIXTURES, REFUSALS, START_MENU_FOLDER, AppWindow, Mcp, appIdFor, compileFrameworkFixtures, compileProbe, compileRegistryGuard, exists, freePort, installPackages, makeProbe, makeShortcuts, near, pngPixel, ps, removePackages, startBeeDazzle, until } from './lib.mjs';
@@ -167,7 +168,9 @@ test.before(async () => {
   engine = await exists(path.join(APP, 'desktop', 'windows-native', 'engine'));
   for (const name of ['win32', 'qt', 'xaml', 'dotnet', 'uia']) kits[name] = await exists(path.join(APP, 'desktop', 'windows-native', 'kits', name));
   // The .NET Framework fixtures are compiled here, with Windows' own compilers.
-  const compiled = await compileFrameworkFixtures(work).catch((e) => ({ error: e.message }));
+  // Under the long path: TEMP can be an 8.3 short name (C:\Users\RUNNER~1\…), which the Start menu
+  // shortcut would keep while Windows reports the running program by its long name.
+  const compiled = await compileFrameworkFixtures(realpathSync.native(work)).catch((e) => ({ error: e.message }));
   for (const f of [...FIXTURES, ...REFUSALS]) {
     if (f.compiled) {
       f.path = compiled[f.compiled] || null;
