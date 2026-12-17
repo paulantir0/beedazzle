@@ -103,6 +103,9 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
     private var quitting: (() -> Void)?
     private var macTimer: Timer?
     private var macSent = ""
+    // The Mac apps turned on with the side bee (the companion's mac-apps), and the icons the window shows for apps.
+    private var macAppIDs: [String] = []
+    private var icons: [String: String] = [:]
     // --window-test (test/mac-window-e2e.mjs): prints a session link and the window's number, and takes
     // `show <place>` and `probe` lines on stdin.
     let testing = CommandLine.arguments.contains("--window-test")
@@ -219,12 +222,35 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
     // What Settings' Mac sections show (desktop/host/mac.mjs, cleanMac), sent whenever it changes.
     func publishMacState() {
         guard shellReady else { return }
+        var appIcons: [String: String] = [:]
+        for app in ["discord", "notion"] + macAppIDs { if let icon = icon(app) { appIcons[app] = icon } }
         let state: [String: Any] = ["sideBee": sideToggleEnabled, "restoreSites": restoreSites,
                                     "accessibility": ["granted": AccessibilityAccess.granted, "path": AccessibilityAccess.appPath],
-                                    "running": RunningApps.targets().prefix(80).map { ["id": $0.bundle, "name": $0.name] }]
+                                    "running": RunningApps.targets().prefix(80).map { ["id": $0.bundle, "name": $0.name] }, "icons": appIcons]
         guard let data = try? JSONSerialization.data(withJSONObject: state, options: .sortedKeys), let text = String(data: data, encoding: .utf8), text != macSent else { return }
         macSent = text
         send(["type": "shell-mac", "state": state])
+    }
+    // An app's icon for the window's sidebar: a 64-pixel PNG, kept once made.
+    private func icon(_ app: String) -> String? {
+        if let made = icons[app] { return made }
+        var image: NSImage?
+        if let spec = InstalledAppSpec.apps[app] { image = spec.installedURL().map { NSWorkspace.shared.icon(forFile: $0.path) } }
+        else if app.hasPrefix("mac:") {
+            let id = String(app.dropFirst(4))
+            image = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id).map { NSWorkspace.shared.icon(forFile: $0.path) } ?? RunningApps.resolve(id)?.icon
+        }
+        guard let image, let png = Self.png(image, side: 64) else { return nil }
+        icons[app] = "data:image/png;base64," + png.base64EncodedString()
+        return icons[app]
+    }
+    static func png(_ image: NSImage, side: Int) -> Data? {
+        guard let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: side, pixelsHigh: side, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return nil }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
+        image.draw(in: NSRect(x: 0, y: 0, width: side, height: side), from: .zero, operation: .copy, fraction: 1)
+        NSGraphicsContext.restoreGraphicsState()
+        return bitmap.representation(using: .png, properties: [:])
     }
     func receive(_ data: Data) {
         outputBuffer.append(data)
@@ -263,6 +289,9 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
                     if let error = m["error"] as? String { pending.resume(throwing: InstalledAppHost.failure(error)) }
                     else { pending.resume(returning: m["value"] ?? NSNull()) }
                 }
+            case "mac-apps":
+                macAppIDs = (m["apps"] as? [[String: Any]] ?? []).compactMap { $0["app"] as? String }
+                publishMacState()
             case "installed-status":
                 installedApps = (m["apps"] as? [[String: Any]] ?? []).map { a in
                     InstalledInfo(app: a["app"] as? String ?? "", status: a["status"] as? String ?? "checking", message: a["message"] as? String ?? "", path: a["path"] as? String ?? "", installed: a["installed"] as? Bool ?? false, enabled: a["enabled"] as? Bool ?? false, changes: a["changes"] as? Int ?? 0)

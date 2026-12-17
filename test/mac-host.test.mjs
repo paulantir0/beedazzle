@@ -96,29 +96,34 @@ test('Swift’s own lines reach the companion, also those sent while it starts, 
   } finally { await f.done(); }
 });
 
-test('the companion’s news reaches Swift and the window; the side bee’s Mac apps stay in the side bee', async () => {
+test('the companion’s news reaches Swift and the window; Mac apps that aren’t turned on, and Safari, stay in the side bee', async () => {
   const f = await macFixture();
   try {
     const status = { type: 'status', agents: [{ name: 'claude', installed: true, ready: true }], selectedAgent: 'claude', busy: true, browserConnected: true, runs: [
       { id: 'r1', kind: 'native', target: 'discord:installed', started: 1000, progress: { text: 'Working', steps: [{ what: 'Looked at the saved changes', tool: 'list_mods', ok: true, ms: 40 }] } },
       { id: 'r2', kind: 'native', target: 'mac:com.example.notes', started: 1000, progress: { text: 'Working' } },
       { id: 'r3', kind: 'browser', target: 'mac:com.apple.Safari', started: 1000, progress: { text: 'Working' } },
+      { id: 'r5', kind: 'native', target: 'mac:com.example.other', started: 1000, progress: { text: 'Working' } },
       { id: 'r4', kind: 'browser', target: 'mac:com.google.Chrome', tabId: 7, chat: 'c1', origin: 'https://www.example.com', started: 1000, progress: { text: 'Working' } },
     ] };
     f.companion.emit(status);
     f.companion.emit({ type: 'mac-apps', apps: [{ app: 'mac:com.example.notes', name: 'Example\nNotes', status: 'enabled' }, { app: 'discord', name: 'Not a Mac app' }] });
     f.companion.emit({ type: 'reply', target: 'mac:com.example.notes', text: 'Made the text bigger.' });
+    f.companion.emit({ type: 'reply', target: 'mac:com.example.other', text: 'Not turned on.' });
+    f.companion.emit({ type: 'reply', target: 'mac:com.apple.Safari', text: 'Styled the page.' });
     f.companion.emit({ type: 'reply', target: 'discord:installed', text: 'Undid the last change.' });
     await tick();
     assert.deepEqual(f.swift.find(m => m.type === 'status'), status);
     assert.ok(f.swift.some(m => m.type === 'reply' && m.target === 'mac:com.example.notes'));
     assert.ok(f.swift.some(m => m.type === 'mac-apps'));
     const view = f.shell.view();
-    assert.deepEqual(view.runs.map(r => [r.app, !!r.panel]), [['discord', false], ['web', true]]);
+    // The status came before the Mac app list: the next one has the Mac app's run.
+    f.companion.emit(status); await tick();
+    assert.deepEqual(f.shell.view().runs.map(r => [r.app, !!r.panel]), [['discord', false], ['mac:com.example.notes', false], ['web', true]]);
     assert.equal(view.runs[0].steps[0].tool, 'list_mods');
     assert.deepEqual(view.mac.apps, [{ app: 'mac:com.example.notes', name: 'Example Notes' }]);
     assert.equal(view.os, 'macOS');
-    assert.ok(!Object.keys(view.chats).some(app => app.startsWith('mac:')));
+    assert.deepEqual(Object.keys(view.chats).filter(app => app.startsWith('mac:')), ['mac:com.example.notes']);
     assert.deepEqual(f.shell.newestChat('discord').messages.map(m => [m.role, m.text]), [['note', 'Undid the last change.']]);
   } finally { await f.done(); }
 });
@@ -129,7 +134,7 @@ test('Settings’ Mac sections: Swift’s state is cleaned, and the window’s c
     f.shell.fromSwift({ type: 'shell-mac', state: { sideBee: true, restoreSites: 'yes', accessibility: { granted: true, path: '/Applications/BeeDazzle.app\u0007' },
       running: [{ id: 'com.example.notes', name: 'Example Notes' }, { id: 'bad id;', name: 'x' }, { id: 'process.42.1700000000', name: 'A game' }], extra: 'dropped' } });
     assert.deepEqual(f.shell.view().mac, { sideBee: true, restoreSites: false, accessibility: { granted: true, path: '/Applications/BeeDazzle.app' },
-      running: [{ id: 'com.example.notes', name: 'Example Notes' }, { id: 'process.42.1700000000', name: 'A game' }], apps: [] });
+      running: [{ id: 'com.example.notes', name: 'Example Notes' }, { id: 'process.42.1700000000', name: 'A game' }], icons: {}, apps: [] });
     await f.shell.command({ type: 'mac', op: 'side-bee', on: false });
     await f.shell.command({ type: 'mac', op: 'open-bee', id: 'process.42.1700000000' });
     await f.shell.command({ type: 'mac', op: 'accessibility' });
@@ -151,6 +156,53 @@ test('Settings’ Mac sections: Swift’s state is cleaned, and the window’s c
     await f.shell.command({ type: 'autostart', on: true });
     assert.deepEqual(f.swift.filter(m => m.name === 'window-login-item').at(-2).input, { on: true });
     assert.equal(f.shell.view().autostart, true);
+  } finally { await f.done(); }
+});
+
+test('Mac apps turned on with the bee are in the sidebar with their icons, chats, changes and switches', async () => {
+  const f = await macFixture();
+  try {
+    const png = 'data:image/png;base64,iVBORw0KGgo=';
+    f.shell.fromSwift({ type: 'shell-mac', state: { running: [{ id: 'com.example.notes', name: 'Example Notes' }], icons: { 'mac:com.example.notes': png, discord: png, 'app:x': png, notion: 'javascript:alert(1)' } } });
+    f.companion.emit({ type: 'mac-apps', apps: [{ app: 'mac:com.example.notes', name: 'Example Notes' }, { app: 'mac:com.example.paint', name: 'Example Paint' }, { app: 'mac:com.example.editor', name: 'Example Editor' }] });
+    // Example Editor is connected through its web frontend: installed-status, with a saved change.
+    f.companion.emit({ type: 'installed-status', apps: [{ app: 'discord', installed: true, enabled: false, status: 'disabled' },
+      { app: 'mac:com.example.editor', name: 'Example Editor', installed: true, enabled: true, status: 'ready', changes: 1, mods: [{ id: 'm1', name: 'Quieter tabs', enabled: true, updatedAt: 5 }] },
+      { app: 'mac:com.example.gone', name: 'Turned off', installed: true, enabled: false, status: 'disabled', changes: 1, mods: [{ id: 'm2', name: 'Old', updatedAt: 5 }] }] });
+    await tick();
+    const view = f.shell.view(), row = id => view.apps.find(a => a.id === id);
+    assert.deepEqual(view.apps.filter(a => a.group === 'ready').map(a => [a.id, a.state]),
+      [['mac:com.example.editor', 'ready'], ['mac:com.example.notes', 'ready'], ['mac:com.example.paint', 'closed'], ['discord', 'enable']]);
+    assert.equal(row('mac:com.example.notes').icon, png); assert.equal(row('discord').icon, png);
+    assert.equal(row('mac:com.example.paint').note, 'Not open');
+    assert.ok(!row('mac:com.example.gone'), 'a Mac app no longer turned on is not listed');
+    assert.deepEqual(view.mods['mac:com.example.editor'].map(m => m.name), ['Quieter tabs']);
+    assert.ok(!('notion' in view.mac.icons) && !('app:x' in view.mac.icons));
+    // Asking, switching, undoing and turning off.
+    f.companion.emit({ type: 'status', agents: [{ name: 'claude', installed: true, ready: true }], selectedAgent: 'claude', busy: false });
+    await tick();
+    const asking = f.shell.command({ type: 'ask', app: 'mac:com.example.notes', text: 'Bigger text', page: randomUUID() });
+    await tick();
+    const ask = f.companion.sent.find(m => m.type === 'ask');
+    assert.equal(ask.target, 'mac:com.example.notes');
+    f.companion.emit({ type: 'request-result', id: ask.requestID });
+    await asking;
+    f.companion.emit({ type: 'reply', target: 'mac:com.example.notes', text: 'Turned on larger text in its settings.' });
+    await tick();
+    assert.deepEqual(f.shell.newestChat('mac:com.example.notes').messages.map(m => m.role), ['you', 'work', 'bee']);
+    const switching = f.shell.command({ type: 'toggle-mod', app: 'mac:com.example.editor', id: 'm1', on: false });
+    await tick();
+    const mod = f.companion.sent.find(m => m.type === 'mod');
+    assert.deepEqual([mod.target, mod.name, mod.enabled], ['mac:com.example.editor', 'toggle_mod', false]);
+    f.companion.emit({ type: 'request-result', id: mod.requestID }); await switching;
+    await f.shell.command({ type: 'undo', app: 'mac:com.example.editor' });
+    await f.shell.command({ type: 'undo', app: 'mac:com.example.notes' });
+    await f.shell.command({ type: 'disable-app', app: 'mac:com.example.paint' });
+    assert.deepEqual(f.companion.sent.slice(-3), [{ type: 'undo-engine', app: 'mac:com.example.editor' }, { type: 'undo-runtime', app: 'mac:com.example.notes' }, { type: 'disable-mac-app', app: 'mac:com.example.paint' }]);
+    await assert.rejects(f.shell.command({ type: 'undo', app: 'mac:com.example.unknown' }), /Choose an app/);
+    await assert.rejects(f.shell.command({ type: 'open-app', app: 'mac:com.example.unknown' }), /Choose an app/);
+    await f.shell.command({ type: 'open-app', app: 'mac:com.example.paint' });
+    assert.ok(f.swift.some(m => m.name === 'focus-installed' && m.input.app === 'mac:com.example.paint'));
   } finally { await f.done(); }
 });
 
@@ -183,7 +235,7 @@ test('the Mac adapter opens only https links, Chrome’s store page in Chrome, a
   const dirs = await a.agentPath();
   assert.ok(dirs.includes('/opt/homebrew/bin') && dirs.includes('/Users/a/.local/bin'));
   assert.equal(dirs.at(-1), '/Users/a/.nvm/versions/node/v22.13.1/bin');
-  assert.deepEqual(cleanMac(null), { sideBee: false, restoreSites: false, accessibility: { granted: false, path: '' }, running: [] });
+  assert.deepEqual(cleanMac(null), { sideBee: false, restoreSites: false, accessibility: { granted: false, path: '' }, running: [], icons: {} });
 });
 
 test('the window page loads the Mac pieces from its own server, and app.js keeps the hooks they use', async () => {
@@ -213,6 +265,19 @@ test('the window page loads the Mac pieces from its own server, and app.js keeps
   assert.match(app, /window\.beeDazzleWindow = \{ open\(where\)/);
 });
 
+test('older WebKit (macOS 13) gets the same colours without light-dark(), kept in step with style.css', async () => {
+  const { pick, fallback, updated } = await import('../scripts/webkit-colors.mjs');
+  assert.equal(pick('0 0 0 1px light-dark(oklch(.9 0 0), oklch(1 0 0 / .1)), 0 1px light-dark(#000, rgb(0 0 0 / .3))', false), '0 0 0 1px oklch(.9 0 0), 0 1px #000');
+  assert.equal(pick('0 0 0 1px light-dark(oklch(.9 0 0), oklch(1 0 0 / .1)), 0 1px light-dark(#000, rgb(0 0 0 / .3))', true), '0 0 0 1px oklch(1 0 0 / .1), 0 1px rgb(0 0 0 / .3)');
+  const style = await fs.readFile(path.join(root, 'desktop/host/ui/style.css'), 'utf8'), mac = await fs.readFile(path.join(root, 'desktop/host/ui/mac.css'), 'utf8');
+  assert.equal(updated(mac, style), mac, 'mac.css’s colours for older WebKit are out of date: run node scripts/webkit-colors.mjs');
+  const block = fallback(style);
+  assert.ok(!block.slice(block.indexOf('{')).includes('light-dark('), 'no light-dark() inside the block');
+  assert.equal((block.match(/--page:/g) || []).length, 2);
+  // Only where light-dark() is missing: Chromium (Linux, Windows) never applies it.
+  assert.match(block, /@supports not \(color: light-dark\(#000, #fff\)\)/);
+});
+
 // ---- mac-host.mjs for real ----
 const freePort = () => new Promise((resolve, reject) => { const probe = net.createServer().once('error', reject).listen(0, '127.0.0.1', () => { const { port } = probe.address(); probe.close(() => resolve(port)); }); });
 
@@ -221,7 +286,10 @@ test('mac-host.mjs runs the companion behind Swift: a request from the window sh
   await fs.mkdir(bin); await fs.mkdir(home); await fs.mkdir(data);
   await fs.writeFile(path.join(bin, 'claude'), `#!/bin/sh\nexec '${process.execPath}' '${path.join(root, 'test/mac-window-agent.mjs')}' "$@"\n`, { mode: 0o755 });
   // Discord turned on earlier, not installed here: the agent's tools answer for it without the app.
-  await fs.writeFile(path.join(data, 'state.json'), JSON.stringify({ installed: { discord: { enabled: true } } }));
+  // A Mac app connected through its web frontend, with a saved change: its switch goes to mac:…:installed.
+  await fs.writeFile(path.join(data, 'state.json'), JSON.stringify({ installed: { discord: { enabled: true }, 'mac:com.example.editor': { enabled: true } },
+    macApps: { 'mac:com.example.editor': { name: 'Example Editor', enabled: true } },
+    mods: { 'mac:com.example.editor:installed': [{ id: 'm1', name: 'Quieter tabs', css: 'a { color: gray; }', js: '', enabled: true, updatedAt: 5 }] } }));
   await fs.writeFile(hold, '');
   const env = { ...process.env, PATH: `${bin}:/usr/bin:/bin`, HOME: home, BEEDAZZLE_DATA_DIR: data, BEEDAZZLE_PORT: String(await freePort()), FAKE_AGENT_HOLD: hold };
   for (const k of ['CODEX_HOME', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'BEEDAZZLE_LAUNCH']) delete env[k];
@@ -271,6 +339,10 @@ test('mac-host.mjs runs the companion behind Swift: a request from the window sh
     toShell({ type: 'shell-mac', state: { sideBee: true, restoreSites: true, accessibility: { granted: false, path: '/Applications/BeeDazzle.app' }, running: [{ id: 'com.example.notes', name: 'Example Notes' }] } });
     await view(v => v.mac.sideBee && v.mac.running.length === 1, 'the Mac state');
 
+    const listed = await view(v => v.apps.some(a => a.id === 'mac:com.example.editor') && v.mods['mac:com.example.editor']?.length === 1, 'the Mac app and its change');
+    assert.equal(listed.apps.find(a => a.id === 'mac:com.example.editor').mac, true);
+    await command({ type: 'toggle-mod', app: 'mac:com.example.editor', id: 'm1', on: false });
+    await view(v => v.mods['mac:com.example.editor'][0].enabled === false, 'the Mac app’s change switched off');
     const asked = await command({ type: 'ask', app: 'discord', text: 'A calmer sidebar', page });
     assert.equal(asked.app, 'discord');
     const live = await view(v => v.runs.some(r => r.app === 'discord' && r.steps.some(s => s.tool === 'list_mods' && s.ok === true)), 'the first step while the agent works');
