@@ -697,6 +697,9 @@ html.box-mode, .box-mode body { background: transparent; }
 .box-mode .thread { padding: 4px 14px 10px; scrollbar-gutter: auto; }
 .box-mode .msg.you { padding-left: 28px; }
 .box-mode .trace, .box-mode .working .trace { margin-left: 0; }
+/* [mac] The trace's line stays one line in the narrow box (it broke into columns): the model is in its first step. */
+.box-mode .trace-head { max-width: 100%; white-space: nowrap; }
+.box-mode .trace-head .count.model { display: none; }
 .box-mode .working .top { margin: 0 -4px; padding: 6px 4px; }
 .box-mode .welcome { justify-items: start; text-align: left; gap: 10px; padding: 0 2px; }
 .box-mode .welcome h2 { font-size: 16px; line-height: 1.3; }
