@@ -112,13 +112,27 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24' # the Node inside Electron 45.6.1
+          cache: npm
       - uses: actions/setup-dotnet@v4 # the .NET 8 runtime the WinForms and WPF fixtures run on
         with:
           dotnet-version: '8.0.x'
       - run: npm ci # resedit, for BeeDazzle.exe's icon and version information
       - run: node --test test/windows-native-e2e/lib.test.mjs
+      # The bundle's pinned inputs and Frida's brotli-packed binding (about four minutes of CPU), as
+      # in companion-preview.yml: saved right after the build, even if the end-to-end test fails.
+      - uses: actions/cache/restore@v4
+        id: bundle-cache
+        with:
+          path: dist/cache
+          key: windows-bundle-inputs-${{ hashFiles('scripts/build-windows.mjs') }}
+          restore-keys: windows-bundle-inputs-
       - name: Build the BeeDazzle Windows bundle
         run: node scripts/build-windows.mjs
+      - uses: actions/cache/save@v4
+        if: steps.bundle-cache.outputs.cache-hit != 'true'
+        with:
+          path: dist/cache
+          key: ${{ steps.bundle-cache.outputs.cache-primary-key }}
       - name: Unzip it
         run: Expand-Archive dist/BeeDazzle-windows-x64.zip -DestinationPath "$env:RUNNER_TEMP\app"
       - uses: actions/download-artifact@v4

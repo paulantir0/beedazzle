@@ -1,14 +1,28 @@
 name: Companion preview
+# The three apps built, installed and run on their own systems, and every test. The jobs run side by
+# side; only `website` waits, for the three downloads it puts in the site. Every push to main runs it
+# in full: deploy.yml takes the downloads of main's run instead of building them again.
 on:
   pull_request:
+    # A pull request that changes only the website (outside its installers), docs/ or the top-level
+    # notes builds no app: Website preview checks those.
+    paths:
+      - '**'
+      - '!web/**'
+      - 'web/public/install-*'
+      - '!docs/**'
+      - '!*.md'
   push:
     branches: [main, 'codex/companion-*']
   workflow_dispatch:
 permissions:
   contents: read
+# A new push to a pull request or branch stops its older run. On main every run is kept.
+concurrency:
+  group: companion-preview-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  cancel-in-progress: true
 jobs:
   test:
-    needs: [mac-preview, linux-preview, windows-preview]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -16,6 +30,9 @@ jobs:
         with:
           node-version: '24'
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            server/package-lock.json
       - run: npm ci
       - run: npm --prefix server ci
       - run: npm test
@@ -36,18 +53,22 @@ jobs:
       - run: node --test test/installed-browser.test.mjs
         env:
           BEEDAZZLE_BROWSER_TEST: '1'
+  # The site with the three downloads in it.
+  website:
+    needs: [mac-preview, linux-preview, windows-preview]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
       - run: npm --prefix web ci
       - uses: actions/download-artifact@v4
         with:
-          name: BeeDazzle-macOS-download
-          path: web/public/download
-      - uses: actions/download-artifact@v4
-        with:
-          name: BeeDazzle-linux-download
-          path: web/public/download
-      - uses: actions/download-artifact@v4
-        with:
-          name: BeeDazzle-windows-download
+          pattern: BeeDazzle-*-download
+          merge-multiple: true
           path: web/public/download
       - run: |
           node scripts/verify-linux-download.mjs
@@ -58,6 +79,25 @@ jobs:
           name: BeeDazzle-website
           path: web/dist/
           retention-days: 14
+  # The Mac tests that need no app, beside its build.
+  mac-tests:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.13.1'
+          cache: npm
+      - run: npm ci # test:quickstart includes the Windows release test, which needs resedit
+      - run: npm run test:quickstart
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - run: bash scripts/build-injection.sh # the agent jar, which build-macos.sh makes in mac-preview
+      - run: BEEDAZZLE_JAVA_HOME="$JAVA_HOME" node --test test/injection-integration.test.mjs
+      - run: bash scripts/test-desktop-geometry.sh
+      - run: bash scripts/test-desktop-attachments.sh
   mac-preview:
     runs-on: macos-15
     steps:
@@ -65,16 +105,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.13.1'
-      - run: npm ci # test:quickstart includes the Windows release test, which needs resedit
-      - run: npm run test:quickstart
+          cache: npm
+      - run: npm ci
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '25'
       - run: bash scripts/build-macos.sh
-      - run: BEEDAZZLE_JAVA_HOME="$JAVA_HOME" node --test test/injection-integration.test.mjs
-      - run: bash scripts/test-desktop-geometry.sh
-      - run: bash scripts/test-desktop-attachments.sh
       - run: codesign --verify --deep --strict dist/BeeDazzle.app
       - run: node scripts/stage-macos-download.mjs
       - run: BEEDAZZLE_PACKAGE_TEST=1 node --test test/macos-release.test.mjs
@@ -102,6 +139,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24' # the Node inside Electron 45.6.1
+          cache: npm
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb libgtk-3-0 libnss3 libasound2 libgbm1
       - run: npm ci
       - run: npm run test:quickstart
@@ -156,6 +194,22 @@ jobs:
   # BeeDazzle for Windows, built on Windows and checked against real Windows: the adapter's
   # process, quit, shortcut and preview code, the installer under Windows PowerShell 5.1 and 7,
   # and the installed copy (BeeDazzle.exe, Electron) started and quit for real.
+  windows-tests:
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24' # the Node inside Electron 45.6.1
+          cache: npm
+      - run: npm ci
+      - run: node --test test/windows-core.test.mjs test/windows-adapter.test.mjs test/windows-release.test.mjs
+      - run: node --test test/windows-live.test.mjs
+        env:
+          BEEDAZZLE_WINDOWS_LIVE: '1'
   windows-preview:
     runs-on: windows-2022
     defaults:
@@ -166,14 +220,27 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24' # the Node inside Electron 45.6.1
+          cache: npm
+      - name: Defender on this runner # TEMP: evidence for ci-speed, removed before merge
+        run: Get-MpComputerStatus | Format-List AMServiceEnabled, AntivirusEnabled, RealTimeProtectionEnabled, OnAccessProtectionEnabled, IoavProtectionEnabled; (Get-MpPreference).ExclusionPath
       - run: npm ci
-      - run: node --test test/windows-core.test.mjs test/windows-adapter.test.mjs test/windows-release.test.mjs
-      - run: node --test test/windows-live.test.mjs
-        env:
-          BEEDAZZLE_WINDOWS_LIVE: '1'
+      # The pinned Electron zip and Frida tarballs, and Frida's binding brotli-packed, which takes
+      # about four minutes of CPU. build-windows.mjs checks each against its pin or its source, so
+      # an older cache is safe to start from. Saved right after the build, even if a later step fails.
+      - uses: actions/cache/restore@v4
+        id: bundle-cache
+        with:
+          path: dist/cache
+          key: windows-bundle-inputs-${{ hashFiles('scripts/build-windows.mjs') }}
+          restore-keys: windows-bundle-inputs-
       - run: node scripts/build-windows.mjs
         env:
           BEEDAZZLE_RELEASE: '1'
+      - uses: actions/cache/save@v4
+        if: steps.bundle-cache.outputs.cache-hit != 'true'
+        with:
+          path: dist/cache
+          key: ${{ steps.bundle-cache.outputs.cache-primary-key }}
       - run: node scripts/stage-windows-download.mjs
         env:
           BEEDAZZLE_RELEASE: '1'
