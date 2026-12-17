@@ -66,7 +66,8 @@ async function compile(source, exe, subsystem = 'CONSOLE') {
   const vswhere = path.join(process.env['ProgramFiles(x86)'], 'Microsoft Visual Studio', 'Installer', 'vswhere.exe');
   const vs = (await exec(vswhere, ['-latest', '-products', '*', '-requires', 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64', '-property', 'installationPath'])).stdout.trim();
   const vcvars = path.join(vs, 'VC', 'Auxiliary', 'Build', 'vcvarsall.bat');
-  await exec('cmd.exe', ['/d', '/s', '/c', `"call "${vcvars}" x64 >nul && cl /nologo /O2 /MT "${source}" /Fo"${path.dirname(exe)}\\" /Fe"${exe}" /link /SUBSYSTEM:${subsystem} user32.lib gdi32.lib"`], { windowsVerbatimArguments: true, timeout: 300000 });
+  // Built in its own folder (cl writes its .obj beside), so no path ends in a backslash before a quote.
+  await exec('cmd.exe', ['/d', '/s', '/c', `"call "${vcvars}" x64 >nul && cl /nologo /O2 /MT "${source}" /Fe"${exe}" /link /SUBSYSTEM:${subsystem} user32.lib gdi32.lib"`], { cwd: path.dirname(exe), windowsVerbatimArguments: true, timeout: 300000 });
   return exe;
 }
 // The process rows host/windows.mjs reads (start time as CIM reports it), for one image name.

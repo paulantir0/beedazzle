@@ -53,7 +53,7 @@ jobs:
             else { 'winget is not on this runner' }
           }
           Remove-Item Env:PSModulePath -ErrorAction SilentlyContinue  # Windows PowerShell's own modules
-          powershell -NoProfile -Command "Get-AppxPackage -Name Microsoft.WindowsCalculator, Microsoft.WindowsNotepad, Microsoft.Paint | Select-Object Name, Version | Format-Table -AutoSize | Out-String; Get-StartApps | Where-Object { `$_.Name -match 'Calculator|Notepad|Paint' } | Format-Table -AutoSize | Out-String"
+          powershell -NoProfile -Command "'Microsoft.WindowsCalculator', 'Microsoft.WindowsNotepad', 'Microsoft.Paint' | ForEach-Object { Get-AppxPackage -Name `$_ } | Select-Object Name, Version | Format-Table -AutoSize | Out-String; Get-StartApps | Where-Object { `$_.Name -match 'Calculator|Notepad|Paint' } | Format-Table -AutoSize | Out-String"
       - name: The engine on Windows
         env:
           BEEDAZZLE_WINDOWS_ENGINE_TEST: '1'
