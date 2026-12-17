@@ -60,8 +60,12 @@ test('Windows: “Update to …” installs the next version in place, and the o
   const exe = path.join(app, 'BeeDazzle.exe');
   const log = async (name, text) => { if (out) { await fs.mkdir(out, { recursive: true }); await fs.appendFile(path.join(out, name), text + '\n'); } };
   // BeeDazzle processes of this test: any BeeDazzle.exe under the temp install folder (never by name alone).
+  // The runner's temp folder is an 8.3 name (C:\Users\RUNNER~1\…), and Windows keeps a program's path as it was
+  // started: this test starts the first copy through it, the installer the next ones through the long form.
   const ours = async () => {
-    const { stdout } = await exec(powershell, ['-NoProfile', '-NonInteractive', '-Command', `Get-CimInstance Win32_Process -Filter "Name = 'BeeDazzle.exe'" | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith('${dest.replace(/'/g, "''")}\\', [StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { $_.ProcessId }`]);
+    const forms = [...new Set([dest, await fs.realpath(dest).catch(() => dest)])];
+    const match = forms.map(f => `$_.ExecutablePath.StartsWith('${f.replace(/'/g, "''")}\\', [StringComparison]::OrdinalIgnoreCase)`).join(' -or ');
+    const { stdout } = await exec(powershell, ['-NoProfile', '-NonInteractive', '-Command', `Get-CimInstance Win32_Process -Filter "Name = 'BeeDazzle.exe'" | Where-Object { $_.ExecutablePath -and (${match}) } | ForEach-Object { $_.ProcessId }`]);
     return stdout.split(/\s+/).filter(Boolean).map(Number);
   };
   let server, work;
