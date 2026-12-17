@@ -38,32 +38,52 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      # The fixtures below, built from test/windows-native-e2e/targets (all build.ps1 reads), are kept
+      # until those sources or the Qt version change. Saved only when WinUI built too, so a missed
+      # WinUI build is tried again next time. The packaged ones are signed each run (2-day certificate).
+      - uses: actions/cache/restore@v4
+        id: fixtures
+        with:
+          path: dist/windows-native-targets
+          key: windows-native-fixtures-qt${{ env.QT_VERSION }}-${{ hashFiles('test/windows-native-e2e/targets/**') }}
       - name: Win32 (x64, x86, the AntiCheat and Elevated copies)
+        if: steps.fixtures.outputs.cache-hit != 'true'
         run: test/windows-native-e2e/targets/build.ps1 -Out $env:OUT -Only win32
       - name: WinForms and WPF (.NET 8)
+        if: steps.fixtures.outputs.cache-hit != 'true'
         run: test/windows-native-e2e/targets/build.ps1 -Out $env:OUT -Only winforms,wpf
       - name: Swing (jpackage, with its own runtime)
+        if: steps.fixtures.outputs.cache-hit != 'true'
         run: test/windows-native-e2e/targets/build.ps1 -Out $env:OUT -Only swing
       - uses: actions/cache@v4
         id: qt
+        if: steps.fixtures.outputs.cache-hit != 'true'
         with:
           path: ${{ runner.temp }}/Qt
           key: qt-${{ env.QT_VERSION }}-win64_msvc2022_64
       - uses: actions/setup-python@v5
-        if: steps.qt.outputs.cache-hit != 'true'
+        if: steps.fixtures.outputs.cache-hit != 'true' && steps.qt.outputs.cache-hit != 'true'
         with:
           python-version: '3.12'
       - name: Qt ${{ env.QT_VERSION }}
-        if: steps.qt.outputs.cache-hit != 'true'
+        if: steps.fixtures.outputs.cache-hit != 'true' && steps.qt.outputs.cache-hit != 'true'
         run: |
           python -m pip install --disable-pip-version-check aqtinstall==3.2.1
           python -m aqt install-qt windows desktop $env:QT_VERSION win64_msvc2022_64 --outputdir "$env:RUNNER_TEMP\Qt"
       - name: Qt 6 Widgets
+        if: steps.fixtures.outputs.cache-hit != 'true'
         run: test/windows-native-e2e/targets/build.ps1 -Out $env:OUT -Only qt -QtDir "$env:RUNNER_TEMP\Qt\$env:QT_VERSION\msvc2022_64"
       # WinUI 3 unpackaged and code-only is the least certain build; the e2e skips it when it is missing.
       - name: WinUI 3 (Windows App SDK, self-contained)
+        id: winui
+        if: steps.fixtures.outputs.cache-hit != 'true'
         continue-on-error: true
         run: test/windows-native-e2e/targets/build.ps1 -Out $env:OUT -Only winui
+      - uses: actions/cache/save@v4
+        if: steps.fixtures.outputs.cache-hit != 'true' && steps.winui.outcome == 'success'
+        with:
+          path: dist/windows-native-targets
+          key: ${{ steps.fixtures.outputs.cache-primary-key }}
       # win-engine's packaged fixtures (test/windows-native-engine-windows/packaged.ps1): signed MSIX for
       # "BeeDazzle Fixture Packaged" (full trust) and "BeeDazzle Fixture AppContainer". Only the .msix
       # files and the public certificate go in the artifact (the e2e installs them; the certificate
