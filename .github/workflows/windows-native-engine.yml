@@ -13,6 +13,7 @@ on:
       - 'desktop/native-injection.mjs'
       - 'scripts/build-windows.mjs'
       - 'test/windows-native-engine*'
+      - 'test/windows-native-engine-windows/**'
       - '.github/workflows/windows-native-engine.yml'
   workflow_dispatch:
 permissions:
@@ -43,6 +44,16 @@ jobs:
           whoami /groups /fo csv | Select-String 'S-1-16-'
           Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version, BuildNumber | Format-List
           "explorer running: $([bool](Get-Process explorer -ErrorAction SilentlyContinue))"
+      - name: Windows' own Calculator and Notepad (installed if the Store lets this Windows have them)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          foreach ($id in @('9WZDNCRFHVN5', '9MSMLRH6LZF3')) {
+            if (Get-Command winget -ErrorAction SilentlyContinue) { winget install --id $id --source msstore --accept-source-agreements --accept-package-agreements --silent --disable-interactivity 2>&1 | Select-Object -Last 3 }
+            else { 'winget is not on this runner' }
+          }
+          Remove-Item Env:PSModulePath -ErrorAction SilentlyContinue  # Windows PowerShell's own modules
+          powershell -NoProfile -Command "Get-AppxPackage -Name Microsoft.WindowsCalculator, Microsoft.WindowsNotepad, Microsoft.Paint | Select-Object Name, Version | Format-Table -AutoSize | Out-String; Get-StartApps | Where-Object { `$_.Name -match 'Calculator|Notepad|Paint' } | Format-Table -AutoSize | Out-String"
       - name: The engine on Windows
         env:
           BEEDAZZLE_WINDOWS_ENGINE_TEST: '1'

@@ -1,7 +1,8 @@
 // The native engine on real Windows, without BeeDazzle.exe: the PowerShell programs it runs (probe.ps1
 // in full and in constrained language mode, windows-apps.ps1, capture.ps1), the Windows adapter's
-// app list, launch and screenshots, and the bundled Frida attaching to packaged apps (full trust and
-// AppContainer). .github/workflows/windows-native-engine.yml runs it on windows-latest; the test
+// app list, launch and screenshots, the bundled Frida attaching to packaged apps (full trust and
+// AppContainer), UWP-style windows held by an ApplicationFrameHost frame, and Windows' own
+// Calculator and Notepad where this Windows has them. .github/workflows/windows-native-engine.yml runs it on windows-latest; the test
 // rig's e2e (test/windows-native-e2e) covers the shipped app.
 //   set BEEDAZZLE_WINDOWS_ENGINE_TEST=1 && node --test test/windows-native-engine-windows.test.mjs
 // Optional: BEEDAZZLE_FRIDA_DIR (a laid-out Frida, else scripts/build-windows.mjs lays one out),
@@ -55,6 +56,27 @@ function pixel(png, fx, fy) {
   return { width, height, hex: '#' + [out[i], out[i + 1], out[i + 2]].map(v => v.toString(16).padStart(2, '0')).join('').toUpperCase() };
 }
 const near = (hex, want, tolerance = 12) => [1, 3, 5].every(i => Math.abs(parseInt(hex.slice(i, i + 2), 16) - parseInt(want.slice(i, i + 2), 16)) <= tolerance);
+
+// The bundled Frida, laid out once as the download carries it (binary compressed, quality 1 here):
+// the first attach unpacks it.
+let frida;
+const fridaDir = async () => process.env.BEEDAZZLE_FRIDA_DIR || (frida ||= fs.mkdtemp(path.join(os.tmpdir(), 'bee-frida-')).then(dir => layoutFrida(root, path.join(dir, 'frida'), 'win32-x64', { compressed: { quality: 1 } })));
+// A C program built with the Visual Studio C++ tools (found with vswhere).
+async function compile(source, exe, subsystem = 'CONSOLE') {
+  const vswhere = path.join(process.env['ProgramFiles(x86)'], 'Microsoft Visual Studio', 'Installer', 'vswhere.exe');
+  const vs = (await exec(vswhere, ['-latest', '-products', '*', '-requires', 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64', '-property', 'installationPath'])).stdout.trim();
+  const vcvars = path.join(vs, 'VC', 'Auxiliary', 'Build', 'vcvarsall.bat');
+  await exec('cmd.exe', ['/d', '/s', '/c', `"call "${vcvars}" x64 >nul && cl /nologo /O2 /MT "${source}" /Fo"${path.dirname(exe)}\\" /Fe"${exe}" /link /SUBSYSTEM:${subsystem} user32.lib gdi32.lib"`], { windowsVerbatimArguments: true, timeout: 300000 });
+  return exe;
+}
+// The process rows host/windows.mjs reads (start time as CIM reports it), for one image name.
+const processRows = image => ps(PS_PROCESSES, { BEEDAZZLE_IMAGE: image }, 60000).then(parseProcesses);
+// The engine attached the way the watcher does when an app starts (auto: waits for its first window).
+function engineFor(app, meta, work) {
+  const state = { installed: { [app]: { enabled: true, native: true, name: meta.name } } };
+  return fridaDir().then(dir => new RuntimeInjection({ state, persist: async () => {}, dataDir: work, native: new NativeInjection({ env: { ...process.env, BEEDAZZLE_FRIDA_DIR: dir } }),
+    host: async name => { if (name === 'engine-discover') return typeof meta === 'function' ? meta() : meta; throw new Error(name); } }));
+}
 
 // A plain window of a known colour in a process of its own (Windows Forms through PowerShell).
 async function colouredWindow(title, rgb) {
@@ -136,9 +158,7 @@ test('capture.ps1 draws a window as the app shows it, at its real size, and list
 
 test('packaged apps: listed, opened through their Start menu id, attached with Frida (full trust and AppContainer), changed and captured', { skip: skip || (process.env.BEEDAZZLE_SKIP_PACKAGED === '1' && 'BEEDAZZLE_SKIP_PACKAGED=1'), timeout: 900000 }, async (t) => {
   const work = await fs.mkdtemp(path.join(os.tmpdir(), 'bee-packaged-'));
-  // As the download carries it (the binary compressed, here at quality 1): the first attach unpacks it.
-  const fridaDir = process.env.BEEDAZZLE_FRIDA_DIR || await layoutFrida(root, path.join(work, 'frida'), 'win32-x64', { compressed: { quality: 1 } });
-  const env = { ...process.env, BEEDAZZLE_FRIDA_DIR: fridaDir };
+  const env = { ...process.env, BEEDAZZLE_FRIDA_DIR: await fridaDir() };
   const fixtures = json((await exec(powershell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(root, 'test', 'windows-native-engine-windows', 'packaged.ps1'), '-Out', path.join(work, 'packages')], { env: winEnv(), timeout: 600000, maxBuffer: 16 << 20 })).stdout);
   const adapter = createAdapter({ env });
   const opened = [];
@@ -189,3 +209,80 @@ test('packaged apps: listed, opened through their Start menu id, attached with F
     await fs.rm(work, { recursive: true, force: true }).catch(() => {});
   }
 });
+
+test('a UWP-style window, held by an ApplicationFrameHost frame of another process, is the app’s window: listed, captured, and the engine sees it at once', { skip, timeout: 600000 }, async () => {
+  const work = await fs.mkdtemp(path.join(os.tmpdir(), 'bee-frame-'));
+  const exe = await compile(path.join(root, 'test', 'windows-native-engine-windows', 'framehost.c'), path.join(work, 'framehost.exe'));
+  const frame = spawn(exe, ['frame'], { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
+  let child, runtime;
+  try {
+    const hwnd = await new Promise((resolve, reject) => { frame.stdout.once('data', d => resolve(String(d).trim())); frame.once('exit', reject); });
+    child = spawn(exe, ['child', hwnd], { stdio: 'ignore', windowsHide: true });
+    const capture = await script('windows-native/engine/capture.ps1');
+    const listed = await until(async () => { const r = json(await ps(capture, { BEEDAZZLE_PID: String(child.pid), BEEDAZZLE_LIST: '1' })); return r.windows.length && r; }, 30000, 'the frame to count as the child’s window');
+    assert.deepEqual(listed.windows.map(w => [w.id, w.title, w.frame]), [[hwnd, 'BeeDazzle Frame Test', true]]);
+    const shot = json(await ps(capture, { BEEDAZZLE_PID: String(child.pid) }));
+    assert.equal(shot.id, hwnd);
+    const png = Buffer.from(shot.image, 'base64');
+    await fs.writeFile(path.join(OUT, 'frame-window.png'), png);
+    const middle = pixel(png, 0.5, 0.6);
+    assert.ok(near(middle.hex, '#1EA03C', 24), `the frame shows the child’s window (green), not ${middle.hex}`);
+    // The frame process itself has its own window, not the child's frame twice.
+    assert.deepEqual(json(await ps(capture, { BEEDAZZLE_PID: String(frame.pid), BEEDAZZLE_LIST: '1' })).windows.map(w => [w.id, w.frame]), [[hwnd, false]]);
+    // The watcher's attach waits for the first window: here it is there at once (the frame counts).
+    const [row] = (await processRows('framehost.exe')).filter(r => r.ProcessId === child.pid);
+    // CIM's program path (the temp folder's long name), as the adapter reports it.
+    const meta = { bundleID: 'app:frame', name: 'Frame Test', path: work, executable: row.ExecutablePath, version: '1', build: '1', runtime: 'native', engine: null, pid: child.pid, startedAt: row.CreationDate,
+      framework: 'xaml', arch: 'x64', elevated: false, kits: [], native: { available: true, note: '' } };
+    runtime = await engineFor('app:frame', meta, work);
+    assert.equal(runtime.watchApp('app:frame', { pid: child.pid }).status, 'connecting');
+    await until(async () => runtime.watchApp('app:frame', { pid: child.pid }).status === 'ready', 60000, 'the watcher to attach');
+    const { watch } = await runtime.status('app:frame');
+    assert.ok(watch.timing.window < 3000, `waited ${watch.timing.window} ms for a window that was there`);
+  } finally {
+    await runtime?.close();
+    child?.kill(); frame.kill();
+    await delay(500); await fs.rm(work, { recursive: true, force: true }).catch(() => {});
+  }
+});
+
+// Windows' own modern apps, where this Windows has them (Windows 11 does; Windows Server, the CI
+// runner, has neither unless the workflow could install them). Opened the way BeeDazzle opens them,
+// found the way it finds them, captured, attached. What processes and windows they had is written to
+// BEEDAZZLE_ENGINE_TEST_OUT/inbox-<app>.json.
+for (const inbox of [{ kind: 'calculator', package: 'Microsoft.WindowsCalculator', image: 'CalculatorApp.exe' }, { kind: 'notepad', package: 'Microsoft.WindowsNotepad', image: 'Notepad.exe' }]) {
+  test(`${inbox.kind}: opened through its Start menu id, its window found and captured, attached`, { skip, timeout: 600000 }, async (t) => {
+    const installed = (await ps(`Get-AppxPackage -Name $env:BEE_PACKAGE | Select-Object -First 1 -ExpandProperty PackageFamilyName`, { BEE_PACKAGE: inbox.package }, 60000)).trim();
+    if (!installed) return t.skip(`${inbox.package} is not installed on this Windows`);
+    if ((await processRows(inbox.image)).length) return t.skip(`${inbox.image} is already running: not touched`);
+    const work = await fs.mkdtemp(path.join(os.tmpdir(), `bee-${inbox.kind}-`));
+    const adapter = createAdapter({ env: { ...process.env, BEEDAZZLE_FRIDA_DIR: await fridaDir() } });
+    const evidence = { family: installed, steps: [] };
+    let runtime;
+    try {
+      const apps = await until(async () => { const list = await adapter.listApps({ refresh: true }); return list.some(a => a.path && a.native && a.id) && list; }, 120000, 'the app list');
+      const row = apps.find(a => (a.path || '').toLowerCase().includes(installed.toLowerCase().split('_')[0].toLowerCase()));
+      assert.ok(row, `${inbox.package} is not in the app list: ${JSON.stringify(apps.map(a => a.id))}`);
+      evidence.row = row;
+      await adapter.focus(row.id);
+      const pid = await until(async () => (await adapter.inventory([row.id]))[0].pid, 60000, `${inbox.kind} to start`);
+      evidence.picked = pid;
+      const windows = await until(async () => { const w = (await adapter.capture(row.id, { pid, list: true })).windows; return w.length && w; }, 60000, `${inbox.kind}'s window`)
+        .finally(async () => { evidence.processes = await processRows(inbox.image).catch(e => e.message); });
+      evidence.windows = windows;
+      const shot = await adapter.capture(row.id, { pid });
+      await fs.writeFile(path.join(OUT, `inbox-${inbox.kind}.png`), Buffer.from(shot.image, 'base64'));
+      const meta = await adapter.metadata(row.id, { fresh: true });
+      evidence.meta = { framework: meta.framework, elevated: meta.elevated, kits: meta.kits, refusal: meta.native?.refusal };
+      runtime = await engineFor(row.id, () => adapter.metadata(row.id, { fresh: true }), work);
+      runtime.watchApp(row.id, { pid });
+      await until(async () => runtime.watchApp(row.id, { pid }).status === 'ready', 90000, 'the watcher to attach');
+      evidence.watch = (await runtime.status(row.id)).watch;
+      assert.ok(evidence.watch.timing.window < 3000, `waited ${evidence.watch.timing.window} ms for its window`);
+    } finally {
+      await fs.writeFile(path.join(OUT, `inbox-${inbox.kind}.json`), JSON.stringify(evidence, null, 2)).catch(() => {});
+      await runtime?.close();
+      await fs.rm(work, { recursive: true, force: true }).catch(() => {});
+    }
+  });
+}

@@ -20,18 +20,27 @@ function startedAt() {
   return Math.round((filetime - 116444736000000000) / 10000);
 }
 
-// Whether the process shows a top-level window yet (an unowned, visible one).
+// Whether the process shows a window yet: a visible, unowned top-level one of its own, or (a UWP app)
+// a visible ApplicationFrameHost frame holding one of its windows.
 const enumWindows = windows && fn('user32.dll', 'EnumWindows', 'int', ['pointer', 'pointer']);
+const enumChildren = windows && fn('user32.dll', 'EnumChildWindows', 'int', ['pointer', 'pointer', 'pointer']);
 const windowPid = windows && fn('user32.dll', 'GetWindowThreadProcessId', 'uint32', ['pointer', 'pointer']);
 const visible = windows && fn('user32.dll', 'IsWindowVisible', 'int', ['pointer']);
 const owner = windows && fn('user32.dll', 'GetWindow', 'pointer', ['pointer', 'uint32']);
+const className = windows && fn('user32.dll', 'GetClassNameW', 'int', ['pointer', 'pointer', 'int']);
 function hasWindow() {
   if (!enumWindows || !windowPid || !visible || !owner) return true;
-  const out = Memory.alloc(4);
-  let found = false;
+  const out = Memory.alloc(4), name = Memory.alloc(128);
+  const ours = hwnd => { windowPid(hwnd, out); return out.readU32() === Process.id; };
+  let found = false, held = false;
+  const child = new NativeCallback(hwnd => { if (ours(hwnd)) { held = true; return 0; } return 1; }, 'int', ['pointer', 'pointer']);
   const callback = new NativeCallback(hwnd => {
-    windowPid(hwnd, out);
-    if (out.readU32() === Process.id && visible(hwnd) && owner(hwnd, 4).isNull()) { found = true; return 0; }
+    if (!visible(hwnd)) return 1;
+    if (ours(hwnd)) { if (owner(hwnd, 4).isNull()) { found = true; return 0; } return 1; }
+    if (className && enumChildren && className(hwnd, name, 64) && name.readUtf16String() === 'ApplicationFrameWindow') {
+      held = false; enumChildren(hwnd, child, NULL);
+      if (held) { found = true; return 0; }
+    }
     return 1;
   }, 'int', ['pointer', 'pointer']);
   enumWindows(callback, NULL);

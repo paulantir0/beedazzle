@@ -576,6 +576,8 @@ test('packaged apps (Store and Windows’ own) are listed for the native engine 
 test('screenshot_app and list_windows for a native app: its own windows, through the identified process, as an image like Electron’s', async () => {
   const script = readFileSync(new URL('../desktop/windows-native/engine/capture.ps1', import.meta.url), 'utf8');
   assert.match(script, /PrintWindow\(hwnd, hdc, 2\)/, 'PW_RENDERFULLCONTENT');
+  assert.match(script, /"ApplicationFrameWindow"[\s\S]*EnumChildWindows/, 'a UWP app’s window is the ApplicationFrameHost frame holding its CoreWindow');
+  assert.match(readFileSync(new URL('../desktop/windows-native/engine/probe-agent.js', import.meta.url), 'utf8'), /'ApplicationFrameWindow'[\s\S]*enumChildren/, 'the first-window check knows UWP frames too');
   for (const forbidden of [/SetForegroundWindow|ShowWindow|SetWindowPos|MoveWindow|SendInput|keybd_event|mouse_event|PostMessage|SendMessage|BringWindowToTop|OpenProcess/]) assert.doesNotMatch(script, forbidden, 'only reads');
   assert.doesNotMatch(script, /\?\?|\?\./, 'Windows PowerShell 5.1 syntax');
   assert.ok(Buffer.from(script, 'utf16le').toString('base64').length < 30000);
