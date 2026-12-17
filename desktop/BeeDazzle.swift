@@ -93,8 +93,9 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
     var outputBuffer = Data()
     let resources: URL
     var key: String { "\(app):\(demo ? "demo" : "installed")" }
-    // The main window (the shared window page) and the local demo.
+    // The main window (the shared window page), the side bee's box for apps (the page's /box) and the local demo.
     let mainWindow = MainWindow()
+    let sideBox = SideBox()
     private(set) lazy var demoWindow = DemoWindow(model: self)
     // The Node shell (desktop/host/mac-host.mjs): whether its window server is up, its restarts after a crash,
     // and what finishes quitting once it has exited.
@@ -116,6 +117,8 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
         sideToggle = SideToggleController(model: self)
         mainWindow.requestLink = { [weak self] in if self?.shellReady == true { self?.send(["type": "shell-link"]) } }
         mainWindow.diagnose = testing
+        sideBox.requestLink = { [weak self] in if self?.shellReady == true { self?.send(["type": "shell-link", "view": "/box"]) } }
+        sideBox.picking = { [weak self] on in self?.sideToggle?.filePickerChanged(on) }
         if testing { startTestControl() }
         macTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in Task { @MainActor in self?.publishMacState() } }
         startWorker()
@@ -134,6 +137,7 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
     private func say(_ line: String) { FileHandle.standardOutput.write(Data((line + "\n").utf8)) }
     private func startTestControl() {
         mainWindow.presented = { [weak self] number in self?.say("BEEDAZZLE_WINDOW \(number)") }
+        sideBox.presented = { [weak self] number in self?.say("BEEDAZZLE_BOX \(number)") }
         FileHandle.standardInput.readabilityHandler = { [weak self] handle in
             let data = handle.availableData
             guard !data.isEmpty else { handle.readabilityHandler = nil; return }
@@ -143,9 +147,25 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
                     let parts = line.split(separator: " ", maxSplits: 1).map(String.init)
                     if parts.first == "show" { self?.mainWindow.show(parts.count > 1 ? parts[1] : nil) }
                     if parts.first == "probe" { self?.mainWindow.probe { self?.say("BEEDAZZLE_PROBE \($0)") } }
+                    // bee <bundle id>: the box beside that running app, as Choose an open app opens it; bee close.
+                    if parts.first == "bee", parts.count > 1 {
+                        if parts[1] == "close" { self?.sideToggle?.closeBox() }
+                        else if let target = RunningApps.targets().first(where: { $0.bundle == parts[1] }) { self?.sideToggle?.openTarget(target) }
+                    }
                 }
             }
         }
+    }
+    // The side bee, for the shell: the app it is at (Discord, Notion, a Mac app) and whether its box is open; the box's
+    // page follows it. Safari and Chrome have their own box, so the shared one is closed for them.
+    func sideBeeChanged() {
+        guard shellReady, let controller = sideToggle else { return }
+        guard let target = controller.target, !target.isBrowser else { send(["type": "shell-bee", "open": false]); return }
+        let app = target.adapter ?? target.macID
+        var message: [String: Any] = ["type": "shell-bee", "app": app, "name": target.name, "open": controller.expanded,
+                                      "kind": target.java ? "java" : target.adapter != nil || target.electron ? "electron" : "native"]
+        if let icon = icon(app) { message["icon"] = icon }
+        send(message)
     }
     // Discord or Notion when it is the app in front: Open BeeDazzle opens its chat.
     var frontmostChat: String? {
@@ -301,8 +321,10 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
                 shellReady = true
                 if let print = m["print"] as? String { say("BEEDAZZLE_LINK \(print)") }
                 if mainWindow.needsPage, let link = m["link"] as? String { mainWindow.load(link) }
-                macSent = ""; publishMacState()
-            case "shell-link": if let link = m["link"] as? String { mainWindow.load(link) }
+                if let box = m["box"] as? String { sideBox.load(box) }
+                macSent = ""; publishMacState(); sideBeeChanged()
+            case "shell-link":
+                if let link = m["link"] as? String { if m["view"] as? String == "/box" { sideBox.load(link) } else { mainWindow.load(link) } }
             case "shell-open": mainWindow.show()
             // An answer landed while BeeDazzle was in the background: the Dock icon asks for attention.
             case "shell-activity": if m["done"] != nil, !NSApp.isActive { NSApp.requestUserAttention(.informationalRequest) }
@@ -353,6 +375,8 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
                     if let on = input["on"] as? Bool { try await setLoginItem(on) }
                     result = ["enabled": SMAppService.mainApp.status == .enabled]
                 case "window-mac" where id.hasPrefix("shell-"): result = try windowSetting(input)
+                // The box's X and Escape (its page, through the shell).
+                case "window-bee" where id.hasPrefix("shell-"): sideToggle?.closeBox(); result = ["ok": true]
                 case let operation where operation.hasPrefix("mac-"):
                     guard let sideToggle else { throw InstalledAppHost.failure("The side toggle is not ready.") }
                     result = try await sideToggle.call(String(operation.dropFirst(4)), input: input)
@@ -371,6 +395,8 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
         case "accessibility-check", "running": break // read again below
         case "reveal-app": NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
         case "demo": demoWindow.show()
+        // The box's Turn on (or Restart) for the app the bee is at.
+        case "enable-bee": sideToggle?.enable()
         case "open-bee":
             guard let id = input["id"] as? String, let target = RunningApps.targets().first(where: { $0.bundle == id }) else { throw InstalledAppHost.failure("This app closed. Choose it again.") }
             sideToggle?.openTarget(target)

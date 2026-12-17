@@ -3,6 +3,8 @@
 // a fake Claude Code (test/mac-window-agent.mjs) and nothing installed. It asks the window's API for a change in
 // Discord (turned on earlier, not installed), watches the steps arrive, and takes screenshots of the main window
 // in light and dark: the home page, a chat while the agent works and after, and Settings' Mac sections.
+// Then the side bee's box beside Calculator (a native Mac app, turned on with the bee): idle, while the agent works,
+// and answered; and the main window on Calculator's chat, with Calculator in the sidebar.
 // macOS only (GitHub's macos runners: .github/workflows/mac-window.yml).
 //   node test/mac-window-e2e.mjs [dist/BeeDazzle.app] [out-dir]
 import assert from 'node:assert/strict';
@@ -25,13 +27,17 @@ const log = text => console.log(`[mac-window] ${text}`);
 if (process.platform !== 'darwin') { console.log('The Mac window test runs on macOS only.'); process.exit(0); }
 
 const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bd-mac-window-'));
+// Calculator runs throughout, for the side bee (opening it twice just brings it forward).
+await exec('open', ['-a', 'Calculator']);
 const bin = path.join(dir, 'bin'), data = path.join(dir, 'data'), hold = path.join(dir, 'hold');
 await fs.mkdir(bin); await fs.mkdir(data); await fs.mkdir(out, { recursive: true });
 await fs.writeFile(path.join(bin, 'claude'), `#!/bin/sh\nexec '${process.execPath}' '${path.join(root, 'test/mac-window-agent.mjs')}' "$@"\n`, { mode: 0o755 });
 // Discord turned on earlier but not installed here: the agent's tools answer for it without the app.
 // Two changes saved earlier, one off, for the home page and its switches.
 const hour = 3600e3;
-await fs.writeFile(path.join(data, 'state.json'), JSON.stringify({ installed: { discord: { enabled: true } }, mods: { 'discord:installed': [
+// Calculator, turned on with the side bee earlier: a Mac app changed through its own controls.
+const CALC = 'com.apple.calculator', CALC_APP = `mac:${CALC}`;
+await fs.writeFile(path.join(data, 'state.json'), JSON.stringify({ macApps: { [CALC_APP]: { name: 'Calculator', enabled: true } }, installed: { discord: { enabled: true } }, mods: { 'discord:installed': [
   { id: 'quiet-members', name: 'Hide the member list', description: 'More room for messages', css: '[class*="membersWrap"] { display: none !important; }', js: '', enabled: true, updatedAt: Date.now() - 2 * hour },
   { id: 'big-text', name: 'Bigger message text', description: 'Messages at 16 px with more line spacing', css: '[class*="messageContent"] { font-size: 16px !important; }', js: '', enabled: false, updatedAt: Date.now() - 30 * hour },
 ] } }));
@@ -49,7 +55,7 @@ async function launch(look) {
   const said = {}, waiters = [];
   readline.createInterface({ input: child.stdout }).on('line', line => {
     logFile.write(line + '\n');
-    const m = /^BEEDAZZLE_(LINK|WINDOW|PROBE) (.+)$/.exec(line);
+    const m = /^BEEDAZZLE_(LINK|WINDOW|PROBE|BOX) (.+)$/.exec(line);
     if (m) { said[m[1]] = m[2]; for (const w of waiters.splice(0)) w(); }
   });
   const exited = new Promise(resolve => child.once('exit', (code, signal) => resolve({ code, signal })));
@@ -67,7 +73,9 @@ async function launch(look) {
   const command = async body => { const r = await fetch(`${base}/api/command`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-beedazzle-session': session }, body: JSON.stringify(body) }); const d = await r.json(); if (!r.ok) throw new Error(d.error); return d.value; };
   const window = await heard('WINDOW');
   const tell = line => child.stdin.write(line + '\n');
-  const shot = async name => { await sleep(1500); await exec('screencapture', ['-x', '-o', `-l${window}`, path.join(out, `${name}.png`)]); log(`screenshot ${name}.png`); };
+  const shot = async (name, of = window) => { await sleep(1500); await exec('screencapture', ['-x', '-o', `-l${of}`, path.join(out, `${name}.png`)]); log(`screenshot ${name}.png`); };
+  // The side bee's box beside Calculator: its panel's number, once it has shown.
+  const box = async () => { tell(`bee ${CALC}`); return heard('BOX', 20000); };
   const probe = async () => { delete said.PROBE; tell('probe'); return JSON.parse(await heard('PROBE', 15000)); };
   // The window's own page is up: its frame class is set and its state has arrived.
   const shown = async () => {
@@ -85,7 +93,28 @@ async function launch(look) {
     await assert.rejects(fs.access(path.join(data, 'ui.json')), 'ui.json is removed on quit');
     await logFile.close();
   };
-  return { child, view, command, tell, shot, probe, shown, quit, page };
+  return { child, view, command, tell, shot, probe, shown, quit, page, box };
+}
+
+// The box beside Calculator: idle, while the agent works (held), and answered; then Calculator's chat in the window.
+async function boxFlow(run, look) {
+  // Each look starts the box with no chat about Calculator.
+  for (const chat of (await run.view(v => v.apps.some(a => a.id === CALC_APP && a.state === 'ready'), 'Calculator in the sidebar, open')).chats[CALC_APP] || []) await run.command({ type: 'delete-chat', app: CALC_APP, chat: chat.id });
+  const panel = await run.box();
+  await run.view(v => v.bee?.open && v.bee.app === CALC_APP, 'the bee’s box open at Calculator');
+  await run.shot(`box-idle-${look}`, panel);
+  await fs.writeFile(hold, '');
+  const asked = await run.command({ type: 'ask', app: CALC_APP, text: 'Make the display bigger', page: run.page });
+  await run.view(v => v.runs.some(r => r.app === CALC_APP && r.steps.some(s => s.tool === 'discover_app')), 'Calculator’s first step');
+  await run.shot(`box-working-${look}`, panel);
+  await fs.rm(hold);
+  const done = await run.view(v => (v.messages[asked.chat] || []).some(m => m.role === 'bee'), 'Calculator’s answer');
+  assert.deepEqual(done.messages[asked.chat].map(m => m.role), ['you', 'work', 'bee']);
+  await run.shot(`box-answered-${look}`, panel);
+  run.tell('bee close');
+  await run.view(v => !v.bee?.open, 'the box closed');
+  run.tell(`show ${CALC_APP}`);
+  await run.shot(`mac-app-${look}`);
 }
 
 let failed = false, current = null;
@@ -119,8 +148,9 @@ try {
   await light.shot('settings-light');
   light.tell('show home');
   await light.shot('home-cost-light');
+  await boxFlow(light, 'light');
   await light.quit();
-  log('light: request, steps, answer, cost and quit all right');
+  log('light: request, steps, answer, cost, the bee’s box and quit all right');
 
   // ---- dark: the same chats after a restart ----
   const dark = await launch('dark');
@@ -132,6 +162,7 @@ try {
   await dark.shot('chat-dark');
   dark.tell('show mac');
   await dark.shot('settings-dark');
+  await boxFlow(dark, 'dark');
   await dark.quit();
   log('dark: chats kept across a restart; quit all right');
 } catch (e) {

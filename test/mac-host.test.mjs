@@ -206,6 +206,37 @@ test('Mac apps turned on with the bee are in the sidebar with their icons, chats
   } finally { await f.done(); }
 });
 
+test('Diana’s bee drives the shared box: the app it is at, open or closed; the box’s close and Turn on go back to Swift', async () => {
+  const f = await macFixture();
+  try {
+    const png = 'data:image/png;base64,iVBORw0KGgo=';
+    f.shell.fromSwift({ type: 'shell-bee', app: 'mac:com.example.paint', name: 'Example\tPaint', kind: 'native', icon: png, open: true });
+    let bee = f.shell.view().bee;
+    assert.deepEqual(bee, { on: false, available: false, mode: 'follow', app: 'mac:com.example.paint', docked: false, open: true, opened: 1, mac: { name: 'Example Paint', kind: 'native', icon: png } });
+    f.shell.fromSwift({ type: 'shell-bee', app: 'mac:com.example.paint', name: 'Example Paint', kind: 'native', open: true });
+    assert.equal(f.shell.view().bee.opened, 1, 'still open: the page doesn’t take the focus again');
+    f.shell.fromSwift({ type: 'shell-bee', open: false });
+    f.shell.fromSwift({ type: 'shell-bee', app: 'discord', name: 'Discord', kind: 'unknown', icon: 'javascript:x', open: true });
+    bee = f.shell.view().bee;
+    assert.deepEqual([bee.app, bee.open, bee.opened, bee.mac], ['discord', true, 2, { name: 'Discord', kind: '' }]);
+    f.shell.fromSwift({ type: 'shell-bee', app: 'app:slack', open: true });
+    assert.deepEqual([f.shell.view().bee.app, f.shell.view().bee.open], [null, false], 'only Discord, Notion and Mac apps');
+    // The box's X and Escape, and Turn on.
+    await f.shell.command({ type: 'bee', op: 'close' });
+    await f.shell.command({ type: 'mac', op: 'enable-bee' });
+    assert.deepEqual(f.swift.filter(m => m.type === 'host' && m.id.startsWith('shell-')).slice(-2).map(m => [m.name, m.input]), [['window-bee', { op: 'close' }], ['window-mac', { op: 'enable-bee' }]]);
+    // Only the shell asks Swift for these.
+    f.companion.emit({ type: 'host', id: 'h9', name: 'window-bee', input: { op: 'close' } });
+    await tick();
+    assert.match(f.companion.sent.find(m => m.id === 'h9').error, /Unknown app operation/);
+    // Links: the window's page, or the box.
+    f.shell.link = view => `http://127.0.0.1:1${view === '/box' ? '/box' : '/'}#${'a'.repeat(64)}`;
+    f.shell.fromSwift({ type: 'shell-link', view: '/box' });
+    f.shell.fromSwift({ type: 'shell-link' });
+    assert.deepEqual(f.swift.filter(m => m.type === 'shell-link').map(m => [m.view, new URL(m.link).pathname]), [['/box', '/box'], [undefined, '/']]);
+  } finally { await f.done(); }
+});
+
 test('Another app, on a Mac, points to the bee beside the app', async () => {
   const f = await macFixture();
   try {
@@ -318,6 +349,7 @@ test('mac-host.mjs runs the companion behind Swift: a request from the window sh
   try {
     const ready = await wait(m => m.type === 'shell-ready', 'shell-ready');
     assert.match(ready.link, /^http:\/\/127\.0\.0\.1:\d+\/#[0-9a-f]{64}$/);
+    assert.match(ready.box, /^http:\/\/127\.0\.0\.1:\d+\/box#[0-9a-f]{64}$/);
     const base = `http://127.0.0.1:${ready.port}`;
     const ui = JSON.parse(await fs.readFile(path.join(data, 'ui.json'), 'utf8'));
     assert.equal(ui.port, ready.port);

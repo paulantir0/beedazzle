@@ -25,6 +25,11 @@
 .mac-note { color: var(--red); }
 .mac-settings .steps strong { color: var(--ink); font-weight: 600; }
 
+/* ---------- the side bee's box (/box) on a Mac ---------- */
+.mac-box-card .welcome { padding: 4px 8px 0; }
+.mac-box-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 14px 8px; flex: none; }
+.mac-box-line .state-line { font-size: 12px; font-weight: 500; color: var(--ink-2); margin-right: auto; }
+
 /* ---------- Older WebKit (Safari 16 on macOS 13) ---------- */
 /* No popover: mac.js opens the one popover menu with an .open class. */
 .no-popover [popover]:not(.open) { display: none; }
