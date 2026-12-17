@@ -4,8 +4,8 @@
 /* The traffic lights sit over the sidebar's brand row, centred on it (MainWindow.swift places them), and the
    brand moves right of them; the sidebar is a little wider so the name and the version still fit. Full screen
    hides the traffic lights, and the brand moves back. */
-.frame-mac .frame { grid-template-columns: 264px minmax(0, 1fr); }
-.frame-mac .brand-row { padding-left: 64px; transition: padding-left 200ms var(--ease-out); }
+.frame-mac .frame { grid-template-columns: 272px minmax(0, 1fr); }
+.frame-mac .brand-row { padding-left: 72px; transition: padding-left 200ms var(--ease-out); }
 .frame-mac.mac-fullscreen .brand-row { padding-left: 0; }
 /* The page never gets narrower than the window's minimum (800 px), so the narrow layout never applies. */
 

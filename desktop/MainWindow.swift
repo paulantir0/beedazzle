@@ -21,6 +21,7 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
     private var wanted = false      // bring the window forward once it has
     private var pending: String?    // where the page should open (mac.js, beeDazzleMac.show)
     private var retries = 0         // loads that failed in a row
+    private var asked = Date.distantPast // when a link was last asked for
     private var keys: Any?
 
     // Brings the window forward, on an app's chat, the home page, Settings or Settings' Mac sections
@@ -30,7 +31,8 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
         make()
         if loaded { present(); return }
         wanted = true
-        requestLink()
+        // Clicked again while the page loads: one link is enough.
+        if Date().timeIntervalSince(asked) > 2 { asked = Date(); requestLink() }
         // Shown anyway if the page is slow, so choosing BeeDazzle never seems to do nothing.
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in if self?.wanted == true { self?.present() } }
     }
@@ -53,6 +55,7 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
     private func present() {
         guard let window else { return }
         wanted = false
+        if window.isMiniaturized { window.deminiaturize(nil) }
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         MainWindowChrome.placeTrafficLights(window)
