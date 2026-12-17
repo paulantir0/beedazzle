@@ -214,7 +214,8 @@ test('packaged apps: listed, opened through their Start menu id, attached with F
 test('a UWP-style window, held by an ApplicationFrameHost frame of another process, is the app’s window: listed, captured, and the engine sees it at once', { skip, timeout: 600000 }, async () => {
   const work = await fs.mkdtemp(path.join(os.tmpdir(), 'bee-frame-'));
   const exe = await compile(path.join(root, 'test', 'windows-native-engine-windows', 'framehost.c'), path.join(work, 'framehost.exe'));
-  const frame = spawn(exe, ['frame'], { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
+  // Not windowsHide: Windows would hide the first window the frame process shows.
+  const frame = spawn(exe, ['frame'], { stdio: ['ignore', 'pipe', 'ignore'] });
   let child, runtime;
   try {
     const hwnd = await new Promise((resolve, reject) => { frame.stdout.once('data', d => resolve(String(d).trim())); frame.once('exit', reject); });
