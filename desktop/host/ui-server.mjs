@@ -19,6 +19,19 @@ const random = () => randomBytes(32).toString('hex');
 const same = (a, b) => typeof a === 'string' && typeof b === 'string' && a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 const CODE_TTL = 120000, MAX_JSON = 64 * 1024, MAX_UPLOAD = 10 * 1024 * 1024, MAX_AUDIO = 512 * 1024;
 const PAGE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+// [mac] WebKit (the Mac window; WebKitGTK shows it too) can keep the end of what a stream last received from the
+// page until more data arrives, and a state line is often tens of KB (app icons). So shortly after each burst of
+// lines comes an empty one, as the heartbeat is, which the page skips.
+const NUDGE = 30;
+const stream = res => {
+  let nudge = null;
+  return line => {
+    res.write(line);
+    if (nudge) return;
+    nudge = setTimeout(() => { nudge = null; if (!res.writableEnded && !res.destroyed) res.write('\n'); }, NUDGE);
+    nudge.unref?.();
+  };
+};
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 // `entry` (the design preview only, desktop/host/dev): a path that answers with a fresh one-time link, so a
@@ -126,7 +139,7 @@ export function createUiServer({ shell, uiDir, assets = {}, master = random(), n
         const id = pageOf(url);
         if (id) { const p = page(id); p.streams++; clearTimeout(p.timer); req.on('close', () => { if (--p.streams === 0) releaseLater(id); }); }
         res.writeHead(200, headers('application/x-ndjson'));
-        const unsubscribe = shell.subscribe(line => res.write(line));
+        const unsubscribe = shell.subscribe(stream(res));
         const beat = setInterval(() => res.write('\n'), 15000);
         req.on('close', () => { clearInterval(beat); unsubscribe(); });
         return;
@@ -163,7 +176,7 @@ export function createUiServer({ shell, uiDir, assets = {}, master = random(), n
       if (url.pathname === '/api/dictation-events') {
         if (!shell.dictationEvents) return json(res, 404, { error: 'Dictation isn’t available.' });
         res.writeHead(200, headers('application/x-ndjson'));
-        const off = shell.dictationEvents(url.searchParams.get('id'), line => { if (line == null) res.end(); else res.write(line); });
+        const write = stream(res), off = shell.dictationEvents(url.searchParams.get('id'), line => { if (line == null) res.end(); else write(line); });
         const beat = setInterval(() => res.write('\n'), 15000);
         req.on('close', () => { clearInterval(beat); off?.(); });
         return;

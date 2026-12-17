@@ -112,6 +112,7 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
         super.init()
         sideToggle = SideToggleController(model: self)
         mainWindow.requestLink = { [weak self] in if self?.shellReady == true { self?.send(["type": "shell-link"]) } }
+        mainWindow.diagnose = testing
         if testing { startTestControl() }
         macTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in Task { @MainActor in self?.publishMacState() } }
         startWorker()

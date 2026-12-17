@@ -12,12 +12,15 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
     var requestLink: () -> Void = {}
     // The window's number once it first shows (the Mac window test's screenshots).
     var presented: ((Int) -> Void)?
+    // The Mac window test: the page's errors are kept for probe(_:).
+    var diagnose = false
     private(set) var window: NSWindow?
     private var web: WKWebView?
     private var port = 0            // the page's server: http://127.0.0.1:<port> is the only origin shown
     private var loaded = false      // the page has loaded
     private var wanted = false      // bring the window forward once it has
     private var pending: String?    // where the page should open (mac.js, beeDazzleMac.show)
+    private var retries = 0         // loads that failed in a row
     private var keys: Any?
 
     // Brings the window forward, on an app's chat, the home page, Settings or Settings' Mac sections
@@ -42,7 +45,9 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
         var page = URLComponents()
         page.scheme = "http"; page.host = "127.0.0.1"; page.port = port; page.path = "/"
         page.queryItems = [URLQueryItem(name: "frame", value: "mac")]; page.fragment = code
-        if let address = page.url { web?.load(URLRequest(url: address)) }
+        guard let address = page.url else { return }
+        NSLog("BeeDazzle window: loading the page from port %d", port)
+        web?.load(URLRequest(url: address))
     }
 
     private func present() {
@@ -57,7 +62,7 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
     // What this WebKit offers the page (the Mac window test logs it): a secure context, the microphone,
     // MediaRecorder's formats, popovers and light-dark() colours.
     func probe(_ done: @escaping (String) -> Void) {
-        let script = "return JSON.stringify({ secure: isSecureContext, uuid: typeof crypto.randomUUID === 'function', microphone: !!navigator.mediaDevices?.getUserMedia, recorder: typeof MediaRecorder === 'function', webm: typeof MediaRecorder === 'function' && MediaRecorder.isTypeSupported('audio/webm;codecs=opus'), mp4: typeof MediaRecorder === 'function' && MediaRecorder.isTypeSupported('audio/mp4'), popover: 'popover' in HTMLElement.prototype, lightDark: CSS.supports('color', 'light-dark(#000, #fff)'), clipboard: !!navigator.clipboard?.writeText, frame: document.documentElement.className, agent: navigator.userAgent })"
+        let script = "return JSON.stringify({ page: location.origin + location.pathname, ready: document.readyState, secure: isSecureContext, uuid: typeof crypto.randomUUID === 'function', microphone: !!navigator.mediaDevices?.getUserMedia, recorder: typeof MediaRecorder === 'function', webm: typeof MediaRecorder === 'function' && MediaRecorder.isTypeSupported('audio/webm;codecs=opus'), mp4: typeof MediaRecorder === 'function' && MediaRecorder.isTypeSupported('audio/mp4'), popover: 'popover' in HTMLElement.prototype, lightDark: CSS.supports('color', 'light-dark(#000, #fff)'), app: typeof window.beeDazzleWindow, mac: typeof window.beeDazzleMac, shown: !document.getElementById('app')?.hidden, errors: window.__beeErrors || [], clipboard: !!navigator.clipboard?.writeText, frame: document.documentElement.className, agent: navigator.userAgent })"
         guard let web else { done("{}"); return }
         web.callAsyncJavaScript(script, arguments: [:], in: nil, in: .page) { result in
             if case .success(let value) = result, let text = value as? String { done(text) } else { done("{}") }
@@ -75,6 +80,9 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
         // The page keeps its session in its own storage; its port changes with each launch anyway.
         config.websiteDataStore = .nonPersistent()
         config.userContentController.add(self, name: "beedazzleWindow")
+        if diagnose {
+            config.userContentController.addUserScript(WKUserScript(source: "window.__beeErrors = []; addEventListener('error', e => __beeErrors.push(String(e.message || (e.target && (e.target.src || e.target.href)) || 'error')), true); addEventListener('unhandledrejection', e => __beeErrors.push(String(e.reason)));", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
         let devtools = ProcessInfo.processInfo.environment["BEEDAZZLE_DEVTOOLS"] == "1"
         let web = WKWebView(frame: NSRect(origin: .zero, size: MainWindowChrome.size), configuration: config)
         web.navigationDelegate = self; web.uiDelegate = self
@@ -118,6 +126,7 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         if ours(action.request.url) && action.targetFrame?.isMainFrame != false { decisionHandler(.allow); return }
         decisionHandler(.cancel)
+        NSLog("BeeDazzle window: kept the window on its page instead of %@://%@", action.request.url?.scheme ?? "", action.request.url?.host ?? "")
         if action.navigationType == .linkActivated { outside(action.request.url) }
     }
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
@@ -125,9 +134,20 @@ final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDe
     }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         guard ours(webView.url) else { return }
-        loaded = true; webView.isHidden = false
+        loaded = true; retries = 0; webView.isHidden = false
         if let window { MainWindowChrome.placeTrafficLights(window); fullScreen(window.styleMask.contains(.fullScreen)) }
         if wanted { present() } else { openPending() }
+    }
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { failed(error) }
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { failed(error) }
+    // A page that didn't load is asked for again with a fresh link, a few times, a second apart.
+    private func failed(_ error: Error) {
+        guard (error as NSError).code != NSURLErrorCancelled else { return }
+        NSLog("BeeDazzle window: the page didn’t load: %@", error.localizedDescription)
+        loaded = false
+        guard retries < 5, wanted || window?.isVisible == true else { return }
+        retries += 1
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.requestLink() }
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         loaded = false
