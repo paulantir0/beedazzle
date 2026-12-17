@@ -452,3 +452,45 @@ test('at 150 % scale the watch reports physical pixels and the bee still fits', 
     if (moded) await driver('mode', d.name, was.width, was.height).catch(e => record('resolution put back', 'fail', e.message));
   }
 });
+
+// Two monitors at different scales (the test VM with a second virtual screen; CI has one): a window
+// moved from one to the other is still reported at its physical frame, and the bee follows it across,
+// sized for each (Electron converts with screen.screenToDipRect, per monitor). Put back afterwards.
+test('across two monitors at 100 % and 150 % the watch and the bee follow a window from one to the other', { skip, timeout: 300000 }, async t => {
+  const f = fixture('win32');
+  if (!usable(t, f)) return;
+  // A second screen the host switches on may take a moment to arrive.
+  const displays = await until(async () => { const list = await driver('displays'); return list.length >= 2 ? list : null; }, env.BEEDAZZLE_E2E_SECOND_SCREEN === '1' ? 180000 : 1000, 'a second display').catch(() => null);
+  if (!displays) { t.skip('one display only'); return; }
+  const a = displays.find(x => x.primary) || displays[0], b0 = displays.find(x => x !== a);
+  const was = displays.map(d => ({ name: d.name, width: d.width, height: d.height, scale: d.scale }));
+  const changed = { modes: new Set(), scales: new Set() };
+  try {
+    let b = b0;
+    if (!b.scales.includes(150)) { b = (await driver('mode', b.name, 1920, 1080)).find(x => x.name === b.name); changed.modes.add(b.name); }
+    if (!b?.scales?.includes(150)) { t.skip(`Windows offers ${JSON.stringify(b?.scales)} % on the second display`); return; }
+    if (a.scale !== 100) { await driver('scale', a.name, 100); changed.scales.add(a.name); }
+    const list = await driver('scale', b.name, 150); changed.scales.add(b.name);
+    const A = list.find(x => x.name === a.name), B = list.find(x => x.name === b.name);
+    assert.equal(A.dpi, 96); assert.equal(B.dpi, 144);
+    for (const [where, d] of [['150 % screen', B], ['100 % screen', A], ['150 % screen again', B]]) {
+      await step(`two screens: the watch on the ${where}`, async () => {
+        await driver('activate', f.window.hwnd);
+        const frame = await driver('place', f.window.hwnd, d.x + 200, d.y + 150, Math.round(600 * d.dpi / 96), Math.round(400 * d.dpi / 96));
+        assert.equal(frame.dpi, d.dpi, `the window is not on the ${where}`);
+        const e = await seen(at(f, frame), `${f.title} on the ${where} was not reported at ${JSON.stringify(frame)}`);
+        return JSON.stringify(e.target.bounds);
+      });
+      if (combined && bee) await step(`two screens: the bee on the ${where}`, async () => {
+        const { bee: tab, frame } = await beeAt(f, `${f.title} on the ${where}`);
+        await shot(`bee-two-screens-${where.replace(/\W+/g, '-')}`);
+        return `tab ${JSON.stringify(tab)} for ${JSON.stringify(frame)}`;
+      });
+    }
+  } finally {
+    for (const w of was) {
+      if (changed.scales.has(w.name) && w.scale) await driver('scale', w.name, w.scale).catch(e => record('scale put back', 'fail', e.message));
+      if (changed.modes.has(w.name)) await driver('mode', w.name, w.width, w.height).catch(e => record('resolution put back', 'fail', e.message));
+    }
+  }
+});

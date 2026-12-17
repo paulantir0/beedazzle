@@ -16,7 +16,7 @@
 //   displays                      [{ name, x, y, width, height, dpi, scale, scales }] every active display: its scale
 //                                 in percent and the ones Windows offers for it (Settings > Display > Scale)
 //   scale <name> <percent>        sets a display's scale, as the Settings app does (applies at once)
-//   mode <name> <width> <height>  sets a display's resolution until the next restart
+//   mode <name> <width> <height> [save]  sets a display's resolution, until the next restart unless `save`
 using System; using System.Collections.Generic; using System.Diagnostics; using System.Drawing; using System.Drawing.Imaging; using System.Runtime.InteropServices; using System.Text; using System.Threading;
 
 public static class Driver {
@@ -68,7 +68,7 @@ public static class Driver {
       if (c == "screen") { Print(Screen(args[1])); return 0; }
       if (c == "displays") { Print(Displays()); return 0; }
       if (c == "scale") { SetScale(args[1], int.Parse(args[2])); Thread.Sleep(1500); Print(Displays()); return 0; }
-      if (c == "mode") { SetMode(args[1], int.Parse(args[2]), int.Parse(args[3])); Thread.Sleep(1500); Print(Displays()); return 0; }
+      if (c == "mode") { SetMode(args[1], int.Parse(args[2]), int.Parse(args[3]), args.Length > 4 && args[4] == "save"); Thread.Sleep(1500); Print(Displays()); return 0; }
       Console.Error.WriteLine("Unknown driver command: " + c);
       return 2;
     } catch (Exception e) { Console.Error.WriteLine(e.GetType().Name + ": " + e.Message); return 1; }
@@ -214,11 +214,11 @@ public static class Driver {
     var p = Packet(-4, 24, s); BitConverter.GetBytes(rel).CopyTo(p, 20);
     Ok(DisplayConfigSetDeviceInfo(p), "setting the scale");
   }
-  static void SetMode(string name, int width, int height) {
+  static void SetMode(string name, int width, int height, bool save) {
     var dm = new DevMode(); dm.Size = (short)Marshal.SizeOf(typeof(DevMode));
     if (!EnumDisplaySettingsW(name, -1, ref dm)) throw new Exception("no display " + name);
     dm.PelsWidth = width; dm.PelsHeight = height; dm.Fields = 0x80000 | 0x100000;
-    Ok(ChangeDisplaySettingsExW(name, ref dm, IntPtr.Zero, 0, IntPtr.Zero), "changing the resolution");
+    Ok(ChangeDisplaySettingsExW(name, ref dm, IntPtr.Zero, save ? 1u : 0u, IntPtr.Zero), "changing the resolution"); // CDS_UPDATEREGISTRY
   }
 
   static Dictionary<string, object> Obj(params object[] kv) { var d = new Dictionary<string, object>(); for (int i = 0; i < kv.Length; i += 2) d[(string)kv[i]] = kv[i + 1]; return d; }
