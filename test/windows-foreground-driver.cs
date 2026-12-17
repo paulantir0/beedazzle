@@ -13,6 +13,10 @@
 //   desktop | taskbar             the desktop or the taskbar to the front
 //   click x y                     a left click there
 //   screen <png>                  the whole screen (every monitor) as a PNG
+//   displays                      [{ name, x, y, width, height, dpi, scale, scales }] every active display: its scale
+//                                 in percent and the ones Windows offers for it (Settings > Display > Scale)
+//   scale <name> <percent>        sets a display's scale, as the Settings app does (applies at once)
+//   mode <name> <width> <height>  sets a display's resolution until the next restart
 using System; using System.Collections.Generic; using System.Diagnostics; using System.Drawing; using System.Drawing.Imaging; using System.Runtime.InteropServices; using System.Text; using System.Threading;
 
 public static class Driver {
@@ -62,6 +66,9 @@ public static class Driver {
       if (c == "taskbar") { Activate(FindWindowW("Shell_TrayWnd", null)); Print(Obj("cls", Class(GetForegroundWindow()))); return 0; }
       if (c == "click") { Click(int.Parse(args[1]), int.Parse(args[2])); Print(Obj("clicked", true)); return 0; }
       if (c == "screen") { Print(Screen(args[1])); return 0; }
+      if (c == "displays") { Print(Displays()); return 0; }
+      if (c == "scale") { SetScale(args[1], int.Parse(args[2])); Thread.Sleep(1500); Print(Displays()); return 0; }
+      if (c == "mode") { SetMode(args[1], int.Parse(args[2]), int.Parse(args[3])); Thread.Sleep(1500); Print(Displays()); return 0; }
       Console.Error.WriteLine("Unknown driver command: " + c);
       return 2;
     } catch (Exception e) { Console.Error.WriteLine(e.GetType().Name + ": " + e.Message); return 1; }
@@ -138,6 +145,80 @@ public static class Driver {
       b.Save(png, ImageFormat.Png);
     }
     return Obj("x", (long)x, "y", (long)y, "width", (long)w, "height", (long)h, "file", png);
+  }
+
+  // ---- display scale and resolution ----
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct MonitorInfoEx { public int Size; public Rect Monitor, Work; public uint Flags; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Device; }
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct DevMode {
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string DeviceName;
+    public short SpecVersion, DriverVersion, Size, DriverExtra; public int Fields, PositionX, PositionY, DisplayOrientation, DisplayFixedOutput;
+    public short Color, Duplex, YResolution, TTOption, Collate;
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string FormName;
+    public short LogPixels; public int BitsPerPel, PelsWidth, PelsHeight, DisplayFlags, DisplayFrequency, ICMMethod, ICMIntent, MediaType, DitherType, Reserved1, Reserved2, PanningWidth, PanningHeight;
+  }
+  delegate bool MonitorProc(IntPtr monitor, IntPtr hdc, IntPtr rect, IntPtr data);
+  [DllImport("user32.dll")] static extern bool EnumDisplayMonitors(IntPtr hdc, IntPtr clip, MonitorProc proc, IntPtr data);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool GetMonitorInfoW(IntPtr monitor, ref MonitorInfoEx info);
+  [DllImport("user32.dll")] static extern int GetDisplayConfigBufferSizes(uint flags, out uint paths, out uint modes);
+  [DllImport("user32.dll")] static extern int QueryDisplayConfig(uint flags, ref uint paths, byte[] pathArray, ref uint modes, byte[] modeArray, IntPtr topology);
+  [DllImport("user32.dll")] static extern int DisplayConfigGetDeviceInfo(byte[] packet);
+  [DllImport("user32.dll")] static extern int DisplayConfigSetDeviceInfo(byte[] packet);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool EnumDisplaySettingsW(string device, int mode, ref DevMode dm);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int ChangeDisplaySettingsExW(string device, ref DevMode dm, IntPtr hwnd, uint flags, IntPtr param);
+  // The steps of Settings > Display > Scale. Windows counts them from the display's recommended one.
+  static readonly int[] Scales = { 100, 125, 150, 175, 200, 225, 250, 300, 350, 400, 450, 500 };
+  class Source { public byte[] Adapter = new byte[8]; public uint Id; public string Name; }
+  static void Ok(int result, string what) { if (result != 0) throw new Exception(what + " failed: " + result); }
+  // The active display sources, by GDI name (\\.\DISPLAY1): DISPLAYCONFIG_PATH_INFO is 72 bytes, the
+  // source's adapter LUID and id first; DISPLAYCONFIG_MODE_INFO 64.
+  static List<Source> Sources() {
+    uint np, nm; Ok(GetDisplayConfigBufferSizes(2, out np, out nm), "GetDisplayConfigBufferSizes");
+    var paths = new byte[np * 72]; var modes = new byte[nm * 64];
+    Ok(QueryDisplayConfig(2, ref np, paths, ref nm, modes, IntPtr.Zero), "QueryDisplayConfig");
+    var list = new List<Source>();
+    for (int i = 0; i < np; i++) {
+      var s = new Source(); Array.Copy(paths, i * 72, s.Adapter, 0, 8); s.Id = BitConverter.ToUInt32(paths, i * 72 + 8);
+      var p = Packet(1, 20 + 64, s); Ok(DisplayConfigGetDeviceInfo(p), "the source name"); // DISPLAYCONFIG_SOURCE_DEVICE_NAME
+      s.Name = Encoding.Unicode.GetString(p, 20, 64).TrimEnd('\0');
+      if (!list.Exists(x => x.Name == s.Name)) list.Add(s);
+    }
+    return list;
+  }
+  static byte[] Packet(int type, int size, Source s) {
+    var p = new byte[size];
+    BitConverter.GetBytes(type).CopyTo(p, 0); BitConverter.GetBytes(size).CopyTo(p, 4); s.Adapter.CopyTo(p, 8); BitConverter.GetBytes(s.Id).CopyTo(p, 16);
+    return p;
+  }
+  // DISPLAYCONFIG_SOURCE_DPI_SCALE_GET (-3): the lowest, current and highest step, relative to the recommended one.
+  static int[] Steps(Source s) { var p = Packet(-3, 32, s); Ok(DisplayConfigGetDeviceInfo(p), "the scale"); return new int[] { BitConverter.ToInt32(p, 20), BitConverter.ToInt32(p, 24), BitConverter.ToInt32(p, 28) }; }
+  static List<object> Displays() {
+    var list = new List<object>(); var sources = Sources();
+    EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (m, hdc, r, d) => {
+      var mi = new MonitorInfoEx(); mi.Size = Marshal.SizeOf(typeof(MonitorInfoEx)); GetMonitorInfoW(m, ref mi);
+      uint dpi = 96, dy; try { if (GetDpiForMonitor(m, 0, out dpi, out dy) != 0) dpi = 96; } catch (Exception) {}
+      var s = sources.Find(x => string.Equals(x.Name, mi.Device, StringComparison.OrdinalIgnoreCase));
+      var offered = new List<object>(); long scale = 0;
+      if (s != null) { var st = Steps(s); int rec = -st[0]; for (int i = 0; i <= st[2] - st[0] && i < Scales.Length; i++) offered.Add((long)Scales[i]); if (rec + st[1] >= 0 && rec + st[1] < Scales.Length) scale = Scales[rec + st[1]]; }
+      list.Add(Obj("name", mi.Device, "x", (long)mi.Monitor.Left, "y", (long)mi.Monitor.Top, "width", (long)(mi.Monitor.Right - mi.Monitor.Left), "height", (long)(mi.Monitor.Bottom - mi.Monitor.Top),
+        "primary", (mi.Flags & 1) != 0, "dpi", (long)dpi, "scale", scale, "scales", offered));
+      return true;
+    }, IntPtr.Zero);
+    return list;
+  }
+  // DISPLAYCONFIG_SOURCE_DPI_SCALE_SET (-4): the step relative to the recommended one.
+  static void SetScale(string name, int percent) {
+    var s = Sources().Find(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase));
+    if (s == null) throw new Exception("no display " + name);
+    var st = Steps(s); int index = Array.IndexOf(Scales, percent), rel = index + st[0];
+    if (index < 0 || rel < st[0] || rel > st[2]) throw new Exception("Windows doesn't offer " + percent + " % on " + name);
+    var p = Packet(-4, 24, s); BitConverter.GetBytes(rel).CopyTo(p, 20);
+    Ok(DisplayConfigSetDeviceInfo(p), "setting the scale");
+  }
+  static void SetMode(string name, int width, int height) {
+    var dm = new DevMode(); dm.Size = (short)Marshal.SizeOf(typeof(DevMode));
+    if (!EnumDisplaySettingsW(name, -1, ref dm)) throw new Exception("no display " + name);
+    dm.PelsWidth = width; dm.PelsHeight = height; dm.Fields = 0x80000 | 0x100000;
+    Ok(ChangeDisplaySettingsExW(name, ref dm, IntPtr.Zero, 0, IntPtr.Zero), "changing the resolution");
   }
 
   static Dictionary<string, object> Obj(params object[] kv) { var d = new Dictionary<string, object>(); for (int i = 0; i < kv.Length; i += 2) d[(string)kv[i]] = kv[i + 1]; return d; }

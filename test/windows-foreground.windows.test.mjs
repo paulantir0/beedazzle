@@ -412,3 +412,43 @@ test('a click on the bee opens the box, and a second one closes it', { skip }, a
     await shot('bee-box-closed');
   });
 });
+
+// ---- 3. another scale ----
+
+// The monitor at 150 % (Settings > Display > Scale; raised to 1920x1080 first where Windows offers 150 %
+// only on a larger screen): the watch still reports physical pixels, and the bee, placed in DIPs, lands
+// at the window's right edge in physical pixels, 1.5 times as large. Put back as it was afterwards.
+test('at 150 % scale the watch reports physical pixels and the bee still fits', { skip, timeout: 300000 }, async t => {
+  const f = fixture('win32');
+  if (!usable(t, f)) return;
+  const { monitor } = await driver('frame', f.window.hwnd);
+  const displays = await driver('displays');
+  const d = displays.find(x => x.x === monitor.x && x.y === monitor.y) || displays.find(x => x.primary);
+  if (!d) { t.skip('no display found'); return; }
+  const was = { width: d.width, height: d.height, scale: d.scale };
+  let now = d, moded = false, scaled = false;
+  try {
+    if (!now.scales.includes(150)) {
+      now = (await driver('mode', d.name, 1920, 1080).then(list => { moded = true; return list; }, e => { t.diagnostic(e.message); return displays; })).find(x => x.name === d.name);
+    }
+    if (!now?.scales?.includes(150)) { t.skip(`Windows offers ${JSON.stringify(now?.scales)} % on ${d.width}x${d.height}`); return; }
+    now = (await driver('scale', d.name, 150)).find(x => x.name === d.name);
+    scaled = true;
+    assert.equal(now.dpi, 144, `the display is at ${now.dpi} dpi`);
+    await step('150 %: the watch reports physical pixels', async () => {
+      await driver('activate', f.window.hwnd);
+      const frame = await driver('place', f.window.hwnd, now.x + 300, now.y + 200, 900, 600);
+      const e = await seen(at(f, frame), `${f.title} at 150 % was not reported at its physical frame ${JSON.stringify(frame)}`);
+      return `${JSON.stringify(e.target.bounds)} at ${frame.dpi} dpi`;
+    });
+    if (combined && bee) await step('150 %: the bee at the right edge, 1.5 times as large', async () => {
+      const { bee: tab, frame } = await beeAt(f, `${f.title} at 150 %`);
+      assert.equal(frame.dpi, 144);
+      await shot('bee-150-percent');
+      return `tab ${JSON.stringify(tab)} for frame ${JSON.stringify(frame)}`;
+    });
+  } finally {
+    if (scaled && was.scale) await driver('scale', d.name, was.scale).catch(e => record('scale put back', 'fail', e.message));
+    if (moded) await driver('mode', d.name, was.width, was.height).catch(e => record('resolution put back', 'fail', e.message));
+  }
+});
