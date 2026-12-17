@@ -112,4 +112,24 @@ Without Node, the bundled BeeDazzle.exe runs it as Node: set `ELECTRON_RUN_AS_NO
 `BeeDazzle.exe test\windows-native-e2e\e2e.test.mjs` (the VM does this). The test needs only Windows'
 own .NET Framework compiler for `probe.exe` (compiled on each run from probe.cs) and PowerShell.
 
+The test's BeeDazzle would write its browser registration (desktop/native-host.mjs, through reg.exe) over
+the one of a BeeDazzle the person has installed, so it starts with a `reg.exe` of the test's own first on
+its PATH that changes nothing (`compileRegistryGuard` in lib.mjs).
+
+## On a person's own PC
+
+`real-apps.test.mjs` (with `BEEDAZZLE_WINDOWS_NATIVE_REAL=1`, the same `BEEDAZZLE_E2E_APP` / `_OUT`) is the
+part that needs a real PC, run after the e2e:
+
+- Discovery, read-only (`discover-apps.mjs`, at a person's level): every app BeeDazzle lists, with its
+  engine, or framework and architecture, or why it is refused; kits and elevation from discover_app's
+  host operation for apps that are not running. Nothing is enabled, attached to or started; running apps
+  are classified from their program files only. `discovery.json` has names and those facts only.
+- Windows' own inbox apps, Calculator (UWP XAML in an AppContainer), Notepad and Paint: started by the
+  test, enabled, attached, a background through the framework's kit, `screenshot_app` must show it,
+  undo must bring back exactly the same image (at most 0.1 % of pixels differ), then disabled and closed
+  normally (Calculator through its ApplicationFrameHost frame). An app that is already open is not
+  touched. Their screenshots are compared in memory and never saved, since they may show the person's
+  documents.
+
 `lib.test.mjs` checks the test's own helpers against fake servers and runs anywhere.

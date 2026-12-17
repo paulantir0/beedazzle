@@ -14,7 +14,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { FIXTURES, REFUSALS, START_MENU_FOLDER, AppWindow, Mcp, appIdFor, compileProbe, exists, freePort, installPackages, makeProbe, makeShortcuts, near, pngPixel, ps, removePackages, startBeeDazzle, until } from './lib.mjs';
+import { FIXTURES, REFUSALS, START_MENU_FOLDER, AppWindow, Mcp, appIdFor, compileProbe, compileRegistryGuard, exists, freePort, installPackages, makeProbe, makeShortcuts, near, pngPixel, ps, removePackages, startBeeDazzle, until } from './lib.mjs';
 
 const env = process.env;
 const live = process.platform === 'win32' && env.BEEDAZZLE_WINDOWS_NATIVE_E2E === '1';
@@ -194,7 +194,7 @@ test.before(async () => {
   for (const f of FIXTURES.filter(usable)) f.pid = await startFixture(f).catch((e) => { f.startError = e.message; return 0; });
   for (const r of REFUSALS.filter((r) => r.built && !r.system && (!r.elevated || medium))) r.pid = await startFixture(r, { full: !!r.elevated }).catch((e) => { r.startError = e.message; return 0; });
   port = await freePort();
-  bee = await startBeeDazzle({ app: APP, dataDir: path.join(work, 'data'), port, probeExe, medium });
+  bee = await startBeeDazzle({ app: APP, dataDir: path.join(work, 'data'), port, probeExe, medium, guardDir: await compileRegistryGuard(work) });
   win = await new AppWindow(bee.ready.link).open();
   await win.waitFor((s) => s.companion === 'running', 60000, 'The companion did not start');
 });

@@ -5,6 +5,8 @@
 //   probe windows <pid>                       visible top-level windows of a process
 //   probe find <title>                        processes with a visible top-level window of exactly this title
 //   probe windows-of <exe path>               titled top-level windows of every process running that program
+//   probe frames <pid>                        a UWP app's frame windows (ApplicationFrameHost's, holding its window)
+//   probe close-frame <pid> <timeout ms>      WM_CLOSE to those frames, wait for the app to exit (never terminates)
 //   probe activate <AUMID>                    start a packaged app as the Start menu does (with this process's
 //                                             token, so run it through `start medium` for a person's level)
 //   probe capture <pid> <png>                 the main window to PNGs (client area, and -window.png), plus the swatch colour
@@ -41,6 +43,8 @@ static class Probe
             if (command == "find") { Print(Find(args[1])); return 0; }
             if (command == "windows-of") { Print(WindowsOf(args[1])); return 0; }
             if (command == "activate") { Print(Activate(args[1])); return 0; }
+            if (command == "frames") { var f = Frames(int.Parse(args[1])); var l = new List<object>(); foreach (var h in f) l.Add(h.ToInt64()); Print(l); return 0; }
+            if (command == "close-frame") { Print(CloseFrame(int.Parse(args[1]), int.Parse(args[2]))); return 0; }
             if (command == "capture") { Print(Capture(int.Parse(args[1]), args[2])); return 0; }
             if (command == "uia") { Print(Tree(int.Parse(args[1]))); return 0; }
             if (command == "invoke") { Print(Invoke(int.Parse(args[1]), args[2])); return 0; }
@@ -75,6 +79,7 @@ static class Probe
     [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
     delegate bool EnumProc(IntPtr hwnd, IntPtr lp);
     [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc proc, IntPtr lp);
+    [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, EnumProc proc, IntPtr lp);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out int pid);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
     [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr hwnd, uint cmd);
@@ -333,6 +338,38 @@ static class Probe
             object code = null;
             if (exited) { try { code = p.ExitCode; } catch (Exception) { } }
             return Obj("exited", exited, "code", code, "windows", windows.Count);
+        }
+    }
+
+    // A UWP app's visible window belongs to ApplicationFrameHost: the frame (ApplicationFrameWindow)
+    // that holds a window of this process. WM_CLOSE to that frame closes this app only.
+    static List<IntPtr> Frames(int pid)
+    {
+        var frames = new List<IntPtr>();
+        EnumWindows(delegate (IntPtr hwnd, IntPtr lp)
+        {
+            if (Class(hwnd) != "ApplicationFrameWindow") return true;
+            var ours = false;
+            EnumChildWindows(hwnd, delegate (IntPtr child, IntPtr lp2) { int owner; GetWindowThreadProcessId(child, out owner); if (owner == pid) { ours = true; return false; } return true; }, IntPtr.Zero);
+            if (ours) frames.Add(hwnd);
+            return true;
+        }, IntPtr.Zero);
+        return frames;
+    }
+
+    static Dictionary<string, object> CloseFrame(int pid, int timeout)
+    {
+        Process p;
+        try { p = Process.GetProcessById(pid); } catch (ArgumentException) { return Obj("exited", true, "code", null); }
+        using (p)
+        {
+            Hold(p);
+            var frames = Frames(pid);
+            foreach (var hwnd in frames) PostMessageW(hwnd, WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
+            var exited = p.WaitForExit(timeout);
+            object code = null;
+            if (exited) { try { code = p.ExitCode; } catch (Exception) { } }
+            return Obj("exited", exited, "code", code, "frames", frames.Count);
         }
     }
 

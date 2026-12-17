@@ -118,6 +118,19 @@ export async function compileProbe(dir) {
   return out;
 }
 
+// A reg.exe that changes nothing and fails. A BeeDazzle that starts writes its browser registration
+// (HKCU\Software\<browser>\NativeMessagingHosts\app.beedazzle.open, desktop/native-host.mjs) with
+// reg.exe; the test's copy must not overwrite the person's own BeeDazzle's, so its PATH starts here.
+export async function compileRegistryGuard(dir) {
+  const folder = path.join(dir, 'registry-guard');
+  await fs.mkdir(folder, { recursive: true });
+  const source = path.join(folder, 'reg.cs');
+  await fs.writeFile(source, 'public static class Reg { public static int Main(string[] args) { System.Console.Error.WriteLine("The BeeDazzle test does not change the registry."); return 1; } }\n');
+  const csc = path.join(windir, 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe');
+  await exec(csc, ['/nologo', '/target:exe', `/out:${path.join(folder, 'reg.exe')}`, source], { windowsHide: true, timeout: 120000 });
+  return folder;
+}
+
 export function makeProbe(exe) {
   return async (...args) => {
     try {
@@ -138,9 +151,15 @@ export const freePort = () => new Promise((resolve, reject) => {
 // The shipped app, headless (--no-window prints the window link), on `port` with `dataDir`. With
 // `medium`, it starts through probe.exe with the account's normal-user token, as a person's apps
 // run when this test itself is elevated.
-export async function startBeeDazzle({ app, dataDir, port, probeExe, medium }) {
+export async function startBeeDazzle({ app, dataDir, port, probeExe, medium, guardDir }) {
   const exe = path.join(app, 'BeeDazzle.exe');
   const env = { ...process.env, BEEDAZZLE_DATA_DIR: dataDir, BEEDAZZLE_PORT: String(port), BEEDAZZLE_NO_DETACH: '1' };
+  // guardDir (compileRegistryGuard) goes first on its PATH, so its reg.exe answers instead of Windows'.
+  if (guardDir) {
+    const current = Object.keys(env).filter((k) => k.toLowerCase() === 'path').map((k) => env[k]).find(Boolean) || '';
+    for (const k of Object.keys(env)) if (k.toLowerCase() === 'path') delete env[k];
+    env.Path = `${guardDir};${current}`;
+  }
   delete env.ELECTRON_RUN_AS_NODE; // the app itself, not Electron's Node mode
   delete env.NODE_OPTIONS;
   const [file, args] = medium ? [probeExe, ['start', 'medium', 'wait', app, exe, '--no-window']] : [exe, ['--no-window']];
@@ -261,9 +280,9 @@ export function near(hex, want, tolerance = 6) {
   return a.every((v, i) => Math.abs(v - b[i]) <= tolerance);
 }
 
-// The colour at (fx, fy) (fractions of width and height) of a PNG: 8-bit RGB or RGBA, not interlaced,
-// which is what a screenshot is. Enough to check a screenshot_app image without an image library.
-export function pngPixel(png, fx, fy) {
+// A PNG as { width, height, rgb } (3 bytes a pixel): 8-bit RGB or RGBA, not interlaced, which is
+// what a screenshot is. Enough to check screenshot_app images without an image library.
+export function pngImage(png) {
   if (png.readUInt32BE(0) !== 0x89504e47) throw new Error('Not a PNG.');
   let at = 8, width, height, type, idat = [];
   while (at < png.length) {
@@ -276,12 +295,11 @@ export function pngPixel(png, fx, fy) {
     at += 12 + length;
   }
   const raw = zlib.inflateSync(Buffer.concat(idat)), bpp = type === 6 ? 4 : 3, stride = width * bpp;
-  const x = Math.min(width - 1, Math.floor(width * fx)), y = Math.min(height - 1, Math.floor(height * fy));
-  // Undo the row filters down to row y.
-  let previous = Buffer.alloc(stride), row;
-  for (let r = 0; r <= y; r++) {
+  const rgb = Buffer.alloc(width * height * 3);
+  let previous = Buffer.alloc(stride);
+  for (let r = 0; r < height; r++) {
     const filter = raw[r * (stride + 1)], line = raw.subarray(r * (stride + 1) + 1, (r + 1) * (stride + 1));
-    row = Buffer.alloc(stride);
+    const row = Buffer.alloc(stride);
     for (let i = 0; i < stride; i++) {
       const a = i >= bpp ? row[i - bpp] : 0, b = previous[i], c = i >= bpp ? previous[i - bpp] : 0;
       const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
@@ -289,7 +307,36 @@ export function pngPixel(png, fx, fy) {
       if (predict === undefined) throw new Error(`Unknown PNG filter ${filter}.`);
       row[i] = (line[i] + predict) & 0xff;
     }
+    for (let x = 0; x < width; x++) row.copy(rgb, (r * width + x) * 3, x * bpp, x * bpp + 3);
     previous = row;
   }
-  return '#' + [0, 1, 2].map((k) => row[x * bpp + k].toString(16).padStart(2, '0')).join('').toUpperCase();
+  return { width, height, rgb };
+}
+
+const hexAt = (image, x, y) => '#' + [0, 1, 2].map((k) => image.rgb[(y * image.width + x) * 3 + k].toString(16).padStart(2, '0')).join('').toUpperCase();
+
+// The colour at (fx, fy) (fractions of width and height) of a PNG.
+export function pngPixel(png, fx, fy) {
+  const image = pngImage(png);
+  return hexAt(image, Math.min(image.width - 1, Math.floor(image.width * fx)), Math.min(image.height - 1, Math.floor(image.height * fy)));
+}
+
+// How two screenshots differ: the pixels where any channel moved by more than `tolerance`.
+export function imageDiff(a, b, tolerance = 8) {
+  if (a.width !== b.width || a.height !== b.height) return { sameSize: false, sizes: `${a.width}x${a.height} vs ${b.width}x${b.height}`, changed: a.width * a.height, fraction: 1 };
+  let changed = 0, maxDelta = 0;
+  for (let i = 0; i < a.rgb.length; i += 3) {
+    const d = Math.max(Math.abs(a.rgb[i] - b.rgb[i]), Math.abs(a.rgb[i + 1] - b.rgb[i + 1]), Math.abs(a.rgb[i + 2] - b.rgb[i + 2]));
+    if (d > maxDelta) maxDelta = d;
+    if (d > tolerance) changed++;
+  }
+  return { sameSize: true, changed, fraction: changed / (a.width * a.height), maxDelta };
+}
+
+// How many pixels of an image are near a colour.
+export function countNear(image, hex, tolerance = 10) {
+  const want = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  let n = 0;
+  for (let i = 0; i < image.rgb.length; i += 3) if (Math.abs(image.rgb[i] - want[0]) <= tolerance && Math.abs(image.rgb[i + 1] - want[1]) <= tolerance && Math.abs(image.rgb[i + 2] - want[2]) <= tolerance) n++;
+  return n;
 }
