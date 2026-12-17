@@ -151,15 +151,23 @@ test('an app whose Start menu shortcut names its folder by the 8.3 short name (C
   if (!short.includes('~')) { await fs.rm(work, { recursive: true, force: true }); return t.skip('this volume has no 8.3 names'); }
   const appData = path.join(work, 'Roaming'), menu = path.join(appData, 'Microsoft', 'Windows', 'Start Menu', 'Programs');
   await fs.mkdir(menu, { recursive: true });
-  await ps('$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:BEE_LINK); $s.TargetPath = $env:BEE_TARGET; $s.Save()', { BEE_LINK: path.join(menu, 'Bee Short Tool.lnk'), BEE_TARGET: short });
-  // The shortcut keeps the short form, as on the runner where the test rig found it.
-  const links = [].concat(json(await ps(await script('host/windows-apps.ps1'), { BEEDAZZLE_FOLDERS: menu, BEEDAZZLE_ICONS: '0' })));
-  assert.equal(links[0]?.Target?.toLowerCase(), short.toLowerCase());
+  const link = path.join(menu, 'Bee Short Tool.lnk');
+  await ps('$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:BEE_LINK); $s.TargetPath = $env:BEE_TARGET; $s.Save()', { BEE_LINK: link, BEE_TARGET: short });
+  // WScript.Shell saves an existing target in its long form here, while the test rig's shortcut
+  // came back short; so the Start menu scan's answer for this one shortcut gets the short form.
+  // Everything else is Windows' own: the scan, CIM's long path and the long path lookup.
+  let shortened = 0;
+  const run = async (file, args, opts) => {
+    const out = await exec(file, args, { maxBuffer: 64 << 20, ...opts });
+    if (!opts?.env?.BEEDAZZLE_FOLDERS) return out;
+    const rows = [].concat(json(out.stdout)).map(r => r.Link?.toLowerCase() === link.toLowerCase() ? (shortened++, { ...r, Target: short }) : r);
+    return { ...out, stdout: JSON.stringify(rows) };
+  };
   const child = spawn(exe, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
   try {
-    const adapter = createAdapter({ env: { ...process.env, APPDATA: appData, BEEDAZZLE_FRIDA_DIR: await fridaDir() } });
+    const adapter = createAdapter({ env: { ...process.env, APPDATA: appData, BEEDAZZLE_FRIDA_DIR: await fridaDir() }, run });
     const app = (await adapter.listApps()).find(a => a.name === 'Bee Short Tool');
-    assert.ok(app, 'listed');
+    assert.ok(app, 'listed'); assert.ok(shortened > 0, 'the scan named it by its short path');
     assert.equal(app.path.toLowerCase(), path.dirname(exe).toLowerCase());
     const meta = await until(async () => { const m = await adapter.metadata(app.id, { fresh: true }); return m.pid && m; }, 30000, 'the running app');
     assert.deepEqual([meta.pid, meta.executable.toLowerCase()], [child.pid, exe.toLowerCase()]);
