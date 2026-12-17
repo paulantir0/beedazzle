@@ -10,6 +10,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import readline from 'node:readline';
 import { pathToFileURL, fileURLToPath } from 'node:url';
+import { stageHelpers } from './helpers.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const fridaDir = process.env.BEEDAZZLE_FRIDA_DIR || '';
@@ -35,11 +36,17 @@ async function loadKits(arch, moduleNames) {
   let kits;
   try { kits = await import(pathToFileURL(path.join(here, '..', 'kits', 'index.mjs')).href); }
   catch (error) { if (error.code === 'ERR_MODULE_NOT_FOUND') return { prelude: '', names: [] }; return { prelude: '', names: [], error: error.message }; }
-  // Lets packaged (AppContainer) apps load the kits' helper DLLs; idempotent, and a failure only
-  // matters to those apps.
-  try { await kits.prepareHelpers?.(); } catch {}
-  try { return { prelude: String(await kits.kitPrelude({ arch }) || ''), names: [...(kits.kitsFor?.(moduleNames) || [])] }; }
-  catch (error) { return { prelude: '', names: [], error: error.message }; }
+  const names = (() => { try { return [...(kits.kitsFor?.(moduleNames) || [])]; } catch { return []; } })();
+  // The helper DLLs from a folder every app can read, packaged (AppContainer) ones included
+  // (helpers.mjs). If that fails the kits still load, from the install folder, and the reason is
+  // reported with the attach and in every status.
+  let helpers, error;
+  if (process.platform === 'win32' && kits.KIT_HELPERS?.length) {
+    try { helpers = (await stageHelpers({ kitsDir: path.join(here, '..', 'kits'), helpers: kits.KIT_HELPERS, arch })).paths; }
+    catch (e) { error = `The kits' helper DLLs could not be made loadable for packaged apps: ${e.message}`; process.stderr.write(error + '\n'); }
+  }
+  try { return { prelude: String(await kits.kitPrelude({ arch, ...(helpers ? { helpers } : {}) }) || ''), names, ...(error ? { error } : {}) }; }
+  catch (e) { return { prelude: '', names, error: e.message }; }
 }
 
 const { frida } = await loadFrida();
@@ -95,7 +102,7 @@ async function dispatch(request) {
   }
   if (!session) throw new Error('Attach first.');
   if (detached) throw new Error(`The app’s process ended (${detached}).`);
-  if (operation === 'status') return { ...(await probe.exports.status()), changes: [...scripts.keys()], kits: kits.names };
+  if (operation === 'status') return { ...(await probe.exports.status()), changes: [...scripts.keys()], kits: kits.names, ...(kits.error ? { kitsError: kits.error } : {}) };
   if (operation === 'modules') return probe.exports.modules();
   if (operation === 'inspect-module') return probe.exports.inspect(String(request.value));
   if (operation === 'ready') return probe.exports.ready();

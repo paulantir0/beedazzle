@@ -12,6 +12,7 @@ import os from 'node:os';
 import zlib from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { prepareFrida } from '../desktop/windows-native/engine/binding.mjs';
+import { stageHelpers } from '../desktop/windows-native/engine/helpers.mjs';
 import { Shell } from '../desktop/host/shell.mjs';
 import { readPe } from '../desktop/windows-native/engine/pe.mjs';
 import { frameworkOf, refusal, antiCheatIn, elevatedOf, ANTI_CHEAT_SERVICES } from '../desktop/windows-native/engine/policy.mjs';
@@ -697,4 +698,44 @@ test('the shell answers native-capture through the adapter, and says why where t
   const linux = make({ label: 'Linux' });
   await linux.shell.host({ id: 'c3', name: 'native-capture', input: { app: 'app:example', pid: 1 } });
   assert.match(linux.sent[0].error, /Windows only/);
+});
+
+test('kit helpers are copied for the app’s architecture into a folder every app can read, checked against their pins, and failures are reported', async () => {
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'bee-helpers-'));
+  try {
+    const kitsDir = path.join(dir, 'kits'), base = path.join(dir, 'local', 'BeeDazzle', 'helpers');
+    const files = { 'dotnet/bin/Kit.dll': 'MZ dotnet', 'dotnet/bin/Kit.runtimeconfig.json': '{}', 'xaml/bin/x64/xaml.dll': 'MZ xaml 64', 'xaml/bin/x86/xaml.dll': 'MZ xaml 32' };
+    for (const [file, data] of Object.entries(files)) { await fsp.mkdir(path.dirname(path.join(kitsDir, file)), { recursive: true }); await fsp.writeFile(path.join(kitsDir, file), data); }
+    const pin = file => createHash('sha256').update(files[file]).digest('hex');
+    const helpers = [{ name: 'dotnet', file: 'dotnet/bin/Kit.dll', sha256: pin('dotnet/bin/Kit.dll') }, { name: 'dotnet-config', file: 'dotnet/bin/Kit.runtimeconfig.json', sha256: pin('dotnet/bin/Kit.runtimeconfig.json') },
+      { name: 'xaml', arch: 'x64', file: 'xaml/bin/x64/xaml.dll', sha256: pin('xaml/bin/x64/xaml.dll') }, { name: 'xaml', arch: 'ia32', file: 'xaml/bin/x86/xaml.dll', sha256: pin('xaml/bin/x86/xaml.dll') }];
+    const granted = [];
+    const run = async (file, args) => { granted.push([path.win32.basename(file), args]); };
+    const staged = await stageHelpers({ kitsDir, helpers, arch: 'x64', base, env: { SystemRoot: 'C:\\Windows' }, run });
+    assert.equal(path.dirname(staged.dir), base);
+    assert.deepEqual(Object.keys(staged.paths).sort(), ['dotnet', 'dotnet-config', 'xaml']);
+    assert.equal(await fsp.readFile(staged.paths.xaml, 'utf8'), 'MZ xaml 64');
+    assert.equal(path.dirname(staged.paths.dotnet), path.dirname(staged.paths['dotnet-config']), 'the .NET helper keeps its runtimeconfig beside it');
+    // The folder is opened to packaged apps before any file is written into it, so they inherit it.
+    assert.deepEqual(granted.map(([file, args]) => [file, args.slice(1)]), [['icacls.exe', ['/grant', '*S-1-15-2-1:(OI)(CI)(RX)', '*S-1-15-2-2:(OI)(CI)(RX)', '/Q']]]);
+    assert.match(granted[0][1][0], /\.part$/);
+    assert.deepEqual((await fsp.readdir(base)).filter(n => n.endsWith('.part')), []);
+    // Once there and intact: used as it is.
+    assert.deepEqual(await stageHelpers({ kitsDir, helpers, arch: 'x64', base, env: {}, run }), staged); assert.equal(granted.length, 1);
+    // Another architecture gets its own set.
+    const x86 = await stageHelpers({ kitsDir, helpers, arch: 'ia32', base, env: {}, run });
+    assert.notEqual(x86.dir, staged.dir); assert.equal(await fsp.readFile(x86.paths.xaml, 'utf8'), 'MZ xaml 32');
+    // A damaged copy (an app may still have the old one loaded) gets a fresh folder.
+    await fsp.writeFile(staged.paths.xaml, 'changed');
+    const again = await stageHelpers({ kitsDir, helpers, arch: 'x64', base, env: {}, run });
+    assert.notEqual(again.dir, staged.dir); assert.equal(await fsp.readFile(again.paths.xaml, 'utf8'), 'MZ xaml 64');
+    // A source that is not the pinned file, and icacls refusing: said, nothing half-made left behind.
+    await fsp.writeFile(path.join(kitsDir, 'xaml/bin/x64/xaml.dll'), 'tampered');
+    await assert.rejects(stageHelpers({ kitsDir, helpers, arch: 'x64', base: path.join(dir, 'other'), env: {}, run }), /xaml\.dll does not match its pinned SHA-256/);
+    await fsp.writeFile(path.join(kitsDir, 'xaml/bin/x64/xaml.dll'), files['xaml/bin/x64/xaml.dll']);
+    const refusing = async () => { throw Object.assign(new Error('Command failed'), { stderr: 'Access is denied.' }); };
+    await assert.rejects(stageHelpers({ kitsDir, helpers, arch: 'x64', base: path.join(dir, 'third'), env: {}, run: refusing }), /did not let BeeDazzle open its helper folder to packaged apps \(icacls: Access is denied\.\)/);
+    assert.deepEqual(await fsp.readdir(path.join(dir, 'third')), []);
+    assert.deepEqual(await stageHelpers({ kitsDir, helpers: [], arch: 'x64', base, run }), { dir: null, paths: {} });
+  } finally { await fsp.rm(dir, { recursive: true, force: true }); }
 });
