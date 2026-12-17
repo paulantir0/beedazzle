@@ -176,6 +176,9 @@ export function tasklistImages(stdout) {
 const NOT_AN_APP = /\b(uninstall(er)?|deinstall|help|readme|read me|documentation|manual|user guide|website|web site|home ?page|release notes|change ?log|licen[cs]e|eula|what'?s new|faq)\b/i;
 const UNINSTALLER = /^(unins\d*|uninst.*|.*uninstall.*)\.exe$/i;
 const HOSTS = new Set(['explorer.exe', 'hh.exe', 'rundll32.exe', 'msiexec.exe', 'mmc.exe', 'control.exe', 'wscript.exe', 'cscript.exe']);
+// Windows 11's notepad.exe and mspaint.exe in the Windows folder only open the packaged Notepad and
+// Paint: with those installed, their shortcuts are listed as the packaged apps.
+const STUBS = { 'notepad.exe': /^Microsoft\.WindowsNotepad_/i, 'mspaint.exe': /^Microsoft\.Paint_/i };
 
 // Fixed PowerShell programs, sent with -EncodedCommand so no quoting is involved. Values reach
 // them only through environment variables.
@@ -398,6 +401,7 @@ export function createAdapter(options = {}) {
       if (!win.isAbsolute(row.target) || !/\.exe$/i.test(row.target)) continue;
       const base = win.basename(row.target).toLowerCase();
       if (HOSTS.has(base) || UNINSTALLER.test(base)) continue;
+      if (Object.hasOwn(STUBS, base) && inside(row.target, systemRoot()) && packaged.some(p => STUBS[base].test(p.aumid))) continue;
       let item;
       const sq = squirrelTarget(row.target, row.arguments);
       if (sq) {

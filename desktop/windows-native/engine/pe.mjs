@@ -50,11 +50,15 @@ export async function readPe(read) {
   const imports = await names(directory(1), 20, 12, false);
   const delayImports = await names(directory(13), 32, 4, true);
 
-  // .NET: the CLR header's metadata blob holds the referenced assembly names as plain strings.
+  // .NET: the CLR header's metadata blob holds the referenced assembly names as plain strings. An
+  // IL-only program that neither requires nor prefers 32 bits (AnyCPU) carries an x86 header but
+  // runs as the system's own architecture.
   const clr = directory(14);
   const references = [];
+  let anyCpu = false;
   if (clr.rva) {
     const header = await bytes(clr.rva, 72);
+    if (header.length >= 20) { const flags = header.readUInt32LE(16); anyCpu = machine === 0x14c && !!(flags & 1) && !(flags & 0x20002); }
     if (header.length >= 16) {
       const metadata = await bytes(header.readUInt32LE(8), header.readUInt32LE(12));
       for (const name of REFERENCES) if (metadata.includes(Buffer.from(name + '\0', 'latin1'))) references.push(name);
@@ -91,7 +95,7 @@ export async function readPe(read) {
     }
   }
 
-  return { machine, arch: MACHINES[machine] || null, dll: !!(characteristics & 0x2000), imports, delayImports, clr: !!clr.rva, references, level, rcdata };
+  return { machine, arch: MACHINES[machine] || null, dll: !!(characteristics & 0x2000), imports, delayImports, clr: !!clr.rva, anyCpu, references, level, rcdata };
 }
 
 // readPe over a file handle (node:fs/promises' FileHandle shape).
