@@ -71,14 +71,16 @@ jobs:
           while [ ${#todo[@]} -gt 0 ]; do
             # This repository's push runs of Companion preview for exactly this commit.
             runs=$(gh api "repos/$REPO/actions/workflows/companion-preview.yml/runs?head_sha=$SHA&event=push&per_page=20" \
-              --jq '.workflow_runs[] | select(.head_sha == env.SHA and .event == "push" and .repository.full_name == env.REPO and .head_repository.full_name == env.REPO) | .id')
+              --jq '.workflow_runs[] | select(.head_sha == env.SHA and .event == "push" and .repository.full_name == env.REPO and .head_repository.full_name == env.REPO) | "\(.id):\(.status)"')
             waiting=()
             for p in "${todo[@]}"; do
               found='' pending=''
-              for id in $runs; do
-                state=$(JOBS="${jobs[$p]}" gh api "repos/$REPO/actions/runs/$id/jobs?per_page=100" --jq '
+              for run in $runs; do
+                id=${run%%:*}
+                # A run that has not finished may not have created its jobs yet (queued, waiting).
+                state=$(JOBS="${jobs[$p]}" RUN_STATUS="${run#*:}" gh api "repos/$REPO/actions/runs/$id/jobs?per_page=100" --jq '
                   (env.JOBS | split(" ")) as $want | [.jobs[] | select(.name as $n | $want | index($n))] as $j
-                  | if ($j | length) < ($want | length) then "missing"
+                  | if ($j | length) < ($want | length) then (if env.RUN_STATUS == "completed" then "missing" else "pending" end)
                     elif any($j[]; .status == "completed" and .conclusion != "success") then "failed"
                     elif any($j[]; .status != "completed") then "pending"
                     else "success" end')
