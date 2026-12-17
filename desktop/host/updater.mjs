@@ -8,7 +8,7 @@
 // With "Update BeeDazzle by itself" on, a waiting update installs once BeeDazzle is idle. The new copy
 // says "Updated to …" once and keeps only the newest backup. See PLATFORMS.md, "Updates".
 import fsp from 'node:fs/promises';
-import { existsSync, openSync, closeSync, rmSync } from 'node:fs';
+import { existsSync, openSync, closeSync, rmSync, realpathSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
@@ -57,11 +57,15 @@ export function checkManifest(m, system) {
 // companion, its launcher and the installer it carries. Anything else (a source checkout, a copy run
 // from another folder) can't replace itself. `packaged`: Electron's packaged app (not `electron host.mjs`).
 export const INSTALLER = { linux: 'installer/install-linux.sh', windows: 'installer/install-windows.ps1' };
-export function installedCopy(bundleDir, { system, packaged, exists = existsSync }) {
+// The folder is given in its long form: Windows reports the running copy's program by its long path,
+// and the installer recognises (and asks to quit) only the copy in the folder it was given, so a
+// short 8.3 name (C:\Users\RUNNER~1\…) would leave it running and its folder locked.
+export function installedCopy(bundleDir, { system, packaged, exists = existsSync, real = p => { try { return realpathSync.native(p); } catch { return p; } } }) {
   if (!packaged || path.basename(bundleDir) !== 'BeeDazzle') return null;
   const need = ['VERSION', 'desktop/companion.mjs', INSTALLER[system], ...(system === 'windows' ? ['BeeDazzle.exe'] : ['BeeDazzle', 'beedazzle'])];
   if (!need.every(f => exists(path.join(bundleDir, f)))) return null;
-  return { dir: bundleDir, parent: path.dirname(bundleDir), installer: path.join(bundleDir, INSTALLER[system]) };
+  const dir = real(bundleDir);
+  return { dir, parent: path.dirname(dir), installer: path.join(dir, INSTALLER[system]) };
 }
 
 // Idle, for an update that installs by itself: no agent working, nobody typing in BeeDazzle's window
@@ -99,7 +103,7 @@ export const winArg = a => `"${String(a).replace(/(\\+)$/, '$1$1')}"`;
 // processes that one starts are not (libuv lets them break away), and a PowerShell started detached has
 // no console and doesn't run its script. So a short PowerShell starts the installer's, hidden, with
 // its own console, and says its process id.
-const START_HIDDEN = 'Start-Process -FilePath $env:BEEDAZZLE_PS -ArgumentList $env:BEEDAZZLE_PS_ARGS -WorkingDirectory $env:BEEDAZZLE_PS_DIR -WindowStyle Hidden -PassThru | ForEach-Object { [Console]::Out.Write($_.Id) }';
+const START_HIDDEN = '$ProgressPreference = \'SilentlyContinue\'; Start-Process -FilePath $env:BEEDAZZLE_PS -ArgumentList $env:BEEDAZZLE_PS_ARGS -WorkingDirectory $env:BEEDAZZLE_PS_DIR -WindowStyle Hidden -PassThru | ForEach-Object { [Console]::Out.Write($_.Id) }';
 
 export class Updater {
   // system: 'linux' | 'windows'. bundleDir: the folder this copy runs from. host: what the app says
@@ -293,17 +297,17 @@ export class Updater {
     const encoded = Buffer.from(START_HIDDEN, 'utf16le').toString('base64');
     const starter = this.spawn(ps, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded],
       { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...env, BEEDAZZLE_PS: ps, BEEDAZZLE_PS_ARGS: args, BEEDAZZLE_PS_DIR: tmp }, cwd: tmp });
-    let said = '';
+    let said = '', errors = '';
     starter.stdout?.on('data', b => { said += b; });
-    starter.stderr?.on('data', b => { said += b; });
+    starter.stderr?.on('data', b => { errors = (errors + b).slice(-2000); });
     const failed = async text => {
       await this.fs.rm(this.marker, { force: true }).catch(() => {});
       this.set({ status: 'failed', progress: 0, error: `Couldn’t update: ${text}` });
     };
     starter.on?.('error', e => { this.log(`update: the installer didn’t start: ${e.message}`); failed(`the installer didn’t start (${e.message}).`); });
     starter.on?.('exit', code => {
-      const pid = Number(/^\s*(\d+)\s*$/.exec(said)?.[1]);
-      if (code !== 0 || !pid) { this.log(`update: the installer didn’t start: ${said.trim().slice(0, 300)}`); failed('the installer didn’t start.'); return; }
+      const pid = Number(/(\d+)\s*$/.exec(said)?.[1]);
+      if (code !== 0 || !pid) { this.log(`update: the installer didn’t start: ${(said + ' ' + errors.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim().slice(0, 300)}`); failed('the installer didn’t start.'); return; }
       this.log(`update: the installer started (pid ${pid})`);
       // It ends while this copy still runs: it stopped before asking it to quit, and its log says why.
       const watch = this.timers.setInterval(async () => {

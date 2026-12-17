@@ -53,7 +53,10 @@ test('only a copy an installer put in place can replace itself', async () => {
   try {
     const app = path.join(dir, 'opt', 'BeeDazzle');
     for (const f of ['VERSION', 'desktop/companion.mjs', 'installer/install-linux.sh', 'BeeDazzle', 'beedazzle']) { await fs.mkdir(path.dirname(path.join(app, f)), { recursive: true }); await fs.writeFile(path.join(app, f), 'x'); }
-    assert.deepEqual(installedCopy(app, { system: 'linux', packaged: true }), { dir: app, parent: path.join(dir, 'opt'), installer: path.join(app, 'installer/install-linux.sh') });
+    const real = await fs.realpath(app);
+    assert.deepEqual(installedCopy(app, { system: 'linux', packaged: true }), { dir: real, parent: path.dirname(real), installer: path.join(real, 'installer/install-linux.sh') });
+    // Given by a short or linked name, the folder is passed on in its real, long form.
+    assert.equal(installedCopy(app, { system: 'linux', packaged: true, real: p => p.replace('opt', 'OPT~1') }).parent, path.join(dir, 'OPT~1'));
     assert.equal(installedCopy(app, { system: 'linux', packaged: false }), null, 'electron host.mjs, or plain Node: a source checkout');
     assert.equal(installedCopy(app, { system: 'windows', packaged: true }), null, 'no BeeDazzle.exe or Windows installer');
     await fs.rm(path.join(app, 'installer'), { recursive: true });
@@ -187,13 +190,14 @@ test('a download whose SHA-256 doesn’t match is refused and nothing starts; Wi
     const ps = path.join('C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
     assert.equal(file, ps);
     assert.deepEqual(args.slice(0, 5), ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand']);
-    assert.match(Buffer.from(args[5], 'base64').toString('utf16le'), /^Start-Process -FilePath \$env:BEEDAZZLE_PS -ArgumentList \$env:BEEDAZZLE_PS_ARGS .*-WindowStyle Hidden -PassThru/);
+    assert.match(Buffer.from(args[5], 'base64').toString('utf16le'), /Start-Process -FilePath \$env:BEEDAZZLE_PS -ArgumentList \$env:BEEDAZZLE_PS_ARGS .*-WindowStyle Hidden -PassThru/);
     assert.equal(opts.env.BEEDAZZLE_PS, ps);
     const line = opts.env.BEEDAZZLE_PS_ARGS;
     assert.match(line, /^-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "[^"]+install-windows\.ps1" -Archive "[^"]+\.zip" -Manifest "[^"]+windows-release\.json" -Destination "[^"]+" -LogFile "[^"]+update\.log"$/);
     assert.ok(!line.includes('-Background'), 'the window was open: the new copy opens it again');
     assert.equal(opts.detached, undefined, 'the starter itself is an ordinary child');
-    w.spawned[0].child.stdout.emit('data', '4242'); w.spawned[0].child.emit('exit', 0);
+    // PowerShell may add CLIXML progress records on stderr: the pid comes from stdout alone.
+    w.spawned[0].child.stderr.emit('data', '#< CLIXML\n<Objs Version="1.1.0.1"><Obj S="progress"/></Objs>'); w.spawned[0].child.stdout.emit('data', '4242'); w.spawned[0].child.emit('exit', 0);
     assert.equal(w.updater.state.status, 'installing');
     const nope = await setup({ system: 'windows', env: { SystemRoot: 'C:\\Windows' } });
     try {
