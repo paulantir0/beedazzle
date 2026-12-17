@@ -4,10 +4,11 @@
 #   BEEDAZZLE_WINDOW   optional: the window to capture (a handle from the list), else the app's main one
 #   BEEDAZZLE_LIST     1: only list the windows
 #   BEEDAZZLE_MAX      the longest side of the image, in pixels (it is scaled down to fit)
-# Prints one JSON object: { windows: [{ id, title, x, y, width, height, owned, minimized }], id, title,
-# width, height, image } with image a base64 PNG of that window as the app itself draws it
+# Prints one JSON object: { windows: [{ id, title, x, y, width, height, owned, minimized, frame }], id,
+# title, width, height, image } with image a base64 PNG of that window as the app itself draws it
 # (PrintWindow with PW_RENDERFULLCONTENT, which includes DirectX and XAML content), even behind other
-# windows. Only reads: no window is moved, raised, restored or sent input.
+# windows. A UWP app's windows are ApplicationFrameHost's frames that hold its CoreWindow (frame: true).
+# Only reads: no window is moved, raised, restored or sent input.
 $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
 try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false } catch {}
 $source = @'
@@ -16,6 +17,8 @@ public static class BeeDazzleCapture {
   public delegate bool EnumProc(IntPtr hwnd, IntPtr data);
   [StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left, Top, Right, Bottom; }
   [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc proc, IntPtr data);
+  [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, EnumProc proc, IntPtr data);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr hwnd, StringBuilder name, int max);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
   [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hwnd);
@@ -38,16 +41,28 @@ public static class BeeDazzleCapture {
     if (DwmGetWindowAttribute(hwnd, 9, out r, Marshal.SizeOf(typeof(Rect))) == 0 && r.Right > r.Left) return r;
     GetWindowRect(hwnd, out r); return r;
   }
+  // A UWP app (Calculator, Photos…) shows its window through ApplicationFrameHost.exe: a top-level
+  // frame of class ApplicationFrameWindow that belongs to that process and holds the app's
+  // Windows.UI.Core.CoreWindow as a child. Such a frame counts as the app's window.
+  static bool HoldsWindowOf(IntPtr frame, uint pid) {
+    var name = new StringBuilder(64); GetClassNameW(frame, name, 63);
+    if (name.ToString() != "ApplicationFrameWindow") return false;
+    bool held = false;
+    EnumChildWindows(frame, (child, data) => { uint owner; GetWindowThreadProcessId(child, out owner); if (owner == pid) { held = true; return false; } return true; }, IntPtr.Zero);
+    return held;
+  }
   public static List<Dictionary<string, object>> Windows(uint pid) {
     var found = new List<Dictionary<string, object>>();
     EnumWindows((hwnd, data) => {
       uint owner;
       GetWindowThreadProcessId(hwnd, out owner);
-      if (owner != pid || !IsWindowVisible(hwnd)) return true;
+      if (!IsWindowVisible(hwnd)) return true;
+      bool frame = owner != pid && HoldsWindowOf(hwnd, pid);
+      if (owner != pid && !frame) return true;
       var r = Frame(hwnd); var text = new StringBuilder(512); GetWindowTextW(hwnd, text, 511);
       if (r.Right - r.Left < 2 || r.Bottom - r.Top < 2) return true;
       found.Add(new Dictionary<string, object> { { "id", hwnd.ToInt64().ToString() }, { "title", text.ToString() }, { "x", r.Left }, { "y", r.Top },
-        { "width", r.Right - r.Left }, { "height", r.Bottom - r.Top }, { "owned", GetWindow(hwnd, 4) != IntPtr.Zero }, { "minimized", IsIconic(hwnd) } });
+        { "width", r.Right - r.Left }, { "height", r.Bottom - r.Top }, { "owned", GetWindow(hwnd, 4) != IntPtr.Zero }, { "minimized", IsIconic(hwnd) }, { "frame", frame } });
       return true;
     }, IntPtr.Zero);
     return found;

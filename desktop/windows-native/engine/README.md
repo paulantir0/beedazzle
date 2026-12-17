@@ -13,7 +13,7 @@ agent code reaches as `ctx.kit.<name>` live in `../kits`.
 | `probe.ps1` | Run by `inspect.mjs` through the adapter's PowerShell: BeeDazzle's and the target's account, integrity level, elevation, session, protection, program file and modules, and running anti-cheat services. Only queries and reads. |
 | `inspect.mjs` | Discovery for `host/windows.mjs`: `describe(app)` gives framework, arch, elevated, kits and `native: { available, note, refusal }`. |
 | `binding.mjs` | Unpacks Frida's binary on first use: the download carries it brotli-compressed (`frida_binding.node.br`, about 44 MB of the zip instead of 60) with `binding.json` (size, pinned SHA-256); the result is checked against that hash, and a read-only install gets a copy in the data folder. |
-| `capture.ps1` | The app's own windows from outside: their list, or one drawn with PrintWindow (PW_RENDERFULLCONTENT) as a PNG, for `screenshot_app` / `list_windows`. Only reads. |
+| `capture.ps1` | The app's own windows from outside: their list, or one drawn with PrintWindow (PW_RENDERFULLCONTENT) as a PNG, for `screenshot_app` / `list_windows`. A UWP app's (Calculator, Photos) window is ApplicationFrameHost's `ApplicationFrameWindow` holding its CoreWindow, so such frames count too (`frame: true`), here and in probe-agent.js's first-window check. Only reads. |
 | `LICENSE-frida.txt` | Frida's licence (wxWindows Library Licence 3.1 and the LGPL 2.0 it refers to), copied into the bundle's THIRD_PARTY_LICENSES.txt. |
 
 How an app is changed (`desktop/injection.mjs`, `RuntimeInjection`):
@@ -39,7 +39,8 @@ service running for a game).
 
 Tests: `test/windows-native-engine.test.mjs` (any OS, in `npm run test:quickstart`),
 `test/windows-native-engine-windows.test.mjs` (Windows: constrained language mode, capture, packaged apps
-built as signed MSIX by `test/windows-native-engine-windows/packaged.ps1`; CI:
+built as signed MSIX by `test/windows-native-engine-windows/packaged.ps1`, a stand-in ApplicationFrameHost
+frame, and the Store's Calculator and Notepad, which the CI installs with winget; CI:
 `.github/workflows/windows-native-engine.yml`) and
 `BEEDAZZLE_NATIVE_TEST=1 node --test test/windows-native-engine-frida.test.mjs` (Linux x64: the real
 Frida, laid out by `node scripts/build-windows.mjs --frida <dir> linux-x64`, in a disposable C process).

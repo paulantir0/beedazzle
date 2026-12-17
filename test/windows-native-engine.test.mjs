@@ -22,6 +22,7 @@ import { RuntimeInjection, INJECTION_TOOLS } from '../desktop/injection.mjs';
 import { InstalledApps } from '../desktop/installed.mjs';
 import { SharedEngines } from '../desktop/engines.mjs';
 import { pinnedGenericTools, PINNED_TOOLS } from '../desktop/connected.mjs';
+import { UIA_TOOLS } from '../desktop/windows-native/engine/uia.mjs'; // the kits' UI Automation tools: Windows only
 import { nativeRequestContext } from '../desktop/native-policy.mjs';
 
 const win = path.win32;
@@ -477,7 +478,7 @@ test('InstalledApps enables a native app without restarting it, follows it throu
 
 test('requests for a native app get its tools only, after attaching, with the kits for its framework', async () => {
   const names = pinnedGenericTools('native').map(t => t.name).sort();
-  assert.deepEqual(names, ['attach_runtime', 'detach_runtime', 'discover_app', 'focus_app', 'inspect_runtime_module', 'list_attachments', 'list_runtime_modules', 'list_windows', 'read_attachment', 'remove_runtime_mod', 'run_native_code', 'runtime_status', 'save_runtime_mod', 'screenshot_app', 'undo_runtime_mod'].filter(n => PINNED_TOOLS.some(t => t.name === n)).sort());
+  assert.deepEqual(names, ['attach_runtime', 'detach_runtime', 'discover_app', 'focus_app', 'inspect_runtime_module', 'list_attachments', 'list_runtime_modules', 'list_windows', 'read_attachment', 'remove_runtime_mod', 'run_native_code', 'runtime_status', 'save_runtime_mod', 'screenshot_app', 'undo_runtime_mod', ...UIA_TOOLS.map(t => t.name)].filter(n => PINNED_TOOLS.some(t => t.name === n)).sort());
   assert.ok(!names.includes('save_mod') && !names.includes('run_runtime_code'));
   assert.equal(pinnedGenericTools('electron'), PINNED_TOOLS);
   assert.ok(pinnedGenericTools('native').every(t => !('app' in t.inputSchema.properties)));
@@ -576,6 +577,8 @@ test('packaged apps (Store and Windows’ own) are listed for the native engine 
 test('screenshot_app and list_windows for a native app: its own windows, through the identified process, as an image like Electron’s', async () => {
   const script = readFileSync(new URL('../desktop/windows-native/engine/capture.ps1', import.meta.url), 'utf8');
   assert.match(script, /PrintWindow\(hwnd, hdc, 2\)/, 'PW_RENDERFULLCONTENT');
+  assert.match(script, /"ApplicationFrameWindow"[\s\S]*EnumChildWindows/, 'a UWP app’s window is the ApplicationFrameHost frame holding its CoreWindow');
+  assert.match(readFileSync(new URL('../desktop/windows-native/engine/probe-agent.js', import.meta.url), 'utf8'), /'ApplicationFrameWindow'[\s\S]*enumChildren/, 'the first-window check knows UWP frames too');
   for (const forbidden of [/SetForegroundWindow|ShowWindow|SetWindowPos|MoveWindow|SendInput|keybd_event|mouse_event|PostMessage|SendMessage|BringWindowToTop|OpenProcess/]) assert.doesNotMatch(script, forbidden, 'only reads');
   assert.doesNotMatch(script, /\?\?|\?\./, 'Windows PowerShell 5.1 syntax');
   assert.ok(Buffer.from(script, 'utf16le').toString('base64').length < 30000);
