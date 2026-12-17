@@ -4,6 +4,7 @@ EXPORTS
   DllCanUnloadNow PRIVATE
   BdXamlStart
   BdXamlState
+  BdXamlFramework
   BdXamlError
   BdXamlTree
   BdXamlGet

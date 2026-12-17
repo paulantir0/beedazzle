@@ -1,5 +1,5 @@
-// xaml kit: UWP, WinUI 2 and WinUI 3 apps (Windows 11's own apps included), through XAML
-// diagnostics, the documented interface Visual Studio's Live Visual Tree uses. index.mjs wraps this
+// xaml kit: UWP, WinUI 2, XAML Islands and WinUI 3 apps (Windows 11's own apps included), through
+// XAML diagnostics, the documented interface Visual Studio's Live Visual Tree uses. index.mjs wraps this
 // file as `(THIS)(lib, ctx)`; lib is common.js. The work is done by beedazzle-xaml.dll (src/), which
 // the kit loads into the app once; it keeps the element tree and sets or restores properties.
 // Property calls run on each element's UI thread; acting goes through UI Automation off it.
@@ -10,12 +10,16 @@
   let helper = null;
 
   function detect(modules) { return lib.detect('xaml', modules); }
-  function xamlModule() {
-    if (Process.findModuleByName('Microsoft.UI.Xaml.dll')) return 'Microsoft.UI.Xaml.dll';
-    if (Process.findModuleByName('Windows.UI.Xaml.dll')) return 'Windows.UI.Xaml.dll';
-    return null;
+  function usesXaml() { return !!(Process.findModuleByName('Windows.UI.Xaml.dll') || Process.findModuleByName('Microsoft.UI.Xaml.dll')); }
+  // 'system' (Windows.UI.Xaml: UWP, WinUI 2, XAML Islands) or 'winui3' (the Windows App SDK). Once
+  // connected, the helper says which framework answered; before, the loaded modules suggest it. A
+  // Microsoft.UI.Xaml.dll alone proves nothing: WinUI 2's controls library has the same name.
+  function framework() {
+    if (helper && helper.ready && helper.framework) { const f = helper.framework(); if (f === 3) return 'winui3'; if (f === 1) return 'system'; }
+    if (Process.findModuleByName('Microsoft.Internal.FrameworkUdk.dll')) return 'winui3';
+    if (Process.findModuleByName('Windows.UI.Xaml.dll')) return 'system';
+    return Process.findModuleByName('Microsoft.UI.Xaml.dll') ? 'winui3' : null;
   }
-  function framework() { return xamlModule() === 'Microsoft.UI.Xaml.dll' ? 'winui3' : 'uwp'; }
   const hex = hr => '0x' + (hr >>> 0).toString(16).padStart(8, '0');
   function errorText() { const buffer = Memory.alloc(4096); const n = helper.error(buffer, 2048); return n > 1 && n <= 2048 ? buffer.readUtf16String() : ''; }
   function check(hr, what) { if (hr < 0) throw new Error(what + ': ' + (errorText() || 'error ' + hex(hr)) + '.'); return hr; }
@@ -33,20 +37,21 @@
   }
   function load() {
     if (helper && helper.ready) return helper;
-    const module = xamlModule();
-    if (!module) throw new Error('This app does not use XAML (no Windows.UI.Xaml.dll or Microsoft.UI.Xaml.dll loaded).');
+    if (!usesXaml()) throw new Error('This app does not use XAML (no Windows.UI.Xaml.dll or Microsoft.UI.Xaml.dll loaded).');
     const file = lib.env.helpers.xaml;
     if (!file) throw new Error('This BeeDazzle build has no XAML helper for ' + Process.arch + '.');
     const dll = Process.findModuleByName('beedazzle-xaml.dll') || Module.load(file);
     const f = (name, ret, args) => new NativeFunction(dll.getExportByName(name), ret, args);
+    const optional = (name, ret, args) => { const at = dll.findExportByName(name); return at ? new NativeFunction(at, ret, args) : null; };
     helper = {
       start: f('BdXamlStart', 'int', ['pointer', 'pointer']), state: f('BdXamlState', 'int', []), error: f('BdXamlError', 'int', ['pointer', 'int']),
       tree: f('BdXamlTree', 'int', ['pointer', 'int']), get: f('BdXamlGet', 'int', ['uint64', 'pointer', 'pointer', 'int']),
       set: f('BdXamlSet', 'int', ['uint64', 'pointer', 'pointer', 'pointer']), restore: f('BdXamlRestore', 'int', ['int']),
       addResource: f('BdXamlAddResource', 'int', ['pointer', 'pointer', 'pointer', 'pointer']), removeResource: f('BdXamlRemoveResource', 'int', ['int']),
       act: f('BdXamlAct', 'int', ['pointer', 'pointer', 'pointer', 'pointer', 'pointer', 'pointer']),
+      framework: optional('BdXamlFramework', 'int', []), // absent in a helper an older BeeDazzle left loaded
     };
-    check(helper.start(wide(file), wide(module)), 'XAML diagnostics did not start');
+    check(helper.start(wide(file), wide('')), 'XAML diagnostics did not start');
     const end = Date.now() + 15000;
     while (helper.state() === 1 && Date.now() < end) Thread.sleep(0.05);
     if (helper.state() !== 2) throw new Error('XAML diagnostics did not connect: ' + (errorText() || 'no answer in 15 s') + '.');
@@ -228,7 +233,8 @@
 
   // The window UI Automation starts from for an element: WinUI 3's top-level window, or a UWP app's CoreWindow.
   function hostWindow(node) {
-    if (framework() === 'uwp') return lib.threadWindow(node.th, 'Windows.UI.Core.CoreWindow') || lib.threadWindow(node.th);
+    // A UWP app's content is its CoreWindow; an island (Paint) or a WinUI 3 window is a top-level window.
+    if (framework() === 'system') return lib.threadWindow(node.th, 'Windows.UI.Core.CoreWindow') || lib.threadWindow(node.th);
     return lib.topWindows().find(h => lib.threadOf(h) === node.th) || lib.threadWindow(node.th);
   }
   // act(id, action, value): invoke, toggle, set-value, select, focus (UI Automation), show, hide (Visibility).
@@ -255,5 +261,5 @@
     return Object.fromEntries(Object.entries(all).filter(([k]) => !k.includes('@')));
   }
 
-  return { name: 'xaml', detect, tree, find, style, act, props, framework: () => (xamlModule() ? framework() : null) };
+  return { name: 'xaml', detect, tree, find, style, act, props, framework: () => (usesXaml() ? framework() : null) };
 })

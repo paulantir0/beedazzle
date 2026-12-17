@@ -356,3 +356,43 @@ for (const [kind, title, framework] of [['winforms', 'BeeDazzle Fixture WinForms
     }
   });
 }
+
+// Windows' own XAML apps, on runners that have them (windows-latest is Windows Server, which may
+// not: then these skip and say so). Calculator is UWP in an AppContainer with WinUI 2 on system
+// XAML; Paint is a packaged desktop app with XAML Islands; Settings is system XAML too.
+const inboxApps = [
+  { name: 'Calculator', vars: { APP_PACKAGE: 'Microsoft.WindowsCalculator', APP_EXE: 'CalculatorApp' }, framework: 'system' },
+  { name: 'Paint', vars: { APP_PACKAGE: 'Microsoft.Paint', APP_EXE: 'mspaint' } },
+  { name: 'Settings', vars: { APP_URI: 'ms-settings:', APP_EXE: 'SystemSettings' }, framework: 'system' },
+];
+let helperAccess = null;
+for (const app of inboxApps) {
+  test(`xaml kit on Windows' ${app.name}`, { skip: !on, timeout: 240000 }, async (t) => {
+    // AppContainer apps read the helper only with ALL APPLICATION PACKAGES access (the engine's prepareHelpers()).
+    helperAccess ||= helperDir ? new Promise(resolve => execFile(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'icacls.exe'), [helperDir, '/grant', '*S-1-15-2-1:(OI)(CI)(RX)', '/T', '/Q'], { windowsHide: true }, () => resolve())) : Promise.resolve();
+    await helperAccess;
+    const started = JSON.parse(await ps(await fsp.readFile(path.join(here, 'windows-kits', 'inbox-app.ps1'), 'utf8'), app.vars, 60000));
+    if (!started) { console.log(`  ${app.name} is not installed on this runner`); t.skip(`${app.name} is not installed on this runner`); return; }
+    console.log(`  ${app.name} ${started.version}: pid ${started.pid}`);
+    const host = await Host.start();
+    try {
+      await host.send({ op: 'attach', pid: started.pid });
+      await until(`${app.name} to load XAML`, async () => (await host.run('probe', 'return ctx.kit.available();')).includes('xaml'), 30000);
+      // The tree arrives once the window shows; wait for named elements.
+      const tree = await until(`${app.name}'s XAML tree`, async () => {
+        const nodes = flatten(await host.run('probe', 'return ctx.kit.xaml.tree({ depth: 64, limit: 3000, text: false });'));
+        return nodes.filter(n => n.name).length >= 3 ? nodes : false;
+      }, 45000);
+      const framework = await host.run('probe', 'return ctx.kit.xaml.framework();');
+      console.log(`  ${app.name}: ${framework} XAML, ${tree.length} elements, e.g. ${tree.filter(n => n.name).slice(0, 6).map(n => n.type + '#' + n.name).join(', ')}`);
+      if (app.framework) assert.equal(framework, app.framework);
+      const styled = await host.run('style', `return ctx.kit.xaml.style({ background: '#1E3A5F' });`);
+      console.log(`  ${app.name}: coloured ${JSON.stringify(styled.coloured)}`);
+      assert.ok(styled.changes >= 1, JSON.stringify(styled));
+      await host.send({ op: 'remove', id: 'style' });
+    } finally {
+      await host.close().catch(() => {});
+      await closeFixture(started);
+    }
+  });
+}
