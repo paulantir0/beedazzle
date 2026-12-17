@@ -122,6 +122,16 @@ the screenshots as the `mac-window-shots` artifact.
 5. The page's Mac pieces, `desktop/host/ui/mac.js` and `mac.css`, and the marked `[mac]` lines in `app.js`,
    `index.html` and `ui-server.mjs`.
 
+6. One fix in the shared server for every WebKit: WebKit can keep the end of what a stream last received from the
+   page until more data arrives, and the window's state lines are often tens of KB, so the window sat on
+   "Connecting…" (reproduced with WebKitGTK 2.52). `ui-server.mjs` now sends an empty line 30 ms after each burst of
+   lines, as its 15-second heartbeat already did; the page skips empty lines.
+
+Outside the Mac files, these changed (all small and marked `[mac]` where they are code): `desktop/host/ui/app.js`
+(the `frame=mac` value, a `beedazzle:render` event, `window.beeDazzleWindow.open`), `index.html` (mac.css and
+mac.js), `ui-server.mjs` (serving them, and the empty line above), `test/linux-host.test.mjs` (one assertion allows
+that empty line), `package.json` (`test/mac-host.test.mjs` in `test:quickstart`), and the docs.
+
 Still to check on a real Mac (CI has no person, microphone or Accessibility grant): dragging and double-clicking the
 title bar, the microphone prompt and a dictation, Accessibility from the new section, the side bee with Discord and a
 Mac app, Quit from the window and from the menu bar, and Open at login.

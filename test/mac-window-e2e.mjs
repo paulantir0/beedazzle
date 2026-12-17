@@ -29,7 +29,12 @@ const bin = path.join(dir, 'bin'), data = path.join(dir, 'data'), hold = path.jo
 await fs.mkdir(bin); await fs.mkdir(data); await fs.mkdir(out, { recursive: true });
 await fs.writeFile(path.join(bin, 'claude'), `#!/bin/sh\nexec '${process.execPath}' '${path.join(root, 'test/mac-window-agent.mjs')}' "$@"\n`, { mode: 0o755 });
 // Discord turned on earlier but not installed here: the agent's tools answer for it without the app.
-await fs.writeFile(path.join(data, 'state.json'), JSON.stringify({ installed: { discord: { enabled: true } } }));
+// Two changes saved earlier, one off, for the home page and its switches.
+const hour = 3600e3;
+await fs.writeFile(path.join(data, 'state.json'), JSON.stringify({ installed: { discord: { enabled: true } }, mods: { 'discord:installed': [
+  { id: 'quiet-members', name: 'Hide the member list', description: 'More room for messages', css: '[class*="membersWrap"] { display: none !important; }', js: '', enabled: true, updatedAt: Date.now() - 2 * hour },
+  { id: 'big-text', name: 'Bigger message text', description: 'Messages at 16 px with more line spacing', css: '[class*="messageContent"] { font-size: 16px !important; }', js: '', enabled: false, updatedAt: Date.now() - 30 * hour },
+] } }));
 const children = [];
 const freePort = () => new Promise((resolve, reject) => { const probe = net.createServer().once('error', reject).listen(0, '127.0.0.1', () => { const { port } = probe.address(); probe.close(() => resolve(port)); }); });
 
@@ -95,7 +100,11 @@ try {
   await fs.writeFile(path.join(out, 'webkit.json'), JSON.stringify(probe, null, 2));
   log(`WebKit: ${JSON.stringify(probe)}`);
   assert.ok(probe.secure && probe.uuid, 'the page is a secure context with crypto.randomUUID');
+  await light.view(v => (v.mods.discord || []).length === 2, 'the saved changes on the home page');
   await light.shot('home-light');
+  // A switch on the home page: the change is kept for when Discord opens.
+  await light.command({ type: 'toggle-mod', app: 'discord', id: 'big-text', on: true });
+  await light.view(v => v.mods.discord.every(m => m.enabled), 'the change switched on');
   await fs.writeFile(hold, '');
   const asked = await light.command({ type: 'ask', app: 'discord', text: 'A calmer sidebar', page: light.page });
   light.tell('show discord');
@@ -117,7 +126,7 @@ try {
   const dark = await launch('dark');
   current = dark;
   await dark.shown();
-  await dark.view(v => (v.chats.discord || []).length === 1, 'the Discord chat kept from the last run');
+  await dark.view(v => (v.chats.discord || []).length === 1 && (v.mods.discord || []).every(m => m.enabled), 'the Discord chat and the switched change kept from the last run');
   await dark.shot('home-dark');
   dark.tell('show discord');
   await dark.shot('chat-dark');

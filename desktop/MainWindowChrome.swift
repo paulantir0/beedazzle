@@ -2,7 +2,7 @@ import AppKit
 
 // How BeeDazzle's main window looks around its page (MainWindow.swift): no title bar of its own, the page
 // drawn under where it would be, and the traffic lights over the page's sidebar, centred on its brand row
-// (desktop/host/ui/mac.css leaves the row's first 64 points to them). Kept apart so
+// (desktop/host/ui/mac.css leaves the row's first 72 points to them). Kept apart so
 // scripts/test-mac-window.sh can check it without the rest of the app.
 enum MainWindowChrome {
     static let size = NSSize(width: 1120, height: 760)
