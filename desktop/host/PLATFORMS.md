@@ -395,8 +395,8 @@ To update, the host:
 5. starts the installer on its own with `--archive`, `--manifest` and `--destination` (the folder that
    holds this copy). On Linux that is `bash`, detached (its own session, `setsid`), its output in
    `update.log`. On Windows it is `powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass
-   -WindowStyle Hidden -File`, detached (so outside the job Node keeps its children in), with
-   `-LogFile update.log`.
+   -File`, detached (so outside the job Node keeps its children in, and with no console, so no
+   window), with `-LogFile update.log`; what PowerShell itself prints goes to `update.out`.
 
 The installer then does the rest, as it does for a person:
 - it asks this copy to quit (`--quit`, never forced);

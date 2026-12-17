@@ -71,6 +71,7 @@ test('Windows: “Update to …” installs the next version in place, and the o
     for (let i = 0; i < 60 && (await ours().catch(() => [])).length; i++) await sleep(500);
     server?.close();
     await log('update.log', await fs.readFile(path.join(data, 'update.log'), 'utf8').catch(() => '(no update.log)'));
+    await log('update.out', await fs.readFile(path.join(data, 'update.out'), 'utf8').catch(() => '(no update.out)'));
     await fs.rm(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 }).catch(() => {});
     await fs.rm(work, { recursive: true, force: true }).catch(() => {});
   });
@@ -147,7 +148,7 @@ test('Windows: “Update to …” installs the next version in place, and the o
   const spot = await page.evaluate(`(() => { const r = document.getElementById('update-pill').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
   for (const type of ['mousePressed', 'mouseReleased']) await page.call('Input.dispatchMouseEvent', { type, x: spot.x, y: spot.y, button: 'left', clickCount: 1 });
   // What the window says while it updates (kept for the artifacts).
-  for (let i = 0; i < 20; i++) { const p = await pill().catch(() => null); await log('after-click.log', `${new Date().toISOString()} ${JSON.stringify(p)}`); if (!p || /Restarting/.test(p.text)) break; await sleep(1000); }
+  for (let i = 0, last = ''; i < 60; i++) { const p = JSON.stringify(await pill().catch(e => ({ gone: e.message }))); if (p !== last) await log('after-click.log', `${new Date().toISOString()} ${p}`); last = p; if (/gone/.test(p)) break; await sleep(1000); }
   page.socket.close();
 
   const exit = await Promise.race([firstExit, sleep(180000).then(() => null)]);

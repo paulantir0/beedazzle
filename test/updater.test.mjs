@@ -183,9 +183,9 @@ test('a download whose SHA-256 doesn’t match is refused and nothing starts; Wi
     await w.updater.install({ background: false });
     const { file, args, opts } = w.spawned[0];
     assert.equal(file, path.join('C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'));
-    assert.deepEqual(args.slice(0, 7), ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File']);
-    assert.equal(path.basename(args[7]), 'install-windows.ps1');
-    assert.deepEqual(args.slice(8, 14).filter((_, i) => i % 2 === 0), ['-Archive', '-Manifest', '-Destination']);
+    assert.deepEqual(args.slice(0, 5), ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File']);
+    assert.equal(path.basename(args[5]), 'install-windows.ps1');
+    assert.deepEqual(args.slice(6, 12).filter((_, i) => i % 2 === 0), ['-Archive', '-Manifest', '-Destination']);
     assert.ok(args.includes('-LogFile'));
     assert.ok(!args.includes('-Background'), 'the window was open: the new copy opens it again');
     assert.equal(opts.detached, true); assert.equal(opts.windowsHide, true);

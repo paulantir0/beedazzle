@@ -8,7 +8,7 @@
 // With "Update BeeDazzle by itself" on, a waiting update installs once BeeDazzle is idle. The new copy
 // says "Updated to …" once and keeps only the newest backup. See PLATFORMS.md, "Updates".
 import fsp from 'node:fs/promises';
-import { existsSync, openSync, closeSync } from 'node:fs';
+import { existsSync, openSync, closeSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
@@ -103,6 +103,8 @@ export class Updater {
     this.copy = installedCopy(bundleDir, { system, packaged, exists });
     this.marker = path.join(dataDir, 'update.json');
     this.logFile = path.join(dataDir, 'update.log');
+    // What the installer process itself printed (Windows: PowerShell's own errors, before its log starts).
+    this.outFile = path.join(dataDir, 'update.out');
     this.every = ms(env.BEEDAZZLE_UPDATE_EVERY_MS, 6 * HOUR);
     this.first = ms(env.BEEDAZZLE_UPDATE_FIRST_MS, 15000, 0);
     this.idleMs = ms(env.BEEDAZZLE_UPDATE_IDLE_MS, 10 * MINUTE, 0);
@@ -145,7 +147,8 @@ export class Updater {
   }
   async logTail() {
     try {
-      const lines = (await this.fs.readFile(this.logFile, 'utf8')).split(/\r?\n/).map(l => l.replace(/^\*+.*$/, '').trim()).filter(Boolean);
+      const text = [await this.fs.readFile(this.logFile, 'utf8').catch(() => ''), await this.fs.readFile(this.outFile, 'utf8').catch(() => '')].join('\n');
+      const lines = text.split(/\r?\n/).map(l => l.replace(/^\*+.*$/, '').trim()).filter(Boolean);
       const said = lines.reverse().find(l => /not installed|wrong|refused|still running|Unexpected|does not|Close it|did not finish|^[A-Z][^:]*:/.test(l)) || lines[0] || '';
       return said.replace(/^BeeDazzle was not installed:\s*/, '').slice(0, 300);
     } catch { return ''; }
@@ -253,17 +256,20 @@ export class Updater {
     if (hash.digest('hex') !== sha256) throw fail('the download’s checksum is wrong. Nothing was changed.');
   }
   // The installer, on its own: it outlives this copy, which it asks to quit. Linux: its own session
-  // (setsid). Windows: a hidden powershell -File, detached, so outside the job Node keeps its children in.
+  // (setsid). Windows: powershell -File, detached (outside the job Node keeps its children in, and with
+  // no console, so nothing shows; -WindowStyle would need one).
   launch({ installer, archive, manifestFile, background, tmp }) {
     const env = { ...this.env };
     delete env.ELECTRON_RUN_AS_NODE;
     let child;
     if (this.system === 'windows') {
       const ps = path.join(env.SystemRoot || env.windir || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-      const args = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', installer,
+      const args = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', installer,
         '-Archive', archive, '-Manifest', manifestFile, '-Destination', this.copy.parent, '-LogFile', this.logFile, ...(background ? ['-Background'] : [])];
-      this.fs.rm(this.logFile, { force: true }).catch(() => {});
-      child = this.spawn(ps, args, { detached: true, windowsHide: true, stdio: 'ignore', env, cwd: tmp });
+      for (const f of [this.logFile, this.outFile]) try { rmSync(f, { force: true }); } catch {}
+      const fd = openSync(this.outFile, 'w', 0o600);
+      try { child = this.spawn(ps, args, { detached: true, windowsHide: true, stdio: ['ignore', fd, fd], env, cwd: tmp }); }
+      finally { closeSync(fd); }
     } else {
       const fd = openSync(this.logFile, 'w', 0o600);
       try {
@@ -271,10 +277,12 @@ export class Updater {
           { detached: true, stdio: ['ignore', fd, fd], env, cwd: tmp });
       } finally { closeSync(fd); }
     }
-    child.on?.('error', e => this.set({ status: 'failed', error: `Couldn’t start the installer: ${e.message}` }));
+    this.log(`update: the installer started (pid ${child.pid})`);
+    child.on?.('error', e => { this.log(`update: the installer didn’t start: ${e.message}`); this.set({ status: 'failed', error: `Couldn’t start the installer: ${e.message}` }); });
     // Still running when it ends: it refused (a download it didn't like, an agent app holding BeeDazzle
     // open) before asking this copy to quit, and says why in its log.
     child.on?.('exit', async code => {
+      this.log(`update: the installer ended (${code})`);
       if (code === 0) return;
       const said = await this.logTail();
       await this.fs.rm(this.marker, { force: true }).catch(() => {});
