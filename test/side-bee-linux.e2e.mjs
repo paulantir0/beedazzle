@@ -87,7 +87,10 @@ test('the side bee follows a real X window, opens its box on a click and shows a
   const children = [];
   t.after(async () => {
     for (const c of children.reverse()) if (c.exitCode === null && c.signalCode === null) { c.kill('SIGTERM'); await Promise.race([new Promise(r => c.once('exit', r)), sleep(5000)]); }
-    // Chromium's helpers may still be writing their cache for a moment after BeeDazzle exits.
+    // Chromium's helpers outlive BeeDazzle's main process for a moment and still write its cache: the
+    // folder goes once no process names it any more.
+    const using = async () => { for (const p of await fs.readdir('/proc').catch(() => [])) if (/^\d+$/.test(p) && (await fs.readFile(`/proc/${p}/cmdline`, 'utf8').catch(() => '')).includes(tmp)) return true; return false; };
+    for (let i = 0; i < 50 && await using(); i++) await sleep(100);
     await fs.rm(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
   });
 
