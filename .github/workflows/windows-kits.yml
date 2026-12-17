@@ -115,12 +115,17 @@ jobs:
             $hits = cmd /c "call `"$vcvars`" x64 >nul && dumpbin /nologo /exports `"$dll`"" | Select-String -Pattern 'Diagnostic|InitializeXaml'
             if ($hits) { "== $dll"; $hits | ForEach-Object { '   ' + $_.Line.Trim() } }
           }
-      - name: Windows' own XAML apps on this runner (Paint, Calculator, Settings)
+      - name: Windows' own XAML apps on this runner (Store Calculator and Notepad installed; Paint, Settings)
         continue-on-error: true
         shell: pwsh
         run: |
+          # As win-engine's workflow does: Windows Server has neither, the Store gives them here.
+          foreach ($id in @('9WZDNCRFHVN5', '9MSMLRH6LZF3')) {
+            if (Get-Command winget -ErrorAction SilentlyContinue) { winget install --id $id --source msstore --accept-source-agreements --accept-package-agreements --silent --disable-interactivity 2>&1 | Select-Object -Last 3 }
+            else { 'winget is not on this runner' }
+          }
           "Windows $([Environment]::OSVersion.Version) $((Get-CimInstance Win32_OperatingSystem).Caption)"
-          foreach ($name in 'Microsoft.WindowsCalculator', 'Microsoft.Paint', 'Microsoft.UI.Xaml.2*', 'Microsoft.WindowsAppRuntime*') {
+          foreach ($name in 'Microsoft.WindowsCalculator', 'Microsoft.WindowsNotepad', 'Microsoft.Paint', 'Microsoft.UI.Xaml.2*', 'Microsoft.WindowsAppRuntime*') {
             $found = @(powershell -NoProfile -Command "Get-AppxPackage -Name '$name' | ForEach-Object { `$_.Name + ' ' + `$_.Version }")
             if ($found) { $found | ForEach-Object { "package: $_" } } else { "package: $name not installed" }
           }

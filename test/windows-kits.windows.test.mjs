@@ -40,14 +40,14 @@ async function until(what, check, ms = 10000) {
 }
 
 class Host {
-  static async start() {
+  static async start({ shipped = false } = {}) {
     const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'bd-kits-'));
     const files = {};
     for (const arch of ['x64', 'ia32']) {
       // The helpers the workflow just built from source (its helpers job says whether they are
       // byte for byte the committed, pinned ones); without that folder, the committed ones.
       const bin = arch === 'ia32' ? 'x86' : arch;
-      const helpers = helperDir ? { xaml: path.join(helperDir, 'xaml', 'bin', bin, 'beedazzle-xaml.dll'), dotnet: path.join(helperDir, 'dotnet', 'bin', 'BeeDazzle.DotnetKit.dll') } : {};
+      const helpers = helperDir && !shipped ? { xaml: path.join(helperDir, 'xaml', 'bin', bin, 'beedazzle-xaml.dll'), dotnet: path.join(helperDir, 'dotnet', 'bin', 'BeeDazzle.DotnetKit.dll') } : {};
       files[arch] = path.join(dir, `prelude-${arch}.js`);
       await fsp.writeFile(files[arch], await kitPrelude({ arch, helpers }));
     }
@@ -357,20 +357,49 @@ for (const [kind, title, framework] of [['winforms', 'BeeDazzle Fixture WinForms
   });
 }
 
-// Windows' own XAML apps, on runners that have them (windows-latest is Windows Server, which may
-// not: then these skip and say so). Calculator is UWP in an AppContainer with WinUI 2 on system
-// XAML; Paint is a packaged desktop app with XAML Islands; Settings is system XAML too.
+// Windows' own XAML apps, on runners that have them (windows-latest is Windows Server: the workflow
+// installs Store Calculator and Notepad with winget; Paint stays absent, so it skips and says so).
+// Calculator is UWP in an AppContainer with WinUI 2 on system XAML; Notepad and Paint are packaged
+// desktop apps with XAML Islands (system XAML + WinUI 2); Settings is system XAML too. The helper
+// folders are opened to AppContainers exactly the way the engine's prepareHelpers() does it.
 const inboxApps = [
   { name: 'Calculator', vars: { APP_PACKAGE: 'Microsoft.WindowsCalculator', APP_EXE: 'CalculatorApp' }, framework: 'system' },
-  { name: 'Paint', vars: { APP_PACKAGE: 'Microsoft.Paint', APP_EXE: 'mspaint' } },
+  { name: 'Notepad', vars: { APP_PACKAGE: 'Microsoft.WindowsNotepad', APP_EXE: 'Notepad' }, framework: 'system', pixels: true },
+  { name: 'Paint', vars: { APP_PACKAGE: 'Microsoft.Paint', APP_EXE: 'mspaint' }, framework: 'system', pixels: true },
   { name: 'Settings', vars: { APP_URI: 'ms-settings:', APP_EXE: 'SystemSettings' }, framework: 'system' },
 ];
-let helperAccess = null;
+// What paints the window: the largest elements with a Background, biggest first.
+const SURFACES = `const out = [];
+  for (const n of ctx.kit.xaml.find(() => true)) {
+    let p; try { p = ctx.kit.xaml.props(n.id, ['ActualWidth', 'ActualHeight', 'Background'], true); } catch (e) { continue; }
+    if (p.Background === undefined) continue;
+    const w = Math.round(Number(p.ActualWidth) || 0), h = Math.round(Number(p.ActualHeight) || 0);
+    if (w * h > 0) out.push({ id: n.id, what: n.type + (n.name ? '#' + n.name : ''), w, h, background: p.Background, type: p['Background@type'], source: p['Background@source'] });
+  }
+  return out.sort((a, b) => b.w * b.h - a.w * a.h).slice(0, 30);`;
+async function count(pid, shot, compare) {
+  const script = await fsp.readFile(path.join(here, 'windows-kits', 'probe.ps1'), 'utf8');
+  const file = shots ? path.join(shots, shot + '.png') : path.join(os.tmpdir(), shot + '.png');
+  const out = JSON.parse(await ps(script, { PROBE_PID: String(pid), PROBE_X: '-1', PROBE_Y: '-1', PROBE_SHOT: file, PROBE_COUNT: '#1E3A5F', PROBE_COMPARE: compare || '' }, 60000));
+  return { ...out, file };
+}
+let opened = null;
+// prepareHelpers()'s icacls, on the folders the helpers are loaded from in this test.
+async function openHelpers() {
+  const { prepareHelpers } = await import('../desktop/windows-native/kits/index.mjs');
+  const dirs = await prepareHelpers();
+  const icacls = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'icacls.exe');
+  for (const sub of helperDir ? ['xaml\\bin\\x64', 'xaml\\bin\\x86', 'xaml\\bin\\arm64', 'dotnet\\bin'] : []) {
+    const dir = path.join(helperDir, sub);
+    await new Promise(resolve => execFile(icacls, [dir, '/grant', '*S-1-15-2-1:(OI)(CI)(RX)', '/Q'], { windowsHide: true }, () => resolve()));
+    dirs.push(dir);
+  }
+  return dirs;
+}
 for (const app of inboxApps) {
-  test(`xaml kit on Windows' ${app.name}`, { skip: !on, timeout: 240000 }, async (t) => {
-    // AppContainer apps read the helper only with ALL APPLICATION PACKAGES access (the engine's prepareHelpers()).
-    helperAccess ||= helperDir ? new Promise(resolve => execFile(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'icacls.exe'), [helperDir, '/grant', '*S-1-15-2-1:(OI)(CI)(RX)', '/T', '/Q'], { windowsHide: true }, () => resolve())) : Promise.resolve();
-    await helperAccess;
+  test(`xaml kit on Windows' ${app.name}`, { skip: !on, timeout: 300000 }, async (t) => {
+    opened ||= openHelpers();
+    console.log(`  helper folders opened to AppContainers: ${(await opened).length}`);
     const started = JSON.parse(await ps(await fsp.readFile(path.join(here, 'windows-kits', 'inbox-app.ps1'), 'utf8'), app.vars, 60000));
     if (!started) { console.log(`  ${app.name} is not installed on this runner`); t.skip(`${app.name} is not installed on this runner`); return; }
     console.log(`  ${app.name} ${started.version}: pid ${started.pid}`);
@@ -384,12 +413,23 @@ for (const app of inboxApps) {
         return nodes.filter(n => n.name).length >= 3 ? nodes : false;
       }, 45000);
       const framework = await host.run('probe', 'return ctx.kit.xaml.framework();');
-      console.log(`  ${app.name}: ${framework} XAML, ${tree.length} elements, e.g. ${tree.filter(n => n.name).slice(0, 6).map(n => n.type + '#' + n.name).join(', ')}`);
+      console.log(`  ${app.name}: ${framework} XAML, ${tree.length} elements, e.g. ${tree.filter(n => n.name).slice(0, 8).map(n => n.type + '#' + n.name).join(', ')}`);
       if (app.framework) assert.equal(framework, app.framework);
+      for (const s of await host.run('probe', SURFACES)) console.log(`    ${s.what} ${s.w}x${s.h} Background=${s.background} (${s.type}, ${s.source})`);
+      const before = app.pixels ? await count(started.pid, `${app.name.toLowerCase()}-before`) : null;
+      if (before) console.log(`  ${app.name} before: ${before.near} of ${before.pixels} px are #1E3A5F`);
       const styled = await host.run('style', `return ctx.kit.xaml.style({ background: '#1E3A5F' });`);
       console.log(`  ${app.name}: coloured ${JSON.stringify(styled.coloured)}`);
       assert.ok(styled.changes >= 1, JSON.stringify(styled));
+      if (before) {
+        const after = await until(`${app.name} to show #1E3A5F`, async () => { const c = await count(started.pid, `${app.name.toLowerCase()}-styled`); return c.near > 2000 ? c : (console.log(`    ${c.near} px #1E3A5F`), false); }, 20000);
+        console.log(`  ${app.name} styled: ${after.near} px #1E3A5F (${(100 * after.near / after.pixels).toFixed(1)} %)`);
+      }
       await host.send({ op: 'remove', id: 'style' });
+      if (before) {
+        const back = await until(`${app.name} to look as before`, async () => { const c = await count(started.pid, `${app.name.toLowerCase()}-undone`, before.file); return c.differ <= c.pixels * 0.001 ? c : false; }, 20000);
+        console.log(`  ${app.name} undone: ${back.differ} px differ from before`);
+      }
     } finally {
       await host.close().catch(() => {});
       await closeFixture(started);

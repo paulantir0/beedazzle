@@ -256,9 +256,10 @@
   }
 
   // Effective values of some properties of one element, as strings: props(id, ['FontSize', 'Background']).
-  function props(id, names) {
+  // With details, also '<name>@type' (the value's type) and '<name>@source' ('local' or 'other').
+  function props(id, names, details) {
     const all = getProps(nodeOf(id), [].concat(names));
-    return Object.fromEntries(Object.entries(all).filter(([k]) => !k.includes('@')));
+    return details ? all : Object.fromEntries(Object.entries(all).filter(([k]) => !k.includes('@')));
   }
 
   return { name: 'xaml', detect, tree, find, style, act, props, framework: () => (usesXaml() ? framework() : null) };
