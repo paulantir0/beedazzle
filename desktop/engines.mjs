@@ -5,10 +5,11 @@ import { requireBrowserExtension } from './browser.mjs';
 import { isMacApp, MAC_TOOLS } from './mac-apps.mjs';
 import { AppMappings, MAPPING_TOOLS, resolveAccessibility } from './mappings.mjs';
 import { isGenericApp, isGenericAppId, GENERIC_ON_MAC } from './generic-apps.mjs';
+import { UIA_TOOLS, uiaTool } from './windows-native/engine/uia.mjs';
 
 export class SharedEngines {
-  constructor({ state, persist, host, installed, mods, macApps, injection, platform = process.platform }) {
-    Object.assign(this, { state, persist, host, installed, mods, macApps, injection, platform });
+  constructor({ state, persist, host, installed, mods, macApps, injection, platform = process.platform, uia = uiaTool, uiaTools = UIA_TOOLS }) {
+    Object.assign(this, { state, persist, host, installed, mods, macApps, injection, platform, uia, uiaTools });
     this.mappings = new AppMappings({ state, persist, assertApp: app => this.assert(app), discover: app => this.discover(app), probe: (...args) => this.probe(...args), execute: (...args) => this.execute(...args) });
   }
   assert(app) {
@@ -26,7 +27,8 @@ export class SharedEngines {
     if (isMacApp(app) && metadata.bundleID !== app.slice(4)) throw new Error('The discovered bundle does not match the selected app.');
     if (isGenericApp(app, this.platform)) {
       if (metadata.bundleID !== app) throw new Error('The discovered app does not match the selected app.');
-      if (!['electron', 'cef'].includes(metadata.runtime)) throw new Error('This app does not expose a supported Electron or CEF frontend.');
+      // No web frontend: the Windows adapter's native discovery (framework, kits) or nothing.
+      if (!['electron', 'cef'].includes(metadata.runtime) && !(metadata.runtime === 'native' && typeof metadata.framework === 'string')) throw new Error('This app does not expose a supported Electron or CEF frontend.');
     }
     const renderer = this.installed.info[app], scope = this.state.installed?.[app]?.binding?.scope || null;
     const fingerprint = createHash('sha256').update(JSON.stringify([metadata.bundleID, metadata.version, metadata.build, metadata.path, metadata.runtime, scope])).digest('hex');
@@ -41,6 +43,7 @@ export class SharedEngines {
   }
   async dom(app, name, args) {
     this.assert(app);
+    if (this.state.installed?.[app]?.native) throw new Error('This app has no web frontend: BeeDazzle changes it inside its process. Use discover_app, attach_runtime, run_native_code and save_runtime_mod.');
     if (!this.state.installed?.[app]?.enabled) throw new Error('Enable & reopen this app’s shared frontend engine from the side toggle, to change its original interface.');
     const target = app + ':installed';
     if (name === 'list_mods') return { content: JSON.stringify(this.mods.list(target)) };
@@ -54,6 +57,8 @@ export class SharedEngines {
     const { app, ...args } = input; this.assert(app);
     if (INJECTION_TOOLS.some(t => t.name === name)) { if (!this.injection) throw new Error('Runtime injection is unavailable.'); return this.injection.invoke(name, input); }
     if (name === 'discover_app') return { content: JSON.stringify(await this.discover(app)) };
+    if (this.uiaTools.some(t => t.name === name)) return this.automation(app, name, args);
+    if (['screenshot_app', 'list_windows'].includes(name) && isGenericApp(app, this.platform) && this.state.installed?.[app]?.native) return this.windows(app, name, args);
     if (MAPPING_TOOLS.some(t => t.name === name)) return this.mappings.invoke(name, input);
     if (name === 'save_surface') {
       const metadata = await this.discover(app);
@@ -78,6 +83,29 @@ export class SharedEngines {
       await this.host('focus-installed', { app, port: this.installed?.keptPort?.(app) || 0 }); return { content: 'Focused ' + app };
     }
     return this.dom(app, name, args);
+  }
+  // UI Automation (the uia kit) on a Windows app the native engine knows: the process is the one the
+  // adapter identified (or the engine verified from inside), and refused apps stay refused.
+  async automation(app, name, args) {
+    if (!this.uia || !isGenericApp(app, this.platform) || !this.state.installed?.[app]?.native) throw new Error('UI Automation tools are for Windows apps without a web frontend.');
+    const meta = await this.host('engine-discover', { app });
+    const refusal = meta.native?.refusal;
+    if (refusal && refusal.code !== 'architecture') throw new Error(refusal.message);
+    if (!Number.isInteger(meta.pid) || meta.pid <= 0) throw new Error(`Open ${meta.name || 'the app'} first.`);
+    return this.uia(name, args, { pid: meta.pid });
+  }
+  // A Windows app without a web frontend: its own windows, captured from outside (PrintWindow).
+  async windows(app, name, args) {
+    const meta = await this.host('engine-discover', { app });
+    const refusal = meta.native?.refusal;
+    if (refusal && refusal.code !== 'architecture') throw new Error(refusal.message);
+    if (!Number.isInteger(meta.pid) || meta.pid <= 0) throw new Error(`Open ${meta.name || 'the app'} first.`);
+    const found = await this.host('native-capture', { app, pid: meta.pid, list: name === 'list_windows', ...(typeof args.window_id === 'string' && args.window_id ? { window: args.window_id } : {}) });
+    const windows = (found.windows || []).map(w => ({ window_id: w.id, title: w.title, bounds: { x: w.x, y: w.y, width: w.width, height: w.height }, ...(w.owned ? { dialog: true } : {}), ...(w.minimized ? { minimized: true } : {}) }));
+    if (name === 'list_windows') return { content: JSON.stringify(windows) };
+    if (typeof found.image !== 'string' || !found.image) throw new Error('The screenshot came back empty.');
+    return { content: [{ type: 'image', mimeType: 'image/png', data: found.image },
+      { type: 'text', text: JSON.stringify({ window_id: found.id, title: found.title, width: found.width, height: found.height, windows: windows.length }) }] };
   }
   async probe(app, binding, cache = new Map()) {
     this.assert(app);

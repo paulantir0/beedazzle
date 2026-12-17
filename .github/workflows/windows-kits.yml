@@ -1,0 +1,168 @@
+# The native Windows kits (desktop/windows-native/kits/): their Node side and the prelude inside
+# Frida on Linux, then every kit on real Windows apps on windows-latest. Builds the fixtures (and,
+# once they exist, the kits' helper binaries) from source. Runs on pushes to the kits branch and by hand.
+name: Windows kits
+on:
+  push:
+    branches: [windows-native-kits]
+    paths:
+      - desktop/windows-native/kits/**
+      - test/windows-kits*
+      - test/windows-kits/**
+      - .github/workflows/windows-kits.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: windows-kits-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  FRIDA_VERSION: 17.32.1
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: python -m pip install frida==${{ env.FRIDA_VERSION }}
+      - run: node --test test/windows-kits.test.mjs
+        env: { BEEDAZZLE_FRIDA_PYTHON: python }
+
+  # The helper binaries the kits load into apps, from the sources beside them: deterministic
+  # (/Brepro) builds, static C runtime, x64, x86 and arm64. Their SHA-256 values are compared with
+  # the copies committed under desktop/windows-native/kits/*/bin (KIT_HELPERS in index.mjs).
+  helpers:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the XAML helper
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvarsall.bat'
+          $src = (Resolve-Path desktop\windows-native\kits\xaml\src).Path
+          foreach ($arch in 'x64', 'x86', 'arm64') {
+            $tool = @{ x64 = 'x64'; x86 = 'x64_x86'; arm64 = 'x64_arm64' }[$arch]
+            $out = New-Item -ItemType Directory -Force "out\xaml\bin\$arch"; $obj = New-Item -ItemType Directory -Force "obj\xaml\$arch"
+            cmd /c "call `"$vcvars`" $tool >nul && cl /nologo /LD /EHsc /O2 /MT /std:c++17 /W3 /DUNICODE /D_UNICODE /Brepro `"$src\beedazzle-xaml.cpp`" /Fo`"$obj\\`" /Fe`"$out\beedazzle-xaml.dll`" /link /DEF:`"$src\beedazzle-xaml.def`" /Brepro /NOLOGO"
+            if ($LASTEXITCODE -ne 0) { throw "The XAML helper did not build for $arch." }
+            Get-ChildItem $out -Exclude *.dll | Remove-Item
+          }
+          Get-ChildItem out -Recurse -File | ForEach-Object { '{0}  {1}' -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.FullName.Substring((Resolve-Path out).Path.Length + 1) } | Tee-Object out\SHA256SUMS.txt
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 8.0.x }
+      - name: Build the .NET helper
+        shell: pwsh
+        run: |
+          dotnet build desktop\windows-native\kits\dotnet\src\BeeDazzle.DotnetKit.csproj -c Release -o out\dotnet\bin --nologo
+          if ($LASTEXITCODE -ne 0) { throw 'The .NET helper did not build.' }
+          Copy-Item desktop\windows-native\kits\dotnet\src\BeeDazzle.DotnetKit.runtimeconfig.json out\dotnet\bin\
+          Get-ChildItem out\dotnet\bin -Exclude BeeDazzle.DotnetKit.dll, BeeDazzle.DotnetKit.runtimeconfig.json | Remove-Item
+          Get-ChildItem out -Recurse -File -Exclude SHA256SUMS.txt | ForEach-Object { '{0}  {1}' -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.FullName.Substring((Resolve-Path out).Path.Length + 1).Replace('\', '/') } | Set-Content out\SHA256SUMS.txt
+          Get-Content out\SHA256SUMS.txt
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - name: Compare with the pinned helpers (KIT_HELPERS)
+        shell: pwsh
+        run: |
+          node -e "import('./desktop/windows-native/kits/index.mjs').then(({ KIT_HELPERS }) => { const fs = require('fs'); const built = Object.fromEntries(fs.readFileSync('out/SHA256SUMS.txt', 'utf8').trim().split(/\r?\n/).map(l => l.trim().split(/\s+/).reverse())); for (const h of KIT_HELPERS) console.log((built[h.file] === h.sha256 ? 'same     ' : 'DIFFERENT') + '  ' + h.file); })"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-kit-helpers
+          path: out
+
+  windows:
+    needs: helpers
+    runs-on: windows-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-kit-helpers
+          path: ${{ runner.temp }}\kit-helpers
+      # win-testrig's WinForms, WPF and WinUI 3 fixtures, built from its branch.
+      - uses: actions/checkout@v4
+        with:
+          ref: windows-native-testrig
+          path: testrig
+          sparse-checkout: |
+            test/windows-native-e2e/targets
+            test/windows-native-e2e/probe.cs
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 8.0.x }
+      - uses: actions/cache@v4
+        with:
+          path: ~\.nuget\packages
+          key: nuget-${{ hashFiles('testrig/test/windows-native-e2e/targets/**/*.csproj') }}
+      - name: Build the .NET and WinUI fixtures
+        shell: pwsh
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File testrig\test\windows-native-e2e\targets\build.ps1 -Out "$env:RUNNER_TEMP\testrig-fixtures" -Only winforms,wpf,winui
+      - name: Where XAML diagnostics start (exports of the WinUI 3 fixture's DLLs and of system XAML)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvarsall.bat'
+          $dlls = @(Get-ChildItem "$env:RUNNER_TEMP\testrig-fixtures\winui" -Filter *.dll | ForEach-Object FullName) + "$env:SystemRoot\System32\Windows.UI.Xaml.dll"
+          foreach ($dll in $dlls) {
+            $hits = cmd /c "call `"$vcvars`" x64 >nul && dumpbin /nologo /exports `"$dll`"" | Select-String -Pattern 'Diagnostic|InitializeXaml'
+            if ($hits) { "== $dll"; $hits | ForEach-Object { '   ' + $_.Line.Trim() } }
+          }
+      - name: Windows' own XAML apps on this runner (Store Calculator and Notepad installed; Paint, Settings)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          # As win-engine's workflow does: Windows Server has neither, the Store gives them here.
+          foreach ($id in @('9WZDNCRFHVN5', '9MSMLRH6LZF3')) {
+            if (Get-Command winget -ErrorAction SilentlyContinue) { winget install --id $id --source msstore --accept-source-agreements --accept-package-agreements --silent --disable-interactivity 2>&1 | Select-Object -Last 3 }
+            else { 'winget is not on this runner' }
+          }
+          "Windows $([Environment]::OSVersion.Version) $((Get-CimInstance Win32_OperatingSystem).Caption)"
+          foreach ($name in 'Microsoft.WindowsCalculator', 'Microsoft.WindowsNotepad', 'Microsoft.Paint', 'Microsoft.UI.Xaml.2*', 'Microsoft.WindowsAppRuntime*') {
+            $found = @(powershell -NoProfile -Command "Get-AppxPackage -Name '$name' | ForEach-Object { `$_.Name + ' ' + `$_.Version }")
+            if ($found) { $found | ForEach-Object { "package: $_" } } else { "package: $name not installed" }
+          }
+          foreach ($exe in 'calc.exe', 'mspaint.exe', 'ImmersiveControlPanel\SystemSettings.exe') {
+            $file = Join-Path $env:SystemRoot $(if ($exe -like '*\*') { $exe } else { "System32\$exe" })
+            if (Test-Path $file) { "file: $file $((Get-Item $file).VersionInfo.FileVersion)" } else { "file: $file missing" }
+          }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: Python for the Frida host and the Qt fixtures
+        run: python -m pip install frida==${{ env.FRIDA_VERSION }} PySide6==6.8.1 PyQt5==5.15.11
+      - name: Build the Win32 fixtures (MSVC, x64 and x86)
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'fixtures'; New-Item -ItemType Directory -Force $out | Out-Null
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          $src = (Resolve-Path test\windows-kits\targets\win32.c).Path
+          foreach ($pair in @(@('vcvars64.bat', 'BeeDazzleFixtureWin32.exe'), @('vcvars32.bat', 'BeeDazzleFixtureWin32x86.exe'))) {
+            $vcvars = Join-Path $vs "VC\Auxiliary\Build\$($pair[0])"
+            cmd /c "`"$vcvars`" >nul && cl /nologo /O2 /W3 `"$src`" /Fo`"$out\\`" /Fe`"$out\$($pair[1])`" user32.lib gdi32.lib"
+            if ($LASTEXITCODE -ne 0) { throw "cl failed for $($pair[1])" }
+          }
+          Get-ChildItem $out
+      - name: Kits on real apps
+        env:
+          BEEDAZZLE_KITS_WINDOWS: '1'
+          BEEDAZZLE_KITS_TARGETS: ${{ runner.temp }}\fixtures
+          BEEDAZZLE_KITS_TESTRIG: ${{ runner.temp }}\testrig-fixtures
+          BEEDAZZLE_KITS_HELPERS: ${{ runner.temp }}\kit-helpers
+          BEEDAZZLE_KITS_PROBE_CS: ${{ github.workspace }}\testrig\test\windows-native-e2e\probe.cs
+          BEEDAZZLE_KITS_SHOTS: ${{ runner.temp }}\shots
+        run: node --test --test-reporter=spec test/windows-kits.windows.test.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-kits-shots
+          path: ${{ runner.temp }}\shots
+          if-no-files-found: ignore

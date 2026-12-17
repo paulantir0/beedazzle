@@ -2,8 +2,9 @@
 // Builds dist/BeeDazzle-windows-x64.zip: one folder BeeDazzle\ with Electron 45.6.1 for win32-x64
 // (its electron.exe as BeeDazzle.exe, carrying BeeDazzle's icon and version information, and its
 // other runtime files unchanged), resources\app (the entry that loads desktop\host\host.mjs),
-// desktop\ (the shell and companion; no Swift sources or plists), extension\, beedazzle.ico,
-// VERSION and THIRD_PARTY_LICENSES.txt.
+// desktop\ (the shell and companion; no Swift sources or plists), frida\ (the native engine's
+// pinned Frida, its binary brotli-compressed: about 44 MB of the zip, 170 MB once unpacked on first
+// use), extension\, beedazzle.ico, VERSION and THIRD_PARTY_LICENSES.txt.
 //   node scripts/build-windows.mjs [outDir]
 // Runs on Linux and Windows alike: Node itself reads the official zip, edits the exe's resources
 // (with resedit, plain JavaScript) and writes ours, so the build needs no unzip, rcedit, Wine or
@@ -17,6 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { createHash } from 'node:crypto';
+import { pathToFileURL } from 'node:url';
 import { companionVersion, runDirectly } from './companion-version.mjs';
 
 export const ELECTRON_VERSION = '45.6.1';
@@ -30,17 +32,17 @@ export const ARCHIVE_NAME = 'BeeDazzle-windows-x64.zip';
 
 export const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
-// The tests build with tiny fake Electron zips. The override names say what they are for, and a
-// release build in CI refuses them so a real download can never carry a test binary.
+// The tests build with tiny fake Electron zips and Frida tarballs. The override names say what they
+// are for, and a release build in CI refuses them so a real download can never carry a test binary.
 // pins: { key: [override variable, pinned SHA-256] }.
 export function pinsFrom(env, pins) {
   const over = Object.fromEntries(Object.entries(pins).map(([key, [name]]) => [key, env[name]]));
   const test = Object.values(over).some(Boolean);
   if (test && env.CI === 'true' && env.BEEDAZZLE_RELEASE === '1') {
-    throw new Error('BEEDAZZLE_TEST_ELECTRON_*_SHA256 are for tests only; a release build uses the pinned Electron hashes.');
+    throw new Error('BEEDAZZLE_TEST_*_SHA256 are for tests only; a release build uses the pinned Electron and Frida hashes.');
   }
-  for (const v of Object.values(over)) if (v && !/^[a-f0-9]{64}$/.test(v)) throw new Error('A test Electron hash must be 64 lowercase hex characters.');
-  if (test) console.warn('Warning: using test Electron hashes. Do not publish this build.');
+  for (const v of Object.values(over)) if (v && !/^[a-f0-9]{64}$/.test(v)) throw new Error('A test hash must be 64 lowercase hex characters.');
+  if (test) console.warn('Warning: using test hashes. Do not publish this build.');
   return { ...Object.fromEntries(Object.entries(pins).map(([key, [, pin]]) => [key, over[key] || pin])), test };
 }
 export const electronPins = (env = process.env) => pinsFrom(env, {
@@ -291,26 +293,168 @@ export function makeIco(png) {
 // The official zip `name`, checked against its pinned SHA-256: BEEDAZZLE_ELECTRON_ZIP if set, else
 // the copy in dist/cache, else a fresh download (kept there for the next build and for staging).
 export async function electronZip(root, name, pin) {
+  return pinnedDownload(root, { name, url: electronUrl(name), pin, local: process.env.BEEDAZZLE_ELECTRON_ZIP, what: 'Electron' });
+}
+
+// A pinned input: the file at `local` if given, else dist/cache/<name>, else `url` (then kept in
+// dist/cache). Whatever the source, its SHA-256 must be `pin`.
+export async function pinnedDownload(root, { name, url, pin, local, what }) {
   const check = (bytes, where) => {
     if (sha256(bytes) !== pin) throw new Error(`${where} is not the official ${name} (SHA-256 mismatch).`);
     return bytes;
   };
-  if (process.env.BEEDAZZLE_ELECTRON_ZIP) return check(fs.readFileSync(process.env.BEEDAZZLE_ELECTRON_ZIP), process.env.BEEDAZZLE_ELECTRON_ZIP);
+  if (local) return check(fs.readFileSync(local), local);
   const cache = path.join(root, 'dist/cache', name);
   if (fs.existsSync(cache)) {
     const bytes = fs.readFileSync(cache);
     if (sha256(bytes) === pin) return bytes;
     fs.rmSync(cache); // a partial or replaced download: fetch it again
   }
-  const url = electronUrl(name);
   console.log(`Downloading ${url}`);
   const res = await fetch(url);
-  if (!res.ok) throw new Error(`Could not download Electron (${res.status}).`);
+  if (!res.ok) throw new Error(`Could not download ${what} (${res.status}).`);
   const bytes = check(Buffer.from(await res.arrayBuffer()), url);
   fs.mkdirSync(path.dirname(cache), { recursive: true });
   fs.writeFileSync(cache + '.part', bytes);
   fs.renameSync(cache + '.part', cache);
   return bytes;
+}
+
+// ---- Frida (the native engine, desktop/windows-native/engine) -----------------------------------
+
+// Frida's official Node-API build: the npm package (its JavaScript API, build/src/frida.js) and the
+// prebuilt binary from https://github.com/frida/frida/releases/tag/<version>, both pinned like
+// Electron. The x64 binary also carries Frida's 32-bit helper and agent, so it reaches 32-bit apps.
+// They go into the bundle unchanged as frida/node_modules/frida, beside two small stand-ins for
+// frida.js's own dependencies (FRIDA_SHIMS). linux-x64 is only for the engine's tests on Linux.
+// The npm tarball's SHA-256 was checked against the registry's sha512 integrity value; the
+// binaries' values were taken from inside the verified tarballs.
+export const FRIDA_VERSION = '17.32.1';
+const FRIDA_PACKAGE = { name: `frida-${FRIDA_VERSION}.tgz`, url: `https://registry.npmjs.org/frida/-/frida-${FRIDA_VERSION}.tgz`, sha256: 'e11364eaa87faf43b90dc1daf669f08fd2a82f035c3afb792113e91167678190' };
+const FRIDA_BINARIES = {
+  'win32-x64': { sha256: '35167101d538ef70c4fa2658ef0ab93599b28154f1f5faaecf80a67779ce288d', binding: 'c75dcf35d39c810a81a98256e76e64b1bbfa4b378a5a35beb797610b88229332' },
+  'linux-x64': { sha256: '51ad87914a9efaf14bdcd9fd9d01c7079f97a49e5b3fde3c923e7e5f590c7c60', binding: '8128480a389f8b7f194cc7d921fe16310c68f641c4a162181597e654a60b44aa' },
+};
+const fridaBinaryName = (platform) => `frida-v${FRIDA_VERSION}-napi-v8-${platform}.tar.gz`;
+export const fridaUrl = (name) => `https://github.com/frida/frida/releases/download/${FRIDA_VERSION}/${name}`;
+// What frida.js imports. A new Frida that needs more fails the build instead of failing at run time.
+const FRIDA_IMPORTS = ['bindings', 'util', 'minimatch', 'stream'];
+// frida.js loads its binary through `bindings` and uses Minimatch only to find a process by name
+// (Device.getProcess, which BeeDazzle never calls). These replace both packages.
+export const FRIDA_SHIMS = [
+  { name: 'node_modules/bindings/package.json', data: '{ "name": "bindings", "version": "0.0.0-beedazzle", "private": true, "type": "module", "exports": "./index.js" }\n' },
+  { name: 'node_modules/bindings/index.js', data: "// BeeDazzle's stand-in for the bindings package: the bundled Frida's binary is always in one place.\nimport { createRequire } from 'node:module';\nconst require = createRequire(import.meta.url);\nexport default function bindings() { return require('../frida/build/frida_binding.node'); }\n" },
+  { name: 'node_modules/minimatch/package.json', data: '{ "name": "minimatch", "version": "0.0.0-beedazzle", "private": true, "type": "module", "exports": "./index.js" }\n' },
+  { name: 'node_modules/minimatch/index.js', data: "// BeeDazzle's stand-in for minimatch: `*` matches anything, everything else is literal.\nexport class Minimatch {\n  constructor(pattern) { this.re = new RegExp('^' + String(pattern).split('*').map((s) => s.replace(/[.+?^${}()|[\\]\\\\]/g, '\\\\$&')).join('.*') + '$'); }\n  match(name) { return this.re.test(name); }\n}\n" },
+].map((f) => ({ ...f, data: Buffer.from(f.data) }));
+
+// The tests build with small fake Frida tarballs, as with Electron.
+export const fridaPins = (env = process.env, platform = 'win32-x64') => pinsFrom(env, {
+  package: ['BEEDAZZLE_TEST_FRIDA_PACKAGE_SHA256', FRIDA_PACKAGE.sha256],
+  binary: ['BEEDAZZLE_TEST_FRIDA_BINARY_SHA256', FRIDA_BINARIES[platform].sha256],
+  binding: ['BEEDAZZLE_TEST_FRIDA_BINDING_SHA256', FRIDA_BINARIES[platform].binding],
+});
+
+// The two verified tarballs (BEEDAZZLE_FRIDA_PACKAGE / BEEDAZZLE_FRIDA_BINARY are local copies).
+export async function fridaInputs(root, pins, platform = 'win32-x64') {
+  if (!FRIDA_BINARIES[platform]) throw new Error(`No pinned Frida build for ${platform}.`);
+  const binary = fridaBinaryName(platform);
+  return {
+    package: await pinnedDownload(root, { name: FRIDA_PACKAGE.name, url: FRIDA_PACKAGE.url, pin: pins.package, local: process.env.BEEDAZZLE_FRIDA_PACKAGE, what: 'Frida' }),
+    binary: await pinnedDownload(root, { name: binary, url: fridaUrl(binary), pin: pins.binary, local: process.env.BEEDAZZLE_FRIDA_BINARY, what: 'Frida' }),
+  };
+}
+
+// The regular files of a .tar.gz, by name. Links, devices and unsafe names are refused.
+export function readTarGz(bytes) {
+  const tar = zlib.gunzipSync(bytes, { maxOutputLength: 1 << 30 });
+  const files = new Map();
+  const text = (b) => b.toString('utf8').replace(/\0.*$/s, '');
+  let longName = null;
+  for (let p = 0; p + 512 <= tar.length;) {
+    const head = tar.subarray(p, p + 512);
+    if (head.every((b) => b === 0)) break;
+    const size = parseInt(text(head.subarray(124, 136)).trim() || '0', 8);
+    const type = String.fromCharCode(head[156] || 48);
+    const body = tar.subarray(p + 512, p + 512 + size);
+    p += 512 + Math.ceil(size / 512) * 512;
+    if (type === 'L') { longName = text(body); continue; }
+    if (type === 'x' || type === 'g') { const m = /\d+ path=([^\n]*)\n/.exec(body.toString('utf8')); if (m && type === 'x') longName = m[1]; continue; }
+    const prefix = text(head.subarray(345, 500));
+    const raw = longName ?? (prefix ? `${prefix}/${text(head.subarray(0, 100))}` : text(head.subarray(0, 100)));
+    longName = null;
+    if (type === '5') continue;
+    if (type !== '0' && type !== '7') throw new Error(`Unexpected entry in a Frida tarball: ${raw}`);
+    files.set(safeEntryName(raw).name, Buffer.from(body));
+  }
+  return files;
+}
+
+// Frida's files as the bundle carries them, relative to its frida\ folder.
+// The bundle carries frida_binding.node brotli-compressed (quality 10: about 44 MB in the zip instead
+// of 60) with binding.json naming the original's size and SHA-256; the engine unpacks and checks it on
+// first use (desktop/windows-native/engine/binding.mjs). Compressing takes minutes, so the result is
+// kept in dist/cache next to the downloads, per binary.
+export const FRIDA_BROTLI_QUALITY = 10;
+export function compressBinding(binding, { root, quality = FRIDA_BROTLI_QUALITY } = {}) {
+  const cache = root && path.join(root, 'dist/cache', `frida_binding-${sha256(binding).slice(0, 16)}-q${quality}.br`);
+  if (cache && fs.existsSync(cache)) {
+    const kept = fs.readFileSync(cache);
+    try { if (zlib.brotliDecompressSync(kept, { maxOutputLength: binding.length + 1 }).equals(binding)) return kept; } catch {}
+    fs.rmSync(cache);
+  }
+  const packed = zlib.brotliCompressSync(binding, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: quality, [zlib.constants.BROTLI_PARAM_LGWIN]: 24, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: binding.length } });
+  if (cache) { fs.mkdirSync(path.dirname(cache), { recursive: true }); fs.writeFileSync(cache + '.part', packed); fs.renameSync(cache + '.part', cache); }
+  return packed;
+}
+export const BINDING_FILE = 'node_modules/frida/build/frida_binding.node';
+
+// compressed: { root?, quality? } to carry the binary as BINDING_FILE.br plus binding.json.
+export function fridaFiles(inputs, pins, { compressed = null } = {}) {
+  const pkg = readTarGz(inputs.package), bin = readTarGz(inputs.binary);
+  const need = (files, name, where) => { const data = files.get(name); if (!data) throw new Error(`The Frida ${where} has no ${name}.`); return data; };
+  const manifest = need(pkg, 'package/package.json', 'package');
+  const api = need(pkg, 'package/build/src/frida.js', 'package');
+  const binding = need(bin, 'build/frida_binding.node', 'binary');
+  if (sha256(binding) !== pins.binding) throw new Error('frida_binding.node inside the Frida binary tarball does not match its pinned SHA-256.');
+  const imports = [...api.toString('utf8').matchAll(/^import\s[^'"]*["']([^"']+)["']/gm)].map((m) => m[1]);
+  if (imports.join() !== FRIDA_IMPORTS.join()) throw new Error(`frida.js imports ${imports.join(', ')}; the bundle provides ${FRIDA_IMPORTS.join(', ')}.`);
+  const files = [
+    { name: 'node_modules/frida/package.json', data: manifest },
+    { name: 'node_modules/frida/build/src/frida.js', data: api },
+    ...FRIDA_SHIMS,
+  ];
+  if (!compressed) return [...files, { name: BINDING_FILE, data: binding, mode: 0o755 }];
+  return [...files, { name: BINDING_FILE + '.br', data: compressBinding(binding, compressed) },
+    { name: 'binding.json', data: Buffer.from(JSON.stringify({ file: BINDING_FILE, size: binding.length, sha256: pins.binding }) + '\n') }];
+}
+
+// The UI kits' prebuilt helpers (desktop/windows-native/kits/index.mjs, KIT_HELPERS): the bundle
+// carries desktop/ already, so a helper in git only has to match its hash; one with a `url` is
+// downloaded (pinned the same way) and added. No kits folder yet: nothing to check.
+// KIT_HELPERS as [{ file, sha256, url? }], each file a safe name relative to the kits folder.
+export async function kitHelpers(root) {
+  const index = path.join(root, 'desktop/windows-native/kits/index.mjs');
+  if (!fs.existsSync(index)) return [];
+  const { KIT_HELPERS = [] } = await import(pathToFileURL(index).href);
+  return KIT_HELPERS.map((helper) => {
+    const { name } = safeEntryName(String(helper?.file || ''));
+    if (!/^[a-f0-9]{64}$/.test(helper?.sha256 || '')) throw new Error(`The kit helper ${name} has no pinned SHA-256.`);
+    return { file: name, sha256: helper.sha256, ...(typeof helper.url === 'string' ? { url: helper.url } : {}) };
+  });
+}
+export async function kitHelperFiles(root) {
+  const out = [];
+  for (const helper of await kitHelpers(root)) {
+    const name = helper.file;
+    const file = path.join(root, 'desktop/windows-native/kits', ...name.split('/'));
+    if (fs.existsSync(file)) {
+      if (sha256(fs.readFileSync(file)) !== helper.sha256) throw new Error(`desktop/windows-native/kits/${name} does not match its pinned SHA-256.`);
+    } else if (helper.url) {
+      out.push({ name: `desktop/windows-native/kits/${name}`, data: await pinnedDownload(root, { name: `kit-${helper.sha256.slice(0, 16)}-${path.posix.basename(name)}`, url: helper.url, pin: helper.sha256, what: `the kit helper ${name}` }) });
+    } else throw new Error(`The kit helper desktop/windows-native/kits/${name} is missing.`);
+  }
+  return out;
 }
 
 // What BeeDazzle takes from a verified Electron zip: the program (`binaryName`, checked against its
@@ -426,10 +570,11 @@ export function walk(dir, skip = () => false) {
   });
 }
 
-// The Swift shell and its plists are Mac-only; injection/runtime holds built Mac/Java artifacts.
+// The Swift shell and its plists are Mac-only; injection/runtime holds built Mac/Java artifacts;
+// the UI kits' src folders hold the sources of their helper DLLs (the built ones are in bin).
 export const skipDesktop = (root) => {
-  const runtime = path.join(root, 'desktop/injection/runtime');
-  return (p, e) => p === runtime || (!e.isDirectory() && /\.(swift|plist)$/i.test(e.name));
+  const runtime = path.join(root, 'desktop/injection/runtime'), kits = path.join(root, 'desktop/windows-native/kits');
+  return (p, e) => p === runtime || (e.isDirectory() && e.name === 'src' && path.dirname(path.dirname(p)) === kits) || (!e.isDirectory() && /\.(swift|plist)$/i.test(e.name));
 };
 // desktop/ and extension/ as bundle-relative names ("desktop/host/host.mjs") and source paths.
 export function repoFiles(root, base, skip) {
@@ -452,9 +597,19 @@ export async function electronBundleFiles(zipBytes, pins, { version, ico }) {
   };
 }
 
-export async function bundleFiles(root, zipBytes, pins) {
+// Frida's files with bundle names (BeeDazzle/frida/…), from the verified tarballs.
+export async function fridaBundleFiles(root, pins = fridaPins()) {
+  return fridaFiles(await fridaInputs(root, pins), pins, { compressed: { root } }).map((f) => ({ ...f, name: `${BUNDLE}/frida/${f.name}` }));
+}
+
+// Where Frida's licence comes from (the npm package carries none): the wxWindows Library Licence
+// 3.1 and the LGPL 2.0 it refers to, as published in Frida's source tree.
+export const FRIDA_LICENSE = 'desktop/windows-native/engine/LICENSE-frida.txt';
+
+export async function bundleFiles(root, zipBytes, pins, frida = fridaPins()) {
   const version = companionVersion(root);
   if (!fs.existsSync(path.join(root, 'desktop/host/host.mjs'))) throw new Error('desktop/host/host.mjs is missing; the Windows bundle has no entry point without it.');
+  if (!fs.existsSync(path.join(root, FRIDA_LICENSE))) throw new Error(`${FRIDA_LICENSE} is missing; the bundle carries Frida and must carry its licence.`);
   const ico = appIco(root);
   const electron = await electronBundleFiles(zipBytes, pins, { version, ico });
   const repo = (base, skip) => repoFiles(root, base, skip).map(({ name, file }) => ({ name: `${BUNDLE}/${name}`, data: fs.readFileSync(file) }));
@@ -463,21 +618,46 @@ export async function bundleFiles(root, zipBytes, pins) {
     + "BeeDazzle.exe is Electron's electron.exe with BeeDazzle's icon and version information; Electron's\n"
     + 'other files are unmodified (its default app and the locales other than en-US are left out).\n'
     + "Electron's MIT license follows. The notices of Chromium and the other libraries built into Electron\n"
-    + 'are in LICENSES.chromium.html in this folder.\n\n' + electron.license;
+    + 'are in LICENSES.chromium.html in this folder.\n\n' + electron.license
+    + `\n\n${'-'.repeat(78)}\n\nBeeDazzle for Windows includes Frida ${FRIDA_VERSION} in the frida folder: its npm package's\n`
+    + `build/src/frida.js and package.json from ${FRIDA_PACKAGE.url}\n`
+    + `and frida_binding.node from ${fridaUrl(fridaBinaryName('win32-x64'))},\n`
+    + "all unmodified. frida/node_modules/bindings and frida/node_modules/minimatch are BeeDazzle's own\n"
+    + "small stand-ins for those packages. Frida's licence follows.\n\n" + fs.readFileSync(path.join(root, FRIDA_LICENSE), 'utf8');
   const files = [
     ...electron.files,
     ...appFiles(version).map((f) => ({ name: `${BUNDLE}/${f.name}`, data: f.data })),
     { name: `${BUNDLE}/THIRD_PARTY_LICENSES.txt`, data: crlf(licenses) },
     { name: `${BUNDLE}/VERSION`, data: Buffer.from(version + '\r\n') },
     { name: `${BUNDLE}/beedazzle.ico`, data: ico },
+    ...await fridaBundleFiles(root, frida),
     ...repo('desktop', skipDesktop(root)),
+    ...(await kitHelperFiles(root)).map((f) => ({ ...f, name: `${BUNDLE}/${f.name}` })),
     ...repo('extension'),
   ];
   return { version, files: checkUnique(files, { ignoreCase: true }) };
 }
 
+// Development: Frida laid out as the bundle has it, for BEEDAZZLE_FRIDA_DIR (the engine's tests
+// use linux-x64).   node scripts/build-windows.mjs --frida <dir> [win32-x64|linux-x64]
+// compressed: { quality } lays it out as the bundle does (packed binary), to test the first-use unpacking.
+export async function layoutFrida(root, dir, platform = 'win32-x64', { compressed = null } = {}) {
+  const pins = fridaPins(process.env, platform);
+  for (const f of fridaFiles(await fridaInputs(root, pins, platform), pins, { compressed: compressed && { root, ...compressed } })) {
+    const target = path.join(dir, ...f.name.split('/'));
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, f.data, { mode: f.mode || 0o644 });
+  }
+  return dir;
+}
+
 async function main() {
   const root = path.resolve(import.meta.dirname, '..');
+  if (process.argv[2] === '--frida') {
+    if (!process.argv[3]) throw new Error('Name the folder: --frida <dir> [win32-x64|linux-x64]');
+    console.log(`Frida ${FRIDA_VERSION} laid out in ${await layoutFrida(root, path.resolve(process.argv[3]), process.argv[4])}`);
+    return;
+  }
   const out = path.resolve(process.argv[2] ?? path.join(root, 'dist'));
   const pins = electronPins();
   const { version, files } = await bundleFiles(root, await electronZip(root, ELECTRON_ZIP_NAME, pins.zip), pins);

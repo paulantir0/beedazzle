@@ -7,14 +7,13 @@ import vm from 'node:vm';
 import net from 'node:net';
 import readline from 'node:readline';
 import { spawn } from 'node:child_process';
-import * as nodeModule from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { Pairing, Relay, NativeMods, rpc, validateTool, allowedOrigin, validHost, equalSecret } from '../desktop/core.mjs';
 import { launchSpec, runAgent, subscriptionEnvironment, subscriptionLogin } from '../desktop/agents.mjs';
 import { reconstructionPreset } from '../desktop/presets.mjs';
 import { resolveChoice, preferredModel, modelCatalog, AGENTS } from '../desktop/models.mjs';
 import { subscriptionPlan } from '../desktop/agents.mjs';
-import { STORE_EXTENSION } from '../desktop/core.mjs';
+import { STORE_EXTENSION, portFrom } from '../desktop/core.mjs';
 
 test('pairing needs approval, binds an extension, expires, and consumes the secret once', () => {
   let now = 0, shown; const p = new Pairing(x => shown = x, () => now);
@@ -176,9 +175,13 @@ test('each agent starts on its best model: Opus (Sonnet on Pro), Codex’s newes
   assert.deepEqual([subscriptionPlan('claude', '{"loggedIn":true,"subscriptionType":"max"}'), subscriptionPlan('claude', '{}'), subscriptionPlan('claude', 'nope'), subscriptionPlan('codex', '{"subscriptionType":"max"}'), subscriptionPlan('claude', '{"subscriptionType":"Max; rm"}')], ['max', '', '', '', '']);
 });
 
-// The real companion, on a free port (a loader hook rewrites core.mjs's PORT, so a running BeeDazzle
+test('BEEDAZZLE_PORT moves the companion only to a valid unprivileged port', () => {
+  for (const [value, port] of [[undefined, 8798], ['', 8798], ['8799', 8799], ['1024', 1024], ['65535', 65535], ['1023', 8798], ['65536', 8798], ['80', 8798], ['8799x', 8798], [' 8799', 8798], ['-8799', 8798], ['8.5e3', 8798]]) assert.equal(portFrom(value), port, String(value));
+});
+
+// The real companion, on a free port (BEEDAZZLE_PORT, so a running BeeDazzle
 // app keeps 8798), with fake Claude Code and Codex CLIs that record how they were launched.
-test('the extension picks a model and thinking level per agent; its requests launch the agent with them', { timeout: 45000, skip: typeof nodeModule.registerHooks !== 'function' && 'needs Node 22.15 or later (module.registerHooks)' }, async () => {
+test('the extension picks a model and thinking level per agent; its requests launch the agent with them', { timeout: 45000, skip: process.platform === 'darwin' && "on macOS the Swift shell registers Chrome's native host" }, async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'beedazzle-models-'));
   const bin = path.join(dir, 'bin'), home = path.join(dir, 'home'), data = path.join(dir, 'data'), launches = path.join(dir, 'launches.jsonl'), hold = path.join(dir, 'hold');
   await fs.mkdir(bin); await fs.mkdir(path.join(home, '.codex'), { recursive: true }); await fs.mkdir(data);
@@ -196,9 +199,8 @@ process.stdin.on('end', () => { fs.appendFileSync(process.env.FAKE_AGENT_LOG, JS
 `;
   for (const name of ['claude', 'codex']) await fs.writeFile(path.join(bin, name), fake, { mode: 0o700 });
   const port = await new Promise((resolve, reject) => { const probe = net.createServer().once('error', reject).listen(0, '127.0.0.1', () => { const { port } = probe.address(); probe.close(() => resolve(port)); }); });
-  const hook = `import { registerHooks } from 'node:module'; registerHooks({ load(url, context, next) { const r = next(url, context); return url.endsWith('/desktop/core.mjs') ? { ...r, source: String(r.source).replace('export const PORT = 8798;', 'export const PORT = ${port};') } : r; } });`;
   // BEEDAZZLE_LAUNCH as the Linux shell passes it; Chrome's folder is in the test home only.
-  const env = { ...process.env, PATH: `${bin}:/usr/bin:/bin`, HOME: home, BEEDAZZLE_DATA_DIR: data, FAKE_AGENT_LOG: launches, FAKE_AGENT_HOLD: hold, BEEDAZZLE_LAUNCH: JSON.stringify({ command: '/opt/BeeDazzle/BeeDazzle', args: ['--background'] }) };
+  const env = { ...process.env, PATH: `${bin}:/usr/bin:/bin`, HOME: home, BEEDAZZLE_DATA_DIR: data, BEEDAZZLE_PORT: String(port), FAKE_AGENT_LOG: launches, FAKE_AGENT_HOLD: hold, BEEDAZZLE_LAUNCH: JSON.stringify({ command: '/opt/BeeDazzle/BeeDazzle', args: ['--background'] }) };
   delete env.CODEX_HOME; delete env.XDG_CONFIG_HOME;
   await fs.mkdir(path.join(home, '.config', 'google-chrome'), { recursive: true });
   let child, errors = '';
@@ -213,7 +215,7 @@ process.stdin.on('end', () => { fs.appendFileSync(process.env.FAKE_AGENT_LOG, JS
   const send = (m) => child.stdin.write(JSON.stringify(m) + '\n');
   async function start() {
     messages.length = 0;
-    child = spawn(process.execPath, ['--import', 'data:text/javascript,' + encodeURIComponent(hook), fileURLToPath(new URL('../desktop/companion.mjs', import.meta.url))], { env, stdio: ['pipe', 'pipe', 'pipe'] });
+    child = spawn(process.execPath, [fileURLToPath(new URL('../desktop/companion.mjs', import.meta.url))], { env, stdio: ['pipe', 'pipe', 'pipe'] });
     child.stderr.on('data', (d) => { errors += d; });
     readline.createInterface({ input: child.stdout }).on('line', (line) => {
       const m = JSON.parse(line); messages.push(m);

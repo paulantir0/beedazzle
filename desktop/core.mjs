@@ -1,7 +1,11 @@
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { IMAGE_MARKER, imageRecord, materializeImages, retainedImages } from './image-background.mjs';
 
-export const PORT = 8798;
+// The companion's port: 8798, which the extension and agent configs use. BEEDAZZLE_PORT (an integer from
+// 1024 to 65535; anything else means 8798) moves it, for tests only: they run the real app beside a person's
+// own copy (test/companion.test.mjs, test/windows-native-e2e).
+export const portFrom = value => /^\d{4,5}$/.test(value || '') && Number(value) >= 1024 && Number(value) <= 65535 ? Number(value) : 8798;
+export const PORT = portFrom(process.env.BEEDAZZLE_PORT);
 export const secret = () => randomBytes(32).toString('hex');
 export function equalSecret(a, b) {
   return typeof a === 'string' && typeof b === 'string' && Buffer.byteLength(a) === Buffer.byteLength(b) && timingSafeEqual(Buffer.from(a), Buffer.from(b));
@@ -183,7 +187,7 @@ export async function rpc(message, call, { tools = TOOLS, instructions = 'Only c
   if (!message || message.jsonrpc !== '2.0' || typeof message.method !== 'string') return { jsonrpc: '2.0', id: message?.id ?? null, error: { code: -32600, message: 'Invalid request' } };
   if (message.id === undefined) return null;
   const base = { jsonrpc: '2.0', id: message.id };
-  if (message.method === 'initialize') return { ...base, result: { protocolVersion: ['2024-11-05', '2025-03-26', '2025-06-18', '2025-11-25'].includes(message.params?.protocolVersion) ? message.params.protocolVersion : '2025-11-25', capabilities: { tools: {} }, serverInfo: { name: 'beedazzle', version: '0.16.5' }, instructions } };
+  if (message.method === 'initialize') return { ...base, result: { protocolVersion: ['2024-11-05', '2025-03-26', '2025-06-18', '2025-11-25'].includes(message.params?.protocolVersion) ? message.params.protocolVersion : '2025-11-25', capabilities: { tools: {} }, serverInfo: { name: 'beedazzle', version: '0.17.0' }, instructions } };
   if (message.method === 'ping') return { ...base, result: {} };
   if (message.method === 'tools/list') return { ...base, result: { tools: explain(tools) } };
   if (message.method === 'tools/call') {

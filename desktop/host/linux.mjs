@@ -7,6 +7,7 @@ import { defaultDataDir } from '../paths.mjs';
 import { procOwnsListener } from '../listeners.mjs';
 import { isAppId, assignIds, slug, byName, debugFlags, runtimeOf, notEngine, mapLimit } from './apps.mjs';
 import { createLinuxApps, parseDesktopEntry, rewriteEntry, execWithFlags } from './linux-apps.mjs';
+import { gameRefusal, gameEngineIn } from '../games.mjs';
 
 // The Linux adapter for desktop/host/host.mjs (contract: PLATFORMS.md). Discord ships official
 // Linux builds (deb, rpm, tar, Snap, Flatpak); Notion has no official Linux app, so it is reported
@@ -209,6 +210,17 @@ export function createAdapter({
   const alive = async (pid, started) => (await startTime(pid)) === started && started !== 0;
   const name = (app, install) => install?.name || (app === 'discord' ? 'Discord' : app === 'notion' ? 'Notion' : 'The app');
   const known = app => app === 'discord' || app === 'notion' || isAppId(app);
+  // An app:<slug> with a web engine that is a game, a game launcher or has anti-cheat (games.mjs,
+  // from its program, its flatpak or snap and the files beside its engine): listed as refused and
+  // never started with a debugging port. Looked at once per scan of the menu.
+  function gameOf(r) {
+    if (!r?.engine || !isAppId(r.app)) return Promise.resolve(null);
+    r.refusal ||= (async () => {
+      const files = r.engineDir ? (await fs.readdir(r.engineDir).catch(() => [])).map(String) : [];
+      return gameRefusal({ name: r.name, exe: r.binary || r.id, names: files, files, identity: r.flatpak || r.snap || '', framework: gameEngineIn(files) ? 'game' : '' });
+    })();
+    return r.refusal;
+  }
 
   // ---- kept launchers: the app's menu and login entries open it with its debugging port ----
   // A system entry gets a copy in the user's applications folder (same desktop id, so it shadows
@@ -265,6 +277,8 @@ export function createAdapter({
       if (!known(app) || !Number.isInteger(port) || port < 1024 || port > 65535) throw fail('Unknown app or port.');
       const { generic, mapped } = await catalogue();
       const r = isAppId(app) ? generic.get(app) : mapped.get(app);
+      const game = isAppId(app) ? await gameOf(r) : null;
+      if (game) throw fail(game.message);
       const kept = [];
       if (r && !r.shell && r.desktopId) {
         const target = path.join(userApps(), r.desktopId);
@@ -315,7 +329,8 @@ export function createAdapter({
       let list = null; // one pass over /proc for every app:<slug>
       for (const app of ids) {
         const found = known(app) ? await located(app, isAppId(app) ? (list ||= await processes(null)) : undefined) : null;
-        result.push(found ? { app, installed: true, path: found.install.id, pid: found.running?.pid || 0 } : { app, installed: false, path: '', pid: 0 });
+        const game = found && await gameOf(found.install);
+        result.push(found ? { app, installed: true, path: found.install.id, pid: found.running?.pid || 0, ...(game ? { refused: game.message } : {}) } : { app, installed: false, path: '', pid: 0 });
       }
       return result;
     },
@@ -326,6 +341,8 @@ export function createAdapter({
       const { install, running } = found;
       const label = name(app, install);
       if (isAppId(app) && !install.engine) throw notEngine(label);
+      const game = await gameOf(install);
+      if (game) throw fail(game.message);
       if ((running?.pid || 0) !== (expectedPID || 0)) throw fail('The app restarted while connecting. Click Reconnect.');
       if (running) {
         // SIGTERM is the normal "please quit" on Linux; Electron saves and exits on it. It is
@@ -354,7 +371,7 @@ export function createAdapter({
       const found = known(app) ? await located(app) : null;
       if (!found) throw fail(isAppId(app) ? 'Install the app first.' : `Install ${name(app)} first.`);
       if (found.running) return; // Linux desktops don't let one app raise another's window reliably.
-      const install = found.install, debug = Number.isInteger(port) && port >= 1024 && port <= 65535 && (!isAppId(app) || install.engine);
+      const install = found.install, debug = Number.isInteger(port) && port >= 1024 && port <= 65535 && (!isAppId(app) || install.engine) && !await gameOf(install);
       const run = (await entryFor(app, install)) || install;
       launchApp(debug ? (run.debug ? run.debug(port) : [...run.command, ...debugFlags(port)]) : run.start ? run.start() : run.command, run.cwd);
     },
@@ -454,10 +471,10 @@ export function createAdapter({
         if (found) items.push({ id: app, name: mapped.get(app)?.name || name(app), iconKey: mapped.get(app)?.iconKey || app, engine: 'electron', path: found.install.id, running: !!found.running });
       }
       for (const r of generic.values()) {
-        if (await exists(r.check)) items.push({ id: r.app, name: r.name, iconKey: r.iconKey, engine: r.engine, path: r.id, running: !!await mainProcess(r, undefined, list) });
+        if (await exists(r.check)) items.push({ id: r.app, name: r.name, iconKey: r.iconKey, engine: r.engine, path: r.id, running: !!await mainProcess(r, undefined, list), refused: (await gameOf(r))?.message });
       }
       const icons = await mapLimit(items, 6, x => appList.icon(x.iconKey));
-      return items.map((x, i) => ({ id: x.id, name: x.name, icon: icons[i], engine: x.engine, path: x.path, running: x.running })).sort(byName);
+      return items.map((x, i) => ({ id: x.id, name: x.name, icon: icons[i], engine: x.engine, path: x.path, running: x.running, ...(x.refused ? { refused: x.refused } : {}) })).sort(byName);
     },
     downloads: { discord: 'https://discord.com/download', notion: null },
   };
