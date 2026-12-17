@@ -93,12 +93,16 @@ out: only files are read.
   Squirrel folder is `path`), and finds the engine beside the exe (`resources\app.asar`,
   `libcef.dll`, `chrome_100_percent.pak`) or in its newest `<version>` folder (Chrome, Edge). The
   slug is the shortcut's name. `running` compares process names (`tasklist`); `inventory` still
-  checks each pid's path (CIM). A relaunched app whose main process has another exe name than the
+  checks each pid's path (CIM). Paths are compared in their long form on both sides (`fs.realpath`): a
+  shortcut may name its folder by the 8.3 short name (`C:\Users\RUNNER~1\…`) where CIM reports the long one. A relaunched app whose main process has another exe name than the
   shortcut's target is found through `netstat` (the listener on the port) and remembered. When the
   native engine is in this copy, `windows-packaged.ps1` (same way of running) adds the Start menu's
   packaged apps (Store apps and Windows' own Notepad, Paint, Terminal…: `Get-StartApps` and each
   package's AppxManifest.xml) after the shortcuts, always with `engine: null`; one opens through
   `explorer.exe shell:AppsFolder\<id>` and its process is matched by its program file in the package.
+  A package Windows has only as a stub (`Package.IsStub`: a placeholder that downloads the app when
+  first opened, as Windows 11 ships Dev Home) is listed but refused (`stub`), never described by its
+  placeholder program.
 - Every PowerShell program runs without an inherited `PSModulePath` (one from PowerShell 7 makes
   Windows PowerShell load modules it cannot use) and survives constrained language mode where it
   can: JSON goes out ASCII-escaped when UTF-8 output is refused. Under constrained language (AppLocker

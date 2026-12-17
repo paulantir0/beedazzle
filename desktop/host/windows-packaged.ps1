@@ -4,9 +4,9 @@
 # windows-apps.ps1 does not see them; BeeDazzle's native engine changes them while they run.
 # Values come from environment variables:
 #   BEEDAZZLE_ICONS    1: add each app's logo as a PNG of at most 64 px, base64 (else empty)
-# Prints one JSON array of { AppId, Name, Family, Root, Executable, Version, Icon }: the app's id in
-# the Start menu (family!entry), its name, its package family, install folder, program file
-# (relative to the folder), package version and logo. Only reads; never starts an app.
+# Prints one JSON array of { AppId, Name, Family, Root, Executable, Version, Stub, Icon }: the app's id
+# in the Start menu (family!entry), its name, its package family, install folder, program file
+# (relative to the folder), package version, whether Windows has only a stub of it, and logo. Only reads; never starts an app.
 # Get-StartApps itself needs COM that constrained language mode refuses: there it says so.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -53,6 +53,16 @@ $packages = @{}
 foreach ($package in @(Get-AppxPackage -PackageTypeFilter Main -ErrorAction SilentlyContinue)) {
   if ($package.InstallLocation -and -not $package.IsFramework) { $packages[[string]$package.PackageFamilyName] = $package }
 }
+# Packages Windows has only as a stub: a placeholder that downloads the real app the first time it is
+# opened (Windows 11 ships some of its own apps this way, Dev Home among them). Its program is not the
+# app. Package.IsStub (Windows 10 2004 and later), through WinRT, which constrained language refuses.
+$stubs = @{}
+try {
+  $null = [Windows.Management.Deployment.PackageManager, Windows.Management.Deployment, ContentType = WindowsRuntime]
+  foreach ($p in (New-Object Windows.Management.Deployment.PackageManager).FindPackagesForUser('')) {
+    try { $family = [string]$p.Id.FamilyName; if ($packages.ContainsKey($family) -and $p.IsStub) { $stubs[$family] = $true } } catch {}
+  }
+} catch {}
 $rows = @()
 # Get-StartApps uses Shell.Application, which constrained language mode does not allow.
 try { $startApps = @(Get-StartApps) } catch { throw "This computer's PowerShell policy (constrained language mode) does not let BeeDazzle list the Start menu's apps." }
@@ -70,7 +80,7 @@ foreach ($app in $startApps) {
     if (-not $application -or -not $application.Executable) { continue }
     $icon = ''
     if ($withIcons) { $icon = Get-Logo $root ([string]$application.VisualElements.Square44x44Logo) }
-    $rows += [pscustomobject]@{ AppId = $id; Name = [string]$app.Name; Family = $family; Root = $root; Executable = [string]$application.Executable; Version = [string]$package.Version; Icon = $icon }
+    $rows += [pscustomobject]@{ AppId = $id; Name = [string]$app.Name; Family = $family; Root = $root; Executable = [string]$application.Executable; Version = [string]$package.Version; Stub = [bool]$stubs[$family]; Icon = $icon }
   } catch {}
 }
 Out-Json (ConvertTo-Json -InputObject @($rows) -Compress -Depth 2)

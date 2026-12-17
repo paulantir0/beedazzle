@@ -1,6 +1,6 @@
 // The native engine on real Windows, without BeeDazzle.exe: the PowerShell programs it runs (probe.ps1
 // in full and in constrained language mode, windows-apps.ps1, capture.ps1), the Windows adapter's
-// app list, launch and screenshots, the bundled Frida attaching to packaged apps (full trust and
+// app list (a shortcut naming its folder by the 8.3 short name, Package.IsStub), launch and screenshots, the bundled Frida attaching to packaged apps (full trust and
 // AppContainer), UWP-style windows held by an ApplicationFrameHost frame, and Windows' own
 // Calculator and Notepad where this Windows has them. .github/workflows/windows-native-engine.yml runs it on windows-latest; the test
 // rig's e2e (test/windows-native-e2e) covers the shipped app.
@@ -141,6 +141,52 @@ test('under constrained language mode: processes and paths come through intact, 
       /constrained language mode\) does not let BeeDazzle read the Start menu's shortcuts/);
     await assert.rejects(ps(await script('windows-native/engine/capture.ps1'), { BEEDAZZLE_PID: String(target.pid) }, 60000, { constrained: true }), /Add-Type, which this computer's policy does not allow/);
   } finally { target.kill(); await delay(500); await fs.rm(dir, { recursive: true, force: true }).catch(() => {}); }
+});
+
+test('an app whose Start menu shortcut names its folder by the 8.3 short name (C:\\Users\\RUNNER~1\\…) is found running by the long path CIM reports', { skip, timeout: 300000 }, async t => {
+  const work = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'bee short path-')));
+  const exe = path.join(work, 'Bee Short Tool', 'bee-short-tool.exe');
+  await fs.mkdir(path.dirname(exe)); await fs.copyFile(process.execPath, exe);
+  const short = (await ps('(New-Object -ComObject Scripting.FileSystemObject).GetFile($env:BEE_FILE).ShortPath', { BEE_FILE: exe })).trim();
+  if (!short.includes('~')) { await fs.rm(work, { recursive: true, force: true }); return t.skip('this volume has no 8.3 names'); }
+  const appData = path.join(work, 'Roaming'), menu = path.join(appData, 'Microsoft', 'Windows', 'Start Menu', 'Programs');
+  await fs.mkdir(menu, { recursive: true });
+  const link = path.join(menu, 'Bee Short Tool.lnk');
+  await ps('$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:BEE_LINK); $s.TargetPath = $env:BEE_TARGET; $s.Save()', { BEE_LINK: link, BEE_TARGET: short });
+  // WScript.Shell saves an existing target in its long form here, while the test rig's shortcut
+  // came back short; so the Start menu scan's answer for this one shortcut gets the short form.
+  // Everything else is Windows' own: the scan, CIM's long path and the long path lookup.
+  let shortened = 0;
+  const run = async (file, args, opts) => {
+    const out = await exec(file, args, { maxBuffer: 64 << 20, ...opts });
+    if (!opts?.env?.BEEDAZZLE_FOLDERS) return out;
+    const rows = [].concat(json(out.stdout)).map(r => r.Link?.toLowerCase() === link.toLowerCase() ? (shortened++, { ...r, Target: short }) : r);
+    return { ...out, stdout: JSON.stringify(rows) };
+  };
+  const child = spawn(exe, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+  try {
+    const adapter = createAdapter({ env: { ...process.env, APPDATA: appData, BEEDAZZLE_FRIDA_DIR: await fridaDir() }, run });
+    const app = (await adapter.listApps()).find(a => a.name === 'Bee Short Tool');
+    assert.ok(app, 'listed'); assert.ok(shortened > 0, 'the scan named it by its short path');
+    assert.equal(app.path.toLowerCase(), path.dirname(exe).toLowerCase());
+    const meta = await until(async () => { const m = await adapter.metadata(app.id, { fresh: true }); return m.pid && m; }, 30000, 'the running app');
+    assert.deepEqual([meta.pid, meta.executable.toLowerCase()], [child.pid, exe.toLowerCase()]);
+  } finally { child.kill(); await delay(500); await fs.rm(work, { recursive: true, force: true }).catch(() => {}); }
+});
+
+test('windows-packaged.ps1 reads Package.IsStub through WinRT in Windows PowerShell 5.1', { skip, timeout: 300000 }, async () => {
+  // The script's own lines, with its quiet catches made loud: here a failure must show.
+  const block = /\$stubs = @\{\}[\s\S]*?\n\} catch \{\}/.exec(await script('host/windows-packaged.ps1'))?.[0];
+  assert.ok(block, 'the stub block');
+  const out = json(await ps(`$packages = @{}
+foreach ($package in @(Get-AppxPackage -PackageTypeFilter Main -ErrorAction SilentlyContinue)) { if ($package.InstallLocation -and -not $package.IsFramework) { $packages[[string]$package.PackageFamilyName] = $package } }
+${block.replaceAll('catch {}', 'catch { throw }')}
+$first = @((New-Object Windows.Management.Deployment.PackageManager).FindPackagesForUser(''))[0]
+ConvertTo-Json -Compress -InputObject @{ packages = $packages.Count; stubs = @($stubs.Keys); isBool = ($first.IsStub -is [bool]) }`, {}, 240000));
+  assert.ok(out.packages > 0, 'this Windows has packaged apps');
+  // A missing property would read as $null, and every package as no stub.
+  assert.equal(out.isBool, true, 'Package.IsStub is there');
+  assert.ok(Array.isArray(out.stubs));
 });
 
 test('capture.ps1 draws a window as the app shows it, at its real size, and lists the windows', { skip, timeout: 300000 }, async () => {
