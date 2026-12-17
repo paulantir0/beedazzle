@@ -25,15 +25,20 @@ $env:BEEDAZZLE_E2E_OUT = "$PSScriptRoot\results"
 $env:BEEDAZZLE_E2E_ONLY = '__ONLY__'
 $env:ELECTRON_RUN_AS_NODE = '1'
 $ErrorActionPreference = 'Continue'
-# BeeDazzle.exe is a window program, so PowerShell would neither wait for it nor see its output.
-$test = Start-Process "$PSScriptRoot\app\BeeDazzle\BeeDazzle.exe" -ArgumentList '--test', '--test-reporter=spec', "`"$PSScriptRoot\e2e\e2e.test.mjs`"" `
-  -NoNewWindow -PassThru -RedirectStandardOutput results\test-output.log -RedirectStandardError results\test-error.log
-$null = $test.Handle # keeps the exit code readable
-$test.WaitForExit() # the test only, not the apps it starts (-Wait would wait for those too)
-$code = $test.ExitCode
-Get-Content results\test-output.log, results\test-error.log -ErrorAction SilentlyContinue
+$code = 0
+if ('__SKIP_E2E__' -ne '1') {
+  $ErrorActionPreference = 'Continue'
+  # BeeDazzle.exe is a window program, so PowerShell would neither wait for it nor see its output.
+  $test = Start-Process "$PSScriptRoot\app\BeeDazzle\BeeDazzle.exe" -ArgumentList '--test', '--test-reporter=spec', "`"$PSScriptRoot\e2e\e2e.test.mjs`"" `
+    -NoNewWindow -PassThru -RedirectStandardOutput results\test-output.log -RedirectStandardError results\test-error.log
+  $null = $test.Handle # keeps the exit code readable
+  $test.WaitForExit() # the test only, not the apps it starts (-Wait would wait for those too)
+  $code = $test.ExitCode
+  Get-Content results\test-output.log, results\test-error.log -ErrorAction SilentlyContinue
+}
 # Then the real-PC part: discovery and Windows' inbox apps (real-apps.test.mjs).
 $env:BEEDAZZLE_WINDOWS_NATIVE_REAL = '1'
+$env:BEEDAZZLE_REAL_ONLY = '__REAL_ONLY__'
 $real = Start-Process "$PSScriptRoot\app\BeeDazzle\BeeDazzle.exe" -ArgumentList '--test', '--test-reporter=spec', "`"$PSScriptRoot\e2e\real-apps.test.mjs`"" `
   -NoNewWindow -PassThru -RedirectStandardOutput results\real-output.log -RedirectStandardError results\real-error.log
 $null = $real.Handle

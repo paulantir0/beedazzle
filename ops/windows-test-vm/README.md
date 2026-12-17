@@ -13,7 +13,7 @@ free. Power it off when you are not testing (run-e2e.sh does that by itself).
 | --- | --- |
 | `create.sh [--keep-running]` | creates the VM and installs Windows 11 Pro unattended, headless (30–60 min), then powers it off |
 | `start.sh` | starts it headless and waits for its job runner |
-| `run-e2e.sh [--run <id>] [--bundle <zip> --targets <dir>] [--only win32,wpf] [--keep-running]` | runs the e2e in it, collects the results, powers it off |
+| `run-e2e.sh [--run <id>] [--bundle <zip> --targets <dir>] [--only win32,wpf] [--real-only calculator,paint,ise] [--keep-running]` | runs the e2e and the real-PC part (test/windows-native-e2e/real-apps.test.mjs) in it, or with `--real-only` that part alone, collects the results, powers it off |
 | `run-job.sh <folder> [--keep-running] [--timeout <min>]` | runs any folder with a `job.ps1` in it (for looking into something by hand) |
 | `stop.sh` | shuts Windows down (power button); powers off after 3 min if it hangs |
 | `destroy.sh --yes` | deletes the VM, its disk, the password and the shared folder (results stay) |
