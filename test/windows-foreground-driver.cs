@@ -2,7 +2,8 @@
 // the front, clicks, and takes pictures of the whole screen, as a person would. Compiled on the test
 // machine with the .NET Framework's own csc.exe. Per-monitor DPI aware: every number is a physical
 // pixel. One command per run, JSON out:
-//   frame <hwnd>                  { x, y, width, height, dpi, minimized, foreground } (DWM's visible frame)
+//   frame <hwnd>                  { x, y, width, height, dpi, work: {x,y,width,height}, minimized, foreground }
+//                                 (DWM's visible frame; dpi and work area of the monitor it is on)
 //   main <pid>                    { hwnd, ...frame } of its largest visible window without an owner
 //   windows <pid>                 [{ hwnd, cls, title, x, y, width, height, toolwindow, noactivate, topmost, appwindow }] (visible, top-level)
 //   foreground                    { hwnd, pid, cls }
@@ -38,9 +39,12 @@ public static class Driver {
   [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] static extern void mouse_event(uint flags, int dx, int dy, uint data, UIntPtr extra);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowW(string cls, string title);
-  [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr hwnd);
   [DllImport("user32.dll")] static extern int GetSystemMetrics(int index);
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out Rect rect, int size);
+  [StructLayout(LayoutKind.Sequential)] struct MonitorInfo { public int Size; public Rect Monitor, Work; public uint Flags; }
+  [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
+  [DllImport("user32.dll")] static extern bool GetMonitorInfoW(IntPtr monitor, ref MonitorInfo info);
+  [DllImport("shcore.dll")] static extern int GetDpiForMonitor(IntPtr monitor, int type, out uint x, out uint y);
 
   static int Main(string[] args) {
     try {
@@ -68,8 +72,11 @@ public static class Driver {
   static string Title(IntPtr h) { var sb = new StringBuilder(512); GetWindowTextW(h, sb, 511); return sb.ToString(); }
   static Rect Visible(IntPtr h) { Rect r; if (DwmGetWindowAttribute(h, 9, out r, Marshal.SizeOf(typeof(Rect))) != 0 || r.Right <= r.Left) GetWindowRect(h, out r); return r; }
   static Dictionary<string, object> Frame(IntPtr h) {
-    var r = Visible(h); uint dpi = 96; try { dpi = GetDpiForWindow(h); } catch (EntryPointNotFoundException) {}
-    return Obj("hwnd", h.ToInt64().ToString(), "x", (long)r.Left, "y", (long)r.Top, "width", (long)(r.Right - r.Left), "height", (long)(r.Bottom - r.Top), "dpi", (long)dpi, "minimized", IsIconic(h), "foreground", GetForegroundWindow() == h);
+    var r = Visible(h);
+    var mon = MonitorFromWindow(h, 2); var mi = new MonitorInfo(); mi.Size = Marshal.SizeOf(typeof(MonitorInfo)); GetMonitorInfoW(mon, ref mi);
+    uint dpi = 96, dy; try { if (GetDpiForMonitor(mon, 0, out dpi, out dy) != 0) dpi = 96; } catch (Exception) { dpi = 96; }
+    var work = Obj("x", (long)mi.Work.Left, "y", (long)mi.Work.Top, "width", (long)(mi.Work.Right - mi.Work.Left), "height", (long)(mi.Work.Bottom - mi.Work.Top));
+    return Obj("hwnd", h.ToInt64().ToString(), "x", (long)r.Left, "y", (long)r.Top, "width", (long)(r.Right - r.Left), "height", (long)(r.Bottom - r.Top), "dpi", (long)dpi, "work", work, "minimized", IsIconic(h), "foreground", GetForegroundWindow() == h);
   }
   static List<IntPtr> Top(uint pid) {
     var list = new List<IntPtr>();
