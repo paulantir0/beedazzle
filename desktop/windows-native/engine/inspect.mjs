@@ -143,9 +143,13 @@ export function createInspector(options = {}) {
   }
 
   // Everything discover_app and the app list report for one engine-less app.
-  //   app: { name, exe, pid, startedAt }   (pid 0: not running)
+  //   app: { name, exe, pid, startedAt, unverified?, stub? }   (pid 0: not running)
   async function describe(app, { fresh = false } = {}) {
     if (!await available()) return { runtime: 'native', native: { available: false, reason: 'This copy of BeeDazzle has no native engine. Install the latest BeeDazzle from beedazzle.app.' } };
+    // Windows has only a stub of it (the packaged scan says so): its program is a placeholder that
+    // downloads the app (Dev Home's is a .NET Framework WPF program), so it says nothing about the app.
+    if (app.stub) return { runtime: 'native', framework: null, arch: null, elevated: false, kits: [],
+      native: { available: false, refusal: { code: 'stub', message: `${app.name} isn’t installed yet: Windows only has a placeholder that downloads it the first time it’s opened. Open it once, then BeeDazzle can change it.` }, modules: 'program' } };
     const info = await program(app.exe);
     const running = Number.isInteger(app.pid) && app.pid > 0;
     let seen = null, probeError = null;

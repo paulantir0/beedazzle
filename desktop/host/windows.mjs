@@ -162,7 +162,7 @@ export function parsePackaged(stdout) {
   const value = JSON.parse(text);
   const str = v => typeof v === 'string' ? v : '';
   return (Array.isArray(value) ? value : [value]).filter(r => r && /^[\w.-]{1,200}![\w.-]{1,200}$/.test(str(r.AppId)) && win.isAbsolute(str(r.Root)) && /^[^:*?"<>|]+\.exe$/i.test(str(r.Executable)) && !str(r.Executable).split(/[\\/]/).some(p => p === '..' || p === '.'))
-    .map(r => ({ aumid: r.AppId, name: str(r.Name), root: r.Root, executable: r.Executable, version: /^[\d.]{1,40}$/.test(str(r.Version)) ? r.Version : null, icon: str(r.Icon) }));
+    .map(r => ({ aumid: r.AppId, name: str(r.Name), root: r.Root, executable: r.Executable, version: /^[\d.]{1,40}$/.test(str(r.Version)) ? r.Version : null, stub: r.Stub === true, icon: str(r.Icon) }));
 }
 
 // Every image name in `tasklist /FO CSV /NH` output, lower case.
@@ -262,10 +262,27 @@ export function createAdapter(options = {}) {
     });
   }
 
+  // One form for every Windows path the adapter compares: a shortcut may name a folder by its 8.3
+  // short name (C:\Users\RUNNER~1\…) while CIM reports the program's long path, and then a running
+  // app was never found. fs.realpath gives the long, final path (links resolved, the same on both
+  // sides); a path that cannot be resolved (not there yet) is kept as it is and asked again later.
+  const longs = new Map();
+  async function longPath(file) {
+    if (typeof file !== 'string' || !win.isAbsolute(file) || typeof fs.realpath !== 'function') return file;
+    if (longs.has(file)) return longs.get(file);
+    let value;
+    try { value = String(await fs.realpath(file)).replace(/^\\\\\?\\(?!UNC\\)/, ''); } catch { return file; }
+    if (longs.size > 2000) longs.clear();
+    longs.set(file, value);
+    return value;
+  }
+  const withLongPath = async row => row?.ExecutablePath ? { ...row, ExecutablePath: await longPath(row.ExecutablePath) } : row;
+
   // A Squirrel app (Discord, and others in the Start menu) lives in one folder with Update.exe
   // and one app-<version> folder per update. That folder is the stable id; the newest app-* that
   // has the exe holds the app.
   async function squirrel(root, image) {
+    root = await longPath(root);
     let names = [];
     try { names = await fs.readdir(root); } catch { return null; }
     const found = names.map(n => /^app-(\d+(?:\.\d+)*)$/.exec(String(n))).filter(Boolean).sort((a, b) => compareVersions(b[1], a[1]));
@@ -285,9 +302,10 @@ export function createAdapter(options = {}) {
       return found && { ...found, ...APPS.discord, engine: 'electron' };
     }
     if (app === 'notion') {
-      for (const root of [win.join(localAppData(), 'Programs', 'Notion'), ...programFiles().map(p => win.join(p, 'Notion'))]) {
-        const exe = win.join(root, 'Notion.exe');
-        if (await exists(exe)) return { root, exe, version: null, ...APPS.notion, engine: 'electron' };
+      for (const folder of [win.join(localAppData(), 'Programs', 'Notion'), ...programFiles().map(p => win.join(p, 'Notion'))]) {
+        if (!await exists(win.join(folder, 'Notion.exe'))) continue;
+        const root = await longPath(folder);
+        return { root, exe: win.join(root, 'Notion.exe'), version: null, ...APPS.notion, engine: 'electron' };
       }
     }
     if (isAppId(app)) {
@@ -308,7 +326,7 @@ export function createAdapter(options = {}) {
   const byImage = image => tasklist(/^[\w.-]+$/.test(image) ? `IMAGENAME eq ${image}` : null);
   async function processes(image) {
     if (!IMAGE.test(image)) throw new Error('Invalid image name.');
-    return parseProcesses(await ps(PS_PROCESSES, { BEEDAZZLE_IMAGE: image }));
+    return Promise.all(parseProcesses(await ps(PS_PROCESSES, { BEEDAZZLE_IMAGE: image })).map(withLongPath));
   }
 
   // Polled every 2 s: tasklist is cheap, so CIM (a PowerShell start) only runs when the set of
@@ -410,7 +428,10 @@ export function createAdapter(options = {}) {
         item = { squirrel: true, root: sq.root, exe: found.exe, image: sq.image, version: found.version, target: null, args: sq.args, cwd: '' };
       } else {
         if (!IMAGE.test(win.basename(row.target)) || !await exists(row.target)) continue;
-        item = { squirrel: false, root: win.dirname(row.target), exe: row.target, image: win.basename(row.target), version: null, target: row.target,
+        // Matched by its long path; started as the shortcut starts it.
+        const exe = await longPath(row.target);
+        if (!IMAGE.test(win.basename(exe))) continue;
+        item = { squirrel: false, root: win.dirname(exe), exe, image: win.basename(exe), version: null, target: row.target,
           args: parseWindowsArgs(row.arguments), cwd: win.isAbsolute(row.workingDirectory) ? row.workingDirectory : '' };
       }
       const key = item.exe.toLowerCase() + '\0' + item.args.join('\0').toLowerCase();
@@ -425,13 +446,14 @@ export function createAdapter(options = {}) {
     }
     // After the shortcuts, so an app that has both keeps the shortcut's id.
     for (const row of packaged) {
-      const name = row.name.trim(), exe = win.join(row.root, row.executable), image = win.basename(exe);
+      const root = await longPath(row.root);
+      const name = row.name.trim(), exe = win.join(root, row.executable), image = win.basename(exe);
       if (!name || NOT_AN_APP.test(name) || !IMAGE.test(image) || HOSTS.has(image.toLowerCase())) continue;
       const key = exe.toLowerCase() + '\0';
       if (seen.has(key)) continue;
       seen.add(key);
       const icon = row.icon ? iconUrl(Buffer.from(row.icon, 'base64')) : null;
-      items.push({ squirrel: false, packaged: true, aumid: row.aumid, root: row.root, exe, image, version: row.version, target: null, args: [], cwd: '', name, link: null, icon: icon?.startsWith('data:image/png;') ? icon : null, engine: null });
+      items.push({ squirrel: false, packaged: true, stub: row.stub, aumid: row.aumid, root, exe, image, version: row.version, target: null, args: [], cwd: '', name, link: null, icon: icon?.startsWith('data:image/png;') ? icon : null, engine: null });
     }
     assignIds(items, i => slug(i.name) || slug(i.image.replace(/\.exe$/i, '')));
     return { icons, apps: new Map([...mapped, ...items.map(i => [i.app, i])]) };
@@ -457,7 +479,7 @@ export function createAdapter(options = {}) {
     const found = parseNetstat(outputs, port), pid = found[0]?.pid;
     if (!pid || !verifyNetstatListeners(found, pid)) return null;
     let row;
-    try { row = parseProcesses(await ps(PS_PROCESS_ID, { BEEDAZZLE_PID: String(pid) }))[0]; } catch { return null; }
+    try { row = await withLongPath(parseProcesses(await ps(PS_PROCESS_ID, { BEEDAZZLE_PID: String(pid) }))[0]); } catch { return null; }
     if (!row || !inside(row.ExecutablePath, install.root) || typeof row.CommandLine !== 'string' || row.CommandLine.includes('--type=') || !IMAGE.test(win.basename(row.ExecutablePath))) return null;
     learned.set(app, win.basename(row.ExecutablePath));
     cache.delete(app);
@@ -481,7 +503,7 @@ export function createAdapter(options = {}) {
   async function nativeRow(item) {
     if (item.engine || !await inspector.available()) return null;
     try {
-      const found = await inspector.describe({ name: item.name, exe: item.exe, pid: 0, startedAt: 0 });
+      const found = await inspector.describe({ name: item.name, exe: item.exe, pid: 0, startedAt: 0, ...(item.stub ? { stub: true } : {}) });
       if (found.native?.refusal) return { refused: found.native.refusal.message };
       return found.native?.available ? { framework: found.framework, arch: found.arch, note: found.native.note } : null;
     } catch { return null; }
@@ -602,7 +624,7 @@ export function createAdapter(options = {}) {
       };
       if (install.engine || !isAppId(app)) return meta;
       // No engine: what the native engine found. A process it could not confirm is not reported.
-      const found = await inspector.describe({ name: install.name, exe: executable, pid: meta.pid, startedAt: meta.startedAt, unverified: !!main?.unverified }, { fresh });
+      const found = await inspector.describe({ name: install.name, exe: executable, pid: meta.pid, startedAt: meta.startedAt, unverified: !!main?.unverified, ...(install.stub ? { stub: true } : {}) }, { fresh });
       if (main?.unverified && found.native?.refusal?.code === 'identity') Object.assign(meta, { pid: 0, startedAt: 0 });
       return { ...meta, ...found };
     },

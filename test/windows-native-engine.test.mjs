@@ -575,6 +575,80 @@ test('packaged apps (Store and Windows’ own) are listed for the native engine 
   assert.equal(ps1.length, 1);
 });
 
+test('the Windows adapter: a shortcut that names its folder by its 8.3 short name finds the app CIM reports by its long path, and the other way round', async () => {
+  const LONG = 'C:\\Users\\Example User\\AppData\\Local\\Programs\\Example Tool', SHORT = 'C:\\Users\\EXAMPL~1\\AppData\\Local\\Programs\\EXAMPL~1';
+  const exe = LONG + '\\tool.exe', short = SHORT + '\\tool.exe';
+  // Windows' short names: every call takes both forms, realpath answers the long one (Windows' own
+  // \\?\ form included, as GetFinalPathNameByHandle gives it).
+  const files = fakeFs({ [exe]: 'MZ' });
+  const long = p => { const r = win.resolve(p); return r.toLowerCase().startsWith(SHORT.toLowerCase() + '\\') ? LONG + r.slice(SHORT.length) : r; };
+  const fs = { ...files, stat: p => files.stat(long(p)), readdir: p => files.readdir(long(p)), readFile: p => files.readFile(long(p)), open: p => files.open(long(p)),
+    async realpath(p) { await files.stat(long(p)); return '\\\\?\\' + long(p); } };
+  const env = { USERPROFILE: 'C:\\Users\\Example User', APPDATA: 'C:\\Users\\Example User\\AppData\\Roaming', LOCALAPPDATA: 'C:\\Users\\Example User\\AppData\\Local', SystemRoot: 'C:\\Windows', ProgramData: 'C:\\ProgramData' };
+  const described = [];
+  const inspector = { available: async () => true, describe: async app => { described.push(app); return { runtime: 'native', framework: 'win32', arch: 'x64', elevated: false, kits: ['win32'], native: { available: true, note: 'Windows app · changed while it runs' } }; } };
+  const adapterFor = ({ target, cim }) => createAdapter({ env, home: env.USERPROFILE, fs, readScript: () => '', inspector, scriptDir: 'C:\\BeeDazzle\\desktop\\host',
+    run: async (file, args, opts) => {
+      if (/tasklist/i.test(file)) return { stdout: '"tool.exe","4242","Console","1","10 K"\r\n' };
+      if (opts.env.BEEDAZZLE_FOLDERS) return { stdout: JSON.stringify([{ Link: env.APPDATA + '\\Microsoft\\Windows\\Start Menu\\Programs\\Example Tool.lnk', Name: 'Example Tool', Target: target, Arguments: '', WorkingDirectory: '', Icon: '' }]) };
+      if (opts.env.BEEDAZZLE_IMAGE) return { stdout: JSON.stringify([{ ProcessId: 4242, ParentProcessId: 1, ExecutablePath: cim, CommandLine: `"${cim}"`, CreationDate: 1000 }]) };
+      if (opts.env.BEEDAZZLE_EXE) return { stdout: '1.0\r\n' };
+      throw new Error('unexpected ' + file);
+    } });
+  for (const [target, cim] of [[short, exe], [exe, short]]) {
+    const adapter = adapterFor({ target, cim });
+    const [app] = await adapter.listApps();
+    assert.deepEqual([app.id, app.path], ['app:example-tool', LONG]);
+    const meta = await adapter.metadata(app.id);
+    assert.deepEqual([meta.pid, meta.startedAt, meta.executable], [4242, 1000, exe], `shortcut ${target}, CIM ${cim}`);
+    assert.equal(described.at(-1).exe, exe);
+  }
+  // A folder that cannot be resolved keeps the shortcut's form; nothing is invented.
+  const gone = adapterFor({ target: 'C:\\Users\\EXAMPL~1\\Gone\\tool.exe', cim: exe });
+  assert.deepEqual(await gone.listApps(), []);
+});
+
+test('Dev Home: its WinUI 3 package is xaml, x64, .NET; Windows’ stub of it (a .NET Framework WPF placeholder) is refused, not described', async () => {
+  const script = readFileSync(new URL('../desktop/host/windows-packaged.ps1', import.meta.url), 'utf8');
+  assert.match(script, /Windows\.Management\.Deployment\.PackageManager[\s\S]*\$p\.IsStub/, 'stubs come from WinRT’s Package.IsStub');
+  const manifest = deps => `\uFEFF<?xml version="1.0" encoding="utf-8"?><Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"><Identity Name="Microsoft.Windows.DevHome" Publisher="CN=Example Publisher" Version="0.2000.0.0" ProcessorArchitecture="x64" />
+<Dependencies><TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.22621.0" />${deps.map(d => `<PackageDependency Name="${d}" MinVersion="1.0.0.0" Publisher="CN=Example Publisher" />`).join('')}</Dependencies>
+<Applications><Application Id="App" Executable="DevHome.exe" EntryPoint="Windows.FullTrustApplication" /></Applications></Package>`;
+  const APPS = 'C:\\Program Files\\WindowsApps', full = APPS + '\\Microsoft.Windows.DevHome_0.2000.0.0_x64__8wekyb3d8bbwe', stub = APPS + '\\Microsoft.Windows.DevHome_0.0.0.0_x64__8wekyb3d8bbwe';
+  const runtimeconfig = JSON.stringify({ runtimeOptions: { tfm: 'net8.0-windows10.0.22621.0', includedFrameworks: [{ name: 'Microsoft.NETCore.App', version: '8.0.0' }, { name: 'Microsoft.WindowsDesktop.App', version: '8.0.0' }] } });
+  const fs = fakeFs({
+    // The app: a native launcher, its managed code (WinUI 3), Windows App SDK from its framework package.
+    [full + '\\AppxManifest.xml']: manifest(['Microsoft.WindowsAppRuntime.1.5', 'Microsoft.VCLibs.140.00.UWPDesktop']),
+    [full + '\\DevHome.exe']: makePe({ imports: ['KERNEL32.dll', 'USER32.dll', 'SHELL32.dll'] }), [full + '\\DevHome.dll']: makePe({ machine: 0x14c, references: ['Microsoft.WinUI', 'Microsoft.UI.Xaml', 'WinRT.Runtime'] }),
+    [full + '\\DevHome.runtimeconfig.json']: runtimeconfig, [full + '\\PresentationFramework.dll']: 'MZ', [full + '\\coreclr.dll']: 'MZ',
+    // The stub Windows ships under the same identity: a 32-bit .NET Framework WPF program that downloads the app.
+    [stub + '\\AppxManifest.xml']: manifest([]), [stub + '\\DevHome.exe']: makePe({ machine: 0x14c, imports: ['mscoree.dll'], references: ['PresentationFramework', 'PresentationCore'] }),
+    [stub + '\\DevHomeStub\\DevHomeStub.dll']: 'MZ', [BINDING]: 'MZ' });
+  const inspector = createInspector({ fs, ps: async () => JSON.stringify({ self: SELF, target: null, services: [] }), readScript: () => probeScript, fridaDir: FRIDA, kits: async () => null, systemRoot: 'C:\\Windows', bundleDir: 'C:\\BeeDazzle' });
+  const app = await inspector.describe({ name: 'Dev Home', exe: full + '\\DevHome.exe', pid: 0, startedAt: 0 });
+  assert.deepEqual([app.framework, app.evidence, app.arch, app.dotnet, app.native.available], ['xaml', 'Microsoft.UI.Xaml', 'x64', 'core', true]);
+  // What the laptop showed: the placeholder read as if it were the app.
+  const placeholder = await inspector.describe({ name: 'Dev Home', exe: stub + '\\DevHome.exe', pid: 0, startedAt: 0 });
+  assert.deepEqual([placeholder.framework, placeholder.dotnet], ['wpf', 'framework']);
+  const refused = await inspector.describe({ name: 'Dev Home', exe: stub + '\\DevHome.exe', pid: 0, startedAt: 0, stub: true });
+  assert.deepEqual([refused.framework, refused.arch, refused.kits, refused.native.available, refused.native.refusal.code], [null, null, [], false, 'stub']);
+  assert.match(refused.native.refusal.message, /^Dev Home isn’t installed yet: Windows only has a placeholder .* Open it once/);
+
+  // Through the adapter: the packaged scan's Stub (only a real true counts) reaches the app list.
+  const row = { AppId: 'Microsoft.Windows.DevHome_8wekyb3d8bbwe!App', Name: 'Dev Home', Family: 'Microsoft.Windows.DevHome_8wekyb3d8bbwe', Root: stub, Executable: 'DevHome.exe', Version: '0.0.0.0', Icon: '' };
+  assert.deepEqual(parsePackaged(JSON.stringify([{ ...row, Stub: true }, { ...row, Stub: 'true' }, row])).map(r => r.stub), [true, false, false]);
+  const adapterFor = rows => createAdapter({ env: { USERPROFILE: 'C:\\Users\\Example User', SystemRoot: 'C:\\Windows' }, home: 'C:\\Users\\Example User', fs, readScript: async name => name, inspector, scriptDir: 'C:\\BeeDazzle\\desktop\\host',
+    run: async (file, args, opts) => /tasklist/i.test(file) ? { stdout: '' } : opts.env.BEEDAZZLE_FOLDERS ? { stdout: '[]' } : { stdout: JSON.stringify(rows) } });
+  const listed = await adapterFor([{ ...row, Stub: true }]).listApps();
+  assert.deepEqual(listed.map(a => a.id), ['app:dev-home']);
+  assert.match(listed[0].native.refused, /^Dev Home isn’t installed yet/);
+  const meta = await adapterFor([{ ...row, Stub: true }]).metadata('app:dev-home');
+  assert.deepEqual([meta.framework, meta.native.refusal.code], [null, 'stub']);
+  // Once opened, Windows replaces the stub with the app: the next scan lists it as what it is.
+  const installed = await adapterFor([{ ...row, Root: full, Version: '0.2000.0.0', Stub: false }]).listApps();
+  assert.deepEqual(installed[0].native, { framework: 'xaml', arch: 'x64', note: app.native.note });
+});
+
 test('screenshot_app and list_windows for a native app: its own windows, through the identified process, as an image like Electron’s', async () => {
   const script = readFileSync(new URL('../desktop/windows-native/engine/capture.ps1', import.meta.url), 'utf8');
   assert.match(script, /PrintWindow\(hwnd, hdc, 2\)/, 'PW_RENDERFULLCONTENT');
