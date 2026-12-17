@@ -147,7 +147,15 @@ export class Shell {
   publish() {
     if (this.publishing) return;
     this.publishing = true;
-    queueMicrotask(() => { this.publishing = false; if (this.stopping) return; const line = JSON.stringify(this.view()) + '\n'; for (const write of this.subscribers) { try { write(line); } catch {} } });
+    // A state the windows already have is not sent again (the companion reports every second or two).
+    queueMicrotask(() => {
+      this.publishing = false;
+      if (this.stopping) return;
+      const line = JSON.stringify(this.view()) + '\n';
+      if (line === this.published) return;
+      this.published = line;
+      for (const write of this.subscribers) { try { write(line); } catch {} }
+    });
   }
   subscribe(write) { this.subscribers.add(write); write(this.stopping ? QUIT : JSON.stringify(this.view()) + '\n'); return () => this.subscribers.delete(write); }
   view() {

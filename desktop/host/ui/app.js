@@ -185,6 +185,18 @@ function glide(container, selector = '.row, .menu-item') {
 }
 // Replaces a glide container's rows, keeping its hover layer.
 const fill = (container, ...children) => container.replaceChildren(...[container.glider, ...children].filter(Boolean));
+// Rebuilds a part that holds buttons only when what it shows changed. The state comes again and again
+// (a run's progress, a setting changed elsewhere), and a button rebuilt between a press and its release
+// never gets the click.
+function keyed(node, parts, build) {
+  const key = JSON.stringify(parts);
+  if (node.dataset.shown === key) return;
+  node.dataset.shown = key;
+  build();
+}
+// Times that read "5m" or "Saved 2h ago", kept current in place (tick) rather than by rebuilding their rows.
+const agoAt = t => ({ 'data-ago-at': String(t) });
+const savedAt = t => ({ 'data-saved-at': String(t || 0) });
 
 function appIcon(app, size = '') {
   const on = app && app.group !== 'other' && app.state === 'ready' && (app.group !== 'web' || state.browserConnected);
@@ -254,7 +266,7 @@ let sideKey = '';
 function renderSide() {
   const q = $('find').value.trim().toLowerCase();
   const key = JSON.stringify([q, current, view, homeApp, otherOpen, state.browserConnected, Object.entries(state.mods || {}).map(([k, v]) => [k, v.length, v.filter(m => m.enabled).length]), state.apps.map(a => [a.id, a.name, a.state, a.changes, a.icon ? 1 : 0, a.group]), runs().map(r => [r.id, r.app, r.site, r.chat]),
-    state.chats, Object.keys(state.chats || {}).map(chatOf), [...opened], [...showAll], Math.floor(Date.now() / 60000)]);
+    state.chats, Object.keys(state.chats || {}).map(chatOf), [...opened], [...showAll]]);
   $('settings-dot').hidden = state.browserConnected && state.agents.some(a => a.ready);
   $('another').setAttribute('aria-current', String(view === 'chat' && current === ANOTHER));
   $('open-settings').setAttribute('aria-current', String(view === 'settings'));
@@ -286,7 +298,7 @@ function renderSide() {
     const chatRow = c => {
       const title = c.title || 'New chat';
       const btn = el('button', { class: 'row convo', type: 'button', 'data-id': a.id, 'data-key': `${a.id}|${c.id}`, 'aria-current': String(chat === c.id), title, onclick: () => pick(a.id, c.id) },
-        el('span', { class: 'name', text: title }), working === c.id ? el('span', { class: 'spin', 'aria-label': 'Working' }) : el('span', { class: 'ago', text: ago(c.updated) }));
+        el('span', { class: 'name', text: title }), working === c.id ? el('span', { class: 'spin', 'aria-label': 'Working' }) : el('span', { class: 'ago', text: ago(c.updated), ...agoAt(c.updated) }));
       return el('div', { class: 'line' }, btn, working === c.id ? null : el('button', { class: 'line-action delete', type: 'button', tabindex: '-1', 'aria-label': `Delete the chat “${title}”`, title: 'Delete chat', onclick: e => deleteChat(e.currentTarget, a.id, c.id) }, svg(ICONS.trash)));
     };
     const more = list.length - shown.length;
@@ -403,11 +415,15 @@ function headNote(app) {
 }
 
 function renderHeadActions(app) {
+  const id = app?.id || ANOTHER, said = (state.messages?.[chatOf(id)] || []).length > 0;
+  keyed($('head-actions'), [id, app?.name, app?.group, app?.state, app?.changes, !!app?.native, !!app?.download, said, !!runFor(id)], () => headActions(app, id, said));
+}
+function headActions(app, id, said) {
   const actions = [];
   const menu = $('app-menu');
   glide(menu);
   if (app && app.group === 'ready') {
-    const empty = !(state.messages?.[chatOf(app.id)] || []).length;
+    const empty = !said;
     if (app.state === 'enable' && !empty) actions.push(el('button', { class: 'button small primary', type: 'button', text: turnOn(app), disabled: !!runFor(app.id), onclick: () => act('enable-app', { app: app.id }) }));
     if (app.state === 'closed' && !empty) actions.push(el('button', { class: 'button small', type: 'button', text: `Open ${app.name}`, onclick: () => act('open-app', { app: app.id }) }));
     if (app.state === 'missing' && app.download) actions.push(el('button', { class: 'button small', type: 'button', text: `Get ${app.name}`, onclick: () => act('open-link', { link: app.id }) }));
@@ -426,8 +442,7 @@ function renderHeadActions(app) {
   }
   if (app && app.group === 'web' && app.changes) actions.push(el('button', { class: 'button small quiet', type: 'button', onclick: () => act('undo', { app: app.id }) }, svg(ICONS.undo), document.createTextNode('Undo')));
   // A new chat about this app, once the open one has something in it.
-  const id = app?.id || ANOTHER;
-  if ((!app || app.group !== 'other') && (state.messages?.[chatOf(id)] || []).length) actions.unshift(el('button', { class: 'icon-button', type: 'button', 'aria-label': 'New chat', title: 'New chat', onclick: () => startChat(id) }, svg(ICONS.compose)));
+  if ((!app || app.group !== 'other') && said) actions.unshift(el('button', { class: 'icon-button', type: 'button', 'aria-label': 'New chat', title: 'New chat', onclick: () => startChat(id) }, svg(ICONS.compose)));
   $('head-actions').replaceChildren(...actions);
   const more = $('head-actions').querySelector('[popovertarget]');
   menu.onbeforetoggle = e => {
@@ -651,7 +666,8 @@ function renderThread(app, another) {
 }
 // Live clocks: how long a run or a step has been going, and how long since the last step finished.
 function tick() {
-  if (state && !boxMode && Math.floor(Date.now() / 1000) % 60 === 0) renderSide();
+  for (const t of document.querySelectorAll('[data-ago-at]')) { const text = ago(Number(t.dataset.agoAt)); if (t.textContent !== text) t.textContent = text; }
+  for (const t of document.querySelectorAll('[data-saved-at]')) { const text = savedAgo(Number(t.dataset.savedAt)); if (t.textContent !== text) t.textContent = text; }
   const secs = t => Math.max(0, Math.round((Date.now() - Number(t)) / 1000));
   for (const t of document.querySelectorAll('time[data-since]')) t.textContent = 'span' in t.dataset ? fmtSeconds(secs(t.dataset.since)) : fmtElapsed(secs(t.dataset.since));
   for (const t of document.querySelectorAll('#working time[data-ago]')) t.textContent = `last step ${fmtSeconds(secs(t.dataset.ago))} ago`;
@@ -1176,7 +1192,7 @@ function renderHome() {
   const one = homeApp ? appById(homeApp) : null;
   if (homeApp && !one) { setView('home'); return renderHome(); }
   const apps = one ? [one] : withMods, mods = apps.flatMap(a => state.mods?.[a.id] || []), on = onOf(mods);
-  const key = JSON.stringify([homeApp, apps.map(a => [a.id, a.name, a.state, a.note, a.icon ? 1 : 0, (state.mods?.[a.id] || []).map(m => [m.id, m.name, m.description, modOn(m), m.updatedAt, pendingMods.has(m.id)])]), state.spend, state.browserConnected, !!runFor(homeApp), Math.floor(Date.now() / 60000)]);
+  const key = JSON.stringify([homeApp, apps.map(a => [a.id, a.name, a.state, a.note, a.icon ? 1 : 0, (state.mods?.[a.id] || []).map(m => [m.id, m.name, m.description, modOn(m), m.updatedAt, pendingMods.has(m.id)])]), state.spend, state.browserConnected, !!runFor(homeApp)]);
   if (key === homeKey) return;
   homeKey = key;
   const focused = document.activeElement?.closest?.('#home-body [data-key]')?.dataset.key;
@@ -1205,7 +1221,7 @@ function renderHome() {
       el('ul', { class: 'mods' }, ...list.map(m => el('li', { class: 'mod' + (modOn(m) ? '' : ' off'), 'data-key': `${a.id}|${m.id}` },
         modSwitch(a.id, m),
         el('div', { class: 'mod-text' }, el('strong', { text: m.name || 'A change' }), m.description ? el('p', { text: m.description }) : null),
-        el('small', { class: 'mod-when', text: savedAgo(m.updatedAt) }),
+        el('small', { class: 'mod-when', text: savedAgo(m.updatedAt), ...savedAt(m.updatedAt) }),
         el('button', { class: 'icon-button mod-delete', type: 'button', 'aria-label': `Delete “${m.name}”`, title: 'Delete', disabled: !!runFor(a.id), onclick: e => deleteMod(e.currentTarget, a.id, m) }, svg(ICONS.trash))))));
   };
   const web = state.apps.find(a => a.group === 'web');
@@ -1272,6 +1288,9 @@ function renderPicker(loading) {
       appIcon(a), el('span', { class: 'name', text: a.name }), a.state === 'ready' ? null : el('span', { class: 'count', text: a.note })))));
 }
 function renderBoxFoot(app) {
+  keyed($('box-foot'), [app.id, app.name, app.group, app.changes, !!runFor(app.id), !!state.bee?.docked], () => boxFoot(app));
+}
+function boxFoot(app) {
   const items = [];
   if (app.group === 'ready' && app.changes) items.push(el('button', { class: 'button small quiet', type: 'button', disabled: !!runFor(app.id), onclick: () => act('undo', { app: app.id }) }, svg(ICONS.undo), document.createTextNode('Undo')));
   if (state.bee?.docked) items.push(el('button', { class: 'button small quiet', type: 'button', onclick: () => act('bee', { op: 'choose' }) }, document.createTextNode('Another app')));
@@ -1290,10 +1309,10 @@ function renderSettings() {
   showSection('settings');
   const account = state.account || {};
   $('account-state').replaceChildren(el('i', { class: account.signedIn ? 'on' : '' }), document.createTextNode(account.signedIn ? `Signed in${account.email ? ` as ${account.email}` : ''}` : account.linking ? `Waiting for you to approve code ${account.linking.code} in your browser` : account.message || 'Not signed in'));
-  $('account-actions').replaceChildren(
+  keyed($('account-actions'), [!!account.signedIn, !!account.linking], () => $('account-actions').replaceChildren(
     account.signedIn ? el('button', { class: 'button small', type: 'button', text: 'Sign out', onclick: () => act('account-signout') })
       : account.linking ? el('button', { class: 'button small quiet', type: 'button', text: 'Cancel', onclick: () => act('account-cancel') })
-      : el('button', { class: 'button small primary', type: 'button', text: 'Sign in', onclick: () => act('account-link') }));
+      : el('button', { class: 'button small primary', type: 'button', text: 'Sign in', onclick: () => act('account-link') })));
   $('ext-state').replaceChildren(linkRow({ name: 'Chrome', on: state.browserConnected, status: state.browserConnected ? 'Connected' : 'Not connected',
     detail: state.browserConnected ? 'The BeeDazzle extension is paired with this app' : 'Follow the steps below to add the extension' }));
   $('ext-steps').hidden = state.browserConnected;
@@ -1307,10 +1326,10 @@ function renderSettings() {
   $('export').hidden = !state.connectionExport;
   if (state.connectionExport && pendingCopy) { pendingCopy = false; copy(state.connectionExport.setup || state.connectionExport.config, 'Setup copied. Paste it into your agent.'); }
   $('activity').hidden = !state.externalActivity; $('activity').textContent = state.externalActivity ? `Last agent call: ${state.externalActivity}` : '';
-  $('connections-list').replaceChildren(...state.connections.map(c => el('li', {},
+  keyed($('connections-list'), state.connections.map(c => [c.id, c.name]), () => $('connections-list').replaceChildren(...state.connections.map(c => el('li', {},
     el('span', { class: 'label' }, el('span', { text: c.name })),
     el('button', { class: 'button small', type: 'button', text: 'Copy setup', onclick: () => { pendingCopy = true; act('export-connection', { id: c.id }); } }),
-    el('button', { class: 'button small quiet danger', type: 'button', text: 'Revoke', onclick: () => act('revoke-connection', { id: c.id }) }))));
+    el('button', { class: 'button small quiet danger', type: 'button', text: 'Revoke', onclick: () => act('revoke-connection', { id: c.id }) })))));
   $('autostart').checked = !!state.autostart;
   // The side bee, where this computer can tell which app is in front (sidebee.mjs).
   const bee = state.bee, beeOn = state.sideBee !== false;

@@ -302,6 +302,27 @@ test('the shell keeps “Show the side bee in my apps” in the data folder, on 
   try { assert.equal(off.shell.view().sideBee, false); } finally { await off.shell.quit().catch(() => {}); await fs.rm(off.dataDir, { recursive: true, force: true }); }
 });
 
+test('the shell sends a window’s state only when it changed', async () => {
+  const { shell, dataDir } = await shellWith();
+  try {
+    const lines = [];
+    const off = shell.subscribe(line => lines.push(line));
+    assert.equal(lines.length, 1, 'a new window gets the state at once');
+    // The companion's status every second or two, with nothing new: nothing sent.
+    for (let i = 0; i < 4; i++) { shell.publish(); await tick(5); }
+    shell.change({ error: '' });
+    await tick(5);
+    assert.equal(lines.length, 1, 'the same state again: not sent');
+    shell.change({ error: 'Something changed' });
+    await tick(5);
+    assert.equal(lines.length, 2);
+    assert.match(lines.at(-1), /Something changed/);
+    shell.publish(); await tick(5);
+    assert.equal(lines.length, 2);
+    off();
+  } finally { await shell.quit().catch(() => {}); await fs.rm(dataDir, { recursive: true, force: true }); }
+});
+
 test('“Open in BeeDazzle” opens the main window on that app’s chat', async () => {
   const { shell, dataDir } = await shellWith();
   try {

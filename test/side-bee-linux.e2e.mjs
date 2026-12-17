@@ -26,6 +26,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { connectX11, ATOM } from '../desktop/host/linux-x11.mjs';
+import { EFFORT_LABELS } from '../desktop/models.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const electron = process.env.BEEDAZZLE_ELECTRON || '';
@@ -279,7 +280,15 @@ test('the side bee follows a real X window, opens its box on a click and shows a
   await until('the box again', () => where('BeeDazzle box'));
   await active(await titled('BeeDazzle box'));
   const open = await until('Open in BeeDazzle', () => evaluate(`(() => { const b = [...document.querySelectorAll('#box-foot button')].find(b => b.textContent.includes('Open in BeeDazzle')); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`));
-  await wm.click(Math.round(box.x + open.x), Math.round(box.y + open.y));
+  // A click whose press and release straddle a state update (a thinking level chosen elsewhere) still
+  // lands: the page keeps the buttons whose content didn't change.
+  const clickAcrossUpdate = async (x, y, read, effort) => {
+    await wm.press(Math.round(x), Math.round(y));
+    await command({ type: 'select-agent', name: 'claude', effort });
+    await until(`the page to show the update (${effort})`, async () => (await read(`document.querySelector('#effort-bars [aria-checked=true]')?.getAttribute('aria-label')`)) === EFFORT_LABELS[effort]);
+    await wm.release();
+  };
+  await clickAcrossUpdate(box.x + open.x, box.y + open.y, evaluate, 'low');
   const mainPage = await until('the main window', async () => (await (await fetch(`http://127.0.0.1:${devtools}/json/list`)).json()).find(p => p.type === 'page' && new URL(p.url).pathname === '/'));
   const main = new WebSocket(mainPage.webSocketDebuggerUrl);
   await new Promise((resolve, reject) => { main.onopen = resolve; main.onerror = reject; });
@@ -289,6 +298,11 @@ test('the side bee follows a real X window, opens its box on a click and shows a
   await until('the box to close', async () => !(await where('BeeDazzle box')) && state.bee.open === false);
   await active(await until('the main window on screen', async () => { const w = await titled('BeeDazzle'); return w && (await wm.attributes(w)).viewable ? w : 0; }));
   await until('the bee to hide (BeeDazzle in front)', async () => !(await where('BeeDazzle side bee')));
+  // The same in the main window: its New chat, pressed across an update.
+  const mainAt = await where('BeeDazzle');
+  const fresh = await until('New chat in the main window', () => inMain(`(() => { const b = document.querySelector('#head-actions [aria-label="New chat"]'); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`));
+  await clickAcrossUpdate(mainAt.x + fresh.x, mainAt.y + fresh.y, inMain, 'medium');
+  await until('a new chat in the main window', async () => !!(await inMain(`!!document.querySelector('#thread .welcome')`)));
   await active(appWindow);
   await until('the bee back', () => where('BeeDazzle side bee'));
 

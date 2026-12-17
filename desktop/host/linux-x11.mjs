@@ -227,17 +227,17 @@ export class X11 {
     values.forEach((v, i) => body.writeInt32LE(v, 8 + i * 4));
     return this.request(OP.ConfigureWindow, 0, body);
   }
-  // A real click at a point on the screen, through the XTEST extension (tests only).
-  async click(x, y, button = 1) {
+  // Real pointer input through the XTEST extension (tests only): a click at a point on the screen, or
+  // its press and its release on their own.
+  async input(type, detail, x = 0, y = 0) {
     const major = await this.extension('XTEST');
     if (!major) throw new Error('The X server has no XTEST extension.');
-    const input = (type, detail) => {
-      const b = Buffer.alloc(32); b[0] = type; b[1] = detail; b.writeUInt32LE(this.root, 8); b.writeInt16LE(x, 20); b.writeInt16LE(y, 22);
-      return this.request(major, 2, b);
-    };
-    await input(6, 0); await input(4, button); await input(5, button);
-    await this.sync();
+    const b = Buffer.alloc(32); b[0] = type; b[1] = detail; b.writeUInt32LE(this.root, 8); b.writeInt16LE(x, 20); b.writeInt16LE(y, 22);
+    await this.request(major, 2, b);
   }
+  async press(x, y, button = 1) { await this.input(6, 0, x, y); await this.input(4, button); await this.sync(); }
+  async release(button = 1) { await this.input(5, button); await this.sync(); }
+  async click(x, y, button = 1) { await this.press(x, y, button); await this.release(button); }
   close() { this.closed = true; try { this.socket.destroy(); } catch {} }
 }
 
