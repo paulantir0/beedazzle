@@ -21,8 +21,31 @@ export function createSideBeeWindows(electron, { origin, boxLink, guard, transpa
   // Above other apps' windows; on Windows also above the taskbar, so an auto-hiding one never cuts the tab.
   const level = win32 ? 'pop-up-menu' : 'floating';
   const solid = transparent ? '' : '?solid';
-  let bee = null, box = null, beeState = null, closing = false;
+  let bee = null, box = null, beeState = null, closing = false, beeReady = false, beeWanted = false;
   const displays = new WeakMap();
+  // Back on top of a window that came forward. Electron's moveTop asks the window manager, which leaves
+  // an override-redirect window (the tab, on Linux) alone, so on X11 the server is asked directly, and
+  // the two go back on top by themselves whenever another app's window is stacked over them.
+  const xid = win => win.getNativeWindowHandle().readUInt32LE(0);
+  const shown = () => [box, bee].filter(w => w && !w.isDestroyed() && w.isVisible()).map(xid);
+  let x11 = null;
+  const connection = () => x11 ||= import('./linux-x11.mjs').then(async m => {
+    const x = await m.connectX11();
+    x.onClose = () => { x11 = null; };
+    await m.keepOnTop(x, shown);
+    return x;
+  });
+  function lift(win) {
+    if (process.platform !== 'linux') return win.moveTop();
+    connection().then(x => x.raise(xid(win))).catch(() => { x11 = null; win.moveTop(); });
+  }
+  // Shown, and on top: a window made earlier than the app's sits below it in the stack, where it would
+  // be covered (and Chromium, seeing it covered, would take it for hidden and ignore its clicks).
+  function reveal(win, active = false) {
+    if (active) win.show(); else win.showInactive();
+    win.setAlwaysOnTop(true, level);
+    lift(win);
+  }
 
   // Across monitors of different scale Electron may size a window wrongly on its first move there:
   // moved again when its display changes.
@@ -47,8 +70,13 @@ export function createSideBeeWindows(electron, { origin, boxLink, guard, transpa
     bee.setAlwaysOnTop(true, level);
     bee.on('page-title-updated', event => event.preventDefault());
     guard(bee.webContents);
-    bee.webContents.on('did-finish-load', () => { if (beeState) bee?.webContents.send('bee:state', beeState); });
-    bee.on('closed', () => { bee = null; });
+    // Shown only once its page (and the cat-bee) has loaded, so it never appears empty.
+    bee.webContents.on('did-finish-load', () => {
+      beeReady = true;
+      if (beeState) bee?.webContents.send('bee:state', beeState);
+      if (beeWanted && bee && !bee.isVisible()) reveal(bee);
+    });
+    bee.on('closed', () => { bee = null; beeReady = false; });
     bee.loadURL(`${origin()}/bee.html${solid}`).catch(() => {});
   }
   function makeBox() {
@@ -73,19 +101,24 @@ export function createSideBeeWindows(electron, { origin, boxLink, guard, transpa
   ipcMain.on('bee:toggle', clicked);
 
   return {
-    showBee(rect, { open = false, name = '' } = {}) {
+    showBee(rect, { open = false, name = '', raise = false } = {}) {
       if (!bee) makeBee();
       move(bee, rect);
-      if (!bee.isVisible()) { bee.showInactive(); bee.setAlwaysOnTop(true, level); }
+      beeWanted = true;
+      if (!bee.isVisible()) { if (beeReady) reveal(bee); }
+      else if (raise) lift(bee);
       const state = { open: !!open, name: String(name || '') };
       if (JSON.stringify(state) !== JSON.stringify(beeState)) { beeState = state; if (!bee.webContents.isLoading()) bee.webContents.send('bee:state', state); }
     },
-    hideBee() { if (bee?.isVisible()) bee.hide(); },
-    showBox(rect, { focus = false } = {}) {
+    hideBee() { beeWanted = false; if (bee?.isVisible()) bee.hide(); },
+    // Loads the tab ahead of its first showing.
+    prepare() { if (!bee) makeBee(); },
+    showBox(rect, { focus = false, raise = false } = {}) {
       if (!box) makeBox();
       move(box, rect);
-      if (focus) { box.show(); box.setAlwaysOnTop(true, level); box.focus(); box.webContents.focus(); }
-      else if (!box.isVisible()) { box.showInactive(); box.setAlwaysOnTop(true, level); }
+      if (focus) { if (!box.isVisible()) reveal(box, true); box.focus(); box.webContents.focus(); lift(box); }
+      else if (!box.isVisible()) reveal(box);
+      else if (raise) lift(box);
     },
     hideBox() { if (box?.isVisible()) box.hide(); },
     mainFocused,
@@ -94,6 +127,7 @@ export function createSideBeeWindows(electron, { origin, boxLink, guard, transpa
     bounds() { return { bee: bee?.isVisible() ? bee.getBounds() : null, box: box?.isVisible() ? box.getBounds() : null }; },
     close() {
       closing = true;
+      x11?.then(x => x.close()).catch(() => {});
       ipcMain.off('bee:toggle', clicked);
       for (const w of [bee, box]) if (w && !w.isDestroyed()) w.destroy();
       bee = box = null;

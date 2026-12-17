@@ -77,7 +77,11 @@ export function createUiServer({ shell, uiDir, assets = {}, master = random(), n
       const origin = req.headers.origin;
       if (!url.pathname.startsWith('/api/')) {
         if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { error: 'GET only.' });
-        if (entry && url.pathname === entry) { res.writeHead(302, headers('text/plain', { location: `/${url.search}#${mint()}` })); return res.end(); }
+        if (entry && url.pathname === entry) {
+          // ?box: the side bee's box instead of the window.
+          const query = new URLSearchParams(url.search), box = query.has('box'); query.delete('box');
+          res.writeHead(302, headers('text/plain', { location: `${box ? '/box' : '/'}${query.size ? `?${query}` : ''}#${mint()}` })); return res.end();
+        }
         const file = files[url.pathname];
         if (!file?.[0]) return json(res, 404, { error: 'Not found.' });
         const data = await fs.readFile(file[0]);

@@ -612,10 +612,11 @@ export class Shell {
         this.publish();
         await this.onBee?.({ op: 'setting', on: body.on === true }); return;
       }
-      // The side bee's box: its tab (toggle), its X and Escape (close), an app chosen in it (pick).
+      // The side bee's box: its tab (toggle), its X and Escape (close), an app chosen in it (pick), its
+      // "Another app" where the bee can't see which app is in front (choose).
       case 'bee': {
         if (!this.onBee) throw fail('The side bee isn’t available here.');
-        if (!['toggle', 'close', 'pick'].includes(body.op)) throw fail('Unknown side bee action.');
+        if (!['toggle', 'close', 'pick', 'choose'].includes(body.op)) throw fail('Unknown side bee action.');
         await this.onBee({ op: body.op, ...(body.op === 'pick' ? { app: app() } : {}) }); return;
       }
       // "Open in BeeDazzle" in the box: the main window opens that app's chat.

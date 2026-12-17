@@ -11,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 // Core protocol numbers (X Window System Protocol, X11R7).
-const OP = { CreateWindow: 1, ChangeWindowAttributes: 2, DestroyWindow: 4, MapWindow: 8, ConfigureWindow: 12, GetGeometry: 14, QueryTree: 15, InternAtom: 16, ChangeProperty: 18, GetProperty: 20, GetSelectionOwner: 23, TranslateCoordinates: 40, GetInputFocus: 43, QueryExtension: 98 };
+const OP = { CreateWindow: 1, ChangeWindowAttributes: 2, GetWindowAttributes: 3, DestroyWindow: 4, MapWindow: 8, ConfigureWindow: 12, GetGeometry: 14, QueryTree: 15, InternAtom: 16, ChangeProperty: 18, GetProperty: 20, GetSelectionOwner: 23, TranslateCoordinates: 40, GetInputFocus: 43, QueryExtension: 98 };
 export const EVENT = { DestroyNotify: 17, UnmapNotify: 18, MapNotify: 19, ReparentNotify: 21, ConfigureNotify: 22, PropertyNotify: 28 };
 export const MASK = { StructureNotify: 1 << 17, SubstructureNotify: 1 << 19, PropertyChange: 1 << 22 };
 export const ATOM = { ATOM: 4, CARDINAL: 6, STRING: 31, WINDOW: 33, WM_NAME: 39, WM_TRANSIENT_FOR: 68 };
@@ -163,12 +163,7 @@ export class X11 {
   // which an app sets itself, this is the real pid, also for an app in a flatpak's own pid namespace.
   // 0 when the extension is missing or the client isn't local.
   async clientPid(window) {
-    this.xres ??= (async () => {
-      const name = Buffer.from('X-Resource', 'latin1'), head = Buffer.alloc(4); head.writeUInt16LE(name.length, 0);
-      const r = await this.request(OP.QueryExtension, 0, Buffer.concat([head, name]), true);
-      return r[8] ? r[9] : 0;
-    })().catch(() => 0);
-    const major = await this.xres;
+    const major = await this.extension('X-Resource');
     if (!major) return 0;
     const body = Buffer.alloc(12); body.writeUInt32LE(1, 0); body.writeUInt32LE(window, 4); body.writeUInt32LE(2, 8); // one spec: this client's pid
     try {
@@ -178,6 +173,21 @@ export class X11 {
       const pid = mask === 2 && length === 4 ? r.readInt32LE(44) : 0;
       return pid > 0 ? pid : 0;
     } catch { return 0; }
+  }
+  // An extension's major opcode, or 0 when the server doesn't have it.
+  extension(name) {
+    this.extensions ??= new Map();
+    if (!this.extensions.has(name)) {
+      const bytes = Buffer.from(name, 'latin1'), head = Buffer.alloc(4); head.writeUInt16LE(bytes.length, 0);
+      this.extensions.set(name, this.request(OP.QueryExtension, 0, Buffer.concat([head, bytes]), true).then(r => r[8] ? r[9] : 0, () => 0));
+    }
+    return this.extensions.get(name);
+  }
+  // Whether a window is on screen (mapped and its parents too), and whether the window manager leaves it alone.
+  async attributes(window) {
+    const body = Buffer.alloc(4); body.writeUInt32LE(window, 0);
+    const r = await this.request(OP.GetWindowAttributes, 0, body, true);
+    return { viewable: r[26] === 2, override: r[27] === 1 };
   }
   // Which events this connection gets for a window (only its own selection: other clients keep theirs).
   selectInput(window, mask) {
@@ -204,6 +214,9 @@ export class X11 {
     return this.request(OP.ChangeProperty, 0, Buffer.concat([body, bytes]));
   }
   map(window) { const b = Buffer.alloc(4); b.writeUInt32LE(window, 0); return this.request(OP.MapWindow, 0, b); }
+  // To the top of the stack. An override-redirect window (the side bee's tab) goes there at once; a
+  // managed one asks its window manager.
+  raise(window) { const b = Buffer.alloc(12); b.writeUInt32LE(window, 0); b.writeUInt16LE(0x40, 4); b.writeUInt32LE(0, 8); return this.request(OP.ConfigureWindow, 0, b); }
   destroy(window) { const b = Buffer.alloc(4); b.writeUInt32LE(window, 0); return this.request(OP.DestroyWindow, 0, b); }
   configure(window, { x, y, width, height }) {
     const values = [], bits = [[x, 1], [y, 2], [width, 4], [height, 8]].filter(([v]) => v != null);
@@ -214,14 +227,26 @@ export class X11 {
     values.forEach((v, i) => body.writeInt32LE(v, 8 + i * 4));
     return this.request(OP.ConfigureWindow, 0, body);
   }
+  // A real click at a point on the screen, through the XTEST extension (tests only).
+  async click(x, y, button = 1) {
+    const major = await this.extension('XTEST');
+    if (!major) throw new Error('The X server has no XTEST extension.');
+    const input = (type, detail) => {
+      const b = Buffer.alloc(32); b[0] = type; b[1] = detail; b.writeUInt32LE(this.root, 8); b.writeInt16LE(x, 20); b.writeInt16LE(y, 22);
+      return this.request(major, 2, b);
+    };
+    await input(6, 0); await input(4, button); await input(5, button);
+    await this.sync();
+  }
   close() { this.closed = true; try { this.socket.destroy(); } catch {} }
 }
 
 function decodeEvent(m) {
   const type = m[0] & 0x7f;
   if (type === EVENT.PropertyNotify) return { type, window: m.readUInt32LE(4), atom: m.readUInt32LE(8), deleted: m[16] === 1 };
-  if (type === EVENT.ConfigureNotify) return { type, event: m.readUInt32LE(4), window: m.readUInt32LE(8), x: m.readInt16LE(16), y: m.readInt16LE(18), width: m.readUInt16LE(20), height: m.readUInt16LE(22) };
-  if (type === EVENT.DestroyNotify || type === EVENT.UnmapNotify || type === EVENT.MapNotify) return { type, event: m.readUInt32LE(4), window: m.readUInt32LE(8) };
+  if (type === EVENT.ConfigureNotify) return { type, event: m.readUInt32LE(4), window: m.readUInt32LE(8), above: m.readUInt32LE(12), x: m.readInt16LE(16), y: m.readInt16LE(18), width: m.readUInt16LE(20), height: m.readUInt16LE(22), override: m[26] === 1 };
+  if (type === EVENT.MapNotify) return { type, event: m.readUInt32LE(4), window: m.readUInt32LE(8), override: m[12] === 1 };
+  if (type === EVENT.DestroyNotify || type === EVENT.UnmapNotify) return { type, event: m.readUInt32LE(4), window: m.readUInt32LE(8) };
   if (type === EVENT.ReparentNotify) return { type, event: m.readUInt32LE(4), window: m.readUInt32LE(8), parent: m.readUInt32LE(12) };
   return { type };
 }
@@ -266,6 +291,22 @@ export async function compositing(options = {}) {
   const x = await connectX11(options);
   try { return !!await x.selectionOwner(await x.atom(`_NET_WM_CM_S${parseDisplay(options.display ?? (options.env || process.env).DISPLAY)?.screen || 0}`)); }
   finally { x.close(); }
+}
+
+// Keeps some windows (the side bee's) above every other app's: when a normal window is mapped or
+// restacked over one of them, they go back on top. Menus and tooltips (override-redirect) are left
+// above them. ours() lists the windows, in the order to raise them (the last ends on top).
+export async function keepOnTop(x, ours) {
+  let timer = null;
+  const lift = () => { timer = null; for (const w of ours()) x.raise(w).catch(() => {}); };
+  x.onEvent = e => {
+    const mine = ours();
+    if (!mine.length || mine.includes(e.window) || e.override) return;
+    const covered = (e.type === EVENT.ConfigureNotify && e.event === x.root && mine.includes(e.above)) || (e.type === EVENT.MapNotify && e.event === x.root);
+    if (covered && !timer) timer = setTimeout(lift, 30);
+  };
+  await x.selectInput(x.root, MASK.SubstructureNotify);
+  return () => { clearTimeout(timer); x.onEvent = () => {}; };
 }
 
 // ---- following the window in front (PLATFORMS.md, "The foreground") ----
@@ -353,7 +394,14 @@ export async function followForeground(x, { appOf, onChange, toDip = r => r, doc
       do {
         again = false;
         // A window that closed while it was being read: look again once the window manager has caught up.
-        try { await look(); } catch (e) { if (x.closed) throw e; active = 0; target = 0; clearTimeout(retry); retry = setTimeout(soon, 250); }
+        try { await look(); }
+        catch (e) {
+          if (x.closed) throw e;
+          // BadWindow: the active window is gone and the window manager hasn't named another yet (or a
+          // restarted app's window will get the same id: X servers reuse a client's ids). Look again soon.
+          if (e.code === 3) nothing('none');
+          active = 0; target = 0; clearTimeout(retry); retry = setTimeout(soon, e.code === 3 ? 500 : 250);
+        }
       } while (again && !stopped);
     } catch { gone(); } finally { running = false; }
   }

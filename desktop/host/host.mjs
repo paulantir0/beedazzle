@@ -185,8 +185,9 @@ async function startSideBee() {
   sideBee = new SideBee({ adapter, shell, view: beeWindows, toDip, on: shell.prefs.sideBee !== false, own: pid => pid === process.pid,
     displays: () => screen.getAllDisplays().map(d => ({ bounds: d.bounds, workArea: d.workArea, primary: d.id === screen.getPrimaryDisplay().id })),
     log: line => process.stderr.write(`BeeDazzle ${line}\n`) });
-  shell.onBee = ({ op, on, app }) => op === 'setting' ? sideBee.setEnabled(on) : op === 'toggle' ? sideBee.toggle() : op === 'close' ? sideBee.close() : sideBee.pick(app);
+  shell.onBee = body => sideBee.handle(body);
   for (const event of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(event, () => sideBee.decide());
+  if (sideBee.on) beeWindows.prepare();
   await sideBee.start();
 }
 

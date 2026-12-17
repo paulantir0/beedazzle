@@ -104,7 +104,11 @@ export class SideBee {
   // window's "Apps you can change". Browsers and refused apps are "Other apps" there.
   changeable(app) { const r = app ? this.row(app) : null; return !!r && r.group === 'ready'; }
   onForeground(target, why) {
-    this.fg = target && typeof target === 'object' ? target : null; this.why = String(why || '');
+    const fg = target && typeof target === 'object' ? target : null;
+    // Another window came forward: the two go back on top of it (a window manager that raises the
+    // active window may have stacked it over them).
+    if (fg?.window !== this.fg?.window || fg?.app !== this.fg?.app || String(why || '') !== this.why) this.raise = true;
+    this.fg = fg; this.why = String(why || '');
     this.decide();
   }
   decide() {
@@ -120,8 +124,9 @@ export class SideBee {
       else if (this.changeable(fg.app)) next = { app: fg.app, name: this.row(fg.app)?.name || fg.name || '', window: String(fg.window || ''), bounds: fg.bounds || null };
     }
     if (!next) return this.hide();
-    // Another app or window: the box closes, as on the Mac; its draft stays in the box's page.
-    if (this.current && (next.app !== this.current.app || next.window !== this.current.window)) this.open = false;
+    // Another app: the box closes, as on the Mac (its draft stays in the box's page). Another window of the
+    // same app (a second window, or the app restarted by Enable) keeps it open, beside the new window.
+    if (this.current && next.app !== this.current.app) this.open = false;
     this.current = next;
     if (next.app) this.last = next;
     this.paint();
@@ -132,8 +137,9 @@ export class SideBee {
     if (!t) return this.hide();
     const spot = place(t, this.displays());
     if (!spot) return this.hide();
-    this.view.showBee(spot.bee, { open: this.open, name: t.app ? t.name : '' });
-    if (this.open) this.view.showBox(spot.box, { focus: false }); else this.view.hideBox();
+    const raise = !!this.raise; this.raise = false;
+    this.view.showBee(spot.bee, { open: this.open, name: t.app ? t.name : '', raise });
+    if (this.open) this.view.showBox(spot.box, { focus: false, raise }); else this.view.hideBox();
     this.publish();
   }
   hide() {
@@ -156,6 +162,14 @@ export class SideBee {
   }
 
   // ---- what people do ----
+  // The window's commands (shell.mjs: `bee`, `side-bee`).
+  handle({ op, on, app } = {}) {
+    if (op === 'setting') return this.setEnabled(on);
+    if (op === 'toggle') return this.toggle();
+    if (op === 'close') return this.close();
+    if (op === 'pick') return this.pick(app);
+    if (op === 'choose') return this.choose();
+  }
   // The tab: opens the box, or closes it (it shows an X while open).
   toggle() {
     if (this.open) return this.close();
@@ -182,6 +196,13 @@ export class SideBee {
     this.pinned = { app, name: this.row(app)?.name || '', window: this.fg?.app === app ? String(this.fg.window || '') : '', bounds: (this.fg?.app === app ? this.fg.bounds : base?.bounds) || null };
     this.last = this.pinned;
     if (!this.open) { this.open = true; this.opened++; }
+    this.paint();
+  }
+  // "Another app" (docked): back to the picker.
+  choose() {
+    if (!this.open) return;
+    this.pinned = { app: null, name: '', window: '', bounds: null };
+    this.running = null; this.loadRunning();
     this.paint();
   }
   // The box lists the running apps it can change to choose from (the Mac's "Choose an open app…").
