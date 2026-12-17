@@ -104,6 +104,10 @@ test('the side bee follows a real X window, opens its box on a click and shows a
   for (const d of [path.join(tmp, 'apps'), path.join(share, 'applications'), path.join(tmp, 'system'), bin, home, data]) await fs.mkdir(d, { recursive: true });
   try { execFileSync('cp', ['-al', path.dirname(electron), appDir]); } catch { execFileSync('cp', ['-a', path.dirname(electron), appDir]); }
   await fs.rename(path.join(appDir, path.basename(electron)), path.join(appDir, 'FakeNotes'));
+  // The copy's files are hard links to the originals: its own app goes into new files only, after any
+  // app the copied folder carried is unlinked (writing into a link would change the original).
+  await fs.rm(path.join(appDir, 'resources/app'), { recursive: true, force: true });
+  await fs.rm(path.join(appDir, 'resources/app.asar'), { force: true });
   await fs.mkdir(path.join(appDir, 'resources/app'), { recursive: true });
   await fs.writeFile(path.join(appDir, 'resources/app/package.json'), JSON.stringify({ name: 'fake-notes', main: 'main.js' }));
   await fs.writeFile(path.join(appDir, 'resources/app/main.js'), APP_MAIN);
