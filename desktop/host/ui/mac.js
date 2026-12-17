@@ -30,6 +30,8 @@ window.beeDazzleMac = {
   show(where) { pending = String(where || ''); apply(); },
   // In full screen the traffic lights hide, and the brand moves back to the edge.
   fullScreen(on) { document.documentElement.classList.toggle('mac-fullscreen', !!on); },
+  // The window closed: dictation stops as Escape stops it (app.js), so the microphone isn't left on.
+  hidden() { if ($('dictate')?.getAttribute('aria-pressed') === 'true') dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); },
 };
 function apply() {
   if (!pending || !state || !window.beeDazzleWindow) return;
