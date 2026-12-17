@@ -221,8 +221,6 @@ jobs:
         with:
           node-version: '24' # the Node inside Electron 45.6.1
           cache: npm
-      - name: Defender on this runner # TEMP: evidence for ci-speed, removed before merge
-        run: Get-MpComputerStatus | Format-List AMServiceEnabled, AntivirusEnabled, RealTimeProtectionEnabled, OnAccessProtectionEnabled, IoavProtectionEnabled; (Get-MpPreference).ExclusionPath
       - run: npm ci
       # The pinned Electron zip and Frida tarballs, and Frida's binding brotli-packed, which takes
       # about four minutes of CPU. build-windows.mjs checks each against its pin or its source, so
