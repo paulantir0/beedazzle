@@ -1,17 +1,19 @@
-// The side bee on a real X server, end to end: a private Xvfb display with its own cookie, BeeDazzle's
+// The floating bee on a real X server, end to end: a private Xvfb display with its own cookie, BeeDazzle's
 // real Electron shell (desktop/host/host.mjs) on a free port with a temp data folder, home and menu, a
 // stand-in Electron app ("Fake Notes": a hard-linked copy of the same Electron with a tiny app of its
 // own, listed by its menu entry like any Electron app) and fake Claude Code and Codex CLIs. The test
 // plays the window manager: it says which window is active (_NET_ACTIVE_WINDOW) and moves windows. It
-// checks that the bee sits at the window's right edge and follows it, that a real click on it (XTEST)
-// opens the box beside it, that the box's Restart connects the app, that a request sent from the box
-// streams the agent's steps into it, and that the bee hides for nothing in front, full screen and the
-// setting.
+// checks that the bee floats at its own spot and never follows the app's window, that a real drag (XTEST)
+// moves it and is remembered, that a real click opens the box beside it for the app last in front, that
+// the box's app name switches to another app or websites, that its Restart connects the app, that a
+// request sent from the box streams the agent's steps into it, that it steps aside for full screen, that
+// its hide button hides it, that opening BeeDazzle again shows it, and that a restart keeps where it is and
+// whether it is hidden.
 //
 // Needs Linux with Xvfb and xauth, and an Electron binary; skipped otherwise. Nothing reaches the
 // person's own screen or session: its own display, no D-Bus session (no tray, no notifications).
 //   BEEDAZZLE_ELECTRON=/path/to/electron node --test test/side-bee-linux.e2e.mjs
-//   BEEDAZZLE_SHOTS=<folder>   also saves screenshots of the display (bee alone, box open, working, answered)
+//   BEEDAZZLE_SHOTS=<folder>   also saves screenshots of the display (the bee, pointed at, its box, the switch, working, answered)
 //   BEEDAZZLE_THEME=dark       as on a desktop set to dark
 //   BEEDAZZLE_APP=<folder>/BeeDazzle   runs a built bundle's launcher (npm run build:linux) instead of desktop/host/host.mjs
 import test from 'node:test';
@@ -37,6 +39,7 @@ const skip = process.platform !== 'linux' ? 'Linux only'
   : !has('Xvfb') || !has('xauth') ? 'needs Xvfb and xauth' : false;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const freePort = () => new Promise((resolve, reject) => { const s = net.createServer().once('error', reject).listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); }); });
+const same = (a, b) => !!a && !!b && ['x', 'y', 'width', 'height'].every(k => a[k] === b[k]);
 async function until(what, check, ms = 15000) {
   const end = Date.now() + ms;
   let last;
@@ -83,7 +86,7 @@ process.stdin.on('end', async () => {
 });
 `;
 
-test('the side bee follows a real X window, opens its box on a click and shows an agent run', { skip, timeout: 180000 }, async t => {
+test('the floating bee stays where it is put, opens its box beside it on a click, hides and comes back', { skip, timeout: 240000 }, async t => {
   const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'bd-side-bee-'));
   const children = [];
   t.after(async () => {
@@ -122,8 +125,7 @@ test('the side bee follows a real X window, opens its box on a click and shows a
   for (const name of ['claude', 'codex']) await fs.writeFile(path.join(bin, name), FAKE_CLAUDE, { mode: 0o755 });
   const hold = path.join(tmp, 'hold');
 
-  // BeeDazzle, with no window of its own (--no-window prints the window's one-time link).
-  const port = await freePort(), devtools = await freePort();
+  const port = await freePort();
   const env = { PATH: `${bin}:/usr/bin:/bin`, HOME: home, ...xenv, XDG_DATA_HOME: share, XDG_DATA_DIRS: path.join(tmp, 'system'), XDG_CONFIG_HOME: path.join(tmp, 'config'),
     XDG_CURRENT_DESKTOP: 'Test', BEEDAZZLE_DATA_DIR: data, BEEDAZZLE_PORT: String(port), BEEDAZZLE_NO_DETACH: '1', BEEDAZZLE_NO_ANALYTICS: '1', DBUS_SESSION_BUS_ADDRESS: 'disabled:', FAKE_AGENT_HOLD: hold,
   };
@@ -131,30 +133,44 @@ test('the side bee follows a real X window, opens its box on a click and shows a
   // D-Bus, which this test leaves out, so Chromium is told directly).
   const dark = process.env.BEEDAZZLE_THEME === 'dark' ? ['--force-dark-mode'] : [];
   const [program, ...script] = process.env.BEEDAZZLE_APP ? [process.env.BEEDAZZLE_APP] : [electron, path.join(repo, 'desktop/host/host.mjs')];
-  const bee = spawn(program, [...script, '--no-window', '--no-sandbox', `--remote-debugging-port=${devtools}`, '--disable-gpu', ...dark], { env, stdio: ['ignore', 'pipe', 'pipe'] });
-  children.push(bee);
-  let errors = '';
-  bee.stderr.on('data', d => { errors = (errors + d).slice(-6000); });
-  const ready = await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('BeeDazzle did not start: ' + errors)), 30000);
-    readline.createInterface({ input: bee.stdout }).on('line', line => { try { const m = JSON.parse(line); if (m.type === 'ready') { clearTimeout(timer); resolve(m); } } catch {} });
-  });
-  const base = `http://127.0.0.1:${ready.port}`;
-  const { session } = await (await fetch(`${base}/api/session`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: new URL(ready.link).hash.slice(1) }) })).json();
+  // BeeDazzle, with no window of its own (--no-window prints the window's one-time link), its page stream and
+  // its commands. Started again later on the same data folder, to see what it remembers.
+  let bee, errors = '', base, session, state = null, devtools;
+  async function startBeeDazzle() {
+    devtools = await freePort();
+    bee = spawn(program, [...script, '--no-window', '--no-sandbox', `--remote-debugging-port=${devtools}`, '--disable-gpu', ...dark], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+    children.push(bee);
+    bee.stderr.on('data', d => { errors = (errors + d).slice(-6000); });
+    const ready = await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('BeeDazzle did not start: ' + errors)), 30000);
+      bee.once('exit', code => { clearTimeout(timer); reject(new Error(`BeeDazzle exited (${code}) before it was ready: ${errors}`)); });
+      readline.createInterface({ input: bee.stdout }).on('line', line => { try { const m = JSON.parse(line); if (m.type === 'ready') { clearTimeout(timer); resolve(m); } } catch {} });
+    });
+    base = `http://127.0.0.1:${ready.port}`;
+    ({ session } = await (await fetch(`${base}/api/session`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: new URL(ready.link).hash.slice(1) }) })).json());
+    // The window's state stream, as the box's page reads it.
+    state = null;
+    (async () => {
+      const r = await fetch(`${base}/api/events`, { headers: { 'x-beedazzle-session': session } });
+      const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
+      let buf = '';
+      for (;;) { const { value, done } = await reader.read(); if (done) return; buf += value; let end; while ((end = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, end).trim(); buf = buf.slice(end + 1); if (line) { const m = JSON.parse(line); if (m.type !== 'quit') state = m; } } }
+    })().catch(() => {});
+    await until('the app list', () => state?.apps?.some(a => a.id === 'app:fakenotes'), 30000);
+  }
+  // Quit as the system would ask; the next start waits until this one is gone (it holds the data folder's lock).
+  async function stopBeeDazzle() {
+    if (bee.exitCode !== null || bee.signalCode !== null) return;
+    const exited = new Promise(r => bee.once('exit', r));
+    bee.kill('SIGTERM');
+    assert.notEqual(await Promise.race([exited, sleep(30000).then(() => 'still running')]), 'still running', 'BeeDazzle quits');
+  }
   const command = async body => { const r = await fetch(`${base}/api/command`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-beedazzle-session': session }, body: JSON.stringify(body) }); const j = await r.json(); if (!r.ok) throw new Error(j.error); return j; };
-  // The window's state stream, as the box's page reads it.
-  let state = null;
-  (async () => {
-    const r = await fetch(`${base}/api/events`, { headers: { 'x-beedazzle-session': session } });
-    const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
-    let buf = '';
-    for (;;) { const { value, done } = await reader.read(); if (done) return; buf += value; let end; while ((end = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, end).trim(); buf = buf.slice(end + 1); if (line) { const m = JSON.parse(line); if (m.type !== 'quit') state = m; } } }
-  })().catch(() => {});
-  await until('the app list', () => state?.apps?.some(a => a.id === 'app:fakenotes' && a.group === 'ready'), 30000);
-  assert.equal(state.bee?.available, true, 'the Linux adapter can follow windows');
+  await startBeeDazzle();
+  assert.equal(state.bee?.available, true, 'Linux with an X display has the bee');
   assert.equal(state.sideBee, true, 'on by default');
 
-  // BeeDazzle's two windows, found by their titles.
+  // BeeDazzle's windows, found by their titles.
   const titled = async title => {
     for (const w of (await wm.tree(wm.root)).children) {
       const name = (await wm.text(w, await wm.atom('_NET_WM_NAME')).catch(() => '')) || (await wm.text(w, ATOM.WM_NAME).catch(() => ''));
@@ -168,6 +184,7 @@ test('the side bee follows a real X window, opens its box on a click and shows a
     const at = await wm.translate(w, wm.root), g = await wm.geometry(w);
     return { x: at.x, y: at.y, width: g.width, height: g.height };
   };
+  const BEE_TITLE = 'BeeDazzle floating bee';
   // Screenshots are extra: a capture that races a window change is tried again, and never fails the test.
   const shoot = async name => {
     if (!shots) return;
@@ -180,7 +197,15 @@ test('the side bee follows a real X window, opens its box on a click and shows a
     t.diagnostic(`screenshot ${name} failed`);
   };
 
-  // The app, opened as from the menu, and its window made active by the "window manager".
+  // The bee is there before any app is in front: at the right edge of the screen, half way down (Xvfb has no
+  // panels, so the work area is the whole screen).
+  const HOME = { x: 1600 - 6 - 64, y: 500 - 32, width: 64, height: 64 };
+  let spot = await until('the bee at home', async () => { const b = await where(BEE_TITLE); return b && b.x === HOME.x ? b : null; });
+  assert.deepEqual(spot, HOME);
+  assert.equal(await where('BeeDazzle box'), null, 'the box waits for a click');
+
+  // The app, opened as from the menu, and its window made active by the "window manager". The bee doesn't
+  // move: not when the app comes forward, nor when its window moves and resizes.
   const appEnv = { ...env }; delete appEnv.FAKE_AGENT_HOLD;
   const app = spawn(path.join(appDir, 'FakeNotes'), ['--no-sandbox', '--disable-gpu'], { env: appEnv, stdio: 'ignore' });
   children.push(app);
@@ -188,44 +213,68 @@ test('the side bee follows a real X window, opens its box on a click and shows a
   const moveTo = async (w, x, y, width, height) => { await wm.configure(w, { x, y, width, height }); await wm.sync(); };
   let appWindow = await until('the app\'s window', async () => { const w = await titled('Fake Notes'); return w && (await wm.attributes(w)).viewable ? w : 0; });
   await active(appWindow);
-
-  // The bee: 8 px inside the right edge, centred on the window's height.
-  let spot = await until('the bee at the window', async () => { const b = await where('BeeDazzle side bee'); return b && b.x === 200 + 900 - 50 ? b : null; });
-  assert.deepEqual(spot, { x: 1050, y: 150 + 300 - 28, width: 42, height: 56 });
-  assert.equal(state.bee.app, 'app:fakenotes');
-  assert.equal(await where('BeeDazzle box'), null, 'the box waits for a click');
-  await shoot('bee-alone.png');
-
-  // It follows the window as it moves and resizes.
+  await until('the bee to know the app', () => state.bee?.app === 'app:fakenotes', 15000);
   await moveTo(appWindow, 400, 250, 800, 500);
-  spot = await until('the bee to follow', async () => { const b = await where('BeeDazzle side bee'); return b && b.x === 400 + 800 - 50 && b.y === 250 + 250 - 28 ? b : null; });
+  await sleep(500);
+  assert.deepEqual(await where(BEE_TITLE), HOME, 'it never follows the window');
+  await shoot('floating-bee.png');
 
-  // A real click on it opens the box beside it (left of the tab, inside the window); the window manager
+  // Pointing at it shows its hide button.
+  await wm.pointer(HOME.x + 32, HOME.y + 32);
+  await shoot('floating-bee-hover.png');
+
+  // A real drag (XTEST): pressed, moved in steps, released. It stays where it is dropped.
+  await wm.press(HOME.x + 32, HOME.y + 32);
+  for (let i = 1; i <= 10; i++) { await wm.pointer(HOME.x + 32 - i * 60, HOME.y + 32 - i * 20); await sleep(30); }
+  await wm.release();
+  const DROP = { x: HOME.x - 600, y: HOME.y - 200, width: 64, height: 64 };
+  spot = await until('the bee where it was dropped', async () => { const b = await where(BEE_TITLE); return b && b.x === DROP.x && b.y === DROP.y ? b : null; });
+  assert.equal(await where('BeeDazzle box'), null, 'a drag is not a click');
+  const saved = await until('its place saved', async () => JSON.parse(await fs.readFile(path.join(data, 'bee.json'), 'utf8')));
+  assert.deepEqual(Object.values(saved.spots), [{ x: DROP.x, y: DROP.y }]);
+
+  // A real click opens the box beside it (on its left, where there is room, centred on it); the window manager
   // makes the box active, as it takes focus.
-  await wm.click(spot.x + 21, spot.y + 28);
+  await wm.click(spot.x + 32, spot.y + 32);
   const box = await until('the box', () => where('BeeDazzle box'));
-  assert.deepEqual(box, { x: spot.x - 380, y: Math.max(258, spot.y + 28 - 240), width: 370, height: 480 });
-  await until('the box open in the state', () => state.bee.open === true);
+  assert.deepEqual(box, { x: DROP.x - 2 - 370, y: DROP.y + 32 - 240, width: 370, height: 480 });
+  await until('the box open in the state', () => state.bee.open === true && state.bee.app === 'app:fakenotes');
   await active(await titled('BeeDazzle box'));
 
   // The box's page, through DevTools: it is the window's page at /box, for this app.
-  const targets = await (await fetch(`http://127.0.0.1:${devtools}/json/list`)).json();
-  const page = targets.find(p => p.type === 'page' && new URL(p.url).pathname === '/box');
-  assert.ok(page, 'the box page is loaded');
-  const socket = new WebSocket(page.webSocketDebuggerUrl);
-  await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
-  let id = 0;
-  const devtoolsCall = (method, params = {}) => new Promise((resolve, reject) => {
-    const n = ++id;
-    const onMessage = e => { const m = JSON.parse(e.data); if (m.id !== n) return; socket.removeEventListener('message', onMessage); m.error ? reject(new Error(m.error.message)) : resolve(m.result); };
-    socket.addEventListener('message', onMessage);
-    socket.send(JSON.stringify({ id: n, method, params }));
-  });
-  const evaluate = async expression => { const r = await devtoolsCall('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.text); return r.result?.value; };
-  t.after(() => socket.close());
+  const pageOf = async pathname => (await (await fetch(`http://127.0.0.1:${devtools}/json/list`)).json()).find(p => p.type === 'page' && new URL(p.url).pathname === pathname);
+  const connect = async pathname => {
+    const page = await until(`the ${pathname} page`, () => pageOf(pathname));
+    const socket = new WebSocket(page.webSocketDebuggerUrl);
+    await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
+    let id = 0;
+    const call = (method, params = {}) => new Promise((resolve, reject) => {
+      const n = ++id;
+      const onMessage = e => { const m = JSON.parse(e.data); if (m.id !== n) return; socket.removeEventListener('message', onMessage); m.error ? reject(new Error(m.error.message)) : resolve(m.result); };
+      socket.addEventListener('message', onMessage);
+      socket.send(JSON.stringify({ id: n, method, params }));
+    });
+    const evaluate = async expression => { const r = await call('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.text); return r.result?.value; };
+    return { socket, call, evaluate };
+  };
+  let page = await connect('/box');
+  t.after(() => page.socket.close());
+  let evaluate = page.evaluate;
   await until('the box to show the app', async () => (await evaluate(`document.getElementById('box-name').textContent`)) === 'Fake Notes');
   assert.equal(await evaluate(`document.getElementById('box-title').textContent`), 'What do you want to change?');
-  await shoot('box-open.png');
+  await shoot('floating-bee-box.png');
+  const centre = selector => evaluate(`(() => { const b = document.querySelector(${JSON.stringify(selector)}); if (!b || b.hidden || b.disabled) return null; const r = b.getBoundingClientRect(); return r.width ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null; })()`);
+
+  // The app's name switches to another app or websites: the list, and back to the app with a real click.
+  await wm.click(...Object.values(await until('the switch', () => centre('#box-switch'))).map((v, i) => Math.round(v + (i ? box.y : box.x))));
+  // (The open apps of the computer running the test are listed too.)
+  const names = await until('the list in the box', async () => { const n = await evaluate(`[...document.querySelectorAll('#box-picker .row .name')].map(n => n.textContent)`); return n.includes('Fake Notes') && n.at(-1) === 'Websites in Chrome' ? n : null; });
+  assert.equal(await evaluate(`document.querySelector('#box-picker .group-title').textContent`), 'Your open apps', names.join(' | '));
+  assert.equal(state.bee.app, null);
+  await shoot('floating-bee-box-switch.png');
+  const row = await until('Fake Notes in the list', () => centre('#box-picker .row[data-id="app:fakenotes"]'));
+  await wm.click(Math.round(box.x + row.x), Math.round(box.y + row.y));
+  await until('back on the app', () => state.bee.app === 'app:fakenotes');
 
   // Not enabled yet: the box offers it, like the Mac's. A real click on Restart: BeeDazzle quits the app
   // and opens it again with its DevTools port, connected.
@@ -233,16 +282,14 @@ test('the side bee follows a real X window, opens its box on a click and shows a
   const before = await wm.clientPid(appWindow);
   await wm.click(Math.round(box.x + restart.x), Math.round(box.y + restart.y));
   // (The X server may give the new window the old one's id: it reuses a gone client's ids.)
-  const relaunched = await until('the app back, connected', async () => {
+  appWindow = await until('the app back, connected', async () => {
     const w = await titled('Fake Notes');
     return w && (await wm.attributes(w)).viewable && await wm.clientPid(w) !== before && state.apps.find(a => a.id === 'app:fakenotes')?.state === 'ready' ? w : 0;
   }, 60000).catch(e => { throw new Error(`${e.message}: ${JSON.stringify(state.apps.find(a => a.id === 'app:fakenotes'))} ${state.error} ${errors.slice(-1500)}`); });
-  appWindow = relaunched;
-  // A new window of the same app keeps the box open; the bee moves to the new window.
-  await moveTo(appWindow, 400, 250, 800, 500);
   await active(appWindow);
-  await until('the bee at the new window', async () => { const b = await where('BeeDazzle side bee'); return b && b.x === 1150 ? b : null; });
-  assert.equal(state.bee.open, true, 'the box stays open across the restart');
+  await sleep(300);
+  assert.equal(state.bee.open, true, 'the box stays open, for its app');
+  assert.deepEqual(await where('BeeDazzle box'), box, 'and where it was');
   await active(await titled('BeeDazzle box'));
 
   // A request typed in the box: its steps stream into the box while the agent works, then its answer.
@@ -250,9 +297,9 @@ test('the side bee follows a real X window, opens its box on a click and shows a
   await fs.writeFile(hold, '');
   await until('the box ready to type', async () => !(await evaluate(`document.getElementById('prompt').disabled`)));
   await evaluate(`document.getElementById('prompt').focus()`);
-  await devtoolsCall('Input.insertText', { text: 'Make the sidebar darker' });
-  await devtoolsCall('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
-  await devtoolsCall('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+  await page.call('Input.insertText', { text: 'Make the sidebar darker' });
+  await page.call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+  await page.call('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
   await until('steps in the box', async () => (await evaluate(`document.querySelectorAll('#working .trace-steps .step').length`)) >= 5, 30000)
     .catch(async e => { throw new Error(`${e.message}\nruns: ${JSON.stringify(state.runs)}\nchat: ${JSON.stringify(Object.values(state.messages || {}).flat().slice(-4))}\nbox: ${await evaluate(`document.getElementById('chat').innerText`)}\n${errors.slice(-1500)}`); });
   const live = await evaluate(`[...document.querySelectorAll('#working .step')].map(s => s.textContent.replace(/\\s+/g, ' ').trim())`);
@@ -261,22 +308,22 @@ test('the side bee follows a real X window, opens its box on a click and shows a
   await until('the screenshot in the box', async () => (await evaluate(`document.querySelectorAll('#working .shot img[src^="blob:"]').length`)) >= 1, 15000);
   assert.ok(await evaluate(`document.querySelectorAll('#working .step .tool-name').length`) >= 2, live.join(' | '));
   assert.equal(await evaluate(`!document.getElementById('stop').hidden`), true, 'Stop while it works');
-  await shoot('box-working.png');
+  await shoot('floating-bee-box-working.png');
   await fs.rm(hold);
   await until('the answer in the box', async () => /nothing to undo/.test(await evaluate(`document.getElementById('thread').textContent`)), 30000);
   assert.equal(await evaluate(`document.getElementById('working').hidden`), true);
   assert.match(await evaluate(`document.querySelector('#thread .trace .title')?.textContent || ''`), /worked for/);
-  await shoot('box-answered.png');
+  await shoot('floating-bee-box-answered.png');
 
-  // Escape closes the box; the window manager gives the app its focus back, and the bee stays.
+  // Escape closes the box; the window manager gives the app its focus back, and the bee stays where it is.
   await evaluate(`dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`);
   await until('the box to close', async () => !(await where('BeeDazzle box')) && state.bee.open === false);
   await active(appWindow);
-  await until('the bee at the app', () => where('BeeDazzle side bee'));
+  assert.deepEqual(await where(BEE_TITLE), spot);
 
-  // Open in BeeDazzle: the main window opens on this app's chat, the box closes, and with BeeDazzle's own
-  // window in front the bee hides.
-  await wm.click(spot.x + 21, spot.y + 28);
+  // Open in BeeDazzle: the main window opens on this app's chat and the box closes. The bee stays with
+  // BeeDazzle's own window in front.
+  await wm.click(spot.x + 32, spot.y + 32);
   await until('the box again', () => where('BeeDazzle box'));
   await active(await titled('BeeDazzle box'));
   const open = await until('Open in BeeDazzle', () => evaluate(`(() => { const b = [...document.querySelectorAll('#box-foot button')].find(b => b.textContent.includes('Open in BeeDazzle')); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`));
@@ -289,38 +336,69 @@ test('the side bee follows a real X window, opens its box on a click and shows a
     await wm.release();
   };
   await clickAcrossUpdate(box.x + open.x, box.y + open.y, evaluate, 'low');
-  const mainPage = await until('the main window', async () => (await (await fetch(`http://127.0.0.1:${devtools}/json/list`)).json()).find(p => p.type === 'page' && new URL(p.url).pathname === '/'));
-  const main = new WebSocket(mainPage.webSocketDebuggerUrl);
-  await new Promise((resolve, reject) => { main.onopen = resolve; main.onerror = reject; });
-  t.after(() => main.close());
-  const inMain = expression => new Promise(resolve => { main.onmessage = e => resolve(JSON.parse(e.data).result?.result?.value); main.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression, returnByValue: true } })); });
+  const main = await connect('/');
+  t.after(() => main.socket.close());
+  const inMain = main.evaluate;
   await until('the app\'s chat in the main window', async () => (await inMain(`document.getElementById('head-name')?.textContent`)) === 'Fake Notes' && /nothing to undo/.test(await inMain(`document.getElementById('thread').textContent`)));
   await until('the box to close', async () => !(await where('BeeDazzle box')) && state.bee.open === false);
   await active(await until('the main window on screen', async () => { const w = await titled('BeeDazzle'); return w && (await wm.attributes(w)).viewable ? w : 0; }));
-  await until('the bee to hide (BeeDazzle in front)', async () => !(await where('BeeDazzle side bee')));
+  await sleep(300);
+  assert.deepEqual(await where(BEE_TITLE), spot, 'still there with BeeDazzle in front');
   // The same in the main window: its New chat, pressed across an update.
   const mainAt = await where('BeeDazzle');
   const fresh = await until('New chat in the main window', () => inMain(`(() => { const b = document.querySelector('#head-actions [aria-label="New chat"]'); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`));
   await clickAcrossUpdate(mainAt.x + fresh.x, mainAt.y + fresh.y, inMain, 'medium');
   await until('a new chat in the main window', async () => !!(await inMain(`!!document.querySelector('#thread .welcome')`)));
-  await active(appWindow);
-  await until('the bee back', () => where('BeeDazzle side bee'));
+  // Settings says what the bee is.
+  await inMain(`document.getElementById('open-settings').click()`);
+  await until('Settings', async () => (await inMain(`!document.getElementById('settings').hidden && !document.getElementById('side-bee-row').hidden`)));
+  assert.equal(await inMain(`document.getElementById('side-bee-row').textContent.trim()`), 'Show the floating bee');
+  assert.match(await inMain(`document.getElementById('side-bee-note').textContent`), /floats above your apps/);
+  if (shots) await inMain(`document.getElementById('side-bee-row').scrollIntoView({ block: 'center' })`);
+  await shoot('floating-bee-settings.png');
 
-  // Nothing in front, full screen, and the setting: no bee.
-  await active(0);
-  await until('the bee to hide (no window)', async () => !(await where('BeeDazzle side bee')));
+  // An app full screen on its screen: the bee steps aside, and is back after.
   await active(appWindow);
-  await until('the bee back', () => where('BeeDazzle side bee'));
   await wm.changeProperty(appWindow, await wm.atom('_NET_WM_STATE'), ATOM.ATOM, 32, [await wm.atom('_NET_WM_STATE_FULLSCREEN')]); await wm.sync();
-  await until('the bee to hide (full screen)', async () => !(await where('BeeDazzle side bee')));
+  await until('the bee to step aside (full screen)', async () => !(await where(BEE_TITLE)));
   await wm.changeProperty(appWindow, await wm.atom('_NET_WM_STATE'), ATOM.ATOM, 32, []); await wm.sync();
-  await until('the bee back', () => where('BeeDazzle side bee'));
-  await command({ type: 'side-bee', on: false });
-  await until('the bee to hide (setting off)', async () => !(await where('BeeDazzle side bee')));
-  assert.equal(JSON.parse(await fs.readFile(path.join(data, 'window.json'), 'utf8')).sideBee, false, 'kept in the data folder');
-  await command({ type: 'side-bee', on: true });
-  await until('the bee back (setting on)', () => where('BeeDazzle side bee'));
+  await until('the bee back', async () => same(await where(BEE_TITLE), spot));
+  // Nothing in front: it stays.
+  await active(0); await sleep(300);
+  assert.deepEqual(await where(BEE_TITLE), spot);
 
-  bee.kill('SIGTERM');
-  await Promise.race([new Promise(r => bee.once('exit', r)), sleep(8000)]);
+  // Hidden with a real click on its hide button (it shows while the pointer is on the bee): kept as the
+  // window's setting.
+  await wm.pointer(spot.x + 32, spot.y + 32); await sleep(250);
+  await wm.click(spot.x + 64 - 10, spot.y + 10);
+  await until('the bee hidden', async () => !(await where(BEE_TITLE)) && state.sideBee === false);
+  assert.equal(JSON.parse(await fs.readFile(path.join(data, 'window.json'), 'utf8')).sideBee, false, 'kept in the data folder');
+  assert.match(await inMain(`document.getElementById('side-bee-note').textContent`), /hidden/);
+
+  // Opening BeeDazzle again (the menu entry runs the same program): the running copy shows the bee, where it was.
+  const again = spawn(program, [...script, '--no-sandbox', '--disable-gpu'], { env, stdio: 'ignore' });
+  children.push(again);
+  const code = await Promise.race([new Promise(r => again.once('exit', r)), sleep(20000).then(() => 'still running')]);
+  assert.equal(code, 0, 'the second launch hands over and quits');
+  await until('the bee shown again by the second launch', async () => same(await where(BEE_TITLE), spot) && state.sideBee === true);
+
+  // Settings' switch, off and on.
+  await command({ type: 'side-bee', on: false });
+  await until('the bee hidden (setting off)', async () => !(await where(BEE_TITLE)));
+  await command({ type: 'side-bee', on: true });
+  await until('the bee back (setting on)', async () => same(await where(BEE_TITLE), spot));
+
+  // A restart: the bee comes back where it was dropped; hidden, it stays hidden.
+  page.socket.close(); main.socket.close();
+  await stopBeeDazzle();
+  await startBeeDazzle();
+  await until('the bee where it was, after a restart', async () => same(await where(BEE_TITLE), spot));
+  await command({ type: 'side-bee', on: false });
+  await until('the bee hidden', async () => !(await where(BEE_TITLE)));
+  await stopBeeDazzle();
+  await startBeeDazzle();
+  await sleep(1500);
+  assert.equal(state.sideBee, false);
+  assert.equal(await where(BEE_TITLE), null, 'hidden stays hidden across a restart');
+  await stopBeeDazzle();
 });

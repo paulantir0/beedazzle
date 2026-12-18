@@ -1427,8 +1427,8 @@ function renderPicker(loading) {
   glide(box);
   if (loading) return fill(box, el('p', { class: 'group-hint', text: 'Getting your apps ready…' }));
   const row = a => el('button', { class: 'row', type: 'button', 'data-id': a.id, onclick: () => act('bee', { op: 'pick', app: a.id }) },
-    appIcon(a), el('span', { class: 'name', text: a.name }), a.state === 'ready' ? null : el('span', { class: 'count', text: a.note }));
-  fill(box, el('div', { class: 'group-title', text: 'Choose what to change' }), ...(!list ? [el('p', { class: 'group-hint', text: 'Looking for your open apps…' })]
+    appIcon(a), el('span', { class: 'name', text: a.name }), a.state === 'ready' ? null : el('span', { class: 'count', text: a.group === 'web' ? 'Needs the extension' : a.note }));
+  fill(box, el('div', { class: 'group-title', text: 'Your open apps' }), ...(!list ? [el('p', { class: 'group-hint', text: 'Looking for your open apps…' })]
     : !list.length ? [el('p', { class: 'group-hint', text: 'None of the apps BeeDazzle can change is open. Open one, then click the bee again.' })]
     : list.map(row)), ...(web ? [row(web)] : []));
 }

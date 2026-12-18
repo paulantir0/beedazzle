@@ -1,5 +1,5 @@
-// A small X11 client: what the side bee needs to follow the window in front, and what its tests need
-// to stand in for a window manager. No dependency and no helper process: it speaks the core protocol
+// A small X11 client: what the floating bee needs to know the window in front and to stay on top, and
+// what its tests need to stand in for a window manager. No dependency and no helper process: it speaks the core protocol
 // over the display's socket, signed in with the session's MIT-MAGIC-COOKIE-1. Why not xprop/xwininfo
 // (x11-utils): xprop can watch _NET_ACTIVE_WINDOW but not a window moving (that is a ConfigureNotify
 // event, not a property), so following a window would mean starting xwininfo four times a second for
@@ -214,7 +214,7 @@ export class X11 {
     return this.request(OP.ChangeProperty, 0, Buffer.concat([body, bytes]));
   }
   map(window) { const b = Buffer.alloc(4); b.writeUInt32LE(window, 0); return this.request(OP.MapWindow, 0, b); }
-  // To the top of the stack. An override-redirect window (the side bee's tab) goes there at once; a
+  // To the top of the stack. An override-redirect window (the floating bee) goes there at once; a
   // managed one asks its window manager.
   raise(window) { const b = Buffer.alloc(12); b.writeUInt32LE(window, 0); b.writeUInt16LE(0x40, 4); b.writeUInt32LE(0, 8); return this.request(OP.ConfigureWindow, 0, b); }
   destroy(window) { const b = Buffer.alloc(4); b.writeUInt32LE(window, 0); return this.request(OP.DestroyWindow, 0, b); }
@@ -227,8 +227,8 @@ export class X11 {
     values.forEach((v, i) => body.writeInt32LE(v, 8 + i * 4));
     return this.request(OP.ConfigureWindow, 0, body);
   }
-  // Real pointer input through the XTEST extension (tests only): a click at a point on the screen, or
-  // its press and its release on their own.
+  // Real pointer input through the XTEST extension (tests only): a click at a point on the screen, its
+  // press and its release on their own, and the pointer moved (with a button held: a drag).
   async input(type, detail, x = 0, y = 0) {
     const major = await this.extension('XTEST');
     if (!major) throw new Error('The X server has no XTEST extension.');
@@ -237,6 +237,7 @@ export class X11 {
   }
   async press(x, y, button = 1) { await this.input(6, 0, x, y); await this.input(4, button); await this.sync(); }
   async release(button = 1) { await this.input(5, button); await this.sync(); }
+  async pointer(x, y) { await this.input(6, 0, x, y); await this.sync(); }
   async click(x, y, button = 1) { await this.press(x, y, button); await this.release(button); }
   close() { this.closed = true; try { this.socket.destroy(); } catch {} }
 }
@@ -293,8 +294,8 @@ export async function compositing(options = {}) {
   finally { x.close(); }
 }
 
-// Keeps some windows (the side bee's) above every other app's: when a normal window is mapped or
-// restacked over one of them, they go back on top. Menus and tooltips (override-redirect) are left
+// Keeps some windows (the floating bee and its box) above every other app's: when a normal window is
+// mapped or restacked over one of them, they go back on top. Menus and tooltips (override-redirect) are left
 // above them. ours() lists the windows, in the order to raise them (the last ends on top).
 export async function keepOnTop(x, ours) {
   let timer = null;
@@ -336,7 +337,7 @@ export async function followForeground(x, { appOf, onChange, toDip = r => r, doc
     const next = [value, value ? '' : why];
     if (same(next, last)) return;
     last = next;
-    try { onChange(value, why); } catch (e) { log(`side bee: ${e.message}`); }
+    try { onChange(value, why); } catch (e) { log(`floating bee: ${e.message}`); }
   };
   const nothing = why => docked ? emit({ app: null, name: '', pid: 0, window: '', title: '', bounds: null, fullscreen: false, minimized: false }, 'docked') : emit(null, why);
   // The window's top-level ancestor (the window manager's frame, or itself): it is what moves.
@@ -385,7 +386,7 @@ export async function followForeground(x, { appOf, onChange, toDip = r => r, doc
   function gone() {
     if (stopped) return;
     stopped = true; clearTimeout(timer); clearTimeout(retry);
-    log('side bee: the X server went away; the bee stops following windows.');
+    log('floating bee: the X server went away; the bee no longer knows which app is in front.');
     emit(null, 'unavailable');
   }
   async function run() {

@@ -105,35 +105,41 @@ export function createSideBeeWindows(electron, { origin, boxLink, guard, transpa
     if (solid) link.search = solid;
     box.loadURL(link.toString()).catch(() => {});
   }
-  // The bee's page (bee-preload.cjs): a press, the pointer moving with it held, its release, the hide button
-  // and the right-click menu. Only from the bee's own page. Where the pointer is comes from the system
-  // (screen DIPs), not the page: the page's own idea of where its window is lags while the window moves.
+  // The bee's page (bee-preload.cjs): a press (with where in the bee it was grabbed), the pointer moving with it
+  // held, its release, the hide button and the right-click menu. Only from the bee's own page. Where the
+  // pointer is comes from the system (screen DIPs), not the page: the page's own idea of where its window is
+  // lags while the window moves.
   let press = null;
   const mine = event => !!bee && event.sender === bee.webContents;
-  const point = at => {
+  const num = v => Number.isFinite(v) ? Math.round(v) : null;
+  const cursor = at => {
     let p = null;
     try { p = screen.getCursorScreenPoint(); } catch {}
     if (!Number.isFinite(p?.x) || !Number.isFinite(p?.y)) p = at;
-    return Number.isFinite(p?.x) && Number.isFinite(p?.y) ? { x: Math.round(p.x), y: Math.round(p.y) } : null;
+    return num(p?.x) != null && num(p?.y) != null ? { x: num(p.x), y: num(p.y) } : null;
   };
+  // Where the bee goes for the pointer at p: grabbed at the same spot.
+  const follow = p => ({ ...press.bounds, x: p.x - press.grab.x, y: p.y - press.grab.y });
   const listeners = {
-    'bee:press': (event, at) => { const p = point(at); if (mine(event) && p) press = { from: p, bounds: bee.getBounds(), moved: false }; },
+    'bee:press': (event, at) => {
+      if (!mine(event) || num(at?.ox) == null || num(at?.oy) == null) return;
+      press = { grab: { x: num(at.ox), y: num(at.oy) }, bounds: bee.getBounds(), moved: false };
+    },
     'bee:drag': (event, at) => {
-      const p = point(at);
+      const p = cursor(at);
       if (!mine(event) || !press || !p) return;
-      const dx = p.x - press.from.x, dy = p.y - press.from.y;
-      if (!press.moved && Math.hypot(dx, dy) < DRAG) return;
+      const rect = follow(p);
+      if (!press.moved && Math.hypot(rect.x - press.bounds.x, rect.y - press.bounds.y) < DRAG) return;
       press.moved = true;
-      const rect = { ...press.bounds, x: press.bounds.x + dx, y: press.bounds.y + dy };
       move(bee, rect);
       onMove(rect, false);
     },
     'bee:release': (event, at) => {
       if (!mine(event) || !press) return;
-      const was = press; press = null;
+      const p = cursor(at), rect = p && follow(p), was = press;
+      press = null;
       if (!was.moved) { onToggle(); return; }
-      const p = point(at) || was.from;
-      onMove({ ...was.bounds, x: was.bounds.x + p.x - was.from.x, y: was.bounds.y + p.y - was.from.y }, true);
+      onMove(rect || bee.getBounds(), true);
     },
     'bee:hide': event => { if (mine(event)) { press = null; onHide(); } },
     'bee:menu': event => {

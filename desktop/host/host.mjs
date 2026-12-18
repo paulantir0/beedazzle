@@ -83,6 +83,10 @@ if (electron) {
   if (!app.requestSingleInstanceLock({ args })) process.exit(0);
   app.on('second-instance', (event, argv, cwd, data) => fromSecond(Array.isArray(data?.args) ? data.args : argv));
   app.on('window-all-closed', () => {}); // closing the window leaves BeeDazzle running; Quit is in the tray and Settings
+  // Electron's own quit (SIGTERM, SIGINT or SIGHUP, which it takes before Node does, and the session ending) goes
+  // through the shell's, which saves, closes the companion's app connections and exits. Without this the box,
+  // which only hides when closed, would stop it.
+  app.on('before-quit', event => { event.preventDefault(); try { shell.quit(); } catch { process.exit(0); } });
   // Windows groups taskbar buttons, pins and notifications by this id; the Start menu shortcut
   // gets the same one below, so a pinned BeeDazzle and its running window share one button.
   if (process.platform === 'win32') app.setAppUserModelId(AUMID);
