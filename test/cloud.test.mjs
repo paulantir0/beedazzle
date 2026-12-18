@@ -373,9 +373,11 @@ try {
     const id = store.local.analyticsId;
     assert.match(id, /^[0-9a-f-]{36}$/, 'an anonymous install id');
     assert.ok(posthog.bodies.every((b) => b.api_key === 'phc_AVpS3qKN2wW4hbGZG6dvrNxhbPszsH6sme4VkZBpZec3'));
+    // Before GET /v1/me answers, an anonymous install id; once it names the linked browser's account, that account.
     for (const e of posthog.events()) {
-      assert.equal(e.distinct_id, id);
+      assert.ok(e.distinct_id === id || /^usr_[A-Za-z0-9_-]+$/.test(e.distinct_id), `distinct id ${e.distinct_id}`);
       assert.ok(e.uuid && e.timestamp);
+      if (e.event === '$identify') continue;
       assert.deepEqual([e.properties.surface, e.properties.version, e.properties.$lib], ['extension', '0.4.0', 'beedazzle-extension']);
     }
     assert.deepEqual(named('mod_saved').map((e) => [e.properties.domain, e.properties.kind, e.properties.new]), [['example.com', 'css', true]]);
@@ -389,7 +391,7 @@ try {
     const raw = posthog.bodies.map((b) => b.raw).join('\n');
     for (const secret of ['make it dark', 'what does this page say', 'https://example.com/page', 'Example Domain', 'Calm headings', 'owner@example.com', linked.token, agentSecret, '"Example"'])
       assert.ok(!raw.includes(secret), `analytics never carries ${secret}`);
-    step('analytics: changes by domain, requests by mode and timing, from an anonymous id, and no prompt, page, name, email or token');
+    step('analytics: changes by domain, requests by mode and timing, from an install id or the account, and no prompt, page, name, email or token');
 
     // A sign-in names the account (GET /v1/me), and its events join the website's person.
     const me = createServer((req, res) => {
@@ -399,8 +401,9 @@ try {
     await new Promise((r) => me.listen(0, '127.0.0.1', r));
     try {
       await chrome.storage.local.set({ cloudApi: `http://127.0.0.1:${me.address().port}`, accountToken: `bd_desktop_${'c'.repeat(40)}` });
-      await flush(() => named('$identify').length);
-      const [identified] = named('$identify');
+      const example = () => named('$identify').find((e) => e.distinct_id === 'usr_ExampleUser12345');
+      await flush(example);
+      const identified = example();
       assert.equal(identified.distinct_id, 'usr_ExampleUser12345');
       assert.equal(identified.properties.$anon_distinct_id, id);
       assert.equal(store.local.analyticsUser, 'usr_ExampleUser12345');
