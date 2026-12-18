@@ -104,6 +104,9 @@ with OAuth.
 - No agent session open? The **launcher** (`launcher/beedazzle-launcher.mjs`, also at
   beedazzle.app/download/beedazzle-launcher.mjs) waits for your messages and starts your agent CLI
   in the background for each one.
+- **Usage analytics:** the site, the dashboard and the server send usage events to PostHog through
+  beedazzle.app/ph, with what you type and anything secret masked; **Share usage analytics** in
+  Settings turns it off ([what is sent](docs/SECURITY.md#usage-analytics-posthog)).
 - The extension's settings also offer **your own API key** (Anthropic, OpenAI, Google Gemini or
   OpenRouter, called straight from the panel) and a **local bridge** for offline development.
 
@@ -156,7 +159,7 @@ The app adds its own tools for installed apps (`list_apps`, `screenshot_app`, `u
 npm install && npm --prefix server install && npm --prefix web install
 npm test                       # companion, shells, packaging, extension, cloud end-to-end and server tests
 npm --prefix server run dev    # API on 127.0.0.1:8787, emails printed to the console
-npm --prefix web run dev:mock  # the site on demo data, no server needed
+npm --prefix web run dev:mock  # the site on demo data, no server needed (PostHog off; VITE_POSTHOG=1 turns it on)
 npm run dev:window             # the Linux/Windows app window on demo data: http://127.0.0.1:8797/start
 node desktop/host/host.mjs     # run the Linux/Windows app from the checkout (Node 22+)
 ```

@@ -4,6 +4,7 @@
 // per page load, after the page has painted. The dashboard updates it when it signs in or out.
 import { useEffect, useSyncExternalStore } from 'react'
 import { api, ApiError } from '../api'
+import { analyticsAccount } from './analytics'
 
 const KEY = 'bd-signed-in'
 
@@ -37,7 +38,11 @@ function check() {
   if (checked) return
   checked = true
   api.me().then(
-    () => rememberSignedIn(true),
+    (me) => {
+      rememberSignedIn(true)
+      // Signed in on a website page too: analytics follow the account (identify, or its opt-out).
+      analyticsAccount(me)
+    },
     (e) => {
       // A network failure says nothing either way: keep what we had.
       if (e instanceof ApiError && e.status === 401) rememberSignedIn(false)

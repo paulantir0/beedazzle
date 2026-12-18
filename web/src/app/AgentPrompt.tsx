@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react'
 import { api, SCOPES, type CreatedToken } from '../api'
 import { CopyButton } from '../components/CopyButton'
 import { Icon } from '../components/Icon'
+import { track } from '../lib/analytics'
 import { copyText } from '../lib/clipboard'
 
 const KEY = 'beedazzle-setup-prompt'
@@ -69,6 +70,7 @@ export function AgentPrompt({ name, onCreated }: { name?: string; onCreated?: (t
       const t = await api.createToken(name || tokenName(), [...SCOPES])
       write(t)
       setCreated(t)
+      track('token_created', { scope_count: t.token.scopes.length, all_scopes: t.token.scopes.length === SCOPES.length, from: 'prompt' })
       onCreated?.(t)
       setCopied((await copyText(t.setup.agent_prompt)) ? 'yes' : 'no')
     } catch (err) {
@@ -126,7 +128,7 @@ export function AgentPrompt({ name, onCreated }: { name?: string; onCreated?: (t
             : 'Paste it into Claude Code, Codex, Gemini CLI or Cursor and send it.'}{' '}
         It holds a secret, so don’t share it.
       </p>
-      <pre className="prompt-body" tabIndex={0} aria-label="Setup prompt">
+      <pre className="prompt-body ph-no-capture" tabIndex={0} aria-label="Setup prompt">
         <code>{created.setup.agent_prompt}</code>
       </pre>
     </div>

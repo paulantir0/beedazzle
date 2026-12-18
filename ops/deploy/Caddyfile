@@ -50,11 +50,44 @@
 			header Content-Type model/gltf-binary*
 		}
 	}
-	header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
+	# PostHog loads through /ph on this origin, so 'self' covers its scripts and events. us.posthog.com is
+	# for its toolbar (heatmaps on the live site, opened from PostHog), and session replay may record in a
+	# worker made from a blob.
+	header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https://us.posthog.com; connect-src 'self' https://us.posthog.com; worker-src 'self' blob: data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
 	# Sign-in, the dashboard and browser linking are for signed-in people, not search results.
 	# (Not disallowed in robots.txt: a crawler has to fetch them to see this.)
 	@private path /signin /signin/* /dashboard /dashboard/* /link /link/* /oauth/*
 	header @private X-Robots-Tag "noindex"
+
+	# PostHog, our product analytics (docs/SECURITY.md, "Usage analytics"): the website, the extension and
+	# the app send to beedazzle.app/ph, so blockers of third-party trackers don't drop the events. PostHog's
+	# Caddy recipe: its scripts and the project's settings come from its assets host, events and replays go
+	# to its ingestion host. Our cookies, and any Authorization that isn't a PostHog project key, never reach
+	# PostHog. Caddy passes the visitor's address in X-Forwarded-For; PostHog turns it into a rough location.
+	@posthog_assets path /ph/static/* /ph/array/*
+	handle @posthog_assets {
+		uri strip_prefix /ph
+		reverse_proxy https://us-assets.i.posthog.com {
+			header_up Host us-assets.i.posthog.com
+			header_up -Cookie
+			header_up -Authorization
+			header_down -Set-Cookie
+		}
+	}
+	handle /ph/* {
+		# Session replays come in large batches.
+		request_body {
+			max_size 64MB
+		}
+		@not_posthog_key not header Authorization "Bearer phc_*"
+		request_header @not_posthog_key -Authorization
+		uri strip_prefix /ph
+		reverse_proxy https://us.i.posthog.com {
+			header_up Host us.i.posthog.com
+			header_up -Cookie
+			header_down -Set-Cookie
+		}
+	}
 
 	handle /api/* {
 		request_body {

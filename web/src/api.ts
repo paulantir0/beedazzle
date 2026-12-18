@@ -14,6 +14,8 @@ export interface User {
 export interface Settings {
   alert_new_ip: boolean
   alert_new_browser: boolean
+  /** "Share usage analytics": false stops PostHog on the website and on the server for this account. */
+  share_analytics: boolean
 }
 
 export interface TrafficCounts {

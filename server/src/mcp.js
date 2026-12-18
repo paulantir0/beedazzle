@@ -3,6 +3,7 @@
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
+import { capture } from './analytics.js';
 import { config } from './config.js';
 import { readBody, sendJson } from './http.js';
 import { SERVER_INSTRUCTIONS, TOOLS, TOOL_BY_NAME } from './tools.js';
@@ -133,10 +134,13 @@ export function createMcp({ sec, tokens, relay, limit }) {
       }
     }
     if (name !== 'wait_for_message' && name !== 'status' && name !== 'browsers') {
+      const ms = Date.now() - started;
       sec.record(auth.userId, {
         action: 'tool_call', ip: ctx.ip, actor: auth.actor, target: name, ua: ctx.ua, ok: !result.isError,
-        detail: { tool: name, ms: Date.now() - started, ...summarize(name, args, result) },
+        detail: { tool: name, ms, ...summarize(name, args, result) },
       });
+      // Analytics get the tool's name and outcome only, never its arguments or result.
+      capture(auth.userId, 'mcp_tool_called', { tool: name, ok: !result.isError, ms, via: auth.kind === 'oauth' ? 'oauth' : 'agent' });
     }
     delete result.meta;
     return result;

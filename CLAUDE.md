@@ -29,7 +29,9 @@ docs/API.md is the contract between the parts; docs/SECURITY.md is the security 
   beedazzle-516920, set up by ops/google/setup-google-signin.sh), tokens.js (agent/browser tokens, scopes), oauth.js (OAuth 2.1 for connectors),
   device.js (browser linking), relay.js (browser WebSockets), mcp.js + tools.js (the MCP endpoint
   and tool list), dashboard.js (website API), stats.js (`GET /api/stats`, "What you've done" on the dashboard's Home,
-  counted from mods and events), security.js (audit log, IP tracking, alert emails).
+  counted from mods and events), security.js (audit log, IP tracking, alert emails), analytics.js
+  (PostHog: `capture(userId, event, props)` from any file, batched in the background, off without POSTHOG_KEY,
+  under tests and for accounts that turned off "Share usage analytics").
 - `web/`: Vite + React 19 site and dashboard in BeeDazzle's look, designed by Paul's girlfriend (GitHub di4rm4d4):
   white page, black type, honey yellow #FFD739 as a fill (buttons, active rows, badges; never as text), Fraunces
   headings with Inter for UI, self-hosted as subset WOFF2 in web/public/fonts (scripts/make-fonts.py makes them from web/src/assets/beedazzle/; bump the file number when they change, since Caddy caches /fonts/ for good), and her yellow "B" tile as the mark. Light AND dark
@@ -44,7 +46,12 @@ docs/API.md is the contract between the parts; docs/SECURITY.md is the security 
   sessions, browsers, dictation, agents, the IP addresses (app/IpsView.tsx's IpsSection, `#ips`; /dashboard/ips
   redirects there) and the email alerts. Words, the same as the extension panel and the app window: a saved CSS/JS
   change is a "change" (never "mod" on screen; `mods` stays in code and the API), the desktop program is "the BeeDazzle
-  app", "IP address" not "IP". `VITE_MOCK=1` runs it on demo data with no server (`?fresh` / `?fresh=install` on
+  app", "IP address" not "IP". PostHog (web/src/lib/analytics.ts: pageviews, clicks, heatmaps, web vitals, errors, replays and the named
+  events in docs/API.md, "Usage analytics") loads after the page is idle, through Caddy's first-party `/ph` proxy; every
+  event and replay goes through lib/scrub.ts (emails, IPs, tokens, keys and codes never leave the page) and secrets
+  are marked `ph-no-capture`; lib/session.ts's /api/me check identifies signed-in visitors on every page. It is off in development and the demo unless `VITE_POSTHOG=1`, for visitors with Do Not
+  Track or Global Privacy Control while signed out, and for accounts with Settings' "Share usage analytics" off.
+  `VITE_MOCK=1` runs it on demo data with no server (`?fresh` / `?fresh=install` on
   /dashboard/setup shows a half-set-up account, `?fresh=app` one that only uses the BeeDazzle app). The homepage renders pages/More.tsx (also available at /more), with the big
   "BeeDazzle" hero, draggable bee-cat mascots (components/BeeSky.tsx +
   bees/scene.js, using the transparent web/src/assets/beedazzle/bee-cat.png illustration selected by Diana), the agents row, docs and privacy content. The examples (web/src/components/examples/Rows.tsx, a chunk of its own that components/Examples.tsx loads once the page is up):
@@ -94,7 +101,8 @@ docs/API.md is the contract between the parts; docs/SECURITY.md is the security 
   (Claude Code with only BeeDazzle's tools, Codex read-only, Cursor, Gemini, or any --command), then posts its answer
   with reply. test/cloud.test.mjs drives it with test/fake-agent.mjs.
 - `bridge/`: the older local MCP bridge for offline development (`npm run bridge`).
-- `ops/`: provision.sh and deploy.sh (Lightsail + Caddy + systemd), Porkbun DNS, Resend setup. support@beedazzle.app (the
+- `ops/`: provision.sh and deploy.sh (Lightsail + Caddy + systemd; the Caddyfile also forwards beedazzle.app/ph to
+  PostHog), Porkbun DNS, Resend setup. support@beedazzle.app (the
   privacy policy's and the Chrome Web Store's contact) is a Porkbun email forward: keep the apex MX and SPF (see ops/email/dns-records.json).
 
 ## Working on it
@@ -109,7 +117,7 @@ docs/API.md is the contract between the parts; docs/SECURITY.md is the security 
   extension from the Chrome Web Store (store/LISTING.md has the listing): a change reaches them only after its `--store` zip
   is uploaded and passes review.
 - Deploy: `npm run deploy` (`--api-only` / `--web-only`); it runs the server tests first. Secrets
-  live only on the server in /etc/beedazzle/env. Without SSH access (Diana, or away from home): the Deploy
+  live only on the server in /etc/beedazzle/env (with POSTHOG_KEY, the public PostHog project token the server sends with). Without SSH access (Diana, or away from home): the Deploy
   button in GitHub Actions, or `gh workflow run deploy.yml -f part=everything|website|api`; it deploys main and
   runs the same script. .github/workflows/deploy.yml says how it gets through the firewall and how to revoke it. SSH: `ssh -i ~/.ssh/beedazzle_lightsail
   -o IdentitiesOnly=yes -o IdentityAgent=none ubuntu@beedazzle.app` (port 22 is open only to the

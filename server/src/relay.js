@@ -1,6 +1,7 @@
 // The browser relay: each linked extension holds a WebSocket here. Agent tool calls are routed to
 // the user's browser over it; chat messages typed in the extension come back the same way.
 import { WebSocketServer } from 'ws';
+import { capture } from './analytics.js';
 import { LIMITS } from './config.js';
 import { clip, domainOf, newId, now } from './util.js';
 
@@ -175,6 +176,7 @@ export function createRelay({ h, sec, tokens, limit }) {
           JSON.stringify(m.matches.slice(0, 20).map((x) => clip(String(x), 300))), clip(String(m.css ?? ''), 200_000), clip(String(m.js ?? ''), 200_000),
           m.enabled === false ? 0 : 1, Number(m.createdAt ?? m.created_at ?? t), updated);
         sec.record(conn.userId, { action: 'mod_saved', ip: conn.ip, actor: { type: 'browser', id: conn.browserId, name: conn.name }, target: modDomain(m.matches), detail: { id, name: clip(String(m.name ?? ''), 120), enabled: m.enabled !== false } });
+        capture(conn.userId, 'mod_saved', { domain: modDomain(m.matches) });
       }
       for (const row of h.all('SELECT id, domain, name FROM mods WHERE user_id = ? AND browser_id = ?', conn.userId, conn.browserId)) {
         if (seenIds.has(row.id)) continue;

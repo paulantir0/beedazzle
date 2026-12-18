@@ -201,7 +201,7 @@ function CodeBlock({ title, code }: { title: string; code: string }) {
         <span className="spacer" />
         <CopyButton text={code} name={`Copy ${title}`} />
       </div>
-      <pre className="snippet-body code-body" tabIndex={0} aria-label={`${title} code`}>
+      <pre className="snippet-body code-body ph-no-capture" tabIndex={0} aria-label={`${title} code`}>
         <code>{code}</code>
       </pre>
     </div>

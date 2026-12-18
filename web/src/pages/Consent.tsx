@@ -4,6 +4,7 @@ import { api, ApiError, type OAuthRequest } from '../api'
 import { Icon } from '../components/Icon'
 import { PixelLoader } from '../components/Loader'
 import { Solo } from '../components/Solo'
+import { track } from '../lib/analytics'
 import { SCOPE_TEXT } from '../lib/labels'
 import { setTitle } from '../lib/title'
 import { useSignedIn } from './LinkBrowser'
@@ -59,6 +60,7 @@ export function Consent() {
       const { redirect } = allow ? await api.approveOAuth(req.id) : await api.denyOAuth(req.id)
       const target = safeRedirect(redirect)
       if (!target) throw new Error('The agent sent an address BeeDazzle will not open.')
+      track(allow ? 'connector_approved' : 'connector_denied', { scope_count: req.scopes.length })
       setState({ kind: 'leaving', host: req.client.redirect_host, allowed: allow })
       window.location.assign(target)
     } catch (e) {

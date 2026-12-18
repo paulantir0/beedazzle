@@ -30,8 +30,8 @@ accounts get 404 and an unavailable report returns 503. See [deployment](WEBSITE
 - `GET /api/auth/providers` → `{ google: bool }`: true once `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set on the server. The sign-in page shows the button only then.
 - `GET /api/auth/google?next=/path` (a full-page link, not fetch) → 302 to Google's account picker (`scope=openid email`, PKCE S256, nonce, `prompt=select_account`). Sets `bd_google` (HttpOnly, SameSite=Lax, Path=/api/auth/google, 10 minutes) holding the state; the verifier, nonce and `next` stay on the server.
 - `GET /api/auth/google/callback?state&code` (Google's redirect URI: `https://beedazzle.app/api/auth/google/callback`, and `http://localhost:5197/…` for development) → the state must match this browser's `bd_google`; the code is traded for an ID token whose issuer, audience, expiry and nonce are checked. A verified email signs in to that account, or creates it while sign-ups are open (the same as an email code), sets `bd_session` and redirects to `next`. Otherwise → `/signin?google=cancelled|failed|unverified|closed|rate_limited` (with `next`). The audit event is `signin` with `detail: { via: "google" }`.
-- `GET /api/me` → `{ can_read_traffic: bool, user: { id, email, created_at }, settings: { alert_new_ip: bool, alert_new_browser: bool } }` or 401 `{ code: "signed_out" }`.
-- `PATCH /api/settings` `{ alert_new_ip?, alert_new_browser? }` → `{ settings }`.
+- `GET /api/me` → `{ can_read_traffic: bool, user: { id, email, created_at }, settings: { alert_new_ip: bool, alert_new_browser: bool, share_analytics: bool } }` or 401 `{ code: "signed_out" }`.
+- `PATCH /api/settings` `{ alert_new_ip?, alert_new_browser?, share_analytics? }` → `{ settings }`. `share_analytics` is "Share usage analytics" (on by default); see [Usage analytics](#usage-analytics-posthog).
 
 ### Setup checklist
 - `GET /api/setup` → `{ extension: { linked, connected, user_scripts: bool | null, browser: { id, name } | null }, agent: { tokens, used, name, last_used_at }, app: { linked, name }, mods, done }`. `user_scripts` is Chrome's "Allow User Scripts" switch as the extension last reported it (null when unknown); `agent.used` is true once any agent or OAuth token has called the API; `app.linked` is true once the BeeDazzle app (or the extension's panel) signed in for dictation. The dashboard's Home (`/dashboard`) shows a "Finish setting up" card until `done`, unless `app.linked`.
@@ -124,6 +124,39 @@ Server → app (JSON text frames):
 - `{ type: "Closed", seconds }`: the last message; `seconds` is what this stream counted against the daily limit. The server then closes the socket with 1000.
 
 Time counted is the larger of the stream's wall-clock time and the audio duration Deepgram reports, against the UTC day the stream started. Deploy: the key goes in `/etc/beedazzle/env` as `DEEPGRAM_API_KEY=…` (then restart beedazzle.service); `DEEPGRAM_URL` overrides the Deepgram endpoint for tests.
+
+## Usage analytics (PostHog)
+PostHog US Cloud, project 826646, UI at https://us.posthog.com. Project token (public, write-only; fine in
+shipped code): `phc_AVpS3qKN2wW4hbGZG6dvrNxhbPszsH6sme4VkZBpZec3`. Rules: [SECURITY.md](SECURITY.md#usage-analytics-posthog).
+
+- **Proxy: `https://beedazzle.app/ph`.** Use it as posthog-js's `api_host` (with `ui_host: "https://us.posthog.com"`),
+  or POST to it directly: `/ph/i/v0/e/`, `/ph/e/`, `/ph/batch/`, `/ph/s/`, `/ph/flags/` go to us.i.posthog.com;
+  `/ph/static/*` and `/ph/array/*` to us-assets.i.posthog.com. Our cookies and any non-PostHog `Authorization`
+  are stripped; PostHog's own CORS headers pass through, so extension pages and the app window can call it.
+- **Who an event belongs to:** `distinct_id` is the BeeDazzle account id (`usr_…`) once known; before that,
+  posthog-js's random anonymous id. Person properties: `email`, `signed_up_at` (ISO), `last_sign_in_method`
+  (`code` | `link` | `google`).
+- **Names:** snake_case, past tense, small props, never secrets, page content, prompts, tool arguments or results.
+  Server events carry `$lib: "beedazzle-server"`; the website's are posthog-js's `$lib: "web"`.
+- **Website events** (web/src/lib/analytics.ts, `track()`): `sign_in_started` { method: email|google },
+  `sign_in_finished` { method }, `sign_in_failed` { method: google, reason }, `signed_out`,
+  `extension_install_clicked` { from }, `app_download_clicked` { os, from }, `link_approved` / `link_denied`
+  { client: browser|app }, `connector_approved` / `connector_denied` { scope_count }, `agent_connected` and
+  `setup_step_done` { step } (seen live on Setup), `token_created` { scope_count, all_scopes, from },
+  `token_revoked` { kind }, `browser_unlinked`, `app_unlinked`, `disconnected_everything`, `docs_section_read`
+  { section, page }, `examples_dragged`, `theme_changed` { theme }; `mod_toggled` { on } and `mod_deleted` are
+  reserved for when the dashboard can change mods. Plus posthog-js's own `$pageview`, `$pageleave`,
+  `$autocapture`, `$$heatmap`, `$web_vitals`, `$exception`, `$dead_click` and replays.
+- **Server events** (server/src/analytics.js): `signed_up` { method }, `signed_in` { method }, `browser_linked`,
+  `app_linked`, `agent_token_created` { scopes, scope_count }, `connector_authorized` { client },
+  `mcp_tool_called` { tool, ok, ms, via: agent|oauth }, `mod_saved` { domain }, `dictation_used`
+  { seconds, language, reason }, `security_alert_sent` { kind: new_ip|browser_linked|app_linked|token_reused },
+  `account_deleted` (clears `email`).
+- **From other server code:** `import { capture } from './analytics.js'; capture(user.id, 'event_name', { small: 'props' }, { set, setOnce })`.
+  It returns at once (batched in the background), and does nothing without `POSTHOG_KEY`, under `node --test`,
+  or for an account with `share_analytics` off.
+- **Opt-out:** the server checks `users.share_analytics` on every capture. The website opts out when `/api/me`
+  says `share_analytics: false`. Clients that know the account (the extension, the app) should do the same.
 
 ## Agent endpoint
 - `POST /mcp` (MCP Streamable HTTP, JSON responses). Unauthenticated requests get 401 with `WWW-Authenticate: Bearer resource_metadata="https://api.beedazzle.app/.well-known/oauth-protected-resource"`.

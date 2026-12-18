@@ -6,6 +6,7 @@ import { Confirm, ConfirmButton } from '../components/Confirm'
 import { Empty } from '../components/Empty'
 import { Icon } from '../components/Icon'
 import { Loadable } from '../components/Loader'
+import { track } from '../lib/analytics'
 import { describeUserAgent, SCOPE_TEXT } from '../lib/labels'
 import { fullDate, shortDate } from '../lib/time'
 import { usePoll, type Poll } from '../lib/usePoll'
@@ -347,6 +348,7 @@ function BrowsersSection({ browsers }: { browsers: Poll<LinkedBrowser[]> }) {
                         onConfirm={() =>
                           void row.run(async () => {
                             await api.unlinkBrowser(b.id)
+                            track('browser_unlinked')
                             await browsers.reload()
                           }, 'Could not unlink that browser.')
                         }
@@ -445,6 +447,7 @@ function DesktopsSection({ desktops }: { desktops: Poll<{ desktops: LinkedDeskto
                     onConfirm={() =>
                       void row.run(async () => {
                         await api.unlinkDesktop(d.id)
+                        track('app_unlinked')
                         await desktops.reload()
                       }, 'Could not sign that out.')
                     }
@@ -561,6 +564,7 @@ function TokensSection({ tokens }: { tokens: Poll<Token[]> }) {
                         onConfirm={() =>
                           void row.run(async () => {
                             await api.revokeToken(t.id)
+                            track('token_revoked', { kind: t.kind })
                             await tokens.reload()
                           }, 'Could not revoke that token.')
                         }
@@ -608,6 +612,7 @@ function DangerZone({ onDone }: { onDone: () => Promise<void> }) {
     setNote(null)
     try {
       await api.panic()
+      track('disconnected_everything')
       await onDone()
       setNote({ ok: true, text: 'Done. Every agent token and connector is revoked and every browser is disconnected.' })
     } catch (e) {

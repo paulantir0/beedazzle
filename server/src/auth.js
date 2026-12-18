@@ -2,6 +2,7 @@
 // and the CSRF check for cookie-authenticated requests. Google sign-in (google.js) ends in the same
 // accountFor + openSession steps.
 import crypto from 'node:crypto';
+import { capture } from './analytics.js';
 import { config, LIMITS } from './config.js';
 import { layout, sendEmail } from './email.js';
 import { cookie, fail, parseCookies } from './http.js';
@@ -91,6 +92,7 @@ export function createAuth({ h, sec, limit }) {
   // A new dashboard session for a signed-in user: the row, the audit event and the cookie.
   function openSession(user, { ip, ua, via }) {
     const t = now();
+    const first = !user.last_signin_at;
     h.run('UPDATE users SET last_signin_at = ? WHERE id = ?', t, user.id);
     const secret = newSecret('ses');
     const sessionId = newId('ses');
@@ -99,6 +101,9 @@ export function createAuth({ h, sec, limit }) {
     const actor = { type: 'web', id: sessionId, name: 'dashboard' };
     sec.record(user.id, { action: 'signin', ip, actor, detail: { via }, ua });
     sec.seen(user.id, ip, actor, 'signin', ua);
+    // For analytics, an account's first sign-in is its sign-up.
+    if (first) capture(user.id, 'signed_up', { method: via }, { set: { email: user.email }, setOnce: { signed_up_at: new Date(user.created_at).toISOString() } });
+    capture(user.id, 'signed_in', { method: via }, { set: { email: user.email, last_sign_in_method: via } });
     return {
       user: publicUser(h.get('SELECT * FROM users WHERE id = ?', user.id)),
       setCookie: cookie(SESSION_COOKIE, secret, { maxAge: LIMITS.sessionDays * 86400, secure: config.cookieSecure }),

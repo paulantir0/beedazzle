@@ -2,13 +2,14 @@
 // when something goes wrong, all in one column. The landing shows the same content and links to the
 // section ids.
 
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { MCP_URL } from '../api'
 import { Wordmark } from '../components/Brand'
 import { CopyButton } from '../components/CopyButton'
 import { DashboardButton } from '../components/DashboardButton'
 import { ThemeToggle } from '../components/ThemeToggle'
+import { watchSectionsRead } from '../lib/analytics'
 import { setTitle } from '../lib/title'
 import { Installation } from '../components/Installation'
 import '../styles/docs.css'
@@ -116,8 +117,10 @@ function CopyLine({ text, name, note }: { text: string; name?: string; note?: st
 
 /** The whole setup guide, on the landing and on /docs (which has its own "Get started" heading). */
 export function DocsContent({ startTitle = true }: { startTitle?: boolean }) {
+  const body = useRef<HTMLDivElement>(null)
+  useEffect(() => (body.current ? watchSectionsRead(body.current, '.docs-sec[id]') : undefined), [])
   return (
-        <div className="docs-body">
+        <div className="docs-body" ref={body}>
           {/* ---- install ---- */}
           <section className="docs-sec" id="install" {...(startTitle ? { 'aria-labelledby': 'install-title' } : { 'aria-label': 'Get started' })}>
             <Installation title={startTitle} />

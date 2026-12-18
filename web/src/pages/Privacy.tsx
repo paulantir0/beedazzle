@@ -5,7 +5,7 @@ import { DashboardButton } from '../components/DashboardButton'
 import { setTitle } from '../lib/title'
 import '../styles/doc.css'
 
-const UPDATED = '13 December 2026'
+const UPDATED = '17 December 2026'
 const CONTACT = 'support@beedazzle.app'
 
 /** The privacy policy. Linked from the Chrome Web Store listing, the site footer and Settings. */
@@ -40,6 +40,10 @@ export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
           <li>With the BeeDazzle app, page content goes from Chrome to the app on your own computer, and from there only to the agent you use.</li>
           <li>Through BeeDazzle Cloud, page content, screenshots, network and console logs pass through our servers only on their way to an agent you connected, and are not stored.</li>
           <li>We store your email address, the mods you save, your linked browsers and tokens, and an activity log of what agents did and from which IP address.</li>
+          <li>
+            We use PostHog to see how BeeDazzle is used: pages and clicks on our website, screen recordings of it with what you type hidden, and counts of what you do
+            with BeeDazzle. Never your page content, prompts or keys. Turn it off in Settings.
+          </li>
           <li>We don't sell data, show ads, use data for anything but running BeeDazzle, or let anyone read it except to keep the service secure or when the law requires it.</li>
           <li>You can delete your account and everything stored with it from Settings at any time.</li>
         </ul>
@@ -120,15 +124,50 @@ export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
           Our web server briefly keeps access logs to diagnose problems, prevent abuse and measure visits to the public site and downloads.
           We use the time, requested path, response size, referring site, IP address and browser or installer type. To estimate unique visitors
           and downloaders, we group requests by IP address and client in memory for each report, covering up to 30 days. Only totals by time,
-          platform and broad referral source go into the report. We don’t link visits to accounts or use analytics, advertising or tracking cookies.
-          The site uses a single sign-in cookie. A new agent token's setup prompt is kept in that browser tab's session storage until you
-          close the tab.
+          platform and broad referral source go into the report. This report isn’t linked to accounts.
+          The site's only cookie is the sign-in one: no advertising or tracking cookies. A new agent token's setup prompt is kept in that browser
+          tab's session storage until you close the tab.
+        </p>
+
+        <h2 id="analytics">Usage analytics</h2>
+        <p>
+          We use PostHog, a product analytics service, to learn which parts of BeeDazzle people use, where they get stuck and what breaks, so we know what to fix and
+          build next.
+        </p>
+        <ul>
+          <li>
+            <strong>On beedazzle.app</strong> (the website and the dashboard): the pages you open, the buttons and links you click and where on the page, how far
+            you scroll, how fast pages load, errors in the page's code, and a screen recording of your visit to our site. The recording hides everything you type
+            and blanks out email addresses, IP addresses, tokens, API keys and codes; a new token's secret, the setup prompt and the code of your mods aren't recorded
+            at all. Once you're signed in, this is linked to your account's ID and email address, when you signed up and how you signed in.
+          </li>
+          <li>
+            <strong>On our server:</strong> counts of what you do with your account, each with the time: signing up and signing in (and how), linking a browser or
+            the BeeDazzle app, creating an agent token, approving a connector, each agent tool call (only the tool's name, whether it worked and how long it took),
+            the site's domain when a mod is saved, how long a dictation lasted, and security alert emails we sent.
+          </li>
+          <li>
+            <strong>In the extension and the BeeDazzle app:</strong> similar usage events, such as which features are used and errors, under the same rules.
+          </li>
+        </ul>
+        <p>
+          It never includes the content of the pages you use or change, what agents read or do on a page, your prompts or chats, mod code, passwords, sign-in
+          codes, tokens or API keys, or dictation audio and text.
+        </p>
+        <p>
+          Events go through beedazzle.app to PostHog's servers in the United States. PostHog works out a rough location (country and city) from your IP address. In
+          your browser, PostHog keeps a random ID and its settings in local storage, not in a cookie.
+        </p>
+        <p>
+          <strong>Turning it off.</strong> Switch off <strong>Share usage analytics</strong> in <Link to="/dashboard/settings">Settings</Link>: the website and
+          our server stop sending anything about your account, on every browser you sign in with, and we remove your email address from PostHog. If your
+          browser sends Do Not Track or Global Privacy Control, the website sends nothing while you're signed out; once you sign in, the switch decides.
         </p>
 
         <h2>How we use it</h2>
         <p>
           Only to run BeeDazzle: to sign you in, relay requests between your agents and your browsers, show your dashboard, send sign-in codes and security alerts,
-          protect your account and measure visits and downloads. We don't use your data for advertising, don't sell or rent it, don't use it to train AI models, and don't use it to decide
+          protect your account, measure visits and downloads, and understand how BeeDazzle is used so we can improve it. We don't use your data for advertising, don't sell or rent it, don't use it to train AI models, and don't use it to decide
           creditworthiness or for lending. BeeDazzle's use of the data it gets through the Chrome extension complies with the Chrome Web Store User Data Policy,
           including its Limited Use requirements.
         </p>
@@ -138,6 +177,7 @@ export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
           <li>Amazon Web Services (Lightsail, United States) hosts the server and database.</li>
           <li>Resend sends our email (sign-in codes and security alerts) and sees your email address and the message.</li>
           <li>Deepgram transcribes dictation: it receives the audio while you dictate, under its own terms and privacy policy.</li>
+          <li>PostHog (United States) receives the usage analytics described above, unless you turn them off.</li>
           <li>
             Google, only if you choose Continue with Google: it confirms your email address to us. We ask for nothing else and get no access to your Google
             account.
@@ -160,7 +200,8 @@ export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
           <li>Unlink a browser or revoke a token or connector in the dashboard.</li>
           <li>
             Delete your account in <Link to="/dashboard/settings">Settings</Link>. This removes your account and everything listed under “What we store” right away;
-            daily database backups that still contain it are deleted within 14 days.
+            daily database backups that still contain it are deleted within 14 days. It also removes your email address from PostHog; the usage events stay, tied
+            to an ID that no longer leads to anyone. Ask us and we delete those too.
           </li>
           <li>Removing the extension from Chrome deletes the mods, settings and API key it kept in your browser.</li>
         </ul>

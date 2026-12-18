@@ -1,4 +1,5 @@
 // The audit log, per-account IP tracking and security alert emails.
+import { capture } from './analytics.js';
 import { config } from './config.js';
 import { layout, sendEmail } from './email.js';
 import { clip, ipKey, newId, now } from './util.js';
@@ -34,10 +35,12 @@ export function createSecurity(h) {
     return true;
   }
 
-  async function alert(user, subject, lines) {
+  // `kind` names the alert for analytics: new_ip, browser_linked, app_linked, token_reused.
+  async function alert(user, subject, lines, kind = 'other') {
     if (!canAlert(user.id)) return;
     const text = lines.map((l) => l.text ?? (l.link ? `${l.label}: ${l.link}` : l.muted ?? '')).join('\n\n');
-    await sendEmail({ to: user.email, subject, text, html: layout(lines), from: config.alertFrom });
+    const sent = await sendEmail({ to: user.email, subject, text, html: layout(lines), from: config.alertFrom });
+    if (sent.ok) capture(user.id, 'security_alert_sent', { kind });
   }
 
   const describe = (actor) =>
@@ -81,7 +84,7 @@ export function createSecurity(h) {
       { text: 'If this was you, mark the address as trusted. If it wasn\'t, revoke the token or session right away, or disconnect everything.' },
       { link: `${config.webUrl}/dashboard/security`, label: 'Review security' },
       { muted: 'You can turn these emails off in Settings.' },
-    ]).catch(() => {});
+    ], 'new_ip').catch(() => {});
   }
 
   return { record, seen, alert, describe };
