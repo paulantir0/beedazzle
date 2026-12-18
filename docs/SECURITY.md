@@ -173,7 +173,9 @@ same in plain words.
 - The server (server/src/analytics.js) sends a short list of events (`signed_up`, `signed_in`,
   `browser_linked`, `app_linked`, `agent_token_created`, `connector_authorized`, `mcp_tool_called`,
   `mod_saved`, `dictation_used`, `security_alert_sent`, `account_deleted`, and for BeeDazzle AI `ai_request`,
-  `ai_credits_granted`, `ai_out_of_credits`, `ai_key_added`, `ai_key_removed`) straight to
+  `ai_credits_granted`, `ai_out_of_credits`, `ai_key_added`, `ai_key_removed`, and the mod hub's
+  events (`mod_published`, `mod_installed`…), which carry a mod's kind and version numbers, never its name, author
+  or code) straight to
   us.i.posthog.com/batch/ in the background: batched, a 3 s timeout, never on a request's path, dropped
   on failure. Props are small facts only: a tool call is its name, whether it worked and how long it
   took, never its arguments or result; a saved mod is its domain; a BeeDazzle AI request is its model,

@@ -218,6 +218,10 @@ shipped code): `phc_AVpS3qKN2wW4hbGZG6dvrNxhbPszsH6sme4VkZBpZec3`. Rules: [SECUR
   ok, error_code (cut_off, closed, refused, busy, upstream, own_key, or null), cost_usd } when a request settles,
   `ai_credits_granted` { n, usd } once the grant is kept, `ai_out_of_credits` { model, reason: out_of_credits|no_credits }
   on each refusal, `ai_key_added` / `ai_key_removed` { provider }.
+  The mod hub (hub.js), each with `target` (`site`|`app`): `mod_published` { runs_code, from: draft|dashboard|scratch, public },
+  `mod_version_published` { version, from }, `suggestion_opened` { files }, `suggestion_accepted` { version, merged },
+  `mod_remixed`, `mod_starred`, `mod_installed` { version, latest, own, via: website|extension|app|app_queue }, `mod_reported` { reason },
+  `mod_share_started` { from: extension|app, update } (drafts made with a token), `handle_changed`. Never names, handles or code.
 - **From other server code:** `import { capture } from './analytics.js'; capture(user.id, 'event_name', { small: 'props' }, { set, setOnce })`.
   It returns at once (batched in the background), and does nothing without `POSTHOG_KEY`, under `node --test`,
   or for an account with `share_analytics` off.

@@ -10,6 +10,7 @@
 // plus read-only git at beedazzle.app/mods/<handle>/<slug>.git (hub-git.js).
 //
 // The server never runs mod code: files are stored and sent as text, and checked only for shape and size.
+import { capture } from './analytics.js';
 import { config } from './config.js';
 import { layout, sendEmail } from './email.js';
 import { fail, router, sendJson, readParams } from './http.js';
@@ -216,6 +217,7 @@ export function createHub({ h, sec, tokens, limit }) {
     }
     user.handle = handle;
     sec.record(user.id, { action: 'hub_handle', ip, actor: { type: 'web', name: 'dashboard' }, detail: { from: current, to: handle }, ua });
+    capture(user.id, 'hub_handle_changed');
     return { handle };
   }
 
@@ -373,6 +375,7 @@ export function createHub({ h, sec, tokens, limit }) {
       return reload(id);
     });
     sec.record(user.id, { action: 'hub_published', ip, actor: { type: 'web', name: 'dashboard' }, target: `${handle}/${r.slug}`, detail: { kind, name }, ua });
+    capture(user.id, 'hub_mod_published', { kind, runs_code: !!r.runs_code, from: b.draft ? 'draft' : b.source_id ? 'dashboard' : 'scratch', public: r.visibility === 'public' });
     return { repo: card(r, { full: true, owner: true }) };
   }
 
@@ -388,6 +391,7 @@ export function createHub({ h, sec, tokens, limit }) {
       return out;
     });
     sec.record(user.id, { action: 'hub_version', ip, actor: { type: 'web', name: 'dashboard' }, target: `${handle}/${r.slug}`, detail: { version: v.n }, ua });
+    capture(user.id, 'hub_version_published', { kind: r.kind, version: v.n, from: b.draft ? 'draft' : 'website' });
     return { version: versionOut(v, true), repo: card(reload(r.id), { full: true, owner: true }) };
   }
 
@@ -412,7 +416,7 @@ export function createHub({ h, sec, tokens, limit }) {
     return { files: Object.fromEntries(Object.keys(out).sort().map((p) => [p, out[p]])), conflicts };
   }
 
-  function addInstall(r, user, version) {
+  function addInstall(r, user, version, via) {
     const n = Number(version);
     if (!Number.isInteger(n) || n < 1 || n > r.head) fail(400, 'bad_version', 'No such version.');
     throttle(`hub:install:${user.id}`, 120, 3600_000, 'installs');
@@ -420,6 +424,7 @@ export function createHub({ h, sec, tokens, limit }) {
     h.run(`INSERT INTO hub_installs (repo_id, user_id, version, created_at, updated_at) VALUES (?, ?, ?, ?, ?)
            ON CONFLICT (repo_id, user_id) DO UPDATE SET version = excluded.version, updated_at = excluded.updated_at`, r.id, user.id, n, t, t);
     h.run('UPDATE hub_repos SET installs = (SELECT COUNT(*) FROM hub_installs WHERE repo_id = ?) WHERE id = ?', r.id, r.id);
+    capture(user.id, 'hub_mod_installed', { kind: r.kind, version: n, latest: n === r.head, own: r.user_id === user.id, via });
     return { installs: h.get('SELECT installs FROM hub_repos WHERE id = ?', r.id).installs };
   }
 
@@ -621,6 +626,7 @@ export function createHub({ h, sec, tokens, limit }) {
       return suggestionRow(r, n);
     });
     sec.record(user.id, { action: 'hub_suggested', ip: ctx.ip, actor: actor(ctx), target: `${r.owner_handle}/${r.slug}`, detail: { suggestion: s.n }, ua: ctx.ua });
+    capture(user.id, 'hub_suggestion_made', { kind: r.kind, files: json(s.changed, []).length });
     return { suggestion: suggestionOut(s, { files: true, baseFiles: json(baseRow.files, {}) }) };
   });
 
@@ -653,6 +659,7 @@ export function createHub({ h, sec, tokens, limit }) {
       return out;
     });
     sec.record(user.id, { action: 'hub_accepted', ip: ctx.ip, actor: actor(ctx), target: `${r.owner_handle}/${r.slug}`, detail: { suggestion: s.n, version: v.n }, ua: ctx.ua });
+    capture(user.id, 'hub_suggestion_accepted', { kind: r.kind, version: v.n, merged: s.base !== r.head });
     return { version: versionOut(v, true), suggestion: suggestionOut(suggestionRow(r, s.n)) };
   });
 
@@ -676,6 +683,7 @@ export function createHub({ h, sec, tokens, limit }) {
     if (ctx.body.on === false) h.run('DELETE FROM hub_stars WHERE repo_id = ? AND user_id = ?', r.id, user.id);
     else h.run('INSERT OR IGNORE INTO hub_stars (repo_id, user_id, created_at) VALUES (?, ?, ?)', r.id, user.id, now());
     h.run('UPDATE hub_repos SET stars = (SELECT COUNT(*) FROM hub_stars WHERE repo_id = ?) WHERE id = ?', r.id, r.id);
+    if (ctx.body.on !== false) capture(user.id, 'hub_mod_starred', { kind: r.kind });
     return { stars: h.get('SELECT stars FROM hub_repos WHERE id = ?', r.id).stars, starred: ctx.body.on !== false };
   });
 
@@ -698,6 +706,7 @@ export function createHub({ h, sec, tokens, limit }) {
       return reload(id);
     });
     sec.record(user.id, { action: 'hub_published', ip: ctx.ip, actor: actor(ctx), target: `${handle}/${copy.slug}`, detail: { remix_of: `${r.owner_handle}/${r.slug}` }, ua: ctx.ua });
+    capture(user.id, 'hub_mod_remixed', { kind: r.kind });
     return { repo: card(copy, { full: true, owner: true }) };
   });
 
@@ -705,7 +714,7 @@ export function createHub({ h, sec, tokens, limit }) {
   route('POST', `${P}/installs`, (ctx) => {
     const user = signedIn(ctx);
     const { r } = findRepo(ctx.params.handle, ctx.params.slug, user);
-    return addInstall(r, user, ctx.body.version);
+    return addInstall(r, user, ctx.body.version, ctx.via === 'app' ? (ctx.token?.kind === 'desktop' ? 'app' : 'extension') : 'website');
   }, { app: true });
 
   route('POST', `${P}/report`, (ctx) => {
@@ -716,6 +725,7 @@ export function createHub({ h, sec, tokens, limit }) {
     const details = text(ctx.body.details, 2000, 'The details');
     h.run('INSERT INTO hub_reports (id, repo_id, user_id, reporter_handle, reason, details, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
       newId('rpt'), r.id, user.id, handleOf(user), reason, details, now());
+    capture(user.id, 'hub_mod_reported', { kind: r.kind, reason });
     const to = adminEmail();
     if (to) {
       sendEmail({
@@ -759,7 +769,7 @@ export function createHub({ h, sec, tokens, limit }) {
     if (!q.done_at) {
       h.run('UPDATE hub_queue SET done_at = ?, installed = ? WHERE id = ?', now(), ctx.body.installed ? 1 : 0, q.id);
       const r = reload(q.repo_id);
-      if (ctx.body.installed && r) addInstall(r, user, q.version);
+      if (ctx.body.installed && r) addInstall(r, user, q.version, 'app_queue');
     }
     return { ok: true };
   }, { app: true, web: false });
@@ -784,6 +794,7 @@ export function createHub({ h, sec, tokens, limit }) {
     const t = now();
     h.run('DELETE FROM hub_drafts WHERE expires_at < ?', t - 86_400_000);
     h.run('INSERT INTO hub_drafts (id, user_id, data, ip, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)', id, ctx.user?.id ?? null, JSON.stringify(data), ctx.ip, t, t + HUB.draftMinutes * 60_000);
+    if (ctx.user) capture(ctx.user.id, 'hub_share_started', { kind, from: ctx.token?.kind === 'desktop' ? 'app' : 'extension', update: !!data.repo_id });
     return { draft: id, url: `${config.webUrl}/mods/new?draft=${id}`, expires_at: t + HUB.draftMinutes * 60_000 };
   }, { app: true, web: false });
 

@@ -1,20 +1,15 @@
 // The frame of every public mod hub page (/mods, /mods/<handle>/<slug>, /u/<handle>, /mods/new):
-// the same bar as /docs (brand, Mods, Get started, theme, Sign in or Dashboard), one column, and a
+// the same bar as /docs (brand, Mods, Get started, theme, Sign in or Go to dashboard), one column, and a
 // small footer. `wide` widens the column for grids and code.
 
 import type { ReactNode } from 'react'
-import { Link, NavLink, useLocation } from 'react-router'
+import { Link, NavLink } from 'react-router'
 import { Wordmark } from '../components/Brand'
+import { DashboardButton } from '../components/DashboardButton'
 import { ThemeToggle } from '../components/ThemeToggle'
-import { nextQuery } from '../lib/next'
-import { useHubSession } from './session'
 import '../styles/hub.css'
 
 export function HubLayout({ children, wide }: { children: ReactNode; wide?: boolean }) {
-  const session = useHubSession()
-  const location = useLocation()
-  const here = location.pathname + location.search
-
   return (
     <div className="hub">
       <header className="hub-nav">
@@ -30,17 +25,7 @@ export function HubLayout({ children, wide }: { children: ReactNode; wide?: bool
               Get started
             </Link>
             <ThemeToggle />
-            {session.state === 'in' ? (
-              <Link className="hub-pill" to="/dashboard">
-                Dashboard
-              </Link>
-            ) : session.state === 'out' ? (
-              <Link className="hub-pill" to={`/signin${nextQuery(here)}`}>
-                Sign in
-              </Link>
-            ) : (
-              <span className="hub-pill hub-pill-wait" aria-hidden="true" />
-            )}
+            <DashboardButton />
           </nav>
         </div>
       </header>
