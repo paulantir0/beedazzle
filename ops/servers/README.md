@@ -112,6 +112,9 @@ If the API's static IP changes, run provision.sh with the new `--api-ip`, remove
 
 ## Turning it on
 
+This also puts the Pro plan on sale, if paid plans are on. Afterwards run `ops/stripe/setup-stripe.mjs --live --servers`
+(ops/stripe/README.md), so Plus subscribers can switch to it.
+
 1. Read the secret (never paste it anywhere else):
    `aws ssm get-parameter --name /beedazzle/servers/runner-secret --with-decryption --query Parameter.Value --output text`
 2. On the API server, add to `/etc/beedazzle/env`:

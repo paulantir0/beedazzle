@@ -85,6 +85,9 @@ export function chargeServerHours(userId, hours, { ref = null } = {}) {
   return current.chargeServerHours(userId, hours, { ref });
 }
 
+/** A plan with agent servers is sold only while they run here (SERVERS_PROVIDER): nobody pays for what isn't on. */
+const forSale = (plan) => !plan.retired && (!plan.servers || !!config.servers.provider);
+
 const serversOf = (plan) => (plan.servers
   ? {
       max: plan.servers.max, hours_per_month: plan.servers.hours_per_month, storage_gb: plan.servers.storage_gb, extra_hour_usd: plan.servers.extra_hour_usd,
@@ -124,7 +127,7 @@ export function createBilling({ h, sec, limit }) {
   function catalog() {
     const free = { usd: config.ai.freeCreditUsd, accounts: config.ai.freeCreditAccounts, spots_left: Math.max(0, config.ai.freeCreditAccounts - h.get('SELECT COUNT(*) AS n FROM ai_grants').n) };
     if (!available()) return { available: false, currency: CURRENCY, free };
-    const sold = PLANS.filter((p) => !p.retired);
+    const sold = PLANS.filter(forSale);
     const ways = [PAY_AS_YOU_GO, ...sold];
     return {
       available: true,
@@ -242,7 +245,7 @@ export function createBilling({ h, sec, limit }) {
     let what;
     if (ctx.body.plan != null) {
       const plan = planById(String(ctx.body.plan));
-      if (!plan || plan.retired) fail(400, 'bad_plan', 'There is no such plan.');
+      if (!plan || !forSale(plan)) fail(400, 'bad_plan', 'There is no such plan.');
       if (planSub(user.id)) fail(409, 'already_subscribed', 'You already have a plan. Change it from your dashboard\'s Plan page.');
       what = { kind: 'plan', id: plan.id };
       params = {

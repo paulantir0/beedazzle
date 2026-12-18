@@ -24,7 +24,8 @@ unset STRIPE_SECRET_KEY
   key), so running it again makes nothing twice, and a changed amount in plans.js makes a new price.
 - The customer portal configuration: invoices, card, email and address; cancel at the end of the period; change
   between the plans for sale. A dearer plan starts now and its prorated difference is charged at once; a cheaper one
-  starts when the period ends, so nobody spends Pro's monthly credits at Plus's price. Links to beedazzle.app/terms and /privacy; returns to /dashboard/plan.
+  starts when the period ends, so nobody spends Pro's monthly credits at Plus's price. The plans with agent servers (Pro)
+  are in it only with `--servers`. Links to beedazzle.app/terms and /privacy; returns to /dashboard/plan.
 - The webhook endpoint `https://api.beedazzle.app/v1/stripe/webhook` with exactly the events billing.js handles.
 - Writes the env lines (price ids, portal configuration id, and the webhook signing secret when it made the endpoint)
   to `--out`, readable only by you (0600). It never prints the key or the webhook secret, and refuses a key passed as
@@ -77,6 +78,10 @@ it (to see the real webhook endpoint work), run the script in test mode without 
 `STRIPE_TEST_MODE=1` on the server for a few minutes, then remove every STRIPE_ line and restart.
 
 ## 2. Live
+
+Pro comes with agent servers, so the website sells it only while they are on (`SERVERS_PROVIDER`,
+ops/servers/README.md). Until then people can buy Plus and credits. The day servers go live, run step 4 again with
+`--live --servers`, so Plus subscribers can switch to Pro in the portal; the env lines stay the same.
 
 1. Finish the Stripe account: business details, bank account, the public business name **BeeDazzle**, support email
    support@beedazzle.app, statement descriptor `BEEDAZZLE`.
