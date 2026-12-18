@@ -83,7 +83,7 @@ export function createDevice({ h, sec, tokens, limit }) {
       const lines = c.kind === 'desktop'
         ? [
             { text: `"${r.browser_name}" (the BeeDazzle app or the extension's panel) signed in to your account for dictation, approved from ${ip}. It asked from ${r.ip}.` },
-            { text: 'It can only use dictation: it can\'t see or control your browsers, changes or agents. If this wasn\'t you, sign it out in Security now.' },
+            { text: 'It can use dictation and install mods you pick on beedazzle.app/mods. It can\'t see or control your browsers or agents, and it can\'t publish anything. If this wasn\'t you, sign it out in Security now.' },
             { link: `${config.webUrl}/dashboard/security`, label: 'Review dictation sign-ins' },
           ]
         : [

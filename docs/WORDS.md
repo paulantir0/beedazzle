@@ -11,7 +11,8 @@ This is about what people read. Code, the API, storage keys, tool names and anal
 | The thing | Say | Don't say | Where |
 | --- | --- | --- | --- |
 | The product | BeeDazzle | Bee Dazzle, beedazzle, BD | everywhere |
-| A saved CSS/JavaScript edit to a site | a **change** ("2 changes", "Your changes") | mod, tweak, customization, userscript, style, script, patch | dashboard Sites, panel, menu, app, emails, activity |
+| A saved CSS/JavaScript edit to a site | a **change** ("2 changes", "Your changes") | mod (outside the hub, next row), tweak, customization, userscript, style, script, patch | dashboard Sites, panel, menu, app, emails, activity |
+| A change shared publicly on beedazzle.app/mods | a **mod** (the mod hub: "Search mods", "Share publicly", "Install"); once installed it is one of your changes again, deleted with Delete | repo, package, plugin | the hub pages, its install window, Sites' "Share publicly" |
 | What a change is made of | **CSS** and **JavaScript** (tags: CSS, JS) | style, script, stylesheet | Sites, Advanced settings, panel |
 | Switching a change | **Turn on** / **Turn off**; its state is **On** / **Off** | enable, disable, pause, activate | everywhere |
 | Getting rid of a change or a chat | **Delete** ("Delete “Dark mode”?") | Remove, trash, discard | panel, Advanced settings, app, activity ("Deleted a change") |
