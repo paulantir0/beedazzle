@@ -165,13 +165,13 @@ async function fakeHub() {
   return { api: `http://127.0.0.1:${server.address().port}`, calls, queue, drafts, repos, tamperFiles: v => { tamper = v; }, close: () => new Promise(r => server.close(r)) };
 }
 function windowSide(hub, { signedIn = true, apps } = {}) {
-  const submitted = [], opened = [], offs = [];
+  const submitted = [], opened = [], offs = [], tracked = [];
   let windows = 0;
   const account = { token: () => signedIn ? 'bd_desktop_' + 'A'.repeat(24) : null };
   const rows = apps || [{ id: 'app:com.spotify.client', name: 'Spotify', group: 'ready', state: 'ready' }, { id: 'discord', name: 'Discord', group: 'ready', state: 'ready' }, { id: 'app:notepad', name: 'Notepad', group: 'ready', state: 'ready', native: true }];
-  const client = new Hub({ account, api: hub.api, web: 'https://beedazzle.example', apps: () => rows, openUrl: async u => opened.push(u), openWindow: async () => { windows++; }, turnOff: async (app, id) => offs.push([app, id]),
+  const client = new Hub({ account, api: hub.api, web: 'https://beedazzle.example', apps: () => rows, openUrl: async u => opened.push(u), openWindow: async () => { windows++; }, turnOff: async (app, id) => offs.push([app, id]), track: (event, props) => tracked.push([event, props]),
     submit: async m => { submitted.push(m); if (m.type === 'hub-install') return { id: 'chg-1' }; if (m.type === 'hub-files') return { name: 'Calm', description: 'Less clutter', files: { 'style.css': '.home { gap: 0 }' }, native: false }; return { ok: true }; } });
-  return { client, submitted, opened, offs, windows: () => windows, rows };
+  return { client, submitted, opened, offs, tracked, windows: () => windows, rows };
 }
 
 test('the website’s “Send to my BeeDazzle app” becomes a confirm pinned to its version; Install sends exactly those files and settles the queue', async () => {
@@ -179,7 +179,7 @@ test('the website’s “Send to my BeeDazzle app” becomes a confirm pinned to
   try {
     const sha = hubSha(hub.repos['maya/calm'].versions[1]);
     hub.queue.push({ id: 'inq_one', repo: hub.repos['maya/calm'].repo, version: 1, sha, requested_at: Date.now() });
-    const { client, submitted, windows } = windowSide(hub);
+    const { client, submitted, windows, tracked } = windowSide(hub);
     await client.pollQueue();
     let [offer] = client.view().offers;
     assert.equal(offer.problem, '');
@@ -199,18 +199,23 @@ test('the website’s “Send to my BeeDazzle app” becomes a confirm pinned to
     assert.deepEqual(hub.calls.find(c => c.path.endsWith('/installs')).body, { version: 1 });
     assert.equal(hub.queue.length, 0);
     assert.equal(client.view().offers.length, 0);
+    // Usage analytics: the app by its hub name, the kind and how it came; never the mod's name, author or code.
+    const about = { app: 'spotify', kind: 'css', update: false, via: 'queue' };
+    assert.deepEqual(tracked, [['mod_install_offered', { ...about, ok: true }], ['mod_installed', about]]);
+    assert.doesNotMatch(JSON.stringify(tracked), /Calm|maya|gap/);
   } finally { await hub.close(); }
 });
 
 test('Not now settles the queue as not installed; files that don’t match their sha, website mods and missing apps can’t be installed', async () => {
   const hub = await fakeHub();
   try {
-    const { client, submitted } = windowSide(hub);
+    const { client, submitted, tracked } = windowSide(hub);
     hub.queue.push({ id: 'inq_two', repo: hub.repos['maya/calm'].repo, version: 2, sha: hubSha(hub.repos['maya/calm'].versions[2]), requested_at: 0 });
     await client.pollQueue();
     await client.decline(client.view().offers[0].key);
     await new Promise(r => setTimeout(r, 100));
     assert.deepEqual(hub.calls.find(c => c.path === '/v1/hub/queue/inq_two/done').body, { installed: false });
+    assert.deepEqual(tracked.map(t => t[0]), ['mod_install_offered', 'mod_install_cancelled']);
 
     hub.tamperFiles(true);
     await client.openLink('beedazzle://install?mod=maya/calm&version=1');
@@ -253,19 +258,21 @@ test('an app that isn’t turned on yet must be turned on before Install', async
 test('authors’ updates are found by id, offered with the change’s current files, never installed by themselves; a mod taken down goes off', async () => {
   const hub = await fakeHub();
   try {
-    const { client, submitted, offs } = windowSide(hub);
+    const { client, submitted, offs, tracked } = windowSide(hub);
     client.setLinks({ 'app:com.spotify.client': { 'chg-1': { id: 'rep_calm', handle: 'maya', slug: 'calm', version: 1, own: false, edited: false } }, discord: { 'chg-2': { id: 'rep_gone', handle: 'x', slug: 'gone', version: 1, own: false, edited: false } } });
     await client.checkUpdates();
     const view = client.view();
     assert.equal(view.links['app:com.spotify.client']['chg-1'].update, 2);
     assert.equal(view.links.discord['chg-2'].removed, true);
     assert.deepEqual(offs, [['discord', 'chg-2']]);
+    assert.deepEqual(tracked, [['mod_taken_down', { app: 'discord' }]]);
     await client.checkUpdates();
     assert.equal(offs.length, 1, 'turned off once');
     assert.equal(submitted.filter(m => m.type === 'hub-install').length, 0);
     await client.update('app:com.spotify.client', 'chg-1');
     const [offer] = client.view().offers;
     assert.deepEqual([offer.kind, offer.version.n, offer.previous.version, offer.previous.files['style.css']], ['update', 2, 1, '.home { gap: 0 }']);
+    assert.deepEqual(tracked.at(-1), ['mod_install_offered', { app: 'spotify', kind: 'css', update: true, via: 'update', ok: true }]);
     await assert.rejects(client.update('discord', 'chg-2'), /no newer version/);
   } finally { await hub.close(); }
 });
@@ -274,8 +281,9 @@ test('Share publicly needs a sign-in, sends a draft with the change’s files an
   const hub = await fakeHub();
   try {
     await assert.rejects(windowSide(hub, { signedIn: false }).client.share('discord', 'chg-9'), /Sign in to share/);
-    const { client, submitted, opened } = windowSide(hub);
+    const { client, submitted, opened, tracked } = windowSide(hub);
     await client.share('discord', 'chg-9');
+    assert.deepEqual(tracked, [['mod_share_started', { app: 'discord', kind: 'css' }]]);
     const draft = hub.calls.find(c => c.path === '/v1/hub/drafts');
     assert.equal(draft.auth, 'Bearer bd_desktop_' + 'A'.repeat(24));
     assert.deepEqual(JSON.parse(draft.body.files['mod.json']), { kind: 'app', name: 'Calm', app: 'discord', app_name: 'Discord', license: 'MIT' });

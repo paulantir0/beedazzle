@@ -47,9 +47,11 @@ export function parseLink(url) {
 export class Hub {
   // apps(): the window's app rows (shell.apps()); submit(message): a request to the companion, answering its
   // value; openUrl(url): the browser; openWindow(): BeeDazzle's window; turnOff(app, id): a change's switch off.
-  constructor({ account, api, web = HUB_WEB, fetch = globalThis.fetch, submit, openUrl = async () => {}, openWindow = async () => {}, apps = () => [], turnOff = async () => {},
+  // track(event, props): usage analytics (../analytics.mjs, docs/ANALYTICS.md): the app the mod is for by its hub
+  // name, its kind and how it came; never its name, author or code.
+  constructor({ account, api, web = HUB_WEB, fetch = globalThis.fetch, submit, openUrl = async () => {}, openWindow = async () => {}, apps = () => [], turnOff = async () => {}, track = () => {},
     note = () => {}, onChange = () => {}, now = Date.now, tickMs = 5000, queueMs = 20000, updateMs = 6 * 3600e3 }) {
-    Object.assign(this, { account, api: api.replace(/\/+$/, ''), web: web.replace(/\/+$/, ''), fetch, submit, openUrl, openWindow, apps, turnOff, note, onChange, now, tickMs, queueMs, updateMs });
+    Object.assign(this, { account, api: api.replace(/\/+$/, ''), web: web.replace(/\/+$/, ''), fetch, submit, openUrl, openWindow, apps, turnOff, track, note, onChange, now, tickMs, queueMs, updateMs });
     this.offers = []; this.links = {}; this.updates = {}; this.shares = {};
     this.queueAt = 0; this.checkedAt = 0; this.refused = false; this.handled = new Set(); this.removedSeen = new Set();
   }
@@ -159,6 +161,7 @@ export class Hub {
     else if (Object.values(o.files).some(t => t.length > 100_000)) o.problem = 'One of this mod’s files is over 100 KB, more than BeeDazzle installs.';
     else await this.place(o);
     this.offers.push(o); this.changed();
+    this.count('mod_install_offered', o, { ok: !o.problem });
     if (open) await this.openWindow();
     return o;
   }
@@ -193,6 +196,10 @@ export class Hub {
     }
     if (moved) this.changed();
   }
+  // The confirm's events: the app it is for (the hub's name for it), css/js/css+js, an author's update or not, and how it came.
+  count(event, o, extra = {}) {
+    this.track(event, { app: o.mod.app || 'other', kind: kindOf(o.files), update: o.kind === 'update', via: { link: 'link', account: 'queue', update: 'update' }[o.source] || 'link', ...extra });
+  }
   async accept(key) {
     const o = this.offers.find(x => x.key === key);
     if (!o) throw fail('This mod is no longer waiting. Click Install on beedazzle.app again.');
@@ -204,8 +211,9 @@ export class Hub {
     let result;
     try {
       result = await this.submit({ type: 'hub-install', target: targetOf(o.app.id), mod: { id: o.mod.id, handle: o.mod.handle, slug: o.mod.slug, version: o.version.n, name: o.mod.name, description: o.mod.summary }, files: o.files });
-    } catch (e) { o.busy = false; this.changed(); throw e; }
+    } catch (e) { o.busy = false; this.changed(); this.track('error', { type: 'hub', message: 'a mod from the hub could not be installed' }); throw e; }
     this.offers = this.offers.filter(x => x !== o); this.changed();
+    this.count('mod_installed', o);
     // Counted once per account on the hub, and the queue entries are done; neither stops the install.
     if (this.account.token()) this.call('POST', `mods/${encodeURIComponent(o.mod.handle)}/${encodeURIComponent(o.mod.slug)}/installs`, { body: { version: o.version.n } }).catch(() => {});
     for (const id of o.queue) { this.handled.add(id); this.call('POST', `queue/${id}/done`, { body: { installed: true } }).catch(() => {}); }
@@ -216,6 +224,7 @@ export class Hub {
     if (!o) return;
     if (o.busy) throw fail('This mod is being installed.');
     this.offers = this.offers.filter(x => x !== o); this.changed();
+    this.count('mod_install_cancelled', o);
     for (const id of o.queue) { this.handled.add(id); this.call('POST', `queue/${id}/done`, { body: { installed: false } }).catch(() => {}); }
   }
   // An author's newer version, offered with the same confirm (and what changes) when the person asks.
@@ -243,6 +252,7 @@ export class Hub {
       if (l.own || this.updates[l.id]?.status !== 'removed' || this.removedSeen.has(`${app}|${local}`)) continue;
       this.removedSeen.add(`${app}|${local}`);
       await this.turnOff(app, local).catch(() => {});
+      this.track('mod_taken_down', { app: appSlugOf(app, this.apps()) });
     }
     this.changed();
   }
@@ -261,6 +271,7 @@ export class Hub {
     if (typeof data.draft !== 'string' || !/^https:\/\/|^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test(data.url || '')) throw fail('BeeDazzle’s server sent an unexpected answer.');
     this.shares[`${app}|${id}`] = { draft: data.draft, url: data.url, status: 'open', until: Math.min(Number(data.expires_at) || Infinity, this.now() + 3600e3), app, id };
     this.changed();
+    this.track('mod_share_started', { app: key, kind: kindOf(change.files) });
     await this.openUrl(data.url);
   }
   async pollShares() {
@@ -300,6 +311,9 @@ export class Hub {
     await this.openUrl(o.mod.url);
   }
 }
+
+const kindOf = files => files['native.js'] || (files['script.js'] && !files['style.css']) ? 'js' : files['script.js'] ? 'css+js' : 'css';
+const appSlugOf = (id, rows) => appKey(id, rows.find(a => a.id === id)?.name || id.replace(/^app:/, '')) || 'other';
 
 // The companion's target for an app the window names (shell.mjs targetOf, kept here so this file stands alone).
 export const targetOf = app => app === 'discord' || app === 'notion' ? `${app}:installed` : app;

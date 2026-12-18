@@ -12,7 +12,7 @@ keep that control in the owner's hands, make every use of it visible, and make i
 | OAuth access token | `bd_oauth_…`, 1 hour | SHA-256 hash | Same, for connectors (Claude.ai, ChatGPT…) |
 | OAuth refresh token | `bd_refresh_…`, 30 days, single use | SHA-256 hash | Get a new access token; reusing an old one revokes the whole grant and emails the owner |
 | Browser token | `bd_browser_…` | SHA-256 hash | Connect one linked extension to the relay, use BeeDazzle AI, and read its account's id (`/v1/me`, for usage analytics); can't call tools |
-| Desktop token | `bd_desktop_…` | SHA-256 hash, shown once | Open dictation streams and use BeeDazzle AI, for the BeeDazzle app on one computer or one extension's side panel, and read its account's id (`/v1/me`); nothing else |
+| Desktop token | `bd_desktop_…` | SHA-256 hash, shown once | Open dictation streams and use BeeDazzle AI, for the BeeDazzle app on one computer or one extension's side panel, read its account's id (`/v1/me`), and use the mod hub's install queue, install counts and drafts (see "Mods from the hub in the BeeDazzle app"); nothing else |
 
 Tokens are 40 base62 characters from the OS random generator (rejection-sampled, so unbiased).
 Agent tokens carry permissions: `read`, `act`, `mods`, `code` (run JavaScript, raw DevTools

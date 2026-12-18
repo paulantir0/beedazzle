@@ -144,7 +144,8 @@ export class Shell {
     this.account = new Account({ dataDir, api, fetch, name: `BeeDazzle on ${adapter.label}`, openUrl: url => adapter.openExternal(url), onChange: view => { this.publish(); this.followAccount(view); this.hub?.accountChanged(); } });
     // The mod hub (hub.mjs): sharing a change, mods waiting for a yes, authors' updates.
     this.hub = new Hub({ account: this.account, api, web: env.BEEDAZZLE_WEB || HUB_WEB, fetch, submit: m => this.submit(m), openUrl: url => adapter.openExternal(url),
-      openWindow: () => this.openWindow?.(), apps: () => this.apps(), turnOff: (app, id) => this.hubRemoved(app, id), note: text => this.change({ error: text }), onChange: () => this.publish() });
+      openWindow: () => this.openWindow?.(), apps: () => this.apps(), turnOff: (app, id) => this.hubRemoved(app, id), note: text => this.change({ error: text }), onChange: () => this.publish(),
+      track: (event, props) => this.analytics.track(event, props) });
     this.dictation = new Dictation({ account: this.account, api, ...(connect ? { connect } : {}), userAgent: `BeeDazzle (${adapter.label})`, onUsed: used => this.analytics.track('dictation_used', used) });
   }
 

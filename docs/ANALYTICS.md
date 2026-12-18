@@ -86,18 +86,18 @@ stopped }` to the reply it hands the extension); a request from the app's window
 | `mod_toggled` | both | `domain` or `app`, `on` |
 | `mod_deleted` | both | `domain` or `app` |
 | `mod_undone` | both | `domain` or `app` |
-| `mod_install_offered` | extension | `domain`, `kind`, `update` (a newer version of one already installed): the confirm window for a mod from the hub opened |
-| `mod_installed` | extension | the same, once the person clicked Install (the server also sends `mod_installed`, without `surface`, when the website counts it) |
-| `mod_install_cancelled` | extension | the same, when the window was cancelled or closed |
-| `mod_share_started` | extension | `domain`, `kind`: "Share publicly" handed a change to beedazzle.app as a draft |
-| `mod_taken_down` | extension | `domain`: an installed hub mod BeeDazzle took down, switched off |
+| `mod_install_offered` | both | `domain` (extension) or `app` (the app: the hub's name for it, `discord`, `spotify`…), `kind` (`css`, `js`, `css+js`), `update` (a newer version of one already installed); the app adds `via` (`link`: a beedazzle:// link, `queue`: the website's "Send to my BeeDazzle app", `update`: an author's update) and `ok` (false when it can't be installed on this computer): the confirm for a mod from the hub opened |
+| `mod_installed` | both | the same, once the person clicked Install (the server also sends `mod_installed`, without `surface`, when the website counts it) |
+| `mod_install_cancelled` | both | the same, when the confirm was cancelled or closed (the app's Not now or Close) |
+| `mod_share_started` | both | `domain` or `app`, `kind`: "Share publicly" handed a change to beedazzle.app as a draft |
+| `mod_taken_down` | both | `domain` or `app`: an installed hub mod BeeDazzle took down, switched off |
 | `update_installed` | app (Linux/Windows) | `from`, `to`, `by` (`button` or `automatic`) |
 | `dictation_used` | both | `seconds`, `language` |
 | `setting_changed` | both | `setting` (its name only, never its value) |
 | `ai_provider_chosen` | extension | `provider` (`beedazzle`, `anthropic`, `openai`, `google`, `openrouter`), when Advanced settings saves a different provider |
 | `use_beedazzle_ai_clicked` | extension | (the side panel's "Use BeeDazzle AI", offered while the app isn't ready; it switches to BeeDazzle AI) |
 | `add_own_key_clicked` | extension | `from` (`panel`, `advanced settings`): "Add your own key" once BeeDazzle AI's free credits are gone |
-| `error` | both | `type` (a short machine word, like `request`, `pairing`, `dictation`, `update`), `message` (our own words) |
+| `error` | both | `type` (a short machine word, like `request`, `pairing`, `dictation`, `update`, `hub`), `message` (our own words) |
 | `$identify` | both | `$anon_distinct_id`, `$set: { has_extension: true }` or `{ has_app: true }` |
 
 BeeDazzle AI's requests, grants, refusals and own keys are counted on the server (`ai_request`,
