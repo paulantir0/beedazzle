@@ -73,7 +73,7 @@ test('a change reads back as hub files; pictures, empty changes and other target
   assert.deepEqual(hub.files('discord:installed', mod.id), { name: 'Bigger text', description: 'Messages at 16px', files: { 'style.css': 'p { font-size: 16px }', 'script.js': 'onCleanup(() => {})' }, native: false });
   mods.list('discord:installed')[0].image = { id: 'img' };
   assert.throws(() => hub.files('discord:installed', mod.id), /picture background/);
-  assert.throws(() => hub.files('discord:installed', 'nope'), /already removed/);
+  assert.throws(() => hub.files('discord:installed', 'nope'), /already deleted/);
   assert.throws(() => hub.files('discord:installed', '../x'), /Unknown change/);
   await hub.shared('discord:installed', mod.id, { mod: { id: 'rep_mine', handle: 'me', slug: 'bigger-text', version: 1 } });
   assert.equal(hub.view().discord[mod.id].own, true);
