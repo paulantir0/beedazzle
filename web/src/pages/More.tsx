@@ -6,6 +6,7 @@ import { BeeSky } from '../components/BeeSky'
 import { DashboardButton } from '../components/DashboardButton'
 import type { BeeController } from '../components/bees/scene'
 import { ThemeToggle } from '../components/ThemeToggle'
+import { useBillingAvailable } from '../lib/billing'
 import { safeNext } from '../lib/next'
 import { DocsContent } from './Docs'
 import { PrivacyContent } from './Privacy'
@@ -18,6 +19,7 @@ export function More() {
   const next = safeNext(params.get('next'))
   const location = useLocation()
   const navigate = useNavigate()
+  const billing = useBillingAvailable()
   const [menuOpen, setMenuOpen] = useState(false)
   const [scrollTarget, setScrollTarget] = useState<{ id: string } | null>(null)
   const [paused, setPaused] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches)
@@ -89,7 +91,7 @@ export function More() {
         <nav className="nav-bar" aria-label="Main navigation">
           <button className="mobile-menu" aria-expanded={menuOpen} aria-controls="nav-links" onClick={() => setMenuOpen(!menuOpen)}>Explore <span aria-hidden="true">{menuOpen ? '−' : '＋'}</span></button>
           <div className={`nav-links ${menuOpen ? 'open' : ''}`} id="nav-links">
-            <Link to="/">Home</Link><a href="#use-cases">Use cases</a><a href="#agents">Agents</a><a href="#docs">Setup</a><Link to="/mods">Mods</Link>
+            <Link to="/">Home</Link><a href="#use-cases">Use cases</a><a href="#agents">Agents</a><a href="#docs">Setup</a><Link to="/mods">Mods</Link>{billing ? <Link to="/pricing">Pricing</Link> : null}
             <a href={REPO} target="_blank" rel="noreferrer">GitHub</a>
             <ThemeToggle className="nav-theme nav-theme-menu" />
           </div>
@@ -115,7 +117,7 @@ export function More() {
       </main>
       <footer className="site-footer section-wrap">
         <div><a className="footer-brand" href="#hero-title">BeeDazzle</a></div>
-        <div className="footer-links"><a href="#docs">Setup</a><Link to={next}>Dashboard</Link><a href={REPO} target="_blank" rel="noreferrer">GitHub</a><button onClick={() => privacyDialog.current?.showModal()}>Privacy</button><button aria-pressed={paused} onClick={() => setPaused(!paused)}>{paused ? 'Play bee-cats' : 'Pause bee-cats'}</button><button onClick={() => controller.current?.reset()}>Reset bee-cats</button><button onClick={() => creditsDialog.current?.showModal()}>Credits</button></div>
+        <div className="footer-links"><a href="#docs">Setup</a><Link to={next}>Dashboard</Link><a href={REPO} target="_blank" rel="noreferrer">GitHub</a><button onClick={() => privacyDialog.current?.showModal()}>Privacy</button><Link to="/terms">Terms</Link><button aria-pressed={paused} onClick={() => setPaused(!paused)}>{paused ? 'Play bee-cats' : 'Pause bee-cats'}</button><button onClick={() => controller.current?.reset()}>Reset bee-cats</button><button onClick={() => creditsDialog.current?.showModal()}>Credits</button></div>
       </footer>
       <dialog ref={installDialog} aria-labelledby="install-dialog-title" onClick={closeBackdrop}>
         <button className="dialog-close" onClick={() => installDialog.current?.close()} aria-label="Close installation dialog">×</button><p className="eyebrow">Free and open source</p><h2 id="install-dialog-title">Get BeeDazzle</h2><p>On a Mac, the BeeDazzle app changes Safari and Chrome directly. On Windows and Linux, add the Chrome extension for websites.</p><Link className="button button-yellow" to="/#install" onClick={() => installDialog.current?.close()}>Get the app</Link><button className="dialog-guide" onClick={() => { installDialog.current?.close(); reveal('extension') }}>Get the extension</button><p className="dialog-note">Uses your signed-in Claude Code or Codex. No account needed.</p>

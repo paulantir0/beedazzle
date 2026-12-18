@@ -7,7 +7,7 @@
 // with ZZZZ are expired, link codes starting with DESK are a sign-in for dictation (the BeeDazzle app or
 // the extension's side panel), and OAuth requests whose id contains "chatgpt" come from ChatGPT.
 
-import type { ActivityEvent, Actor, AiBalance, AiChatDetail, AiChatMessage, AiChatPage, AiChatPart, AiKeys, AiModel, AiProvider, AiRequest, AiUsage, AiVia, CreatedServerKey, CreatedToken, EventKind, IpEntry, LinkedBrowser, LinkedDesktop, Me, ModDetail, Scope, Server, ServerEvent, Servers, ServerSize, Session, SetupState, Site, Stats, Token } from './api'
+import type { ActivityEvent, Actor, AiBalance, AiChatDetail, AiChatMessage, AiChatPage, AiChatPart, AiKeys, AiModel, AiProvider, AiRequest, AiUsage, AiVia, Billing, BillingPlans, CreatedServerKey, CreatedToken, EventKind, IpEntry, LinkedBrowser, LinkedDesktop, Me, ModDetail, Scope, Server, ServerEvent, Servers, ServerSize, Session, SetupState, Site, Stats, Token } from './api'
 import { MCP_URL, SCOPES } from './api'
 
 const NOW = Date.now()
@@ -995,6 +995,13 @@ function aiHistory(): AiRequest[] {
   }
   for (const c of DEMO_CHATS) raw.push(...chatRequests(c, rand))
   raw.sort((a, b) => b.at - a.at)
+  // Which credits paid (the spending order): the oldest from the free credits, then the plan's monthly
+  // credits, the last few from prepaid credits once those ran out.
+  const credits = raw.filter((r) => r.via === 'credits')
+  credits.forEach((r, i) => {
+    const f = i / credits.length // 0 is the newest
+    r.paid_by = f < 0.08 ? ['prepaid'] : f < 0.1 ? ['monthly', 'prepaid'] : f < 0.5 ? ['monthly'] : f < 0.52 ? ['free', 'monthly'] : ['free']
+  })
   const cost = (r: { input_tokens: number; output_tokens: number; price: AiModel['price'] }) => (r.input_tokens * r.price.input + r.output_tokens * r.price.output) / 1e6
   const scale = AI_USED / raw.filter((r) => r.via === 'credits').reduce((n, r) => n + cost(r), 0)
   return raw.map(({ price, ...r }) => {
@@ -1084,6 +1091,7 @@ function aiBalance(): AiBalance {
         : { ...m, via: 'credits' },
     ),
     prices_as_of: '2026-12-17',
+    paid: billingPaid(),
   }
 }
 
@@ -1334,6 +1342,209 @@ function serversBody(): Servers {
   }
 }
 
+// Paid plans (/pricing and /dashboard/plan). The numbers stand in for server/src/plans.js, which
+// holds the real ones; pages show only what the API answers. ?plan=free|payg|plus|pro|past_due|cancelling
+// picks the account (Plus by default): free never bought anything, payg bought credits but has no
+// plan, past_due's last payment failed, cancelling ends at the end of the period. ?plan=off or
+// ?billing=off is a server without Stripe: the plans call answers `available: false` and the rest 404.
+// Checkout and the portal come back to /dashboard/plan; after a checkout what was bought shows up a
+// few seconds later, the way the webhook brings it. ?prices=mixed gives the plans markups of their own
+// (the price table then has a column per plan instead of one "Paid credits").
+const BILLING_Q = new URLSearchParams(window.location.search)
+const BILLING_OFF = BILLING_Q.get('plan') === 'off' || BILLING_Q.get('billing') === 'off'
+const MIXED = BILLING_Q.get('prices') === 'mixed'
+const PAYG = { id: 'payg' as const, name: 'Pay as you go', markup: 0.3 }
+const PACKS = [
+  { id: 'credits_10', usd: 10 },
+  { id: 'credits_25', usd: 25 },
+  { id: 'credits_50', usd: 50 },
+]
+const PLANS: NonNullable<BillingPlans['plans']> = [
+  { id: 'plus', name: 'Plus', blurb: 'Every BeeDazzle AI model, with credits every month.', monthly_usd: 15, ai_usd: 15, markup: MIXED ? 0.25 : 0.3, servers: null },
+  {
+    id: 'pro',
+    name: 'Pro',
+    blurb: 'More AI every month, and servers for your agents.',
+    monthly_usd: 40,
+    ai_usd: 40,
+    markup: MIXED ? 0.2 : 0.3,
+    servers: { max: 2, hours_per_month: 100, storage_gb: 10, extra_hour_usd: 0.03, sizes: [{ id: 'small', label: 'Small', vcpus: 0.5, memory_gb: 1 }] },
+  },
+]
+const FREE_ACCOUNTS = 100
+const CHECKOUT_KEY = 'ta:mock:checkout'
+/** About what one change takes, for the examples on /pricing. */
+const TYPICAL_CHANGE = { input_tokens: 70_000, output_tokens: 3_500 }
+/** Bedrock's price times (1 + markup), to a hundredth of a cent, as the server rounds it. */
+const markedUp = (n: number, markup: number) => Math.round(n * (1 + markup) * 10_000) / 10_000
+/** What a typical change costs at a model's price times (1 + markup), to the tenth of a cent. */
+const typicalChange = (p: { input: number; output: number }, markup: number) =>
+  Math.round(((TYPICAL_CHANGE.input_tokens * p.input + TYPICAL_CHANGE.output_tokens * p.output) * (1 + markup)) / 1e6 * 1000) / 1000
+
+function billingPlans(): BillingPlans {
+  const free = { usd: AI_GRANT, accounts: FREE_ACCOUNTS, spots_left: CREDITS === 'gone' ? 0 : 37 }
+  if (BILLING_OFF) return { available: false, currency: 'usd', free }
+  const ways = [PAYG, ...PLANS]
+  return {
+    available: true,
+    currency: 'usd',
+    free,
+    payg: PAYG,
+    packs: PACKS,
+    plans: PLANS,
+    typical_change: TYPICAL_CHANGE,
+    models: AI_MODELS.map((m) => ({
+      id: m.id,
+      label: m.label,
+      provider: m.provider,
+      price: { input: m.price.input, output: m.price.output },
+      paid: Object.fromEntries(ways.map((w) => [w.id, { input: markedUp(m.price.input, w.markup), output: markedUp(m.price.output, w.markup) }])),
+      typical_change_usd: typicalChange(m.price, PAYG.markup),
+      typical_change_free_usd: typicalChange(m.price, 0),
+    })),
+    prices_as_of: '2026-12-17',
+  }
+}
+
+type MockAccount = 'free' | 'payg' | 'plus' | 'pro' | 'past_due' | 'cancelling'
+type Bought = { plan: string } | { pack: string }
+
+// After a demo checkout: what was bought and the account it was bought from, until it "arrives".
+const pendingCheckout = ((): { item: Bought; from: MockAccount } | null => {
+  try {
+    const saved = sessionStorage.getItem(CHECKOUT_KEY)
+    if (BILLING_Q.get('checkout') !== 'done') sessionStorage.removeItem(CHECKOUT_KEY)
+    return BILLING_Q.get('checkout') === 'done' && saved ? JSON.parse(saved) : null
+  } catch {
+    return null
+  }
+})()
+const BILLING_ACCOUNT: MockAccount = pendingCheckout?.from ?? ((['free', 'payg', 'plus', 'pro', 'past_due', 'cancelling'] as const).find((a) => a === BILLING_Q.get('plan')) ?? 'plus')
+const arrivesAt = NOW + 4000
+
+let billing: Billing | null = BILLING_OFF ? null : billingFor(BILLING_ACCOUNT)
+
+function billingFor(account: MockAccount): Billing {
+  const day = (n: number) => NOW - n * DAY
+  // Periods start on a day 12 days ago and run for 30 days.
+  const start = Math.floor(day(12) / DAY) * DAY
+  const end = start + 30 * DAY
+  const invoiceUrl = (id: string) => `https://example.com/invoices/${id}`
+  const usedUp = { granted: true, usd: AI_GRANT, used_usd: AI_GRANT, left_usd: 0 }
+  if (account === 'free') {
+    const left = Math.max(0, AI_GRANT - 2.58)
+    return {
+      plan: { id: 'free', name: 'Free', status: null, monthly_usd: null, markup: PAYG.markup, cancel_at_period_end: false, period_start: null, period_end: null, servers: null },
+      monthly: null,
+      prepaid: { left_usd: 0, bought_usd: 0 },
+      free: { granted: true, usd: AI_GRANT, used_usd: 2.58, left_usd: left },
+      left_usd: left,
+      payment_problem: false,
+      can_manage: false,
+      extra_server_hours: null,
+      purchases: [],
+      invoices: [],
+    }
+  }
+  if (account === 'payg') {
+    return {
+      plan: { id: 'payg', name: PAYG.name, status: null, monthly_usd: null, markup: PAYG.markup, cancel_at_period_end: false, period_start: null, period_end: null, servers: null },
+      monthly: null,
+      prepaid: { left_usd: 18.64, bought_usd: 25 },
+      free: usedUp,
+      left_usd: 18.64,
+      payment_problem: false,
+      can_manage: true,
+      extra_server_hours: null,
+      purchases: [{ id: 'crd_0001k3x9', at: day(9), pack: 'credits_25', usd: 25, credit_usd: 25, refunded_usd: 0 }],
+      invoices: [{ id: 'in_0001p7q2', at: day(9), number: 'E6F2A1C0-0001', usd: 25, status: 'paid', kind: 'credits', url: invoiceUrl('in_0001p7q2') }],
+    }
+  }
+  const p = PLANS.find((x) => x.id === (account === 'pro' ? 'pro' : 'plus'))!
+  const active = account !== 'past_due'
+  const used = p.id === 'pro' ? 18.4 : 7.62
+  // Pro's servers ran 12 hours past the included ones this month, paid from the prepaid credits.
+  const extra = p.servers ? { hours: 12, usd: 12 * p.servers.extra_hour_usd } : null
+  const prepaid = { left_usd: 10 - (extra?.usd ?? 0), bought_usd: 10 }
+  const monthly = active ? { usd: p.ai_usd, used_usd: used, reserved_usd: 0, left_usd: p.ai_usd - used, period_start: start, resets_at: end } : null
+  return {
+    plan: {
+      id: p.id,
+      name: p.name,
+      status: active ? 'active' : 'past_due',
+      monthly_usd: p.monthly_usd,
+      markup: p.markup,
+      cancel_at_period_end: account === 'cancelling',
+      period_start: start,
+      period_end: end,
+      servers: p.servers,
+    },
+    monthly,
+    prepaid,
+    free: usedUp,
+    left_usd: (monthly?.left_usd ?? 0) + prepaid.left_usd,
+    payment_problem: !active,
+    can_manage: true,
+    extra_server_hours: extra,
+    purchases: [{ id: 'crd_0002m4w1', at: day(47), pack: 'credits_10', usd: 10, credit_usd: 10, refunded_usd: 0 }],
+    invoices: [
+      { id: 'in_0004r8s3', at: start, number: 'E6F2A1C0-0004', usd: p.monthly_usd, status: active ? 'paid' : 'open', kind: 'plan', url: invoiceUrl('in_0004r8s3') },
+      { id: 'in_0003n2v6', at: start - 30 * DAY, number: 'E6F2A1C0-0003', usd: p.monthly_usd, status: 'paid', kind: 'plan', url: invoiceUrl('in_0003n2v6') },
+      { id: 'in_0002h5j8', at: day(47), number: 'E6F2A1C0-0002', usd: 10, status: 'paid', kind: 'credits', url: invoiceUrl('in_0002h5j8') },
+    ],
+  }
+}
+
+/** What a demo checkout brings once "Stripe's webhook" arrives: the plan, or the credits on top. */
+function afterCheckout(b: Billing, item: Bought): Billing {
+  const at = Date.now()
+  const id = newId('in')
+  if ('plan' in item) {
+    const p = PLANS.find((x) => x.id === item.plan)!
+    const monthly = { usd: p.ai_usd, used_usd: 0, reserved_usd: 0, left_usd: p.ai_usd, period_start: at, resets_at: at + 30 * DAY }
+    return {
+      ...b,
+      plan: { id: p.id, name: p.name, status: 'active', monthly_usd: p.monthly_usd, markup: p.markup, cancel_at_period_end: false, period_start: at, period_end: at + 30 * DAY, servers: p.servers },
+      monthly,
+      left_usd: b.free.left_usd + monthly.left_usd + b.prepaid.left_usd,
+      can_manage: true,
+      extra_server_hours: p.servers ? { hours: 0, usd: 0 } : null,
+      invoices: [{ id, at, number: 'E6F2A1C0-0005', usd: p.monthly_usd, status: 'paid', kind: 'plan', url: `https://example.com/invoices/${id}` }, ...b.invoices],
+    }
+  }
+  const pack = PACKS.find((x) => x.id === item.pack)!
+  return {
+    ...b,
+    plan: b.plan.id === 'free' ? { ...b.plan, id: 'payg', name: PAYG.name } : b.plan,
+    prepaid: { left_usd: b.prepaid.left_usd + pack.usd, bought_usd: b.prepaid.bought_usd + pack.usd },
+    left_usd: b.left_usd + pack.usd,
+    can_manage: true,
+    purchases: [{ id: newId('crd'), at, pack: pack.id, usd: pack.usd, credit_usd: pack.usd, refunded_usd: 0 }, ...b.purchases],
+    invoices: [{ id, at, number: 'E6F2A1C0-0005', usd: pack.usd, status: 'paid', kind: 'credits', url: `https://example.com/invoices/${id}` }, ...b.invoices],
+  }
+}
+
+let checkoutArrived = false
+
+function currentBilling(): Billing | null {
+  if (billing && pendingCheckout && !checkoutArrived && Date.now() >= arrivesAt) {
+    checkoutArrived = true
+    billing = afterCheckout(billing, pendingCheckout.item)
+    try {
+      sessionStorage.removeItem(CHECKOUT_KEY)
+    } catch {
+      /* nothing kept */
+    }
+  }
+  return billing
+}
+
+/** GET /api/ai/balance's `paid`: null while paid plans are off. */
+function billingPaid(): AiBalance['paid'] {
+  const b = currentBilling()
+  return b ? { plan: b.plan.id, plan_name: b.plan.name, monthly_left_usd: b.monthly?.left_usd ?? null, prepaid_left_usd: b.prepaid.left_usd, left_usd: b.left_usd } : null
+}
+
 // Responses
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), {
@@ -1343,6 +1554,7 @@ const json = (status: number, body: unknown) =>
 const ok = (body: unknown = { ok: true }) => json(200, body)
 const fail = (status: number, error: string, code: string) => json(status, { error, code })
 const signedOut = () => fail(401, 'You are signed out.', 'signed_out')
+const billingUnavailable = () => fail(404, 'Paid plans are coming soon.', 'billing_unavailable')
 
 const wait = (ms: number) => new Promise((r) => window.setTimeout(r, ms))
 
@@ -1788,6 +2000,50 @@ const routes: Route[] = [
       const s = findServer(m[1])
       if (!s) return fail(404, 'That server no longer exists.', 'not_found')
       return ok({ events: serverHistory.get(s.id) ?? [] })
+    },
+  ],
+  ['GET', /^\/api\/billing\/plans$/, () => ok(billingPlans()), true],
+  [
+    'GET',
+    /^\/api\/billing$/,
+    () => {
+      const b = currentBilling()
+      return b ? ok(b) : billingUnavailable()
+    },
+  ],
+  [
+    'POST',
+    /^\/api\/billing\/checkout$/,
+    (_m, body) => {
+      const b = currentBilling()
+      if (!b) return billingUnavailable()
+      const plan = typeof body?.plan === 'string' ? body.plan : null
+      const pack = typeof body?.pack === 'string' ? body.pack : null
+      if (plan !== null) {
+        if (!PLANS.some((p) => p.id === plan)) return fail(400, 'There is no such plan.', 'bad_plan')
+        if (b.plan.id === 'plus' || b.plan.id === 'pro') return fail(409, 'You already have a plan. Change it from the Plan page.', 'already_subscribed')
+      } else if (!PACKS.some((p) => p.id === pack)) {
+        return fail(400, 'There is no such credits pack.', 'bad_pack')
+      }
+      try {
+        sessionStorage.setItem(CHECKOUT_KEY, JSON.stringify({ item: plan !== null ? { plan } : { pack }, from: BILLING_ACCOUNT }))
+      } catch {
+        /* storage off: the demo comes back to the same account */
+      }
+      // Stripe's Checkout page would come first; the demo goes straight to where Stripe sends you back.
+      return ok({ url: '/dashboard/plan?checkout=done' })
+    },
+  ],
+  [
+    'POST',
+    /^\/api\/billing\/portal$/,
+    () => {
+      const b = currentBilling()
+      if (!b) return billingUnavailable()
+      if (!b.can_manage) return fail(409, 'Buy a plan or credits first.', 'no_customer')
+      // Stripe's portal comes back to the Plan page; the demo keeps the same account.
+      const plan = BILLING_Q.get('plan')
+      return ok({ url: `/dashboard/plan${plan ? `?plan=${encodeURIComponent(plan)}` : ''}` })
     },
   ],
   [

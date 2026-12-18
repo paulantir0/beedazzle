@@ -6,6 +6,7 @@ import { Icon, type IconName } from '../components/Icon'
 import { BootLoader } from '../components/Loader'
 import { TopProgress } from '../components/TopProgress'
 import { analyticsAccount, analyticsSignedOut } from '../lib/analytics'
+import { useBillingAvailable } from '../lib/billing'
 import { nextQuery } from '../lib/next'
 import { rememberSignedIn } from '../lib/session'
 import { setTitle } from '../lib/title'
@@ -15,7 +16,8 @@ import { Count, RouteView, TNavLink, reducedMotion } from './motion'
 import '../styles/app.css'
 
 // private: only for accounts that can read site traffic. servers: only when agent servers are on (Me.servers).
-const NAV: { to: string; icon: IconName; label: string; private?: boolean; servers?: boolean; end?: boolean }[] = [
+// billing: only when paid plans are on (GET /api/billing/plans).
+const NAV: { to: string; icon: IconName; label: string; private?: boolean; servers?: boolean; billing?: true; end?: boolean }[] = [
   { to: '/dashboard', icon: 'home', label: 'Home', end: true },
   { to: '/dashboard/setup', icon: 'listChecks', label: 'Setup' },
   { to: '/dashboard/sites', icon: 'globe', label: 'Sites' },
@@ -27,6 +29,7 @@ const NAV: { to: string; icon: IconName; label: string; private?: boolean; serve
   { to: '/dashboard/hub-reports', icon: 'flag', label: 'Mod reports', private: true },
   { to: '/dashboard/settings', icon: 'settings', label: 'Settings' },
   { to: '/dashboard/usage', icon: 'gauge', label: 'Usage' },
+  { to: '/dashboard/plan', icon: 'card', label: 'Plan', billing: true },
 ]
 
 export function Shell() {
@@ -209,7 +212,9 @@ function Sidebar({ ctx, open, onClose }: { ctx: ShellCtx; open: boolean; onClose
   const location = useLocation()
   const sideRef = useRef<HTMLElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
-  const glide = useGlide(sideRef, [location.pathname])
+  // Plan shows once paid plans are on sale.
+  const billing = useBillingAvailable()
+  const glide = useGlide(sideRef, [location.pathname, billing])
 
   // Opened as a drawer (small screens): keyboard focus moves into it.
   useEffect(() => {
@@ -230,7 +235,7 @@ function Sidebar({ ctx, open, onClose }: { ctx: ShellCtx; open: boolean; onClose
       </div>
 
       <nav className="sb-nav" aria-label="Dashboard">
-        {NAV.filter((n) => (!n.private || me.can_read_traffic) && (!n.servers || me.servers)).map((n) => (
+        {NAV.filter((n) => (!n.private || me.can_read_traffic) && (!n.servers || me.servers) && (!n.billing || billing)).map((n) => (
           <SideLink
             key={n.to}
             {...n}

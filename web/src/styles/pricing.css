@@ -1,0 +1,463 @@
+/* The price list (/pricing), on the /docs frame (docs.css): plan cards in one row that wraps, what a
+   change costs in words with the table of model prices behind a disclosure, and the questions. Honey
+   fills the main button, the band over the plan to look at first and the "Your plan" badge; amounts
+   stay in ink. Colors come from tokens only. */
+
+/* ---- plan cards: their parts line up across a row (subgrid) ---- */
+
+.pr-plans {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(232px, 1fr));
+  gap: var(--space-4);
+  margin-top: clamp(40px, 7vh, 72px);
+}
+
+.pr-wait {
+  min-height: 440px;
+}
+
+.pr-card {
+  position: relative;
+  display: grid;
+  grid-row: span 5;
+  grid-template-rows: subgrid;
+  row-gap: 0;
+  min-width: 0;
+  padding: var(--space-6);
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-soft);
+}
+
+/* The plan to look at first (or yours): a honey band along the top. */
+.pr-card-band::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 6px;
+  background: var(--color-accent);
+}
+
+.pr-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.pr-name {
+  color: var(--color-ink);
+  font-family: var(--font-serif);
+  font-optical-sizing: auto;
+  font-variation-settings: var(--serif-display);
+  font-size: 28px;
+  font-weight: 500;
+  line-height: 1.1;
+  letter-spacing: -0.035em;
+}
+
+.pr-badge {
+  flex: none;
+  padding: 4px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.pr-blurb {
+  margin-top: var(--space-2);
+  color: var(--color-ink-secondary);
+  font-size: 15px;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+.pr-price {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px var(--space-2);
+  margin-top: var(--space-5);
+}
+
+.pr-amount {
+  color: var(--color-ink);
+  font-family: var(--font-serif);
+  font-optical-sizing: auto;
+  font-variation-settings: var(--serif-display);
+  font-size: 46px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  white-space: nowrap;
+}
+
+.pr-from {
+  font-family: var(--font-sans);
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.pr-per {
+  color: var(--color-ink-muted);
+  font-size: 14px;
+}
+
+/* What it includes: a hairline above, an ink tick before each line. */
+.pr-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: var(--space-5) 0 0;
+  padding: var(--space-5) 0 0;
+  border-top: 1px solid var(--color-border);
+  list-style: none;
+  color: var(--color-ink-secondary);
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.pr-list li {
+  position: relative;
+  padding-left: 22px;
+  text-wrap: pretty;
+}
+
+.pr-list li::before {
+  content: '';
+  position: absolute;
+  top: 0.38em;
+  left: 2px;
+  width: 9px;
+  height: 5px;
+  border-bottom: 2px solid var(--color-ink);
+  border-left: 2px solid var(--color-ink);
+  transform: rotate(-45deg);
+}
+
+.pr-note {
+  color: var(--color-ink-muted);
+}
+
+.pr-action {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-6);
+}
+
+.pr-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 44px;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-duration-fast) var(--motion-ease-standard),
+    border-color var(--motion-duration-fast) var(--motion-ease-standard),
+    transform var(--motion-duration-fast) var(--motion-ease-standard);
+}
+
+.pr-btn:hover:not(:disabled) {
+  border-color: var(--color-ink);
+  background: var(--color-hover);
+  color: var(--color-ink);
+}
+
+.pr-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.pr-btn:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.pr-btn-primary {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.pr-btn-primary:hover:not(:disabled) {
+  border-color: var(--color-accent-hover);
+  background: var(--color-accent-hover);
+  color: var(--color-on-accent);
+}
+
+/* The pack to buy: a row of amounts, the chosen one filled with honey. */
+.pr-packs {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: var(--space-1);
+  padding: 3px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.pr-pack {
+  height: 32px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--color-ink-secondary);
+  font-size: 14px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.pr-pack:hover {
+  background: var(--color-hover);
+  color: var(--color-ink);
+}
+
+.pr-pack[aria-pressed='true'] {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.pr-error {
+  color: var(--color-danger-text);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.pr-soon {
+  margin-top: var(--space-6);
+  color: var(--color-ink);
+  font-family: var(--font-serif);
+  font-optical-sizing: auto;
+  font-variation-settings: var(--serif-text);
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.pr-failed {
+  grid-column: 1 / -1;
+  align-self: start;
+}
+
+/* What applies to every plan, under the cards */
+.pr-notes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-6);
+  margin: var(--space-5) 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--color-ink-secondary);
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+/* ---- what a change costs ---- */
+
+/* The examples, a size up from the text under them. */
+.pr-lead {
+  max-width: 44ch;
+  margin-top: var(--space-5);
+  color: var(--color-ink);
+  font-family: var(--font-serif);
+  font-optical-sizing: auto;
+  font-variation-settings: var(--serif-text);
+  font-size: clamp(22px, 2.4vw, 28px);
+  font-weight: 500;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+  text-wrap: pretty;
+}
+
+.pr-more {
+  margin-top: var(--space-8);
+}
+
+.pr-more summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 9px 16px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-xs);
+  color: var(--color-ink);
+  font-size: 15px;
+  font-weight: 500;
+  list-style: none;
+  cursor: pointer;
+  transition: background-color var(--motion-duration-fast) var(--motion-ease-standard);
+}
+
+.pr-more summary::-webkit-details-marker {
+  display: none;
+}
+
+/* A chevron that turns down when open */
+.pr-more summary::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  margin-left: 2px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+  transition: transform var(--motion-duration-fast) var(--motion-ease-standard);
+}
+
+.pr-more[open] summary::after {
+  transform: translateY(1px) rotate(-135deg);
+}
+
+.pr-more summary:hover {
+  background: var(--color-hover);
+}
+
+.pr-failed .docs-pill {
+  margin-top: var(--space-4);
+}
+
+/* ---- model prices ---- */
+
+.pr-sec {
+  margin-top: clamp(72px, 12vh, 128px);
+}
+
+/* One "Paid credits" column next to "Free credits": the table needs no more than the text's width. */
+.pr-table-narrow {
+  max-width: 760px;
+}
+
+.pr-table-wrap {
+  margin-top: var(--space-4);
+  overflow-x: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  background: var(--color-surface-raised);
+}
+
+.pr-table {
+  width: 100%;
+  min-width: 560px;
+  /* Separate, so the sticky first column keeps its row lines. */
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 15px;
+}
+
+.pr-table :is(th, td) {
+  padding: 13px var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.pr-table tbody tr:last-child :is(th, td) {
+  border-bottom: 0;
+}
+
+.pr-table thead th {
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-weight: 600;
+  vertical-align: bottom;
+}
+
+.pr-th-sub {
+  display: block;
+  color: var(--color-ink-muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+/* The model's name stays in view while the prices scroll sideways on a phone. */
+.pr-table :is(thead th:first-child, tbody th) {
+  position: sticky;
+  left: 0;
+  text-align: left;
+}
+
+.pr-table tbody th {
+  background: var(--color-surface-raised);
+  color: var(--color-ink);
+  font-weight: 500;
+}
+
+.pr-table td {
+  color: var(--color-ink-secondary);
+}
+
+.pr-cell {
+  font-variant-numeric: tabular-nums;
+}
+
+.pr-slash {
+  margin: 0 6px;
+  color: var(--color-ink-muted);
+}
+
+/* ---- questions ---- */
+
+.pr-faq {
+  margin-top: var(--space-6);
+}
+
+.pricing :is(.docs-trouble dd, .docs-note) a {
+  text-decoration: underline;
+  text-decoration-color: var(--color-border-strong);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.pricing :is(.docs-trouble dd, .docs-note) a:hover {
+  text-decoration-color: currentColor;
+}
+
+.pr-legal {
+  margin-top: var(--space-5);
+}
+
+@media (max-width: 560px) {
+  .pr-card {
+    padding: var(--space-5);
+  }
+
+  .pr-amount {
+    font-size: 40px;
+  }
+
+  .pr-table {
+    font-size: 14px;
+  }
+
+  .pr-table :is(th, td) {
+    padding: 11px var(--space-3);
+  }
+
+  /* Two price columns fit a phone when a price may wrap after its slash. */
+  .pr-table-narrow .pr-table {
+    min-width: 0;
+  }
+
+  .pr-table-narrow .pr-table :is(th, td) {
+    white-space: normal;
+  }
+}

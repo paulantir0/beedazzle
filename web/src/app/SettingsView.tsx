@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api } from '../api'
 import { analyticsSignedOut } from '../lib/analytics'
+import { useBillingAvailable } from '../lib/billing'
 import { rememberSignedIn } from '../lib/session'
 import { fullDate, shortDate } from '../lib/time'
 import { PublicProfileCard } from '../hub/PublicProfileCard'
@@ -108,6 +109,7 @@ function AnalyticsSetting() {
 
 function DeleteAccount({ email }: { email: string }) {
   const navigate = useNavigate()
+  const billing = useBillingAvailable()
   const [open, setOpen] = useState(false)
   const [typed, setTyped] = useState('')
   const [busy, setBusy] = useState(false)
@@ -139,7 +141,7 @@ function DeleteAccount({ email }: { email: string }) {
         <div className="danger-text">
           <p className="section-lede">
             Deletes your account, linked browsers, agent tokens, connectors, synced changes, BeeDazzle AI chats and activity log from our servers. Changes saved in Chrome stay until you
-            remove the extension. See the <Link to="/privacy">privacy policy</Link>.
+            remove the extension.{billing ? ' It also cancels your plan at once, and your prepaid credits are lost.' : null} See the <Link to="/privacy">privacy policy</Link>.
           </p>
         </div>
         {open ? null : (

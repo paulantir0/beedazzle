@@ -51,6 +51,13 @@ docs/API.md is the contract between the parts; docs/SECURITY.md is the security 
   and settles it, $10 of credits for the first 100 accounts, and people's own keys sealed with AES-256-GCM
   (ai-keys.js). ai-chats.js keeps the text of those chats for the Usage page's history until the person deletes it
   (requests grouped into chats by hashes of their messages, since the extension sends no chat id; no pictures; 1 MB a chat). Prices are one dated table in ai-models.js. Tests run against server/test/fake-ai.js, never AWS.
+  billing.js is paid plans through Stripe (no SDK: stripe.js makes the REST calls and checks webhook signatures itself):
+  Checkout for a plan or a pack of prepaid credits, Stripe's customer portal, and the webhook at /v1/stripe/webhook,
+  each event handled once. Every price, allowance, markup and agent-server limit is in plans.js (the website reads
+  it through GET /api/billing/plans; ops/stripe/setup-stripe.mjs makes the Stripe prices from it); wallet.js spends
+  BeeDazzle AI's credits in order: free, then the plan's monthly credits, then prepaid. `planLimits(userId)` is
+  what the agent-servers part reads. Off (404, no prices on the site) until /etc/beedazzle/env has the STRIPE_
+  lines (ops/stripe/README.md); tests run against server/test/fake-stripe.js, never Stripe.
 - `web/`: Vite + React 19 site and dashboard in BeeDazzle's look, designed by Paul's girlfriend (GitHub di4rm4d4):
   white page, black type, honey yellow #FFD739 as a fill (buttons, active rows, badges; never as text), Fraunces
   headings with Inter for UI, self-hosted as subset WOFF2 in web/public/fonts (scripts/make-fonts.py makes them from web/src/assets/beedazzle/; bump the file number when they change, since Caddy caches /fonts/ for good), and her yellow "B" tile as the mark. Light AND dark
@@ -75,7 +82,13 @@ docs/API.md is the contract between the parts; docs/SECURITY.md is the security 
   `?credits=new|out|gone|off|busy` on /dashboard/usage shows each state of the AI credits). app/UsageView.tsx is the
   Usage page: credits left, spend by day and model, the kept BeeDazzle AI chats (`#chats`; each opens at
   /dashboard/usage/chats/:id, app/UsageChatView.tsx, with tool calls as plain-word steps from lib/chat.ts; chat words are
-  `ph-no-capture`), recent requests, and adding or removing your own Anthropic/OpenAI key (`#keys`). The homepage renders pages/More.tsx (also available at /more), with the big
+  `ph-no-capture`), recent requests, and adding or removing your own Anthropic/OpenAI key (`#keys`). Paid plans: pages/Pricing.tsx
+  (/pricing: the plans, what a typical change costs per model in plain words, the per-million table behind a disclosure),
+  app/PlanView.tsx (the dashboard's Plan: plan, free/monthly/prepaid credits, buying, Stripe's portal, invoices) and
+  pages/Terms.tsx (/terms); lib/billing.ts asks GET /api/billing/plans once per page load, and the Pricing and Plan links
+  show only while paid plans are on. Every number comes from the server (server/src/plans.js), never from the page;
+  `?plan=free|payg|plus|pro|past_due|cancelling|off` on /dashboard/plan and `?billing=off` on /pricing show each state in
+  the demo. The homepage renders pages/More.tsx (also available at /more), with the big
   "BeeDazzle" hero, draggable bee-cat mascots (components/BeeSky.tsx +
   bees/scene.js, using the transparent web/src/assets/beedazzle/bee-cat.png illustration selected by Diana), the agents row, docs and privacy content. The examples (web/src/components/examples/Rows.tsx, a chunk of its own that components/Examples.tsx loads once the page is up):
   each file in web/src/components/examples/mocks is one before/after card of a site (the contract is in

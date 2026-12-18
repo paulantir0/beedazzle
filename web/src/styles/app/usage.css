@@ -225,7 +225,7 @@
 }
 
 .recent-table .c-via {
-  width: 104px;
+  width: 176px; /* "Monthly + prepaid credits" */
   color: var(--color-ink-secondary);
 }
 

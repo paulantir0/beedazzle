@@ -33,6 +33,9 @@ This is about what people read. Code, the API, storage keys, tool names and anal
 | What BeeDazzle AI spends | **credits** ("$10 of free credits", "credits left") | balance, tokens (for money), quota | Usage, panel, Advanced settings |
 | A person's own Anthropic/OpenAI key | **your own key** (an **API key** where the provider calls it that); **Add** / **Remove** | secret, token | Usage `#keys`, Advanced settings |
 | Where credits and requests are shown | **Usage** | Billing, Credits page, Spend | dashboard nav, panel, Advanced settings |
+| What someone pays for | a **plan**: **Free**, **Pay as you go**, **Plus**, **Pro**; **Choose Plus**, **Change plan**, **Cancel plan** | subscription, tier, membership, upgrade package | /pricing, Plan, emails, Terms |
+| The three kinds of credits, spent in this order | **free credits**, **monthly credits** (a plan's, each month), **prepaid credits** (bought in packs: **Buy credits**, "Buy $10 of credits") | allowance, quota, balance, top-up, wallet | /pricing, Plan, Usage, AI refusals |
+| Where the plan is shown and changed | **Plan** (the dashboard page), **Pricing** (the public page) | Billing, Subscription, Account | dashboard nav, landing nav, Terms |
 | Voice input | **dictation** / **dictate** ("Dictate with your voice") | speech, voice typing, transcription | panel, app, Security's Dictation |
 | A dictation-only sign-in (the app or the panel) | a **dictation sign-in**; **Sign out** | link, unlink, device (for these) | Security's Dictation, emails, link page |
 | A dashboard sign-in | a **session**; **Sign out** | login, device | Security's Sessions |
@@ -47,7 +50,7 @@ This is about what people read. Code, the API, storage keys, tool names and anal
 | The browser in general | **Chrome** (BeeDazzle runs in Chrome); "browser" only for a linked one, above | Chromium | everywhere |
 | A conversation | a **chat** ("New chat", "Recent chats", "Delete chat") | thread, conversation, session | panel, app |
 | Asking | **Ask for a change**, "Describe a change", "What do you want to change?" | prompt, query, command | panel, app, menu |
-| The dashboard's pages | **Home, Setup, Sites, Activity, Security, Connect, Settings, Usage** (and Site traffic) | Overview, Account, Billing | everywhere a link names them |
+| The dashboard's pages | **Home, Setup, Sites, Activity, Security, Connect, Settings, Usage, Plan** (and Site traffic) | Overview, Account, Billing | everywhere a link names them |
 | Usage analytics | **Share usage analytics** | telemetry, tracking, metrics | Settings, panel's bee menu, Advanced settings, app Settings |
 
 Style: short sentences, no jargon a non-programmer would trip on, sentence case for buttons and titles, curly quotes

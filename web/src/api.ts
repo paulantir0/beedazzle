@@ -280,6 +280,8 @@ export interface AiBalance {
   models: AiModel[]
   /** YYYY-MM-DD */
   prices_as_of: string
+  /** The plan's monthly credits and prepaid credits; null while paid plans are off. Missing from servers before them. */
+  paid?: { plan: PlanId; plan_name: string; monthly_left_usd: number | null; prepaid_left_usd: number; left_usd: number } | null
 }
 
 export interface AiUsageDay {
@@ -318,6 +320,8 @@ export interface AiRequest {
   /** The chat it belongs to, and the site that chat started on. Missing from servers before chats were kept. */
   chat_id?: string | null
   site?: string | null
+  /** Which credits paid for it, in the order they were spent; empty with your own key. Missing from servers before plans. */
+  paid_by?: CreditKind[]
 }
 
 /** GET /api/ai/usage. `days` holds every day of the window, zeros included, oldest first. */
@@ -499,6 +503,98 @@ export interface AiChatPage {
   total: number
 }
 
+/** Paid plans (docs/API.md, "Plans, pricing and paying"). Every number comes from server/src/plans.js. */
+export type PlanId = 'free' | 'payg' | 'plus' | 'pro'
+/** The credits BeeDazzle AI spends, in this order. */
+export type CreditKind = 'free' | 'monthly' | 'prepaid'
+
+/** USD per million tokens. */
+export interface TokenPrice {
+  input: number
+  output: number
+}
+
+/**
+ * What a plan includes of agent servers: how many at once, running hours a billing period between them,
+ * storage for their files, the sizes allowed, and what each hour past the included ones costs (from prepaid credits).
+ */
+export interface PlanServers {
+  max: number
+  hours_per_month: number
+  storage_gb: number
+  extra_hour_usd: number
+  sizes: { id: string; label: string; vcpus: number; memory_gb: number }[]
+}
+
+/** A monthly subscription. `ai_usd` is its monthly credits; they pay Bedrock's price × (1 + markup). */
+export interface Plan {
+  id: Exclude<PlanId, 'free' | 'payg'>
+  name: string
+  blurb: string
+  monthly_usd: number
+  ai_usd: number
+  markup: number
+  servers: PlanServers | null
+}
+
+/** A prepaid credits pack: its price is the credits it adds. */
+export interface CreditPack {
+  id: string
+  usd: number
+}
+
+/** GET /api/billing/plans (no sign-in needed). Without Stripe on the server only `available`, `currency` and `free`. */
+export interface BillingPlans {
+  /** Paid plans can be bought. */
+  available: boolean
+  currency: string
+  /** The free credits: `usd` once, for the first `accounts` accounts. */
+  free: { usd: number; accounts: number; spots_left: number }
+  payg?: { id: 'payg'; name: string; markup: number }
+  packs?: CreditPack[]
+  plans?: Plan[]
+  /** About what one change takes: an agent's few turns, each reading the page again. */
+  typical_change?: { input_tokens: number; output_tokens: number }
+  /**
+   * `price` is Bedrock's (what free credits pay); `paid` what monthly and prepaid credits pay, by way of paying.
+   * `typical_change_usd` / `typical_change_free_usd`: what a typical change costs on paid / free credits.
+   */
+  models?: { id: string; label: string; provider: AiProvider; price: TokenPrice; paid: Record<string, TokenPrice>; typical_change_usd: number; typical_change_free_usd: number }[]
+  /** YYYY-MM-DD */
+  prices_as_of?: string
+}
+
+/** GET /api/billing: this account's plan, credits, purchases and invoices. */
+export interface Billing {
+  plan: {
+    id: PlanId
+    name: string
+    /** Stripe's subscription status ("active", "trialing", "past_due", "unpaid", "canceled", "incomplete", …); null without one. */
+    status: string | null
+    monthly_usd: number | null
+    markup: number
+    cancel_at_period_end: boolean
+    period_start: number | null
+    period_end: number | null
+    servers: PlanServers | null
+  }
+  /** The plan's monthly credits, while it is active. */
+  monthly: { usd: number; used_usd: number; reserved_usd: number; left_usd: number; period_start: number; resets_at: number } | null
+  prepaid: { left_usd: number; bought_usd: number }
+  free: { granted: boolean; usd: number; used_usd: number; left_usd: number }
+  /** Everything BeeDazzle AI can still spend: free + monthly + prepaid. */
+  left_usd: number
+  /** The last payment failed: the card needs fixing in Stripe's portal. */
+  payment_problem: boolean
+  /** Stripe's portal opens (there was a purchase before). */
+  can_manage: boolean
+  /** Agent server hours past the plan's, paid from prepaid credits this billing period; null when the plan has no servers. */
+  extra_server_hours: { hours: number; usd: number } | null
+  purchases: { id: string; at: number; pack: string; usd: number; credit_usd: number; refunded_usd: number }[]
+  /** `url` is Stripe's page for the invoice. */
+  invoices: { id: string; at: number; number: string | null; usd: number; status: string; kind: 'plan' | 'credits'; url: string | null }[]
+}
+
 /** The server's error sentence and machine code (`{ error, code }`), plus the HTTP status. */
 export class ApiError extends Error {
   status: number
@@ -666,6 +762,11 @@ export const api = {
   revokeServerKey: (id: string, key: string) => request<{ server: Server }>('DELETE', `/api/servers/${enc(id)}/keys/${enc(key)}`).then((r) => r.server),
   takeServerOffline: (id: string) => request<{ server: Server }>('POST', `/api/servers/${enc(id)}/expose`, { port: null }).then((r) => r.server),
   serverEvents: (id: string) => request<{ events: ServerEvent[] }>('GET', `/api/servers/${enc(id)}/events`).then((r) => r.events),
+  // Plans and paying (Stripe Checkout and its customer portal: send the browser to `url`)
+  billingPlans: () => request<BillingPlans>('GET', '/api/billing/plans'),
+  billing: () => request<Billing>('GET', '/api/billing'),
+  checkout: (item: { plan: Plan['id'] } | { pack: string }) => request<{ url: string }>('POST', '/api/billing/checkout', item),
+  billingPortal: () => request<{ url: string }>('POST', '/api/billing/portal'),
 
   // Linking a browser
   device: (userCode: string) => request<DeviceRequest>('GET', `/api/device/${enc(userCode)}`),

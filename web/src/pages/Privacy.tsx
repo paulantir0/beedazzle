@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { Link } from 'react-router'
 import { Wordmark } from '../components/Brand'
 import { DashboardButton } from '../components/DashboardButton'
+import { useBillingAvailable } from '../lib/billing'
 import { setTitle } from '../lib/title'
 import '../styles/doc.css'
 
@@ -13,11 +14,26 @@ export function Privacy() {
   useEffect(() => setTitle('Privacy policy'), [])
   return (
     <main className="doc">
-      <div className="doc-bar">
-        <DashboardButton />
-      </div>
+      <DocBar />
       <PrivacyContent />
     </main>
+  )
+}
+
+/** The bar over the privacy policy and the terms: Pricing (once paid plans are on sale) and the way to the dashboard. */
+export function DocBar() {
+  const billing = useBillingAvailable()
+  return (
+    <div className="doc-bar">
+      <nav className="doc-bar-in" aria-label="Site">
+        {billing ? (
+          <Link className="doc-bar-link" to="/pricing">
+            Pricing
+          </Link>
+        ) : null}
+        <DashboardButton />
+      </nav>
+    </div>
   )
 }
 
@@ -46,6 +62,7 @@ export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
             BeeDazzle app, never reach us.
           </li>
           <li>We store your email address, the changes you save, your linked browsers and tokens, and an activity log of what agents did and from which IP address.</li>
+          <li>If you pay for a plan or credits, Stripe handles your card. We keep only what you bought, what it cost and when.</li>
           <li>
             We use PostHog to see how BeeDazzle is used: pages and clicks on our website, screen recordings of it with what you type hidden, and counts of what you do
             with BeeDazzle. Never your page content, prompts or keys. Turn it off in Settings.
@@ -194,6 +211,17 @@ export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
           browser sends Do Not Track or Global Privacy Control, the website sends nothing while you're signed out; once you sign in, the switch decides.
         </p>
 
+        <h2 id="payments">Payments</h2>
+        <p>
+          If you buy a plan or credits, Stripe processes the payment. You enter your card details on Stripe's pages: they go to Stripe and never reach
+          BeeDazzle's servers. We give Stripe your email address and your account's ID, so each payment belongs to the right account. We keep only Stripe's IDs
+          for you (your customer, subscription and invoices), your plan, and the amounts and dates of your payments and credits. Stripe's{' '}
+          <a href="https://stripe.com/privacy" target="_blank" rel="noreferrer">
+            privacy policy
+          </a>{' '}
+          covers what Stripe does with your data.
+        </p>
+
         <h2>How we use it</h2>
         <p>
           Only to run BeeDazzle: to sign you in, relay requests between your agents and your browsers, show your dashboard, send sign-in codes and security alerts,
@@ -207,6 +235,7 @@ export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
           <li>Amazon Web Services (Lightsail, United States) hosts the server and database.</li>
           <li>Amazon Web Services (Amazon Bedrock, United States) runs the Claude and GPT models for BeeDazzle AI, as described above.</li>
           <li>Anthropic or OpenAI, only for the requests BeeDazzle AI sends with your own key, if you add one.</li>
+          <li>Stripe processes payments for plans and credits, as described under “Payments”.</li>
           <li>Resend sends our email (sign-in codes and security alerts) and sees your email address and the message.</li>
           <li>Deepgram transcribes dictation: it receives the audio while you dictate, under its own terms and privacy policy.</li>
           <li>PostHog (United States) receives the usage analytics described above, unless you turn them off.</li>

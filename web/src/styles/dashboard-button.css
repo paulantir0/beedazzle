@@ -78,9 +78,9 @@
   }
 }
 
-/* Where it sits on pages without a bar of their own: the privacy policy (top right of its column),
-   and the 404 card, where it takes the card's button size. The landing's nav and the /docs bar place
-   it themselves. */
+/* Where it sits on pages without a bar of their own: the privacy policy and the terms (top right of
+   their column, after the Pricing link), and the 404 card, where it takes the card's button size. The
+   landing's nav and the /docs bar place it themselves. */
 :root .solo .dash-button {
   height: var(--control-height-comfortable);
   padding: 0 var(--space-5);
@@ -94,8 +94,11 @@
   margin: 0 auto;
 }
 
-:root .doc-bar .dash-button {
+.doc-bar-in {
   position: absolute;
   top: 0;
   right: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
 }

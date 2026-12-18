@@ -110,6 +110,14 @@ export const ACTION_TEXT: Record<string, string> = {
   server_key_created: 'Made an SSH key for a server',
   server_key_revoked: 'Revoked an SSH key',
   server_taken_down: 'BeeDazzle took a server down',
+  plan_started: 'Started a plan',
+  plan_changed: 'Changed plan',
+  plan_ended: 'Plan ended',
+  payment_failed: 'A payment didn’t go through',
+  credits_bought: 'Bought credits',
+  credits_refunded: 'Credits refunded',
+  credits_disputed: 'Credits taken back after a disputed payment',
+  credits_restored: 'Credits returned after a dispute',
 }
 
 export function actionText(action: string | null | undefined): string {

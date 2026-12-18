@@ -49,6 +49,10 @@ export type WebEvent =
   | 'examples_dragged'
   | 'theme_changed' // { theme }
   | 'usage_viewed' // { granted, left_bucket: 'none' | 'under_1' | '1_to_5' | '5_to_10' | '10_plus' } (dollars of free credits left)
+  | 'pricing_viewed' // { available, signed_in } (/pricing, once a visit)
+  | 'plan_viewed' // { plan, payment_problem } (the Plan page, once a visit)
+  | 'checkout_started' // { kind: 'plan' | 'credits', id, from: 'pricing' | 'plan' }
+  | 'portal_opened' // { from: 'pricing' | 'plan' } (Stripe's page to change plan, cancel, fix the card or see invoices)
 
 type Props = Record<string, string | number | boolean | null>
 

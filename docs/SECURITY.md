@@ -149,6 +149,50 @@ FREE_CREDIT_ACCOUNTS=100
 AI_DAILY_LIMIT_USD=150
 ```
 
+## Payments (paid plans and prepaid credits)
+People pay through Stripe (server/src/billing.js, server/src/stripe.js; the contract is in docs/API.md "Plans,
+pricing and paying"; setting it up is ops/stripe/README.md).
+- No card data on our servers: people type their card into Stripe's own pages (Checkout to buy, the customer
+  portal to change plans, cancel or change the card), never into beedazzle.app or the extension. The database
+  keeps only Stripe's ids (customer, subscription, invoice, checkout session, payment intent), the plan, its status
+  and billing period, and amounts and dates. BeeDazzle sends Stripe the account's email and id when it makes the
+  customer, so receipts reach the person. The website's CSP needs no change: it only links to Stripe's pages.
+- Who can buy: the routes are the dashboard's (session cookie, Origin checked, 20 checkouts an hour), and each
+  account has one Stripe customer, made with an idempotency key on its account id, so the checkout, the portal and
+  every webhook belong to that account. The portal opens only the signed-in account's own customer.
+- The webhook (`POST https://api.beedazzle.app/v1/stripe/webhook`) believes nothing it can't check. Each delivery's
+  `Stripe-Signature` must carry an HMAC-SHA256 of `<t>.<raw body>` under `STRIPE_WEBHOOK_SECRET` (two secrets,
+  comma-separated, while one is rolled), compared in constant time against every `v1` signature, and `t` must be
+  within five minutes of now, so a captured delivery can't be played again later. Anything else is 400 and is
+  logged as a reason only. A test-mode event can't change a live server (or the other way round).
+- Each event is handled once: its id goes into `stripe_events` in the same transaction as what it changes, so a
+  delivery that arrives twice, even at the same moment, changes the account once. Every handler is also safe to
+  run again on its own (Stripe's dashboard can resend an old event): credits are added once per checkout session,
+  a refund takes back only what the refund total adds, and plans are saved from the subscription as Stripe has it
+  now (fetched for each event), so events that arrive out of order can't leave a stale plan. A webhook that fails
+  answers 500 and records nothing; Stripe tries again for three days.
+- Plans give their monthly credits and agent servers only while the subscription is `active` or `trialing`: a
+  failed payment (`past_due`, `unpaid`) pauses them until it's paid. Deleting an account cancels its plan at Stripe
+  first; if Stripe can't be reached the account stays, so no one is billed for an account that is gone.
+- The secret key and the webhook secret live only in /etc/beedazzle/env and are never logged; Stripe's failures are
+  logged as a status, a type and a code. ops/stripe/setup-stripe.mjs takes the key only from its environment and
+  writes the server's lines to a 0600 file instead of printing them. Test-mode keys switch billing on only in
+  development, or on the production server with `STRIPE_TEST_MODE=1` (test cards would otherwise buy real AI).
+- Spending stays bounded as before (holds on the worst case, per-account rate limits); paid credits are spent only
+  after the free ones, and the free credits' daily ceiling (`AI_DAILY_LIMIT_USD`) doesn't stop paid credits.
+
+Deploy: ops/stripe/README.md (test mode first, then live). The lines in /etc/beedazzle/env:
+```
+STRIPE_SECRET_KEY=sk_live_…           # or a restricted rk_live_ key (permissions in ops/stripe/README.md)
+STRIPE_WEBHOOK_SECRET=whsec_…
+STRIPE_PRICE_PLUS=price_…              # one per plan and pack in server/src/plans.js
+STRIPE_PRICE_PRO=price_…
+STRIPE_PRICE_CREDITS_10=price_…
+STRIPE_PRICE_CREDITS_25=price_…
+STRIPE_PRICE_CREDITS_50=price_…
+STRIPE_PORTAL_CONFIGURATION=bpc_…
+```
+
 ## OAuth for connectors
 OAuth 2.1 with dynamic client registration and PKCE (S256 only). Every client is public; redirect
 URIs must be https, or http on localhost. Consent happens on beedazzle.app with the client's name,

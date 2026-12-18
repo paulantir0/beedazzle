@@ -161,14 +161,14 @@ while prepaid credits can pay `extra_hour_usd` for the next hour: the sweep call
 answers `ok: false`. Starting is refused (402 `out_of_hours`) while there's neither allowance nor credit for an hour.
 `servers.usage(userId, from, to)` gives hours in total, per server and per size for invoices.
 
-To wire it in once billing is merged, in server/src/main.js: `import { chargeServerHours, planLimits } from
-'./billing.js'` and pass both to `createServers` (createApp already takes them as options for tests). Until then,
-accounts in `SERVERS_ALLOW` (ids or emails) get a trial: 2 servers, 1 running, 20 hours, no extra hours.
+server/src/main.js passes billing's `planLimits` and `chargeServerHours` to `createServers` (createApp takes stand-ins
+for tests). An account whose plan includes no servers but is listed in `SERVERS_ALLOW` (ids or emails) gets the
+trial instead: 2 servers, 1 running, 20 hours, no extra hours. Today Pro includes servers (server/src/plans.js: 2 at
+once, 100 hours a month, 10 GB of files, extra hours $0.03 each from prepaid credits); Plus doesn't.
 
-Sizes: billing's `SERVER_SIZES.small` is 2 vCPU / 2 GB today, which isn't a Fargate size (2 vCPU needs 4–16 GB), so
-AWS would round it up to 2 vCPU / 4 GB at about $0.079 an hour. Make small 0.5 vCPU / 1 GB ($0.0198 an hour) and, if
-wanted, medium 1 vCPU / 2 GB ($0.0395), the sizes in servers.js's SIZES; a size id servers.js doesn't know runs as
-small.
+Sizes: billing's `SERVER_SIZES` and servers.js's `SIZES` agree on small, 0.5 vCPU / 1 GB ($0.0198 an hour); a
+medium (1 vCPU / 2 GB, $0.0395) can be offered by adding it to `SERVER_SIZES` and a plan's `sizes` in plans.js. A size id servers.js
+doesn't know runs as small.
 
 ## Running it
 
