@@ -4,8 +4,11 @@
 // customer portal's configuration, and the webhook endpoint for the server. Then it writes the lines for
 // /etc/beedazzle/env to a file only you can read (0600). ops/stripe/README.md says when and how to run it.
 //
-//   STRIPE_SECRET_KEY=sk_test_… node ops/stripe/setup-stripe.mjs [--out beedazzle-stripe.env] [--live]
+//   STRIPE_SECRET_KEY=sk_test_… node ops/stripe/setup-stripe.mjs [--out beedazzle-stripe.env] [--live] [--servers]
 //                                [--webhook-url https://api.beedazzle.app/v1/stripe/webhook | --no-webhook]
+//
+// --servers once agent servers are on (SERVERS_PROVIDER, ops/servers/README.md): until then the website doesn't sell
+// the plans that include them, and the portal must not offer a switch to one. Run it again with the flag that day.
 //
 // --no-webhook skips the endpoint, for a server on your own computer that gets its events from
 // `stripe listen --forward-to` instead (the Stripe CLI prints that secret).
@@ -85,6 +88,8 @@ for (const item of SOLD) prices[item.id] = await price(item);
 // the period: otherwise someone could switch up, spend the dearer plan's monthly credits and switch back
 // before paying for them. Found again by its metadata.
 console.log('Customer portal');
+const switchable = PLANS.filter((p) => !p.retired && (!p.servers || flag('--servers')));
+if (!flag('--servers')) console.log('  without the plans that include agent servers (run again with --servers once those are on)');
 const portalParams = {
   business_profile: { headline: 'BeeDazzle: change your plan, your card, or cancel.', privacy_policy_url: `${SITE}/privacy`, terms_of_service_url: `${SITE}/terms` },
   default_return_url: `${SITE}/dashboard/plan`,
@@ -93,10 +98,10 @@ const portalParams = {
     invoice_history: { enabled: true },
     payment_method_update: { enabled: true },
     subscription_cancel: { enabled: true, mode: 'at_period_end', cancellation_reason: { enabled: true, options: ['too_expensive', 'missing_features', 'switched_service', 'unused', 'other'] } },
-    subscription_update: {
+    subscription_update: switchable.length < 2 ? { enabled: false } : {
       enabled: true, default_allowed_updates: ['price'], proration_behavior: 'always_invoice',
       schedule_at_period_end: { conditions: [{ type: 'decreasing_item_amount' }] },
-      products: PLANS.filter((p) => !p.retired).map((p) => ({ product: productId(p), prices: [prices[p.id]] })),
+      products: switchable.map((p) => ({ product: productId(p), prices: [prices[p.id]] })),
     },
   },
   metadata: { beedazzle: 'plans' },

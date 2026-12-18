@@ -54,6 +54,7 @@ const turnOn = () => Object.assign(stripeConfig, {
   secretKey: SECRET_KEY, webhookSecrets: [WEBHOOK_SECRET], apiBase: stripe.url,
   prices: Object.fromEntries(SOLD.map((item) => [item.id, `price_${item.id}`])),
 });
+config.servers.provider = 'aws'; // agent servers are on, so the plans that include them are sold (nothing here starts one)
 
 function client(ip = '198.51.100.10') {
   let cookie = '';
@@ -159,6 +160,26 @@ test('without Stripe keys nothing is for sale and nothing changes', async () => 
   assert.doesNotMatch(r.body.error.message, /pricing/);
   assert.equal(r.body.error.upgrade_url, undefined);
   assert.equal(stripe.requests.length, 0, 'Stripe was never called');
+});
+
+test('a plan with agent servers is sold only while they are on', async () => {
+  turnOn();
+  const pro = PLANS.find((p) => p.servers && !p.retired);
+  config.servers.provider = '';
+  try {
+    const r = await client()('GET', '/api/billing/plans');
+    assert.equal(r.body.available, true);
+    assert.deepEqual(r.body.plans.map((p) => p.id), PLANS.filter((p) => !p.retired && !p.servers).map((p) => p.id));
+    assert.ok(r.body.models.every((m) => !(pro.id in m.paid)));
+    const p = await person('servers-off@example.com');
+    const before = stripe.requests.length;
+    const bought = await p.api('POST', '/api/billing/checkout', { plan: pro.id });
+    assert.equal(bought.status, 400);
+    assert.equal(bought.body.code, 'bad_plan', JSON.stringify(bought.body));
+    assert.equal(stripe.requests.length, before, 'Stripe was never called');
+  } finally {
+    config.servers.provider = 'aws';
+  }
 });
 
 test('the price list comes from plans.js, marked up for monthly and prepaid credits', async () => {
@@ -692,7 +713,10 @@ test('ops/stripe/setup-stripe.mjs makes products, prices, the portal and the web
     execFile(process.execPath, [script, '--out', out, ...args], { env: { PATH: process.env.PATH, STRIPE_SECRET_KEY: SECRET_KEY, STRIPE_API: fresh.url } }, (error, stdout, stderr) => resolve({ code: error?.code ?? 0, stdout, stderr }));
   });
   try {
-    const first = await run();
+    // Until agent servers are on, the portal offers no switch to the plans that include them.
+    assert.equal((await run(['--no-webhook'])).code, 0);
+    assert.equal([...fresh.portalConfigs.values()][0].features.subscription_update.enabled, String(PLANS.filter((p) => !p.retired && !p.servers).length > 1));
+    const first = await run(['--servers']);
     assert.equal(first.code, 0, first.stderr);
     assert.equal(fresh.prices.size, SOLD.length);
     for (const item of SOLD) {
@@ -721,7 +745,7 @@ test('ops/stripe/setup-stripe.mjs makes products, prices, the portal and the web
     assert.ok(!first.stdout.includes(hook.secret), 'the webhook secret is never printed');
 
     // Again: nothing new is made, and the endpoint's secret can't be read back, so the file says where it is.
-    const second = await run();
+    const second = await run(['--servers']);
     assert.equal(second.code, 0, second.stderr);
     assert.equal(fresh.prices.size, SOLD.length);
     assert.equal(fresh.webhookEndpoints.size, 1);
