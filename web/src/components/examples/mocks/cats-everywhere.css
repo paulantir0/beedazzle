@@ -1,329 +1,250 @@
-/* Example mock (cats-everywhere.tsx): a local newspaper's home page at its real size in a 720px
-   window, with two ads from made-up advertisers: a banner over the masthead and a medium rectangle
-   beside the lead story. With the mod on, each ad slot keeps its size and place and shows a cat
-   picture instead. The pictures and icons are SVG in data URIs, so they cost no elements. */
+/* Example mock (cats-everywhere.tsx): the New York Times home page at 720 x 450, measured on the
+   real site at that width: a 48px masthead, the #f7f7f7 date bar to 106px, the live row over a 2px
+   rule at 164px, then an ad band (#f8f8f8 between #dfdfdf rules, a 31px label, a 720 x 270 slot)
+   from 178px. Franklin for the paper's own type falls back to Helvetica and Arial, as on the site. */
 
 .xm-cats-everywhere {
-  --serif: Georgia, 'Times New Roman', Times, serif;
-  --sans: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  --franklin: nyt-franklin, helvetica, arial, sans-serif;
   background: #ffffff;
   color: #121212;
-  font: 13px/18px var(--sans);
+  font: 16px/1 var(--franklin);
 }
 
-/* ---- the ad slots: the site's label over each, the ad network's corner on it ---- */
-
-.xm-cats-everywhere-ad {
-  position: absolute;
-  white-space: nowrap;
-}
-
-.xm-cats-everywhere-ad::before {
-  content: 'Advertisement';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 100%;
-  margin-bottom: 3px;
-  color: #727272;
-  font: 9.5px/11px var(--sans);
-  letter-spacing: 0.9px;
-  text-align: center;
-  text-transform: uppercase;
-}
-
-.xm-cats-everywhere-ad::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  right: 0;
-  width: 30px;
-  height: 15px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 15'%3E%3Cpath d='M0 0h30v15H4a4 4 0 0 1-4-4z' fill='%23ffffff' fill-opacity='.94'/%3E%3Ccircle cx='8' cy='7.5' r='4.6' fill='none' stroke='%2300aecd' stroke-width='1.1'/%3E%3Cpath d='M8 6.6v3.6M8 4.6v.9' stroke='%2300aecd' stroke-width='1.3'/%3E%3Cpath d='M19.4 4.4l5.2 6.2M24.6 4.4l-5.2 6.2' stroke='%2300aecd' stroke-width='1.3' stroke-linecap='round'/%3E%3C/svg%3E");
-}
-
-.xm-cats-everywhere-ad > * {
-  position: absolute;
-  font-style: normal;
-}
-
-/* The banner in its grey band over the masthead: an airline's fare to a sunny coast. */
-.xm-cats-everywhere-band {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  height: 82px;
-  border-bottom: 1px solid #e2e2e2;
-  background: #f5f5f5;
-}
-
-.xm-cats-everywhere-lead {
-  left: 126px;
-  top: 17px;
-  width: 468px;
-  height: 60px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 468 60'%3E%3Cdefs%3E%3ClinearGradient id='n' x2='1'%3E%3Cstop offset='0' stop-color='%230b2a4a'/%3E%3Cstop offset='1' stop-color='%2315426e'/%3E%3C/linearGradient%3E%3ClinearGradient id='s' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%234f97d4'/%3E%3Cstop offset='1' stop-color='%23cde5f3'/%3E%3C/linearGradient%3E%3CradialGradient id='sun' cx='.12' cy='.08' r='.55'%3E%3Cstop offset='0' stop-color='%23fffbe6' stop-opacity='.9'/%3E%3Cstop offset='1' stop-color='%23fffbe6' stop-opacity='0'/%3E%3C/radialGradient%3E%3ClinearGradient id='w' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%233fb0c9'/%3E%3Cstop offset='1' stop-color='%230b6585'/%3E%3C/linearGradient%3E%3ClinearGradient id='h' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23a39568'/%3E%3Cstop offset='1' stop-color='%236b6142'/%3E%3C/linearGradient%3E%3ClinearGradient id='wall' x2='1'%3E%3Cstop offset='0' stop-color='%23fbf6ec'/%3E%3Cstop offset='1' stop-color='%23ddd3c3'/%3E%3C/linearGradient%3E%3CclipPath id='c'%3E%3Cpath d='M0 0h196l-22 60H0z'/%3E%3C/clipPath%3E%3C/defs%3E%3Crect width='468' height='60' fill='url(%23n)'/%3E%3Cpath d='M330 0h138v60H300z' fill='%23ffffff' opacity='.04'/%3E%3Cg clip-path='url(%23c)'%3E%3Cg transform='scale(1.22)'%3E%3Crect width='160' height='50' fill='url(%23s)'/%3E%3Crect width='160' height='50' fill='url(%23sun)'/%3E%3Cpath d='M96 12c8-2 22-2 30 0-8 1-22 1-30 0zM118 20c6-1.4 16-1.4 22 0-6 .8-16 .8-22 0z' fill='%23fff' opacity='.6'/%3E%3Cpath d='M0 34c22-12 46-17 70-15 20 2 40 9 56 15 12 4 22 6 34 6v10H0z' fill='url(%23h)'/%3E%3Cpath d='M8 32h9v8H8zM19 28h10v10H19zM31 25h8v12h-8zM41 22h11v14H41zM54 22h8v13h-8zM64 24h10v12H64zM76 27h8v9h-8zM86 29h10v8H86zM98 31h8v6h-8zM108 33h9v5h-9z' fill='url(%23wall)'/%3E%3Cpath d='M7 32l5.5-3 5.5 3zM18.5 28l5.5-3 5.5 3zM30.5 25l4.5-2.6 4.5 2.6zM40.5 22l6-3 6 3zM53.5 22l4.5-2.6 4.5 2.6zM63.5 24l5.5-3 5.5 3zM75.5 27l4.5-2.6 4.5 2.6zM85.5 29l5.5-3 5.5 3zM97.5 31l4.5-2.4 4.5 2.4zM107.5 33l5-2.4 5 2.4z' fill='%23c45f36'/%3E%3Cpath d='M47 10h5v12h-5z' fill='%23f3ede2'/%3E%3Cpath d='M46.4 10l3.1-4.4 3.1 4.4z' fill='%23b2552f'/%3E%3Cpath d='M21 31h2v2h-2zM25 31h2v2h-2zM43 25h2v2.4h-2zM48 25h2v2.4h-2zM33 28h2v2h-2zM56 25h2v2h-2zM66 27h2v2h-2zM70 27h2v2h-2zM79 30h2v2h-2zM89 32h2v2h-2zM93 32h2v2h-2z' fill='%236d6456' opacity='.7'/%3E%3Crect y='39' width='160' height='11' fill='url(%23w)'/%3E%3Cpath d='M10 41h20v.6H10zM44 43h30v.6H44zM90 41.6h24v.6H90zM120 44.4h28v.6h-28z' fill='%23fff' opacity='.55'/%3E%3C/g%3E%3C/g%3E%3Cpath d='M196 0l-22 60h4l22-60z' fill='%23ffb81c'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat;
-  color: #ffffff;
-}
-
-.xm-cats-everywhere-lead em {
-  left: 216px;
-  top: 7px;
-  padding-left: 15px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M11.6.4 0 5l4.2 1.6L5.6 11l1.8-3.6zM4.2 6.6 11.6.4' fill='%23ffb81c'/%3E%3C/svg%3E")
-    0 50% / 11px 11px no-repeat;
-  font: 700 9px/12px var(--sans);
-  letter-spacing: 1.6px;
-  text-transform: uppercase;
-}
-
-.xm-cats-everywhere-lead b {
-  left: 216px;
-  top: 20px;
-  font: 700 17px/22px var(--sans);
-  letter-spacing: -0.2px;
-}
-
-.xm-cats-everywhere-lead span {
-  left: 216px;
-  top: 42px;
-  color: #c4d8ec;
-  font-size: 10px;
-  line-height: 12px;
-}
-
-.xm-cats-everywhere-lead i {
-  right: 14px;
-  top: 16px;
-  padding: 0 14px;
-  border-radius: 14px;
-  background: #ffb81c;
-  color: #0b2a4a;
-  font: 700 11px/28px var(--sans);
-}
-
-/* ---- the masthead and the sections ---- */
+/* ---- the masthead ---- */
 
 .xm-cats-everywhere-mast {
   position: absolute;
   left: 0;
-  right: 0;
-  top: 83px;
-  display: flex;
-  align-items: center;
-  height: 60px;
-  padding: 0 16px;
+  top: 0;
+  width: 720px;
+  height: 47px;
+  border-bottom: 1px solid #e2e2e2;
 }
 
+.xm-cats-everywhere-menu {
+  position: absolute;
+  left: 20px;
+  top: 19px;
+  width: 14px;
+  height: 10px;
+  background:
+    linear-gradient(#000000, #000000) 0 0 / 14px 2px no-repeat,
+    linear-gradient(#000000, #000000) 0 4px / 14px 2px no-repeat,
+    linear-gradient(#000000, #000000) 0 8px / 14px 2px no-repeat;
+}
+
+/* The paper's name as plain serif text where the logo sits (189 x 26, centered). */
 .xm-cats-everywhere-name {
   position: absolute;
   left: 0;
   right: 0;
-  font: 700 31px/60px var(--serif);
+  top: 12px;
+  color: #000000;
+  font: 700 24px/28px Georgia, 'Times New Roman', Times, serif;
   letter-spacing: -0.4px;
   text-align: center;
 }
 
-.xm-cats-everywhere-menu {
+.xm-cats-everywhere-user {
+  position: absolute;
+  left: 686px;
+  top: 15px;
   width: 18px;
-  height: 14px;
-  background:
-    linear-gradient(#121212, #121212) 0 0 / 18px 2px no-repeat,
-    linear-gradient(#121212, #121212) 0 6px / 18px 2px no-repeat,
-    linear-gradient(#121212, #121212) 0 12px / 18px 2px no-repeat;
+  height: 18px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Ccircle cx='9' cy='5' r='4.2' fill='%23121212'/%3E%3Cpath d='M0.6 18v-2.2c0-3.4 3.8-5.6 8.4-5.6s8.4 2.2 8.4 5.6V18z' fill='%23121212'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat;
 }
 
-.xm-cats-everywhere-find {
-  width: 17px;
-  height: 17px;
-  margin-left: 18px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='6.6' cy='6.6' r='4.9' fill='none' stroke='%23121212' stroke-width='1.6'/%3E%3Cpath d='M10.2 10.2l4.4 4.4' stroke='%23121212' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E");
+/* ---- the date bar ---- */
+
+.xm-cats-everywhere-date {
+  position: absolute;
+  left: 0;
+  top: 48px;
+  width: 720px;
+  height: 57px;
+  border-bottom: 1px solid #e2e2e2;
+  background: #f7f7f7;
 }
 
-.xm-cats-everywhere-sub,
-.xm-cats-everywhere-login {
-  position: relative;
-  font: 700 11px/30px var(--sans);
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
+.xm-cats-everywhere-date b {
+  position: absolute;
+  left: 20px;
+  top: 22px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 13px;
+  letter-spacing: 0.1px;
 }
 
 .xm-cats-everywhere-sub {
-  margin-left: auto;
-  padding: 0 12px;
-  border-radius: 3px;
-  background: #1f4e79;
-  color: #ffffff;
-}
-
-.xm-cats-everywhere-login {
-  margin-left: 16px;
-}
-
-/* The sections, and the double rule under them. */
-.xm-cats-everywhere-nav {
   position: absolute;
-  left: 16px;
-  right: 16px;
-  top: 143px;
-  display: flex;
-  justify-content: center;
-  gap: 19px;
-  height: 32px;
-  border-top: 1px solid #e2e2e2;
-  color: #333333;
+  right: 20px;
+  top: 13px;
+  padding: 6px 12px;
+  border: 1px solid #121212;
+  border-radius: 3px;
+  background: #ffffff;
   font-size: 13px;
-  line-height: 31px;
+  font-weight: 600;
+  line-height: 18px;
+  letter-spacing: 0.1px;
   white-space: nowrap;
 }
 
-.xm-cats-everywhere-nav::after {
-  content: '';
+/* ---- the live row and its rule ---- */
+
+.xm-cats-everywhere-live {
   position: absolute;
-  left: 0;
-  right: 0;
-  top: 100%;
-  height: 4px;
-  background: linear-gradient(#121212 0 1px, transparent 1px 3px, #121212 3px);
+  left: 20px;
+  top: 106px;
+  width: 680px;
+  height: 58px;
+  border-bottom: 2px solid #121212;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+  white-space: nowrap;
 }
 
-/* ---- the lead story ---- */
-
-.xm-cats-everywhere-story {
-  position: absolute;
-  left: 16px;
-  top: 191px;
-  width: 372px;
-}
-
-.xm-cats-everywhere-kicker {
-  color: #b3261e;
-  font: 700 11px/14px var(--sans);
-  letter-spacing: 0.7px;
+.xm-cats-everywhere-live b {
+  color: #d0021b;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 14px;
+  letter-spacing: 1.1px;
   text-transform: uppercase;
 }
 
-.xm-cats-everywhere-title {
-  margin-top: 5px;
-  font: 700 26px/31px var(--serif);
-  letter-spacing: -0.3px;
-}
-
-.xm-cats-everywhere-story p {
-  margin: 7px 0 0;
-  color: #444444;
-  font: 15px/21px var(--serif);
-}
-
-.xm-cats-everywhere-by {
-  margin-top: 8px;
-  color: #444444;
-  font-size: 12px;
-  line-height: 15px;
-}
-
-.xm-cats-everywhere-by b {
-  color: #121212;
-}
-
-.xm-cats-everywhere-by span {
-  margin-left: 10px;
-  padding-left: 16px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23727272' stroke-width='1.1'%3E%3Ccircle cx='6' cy='6' r='4.9'/%3E%3Cpath d='M6 3.2V6l1.9 1.3'/%3E%3C/svg%3E")
-    0 50% / 12px 12px no-repeat;
-  color: #727272;
-}
-
-/* The paper's own photo: the clock tower over the harbor, early morning. */
-.xm-cats-everywhere-photo {
-  display: block;
-  height: 210px;
-  margin-top: 10px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 376 212'%3E%3Cdefs%3E%3ClinearGradient id='s' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%2386aecf'/%3E%3Cstop offset='.45' stop-color='%23c4d8e6'/%3E%3Cstop offset='.75' stop-color='%23f1e3cf'/%3E%3C/linearGradient%3E%3CradialGradient id='sun' cx='.82' cy='.62' r='.55'%3E%3Cstop offset='0' stop-color='%23fff2d4' stop-opacity='.95'/%3E%3Cstop offset='1' stop-color='%23fff2d4' stop-opacity='0'/%3E%3C/radialGradient%3E%3CradialGradient id='k'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='.8'/%3E%3Cstop offset='1' stop-color='%23fff' stop-opacity='0'/%3E%3C/radialGradient%3E%3ClinearGradient id='b' x2='1'%3E%3Cstop offset='0' stop-color='%23b2614a'/%3E%3Cstop offset='.55' stop-color='%239a4b36'/%3E%3Cstop offset='1' stop-color='%236e3326'/%3E%3C/linearGradient%3E%3ClinearGradient id='r' x2='1'%3E%3Cstop offset='0' stop-color='%237fb3a0'/%3E%3Cstop offset='.5' stop-color='%235e9584'/%3E%3Cstop offset='1' stop-color='%233d6a5e'/%3E%3C/linearGradient%3E%3ClinearGradient id='w' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%238aa6b5'/%3E%3Cstop offset='.4' stop-color='%2356788c'/%3E%3Cstop offset='1' stop-color='%232f4a5c'/%3E%3C/linearGradient%3E%3CradialGradient id='cf' cx='.45' cy='.4' r='.6'%3E%3Cstop offset='0' stop-color='%23fffdf6'/%3E%3Cstop offset='1' stop-color='%23e4dccb'/%3E%3C/radialGradient%3E%3C/defs%3E%3Crect width='376' height='212' fill='url(%23s)'/%3E%3Crect width='376' height='212' fill='url(%23sun)'/%3E%3Cellipse cx='260' cy='40' rx='70' ry='7' fill='url(%23k)'/%3E%3Cellipse cx='320' cy='70' rx='46' ry='5' fill='url(%23k)'/%3E%3Cellipse cx='60' cy='56' rx='56' ry='6' fill='url(%23k)'/%3E%3Cpath d='M236 52l3.4 2.2 3.4-2.2M252 44l2.6 1.8 2.6-1.8M226 64l2.2 1.4 2.2-1.4' fill='none' stroke='%233c4650' stroke-width='1' stroke-linecap='round'/%3E%3Cg transform='translate(0 18)'%3E%3Cpath d='M128 44h52v146h-52z' fill='url(%23b)'/%3E%3Cpath d='M128 44h4v146h-4zM176 44h4v146h-4z' fill='%23d7c4a8' opacity='.6'/%3E%3Cpath d='M128 60h52M128 100h52M128 140h52' stroke='%23d7c4a8' stroke-width='2.4' opacity='.7'/%3E%3Cpath d='M134 106h40v4h-40z' fill='%235d2b20' opacity='.5'/%3E%3Cpath d='M140 116h10v18a5 5 0 0 1-10 0zM158 116h10v18a5 5 0 0 1-10 0z' fill='%233a2c28' transform='translate(0 0)'/%3E%3Cpath d='M144 150h8v14h-8zM156 150h8v14h-8z' fill='%233a2c28' opacity='.8'/%3E%3Cpath d='M124 40h60v6h-60z' fill='%23e2d6c2'/%3E%3Cpath d='M130 18h48v22h-48z' fill='%23c9bba3'/%3E%3Cpath d='M136 20h10v18h-10zM150 20h8v18h-8zM162 20h10v18h-10z' fill='%232f2a28'/%3E%3Cpath d='M136 24a5 5 0 0 1 10 0M150 23a4 4 0 0 1 8 0M162 24a5 5 0 0 1 10 0' fill='%23c9bba3'/%3E%3Cpath d='M127 18l27-32 27 32z' fill='url(%23r)'/%3E%3Cpath d='M154-14v-7' stroke='%232a2e30' stroke-width='1.2'/%3E%3Ccircle cx='154' cy='-15' r='1.8' fill='%23c9a24a'/%3E%3Cpath d='M147-19h12l-2.4-2M147-19l2-1.6' fill='none' stroke='%232a2e30' stroke-width='1'/%3E%3Cg transform='translate(0 -12)'%3E%3Ccircle cx='154' cy='76' r='17' fill='%23e9e0cc'/%3E%3Ccircle cx='154' cy='76' r='15' fill='url(%23cf)' stroke='%232b2a28' stroke-width='1.2'/%3E%3Cpath d='M154 64v2M154 86v2M142 76h2M164 76h2M147.6 65.4l.8 1.4M159.6 86.6l.8 1.4M143.4 69.6l1.4.8M163.2 82.6l1.4.8M143.4 82.4l1.4-.8M163.2 69.4l1.4-.8M147.6 86.6l.8-1.4M159.6 65.4l.8-1.4' stroke='%232b2a28' stroke-width='1.2'/%3E%3Cpath d='M154 76l-6.4-4.2M154 76l3.2-10' stroke='%231e1d1c' stroke-width='1.8' stroke-linecap='round'/%3E%3Ccircle cx='154' cy='76' r='1.6' fill='%231e1d1c'/%3E%3C/g%3E%3C/g%3E%3Cpath d='M0 150h376v40H0z' fill='%23d9cdb8'/%3E%3Cpath d='M0 136h44v54H0z' fill='%23c98e5a'/%3E%3Cpath d='M0 136h44l-6-10H6z' fill='%236c5a4c'/%3E%3Cpath d='M48 130h40v60H48z' fill='%23e7dfcf'/%3E%3Cpath d='M46 130l22-14 22 14z' fill='%235c6a70'/%3E%3Cpath d='M210 132h46v58h-46z' fill='%237f9fb0'/%3E%3Cpath d='M208 132l25-16 25 16z' fill='%2355524e'/%3E%3Cpath d='M260 140h52v50h-52z' fill='%23e4c26e'/%3E%3Cpath d='M258 140h56l-8-12h-40z' fill='%236c5a4c'/%3E%3Cpath d='M316 128h60v62h-60z' fill='%23efe9de'/%3E%3Cpath d='M314 128l31-18 31 18z' fill='%235c6a70'/%3E%3Cpath d='M6 146h6v8H6zM18 146h6v8h-6zM30 146h6v8h-6zM56 140h6v8h-6zM68 140h6v8h-6zM216 142h6v9h-6zM230 142h6v9h-6zM244 142h6v9h-6zM268 150h6v8h-6zM282 150h6v8h-6zM296 150h6v8h-6zM324 138h6v9h-6zM338 138h6v9h-6zM352 138h6v9h-6zM6 164h6v8H6zM56 160h6v8h-6zM216 162h6v9h-6zM268 166h6v8h-6zM324 158h6v9h-6zM352 158h6v9h-6z' fill='%233d4952' opacity='.75'/%3E%3Crect y='188' width='376' height='24' fill='url(%23w)'/%3E%3Cpath d='M128 192h52v2h-52zM134 197h40v1.6h-40zM140 202h28v1.4h-28z' fill='%238e4b38' opacity='.35'/%3E%3Cpath d='M260 196h60v1.4h-60zM20 200h70v1.2H20zM210 206h90v1.2h-90z' fill='%23e9eef2' opacity='.45'/%3E%3Cpath d='M30 186c10 4 34 4 46 0l-4 8H34z' fill='%23f4f1ea'/%3E%3Cpath d='M52 186V146M52 150l14 30H52z' stroke='%233a3a3a' stroke-width='1' fill='%23fbfaf6'/%3E%3Cpath d='M286 186c8 4 28 4 38 0l-3 7h-32z' fill='%23c94c3c'/%3E%3Cpath d='M304 186v-30' stroke='%233a3a3a' stroke-width='1'/%3E%3C/svg%3E") 50% 0 / 100% auto no-repeat;
-}
-
-/* ---- the medium rectangle beside it: a bank's savings rate ---- */
-
-.xm-cats-everywhere-mrec {
-  left: 404px;
-  top: 199px;
-  width: 300px;
-  height: 250px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 250'%3E%3Cdefs%3E%3ClinearGradient id='bg' x1='0' y1='0' x2='.6' y2='1'%3E%3Cstop offset='0' stop-color='%2317775a'/%3E%3Cstop offset='.55' stop-color='%230e5640'/%3E%3Cstop offset='1' stop-color='%2307362a'/%3E%3C/linearGradient%3E%3CradialGradient id='hl' cx='.95' cy='.05' r='.7'%3E%3Cstop offset='0' stop-color='%233fb88a' stop-opacity='.55'/%3E%3Cstop offset='1' stop-color='%233fb88a' stop-opacity='0'/%3E%3C/radialGradient%3E%3ClinearGradient id='coin' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23f8de7e'/%3E%3Cstop offset='1' stop-color='%23c99a2e'/%3E%3C/linearGradient%3E%3ClinearGradient id='side' x2='1'%3E%3Cstop offset='0' stop-color='%23b5872a'/%3E%3Cstop offset='.5' stop-color='%23e8c35a'/%3E%3Cstop offset='1' stop-color='%23a77a22'/%3E%3C/linearGradient%3E%3ClinearGradient id='leaf' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%239be37a'/%3E%3Cstop offset='1' stop-color='%233f9a3c'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='300' height='250' fill='url(%23bg)'/%3E%3Crect width='300' height='250' fill='url(%23hl)'/%3E%3Cpath d='M-20 214c60-26 130-30 200-14s100 6 140-8v60H-20z' fill='%23ffffff' opacity='.05'/%3E%3Cpath d='M-20 232c70-20 140-18 210-4s90 4 130-6v30H-20z' fill='%23ffffff' opacity='.05'/%3E%3Cg transform='translate(222 112)'%3E%3Cellipse cx='26' cy='94' rx='34' ry='7' fill='%23000' opacity='.25'/%3E%3Cpath d='M0 54h52v34a26 6 0 0 1-52 0z' fill='url(%23side)'/%3E%3Cpath d='M0 62a26 6 0 0 0 52 0M0 70a26 6 0 0 0 52 0M0 78a26 6 0 0 0 52 0' fill='none' stroke='%239c7020' stroke-width='.8' opacity='.7'/%3E%3Cellipse cx='26' cy='54' rx='26' ry='6' fill='url(%23coin)'/%3E%3Cpath d='M4 36h44v16a22 5 0 0 1-44 0z' fill='url(%23side)'/%3E%3Cpath d='M4 43a22 5 0 0 0 44 0' fill='none' stroke='%239c7020' stroke-width='.8' opacity='.7'/%3E%3Cellipse cx='26' cy='36' rx='22' ry='5' fill='url(%23coin)'/%3E%3Cpath d='M26 36c0-12 2-22 6-30' stroke='%233f8a33' stroke-width='2.4' fill='none' stroke-linecap='round'/%3E%3Cpath d='M31 10c4-10 14-12 22-10-2 10-10 16-22 10z' fill='url(%23leaf)'/%3E%3Cpath d='M28 20c-6-10-16-11-23-8 3 9 12 14 23 8z' fill='url(%23leaf)'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat;
-  color: #ffffff;
-}
-
-.xm-cats-everywhere-mrec em {
-  left: 18px;
-  top: 17px;
-  padding-left: 23px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3.5' fill='%23ffffff'/%3E%3Cpath d='M3 10c1.8-1.8 3.6-1.8 5 0s3.2 1.8 5 0M3 6.4c1.8-1.8 3.6-1.8 5 0s3.2 1.8 5 0' fill='none' stroke='%230e5640' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E")
-    0 50% / 16px 16px no-repeat;
-  font: 700 14px/18px var(--sans);
+.xm-cats-everywhere-live span {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 20px;
   letter-spacing: -0.1px;
 }
 
-.xm-cats-everywhere-mrec-k {
-  left: 18px;
-  top: 56px;
-  color: #bfe3d1;
-  font: 700 10.5px/13px var(--sans);
-  letter-spacing: 0.8px;
-  text-transform: uppercase;
-}
-
-.xm-cats-everywhere-mrec b {
-  left: 16px;
-  top: 70px;
-  font: 700 54px/60px var(--sans);
-  letter-spacing: -2px;
-}
-
-.xm-cats-everywhere-mrec b small {
-  margin-left: 3px;
-  font-size: 19px;
+.xm-cats-everywhere-live time {
+  margin-left: 4px;
+  color: #d0021b;
+  font-size: 11px;
+  font-weight: 400;
   letter-spacing: 0;
 }
 
-.xm-cats-everywhere-mrec-t {
-  left: 18px;
-  top: 134px;
-  width: 180px;
-  color: #e3f2ea;
-  font-size: 13px;
-  line-height: 17px;
+/* ---- the ad band ---- */
+
+.xm-cats-everywhere-band {
+  position: absolute;
+  left: 0;
+  top: 178px;
+  width: 720px;
+  height: 320px;
+  border-top: 1px solid #dfdfdf;
+  background: #f8f8f8;
+}
+
+.xm-cats-everywhere-label {
+  padding: 11px 0 10px;
+  color: #727272;
+  font-size: 10px;
+  line-height: 10px;
+  letter-spacing: 0.5px;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.xm-cats-everywhere-slot {
+  position: relative;
+  width: 720px;
+  height: 270px;
+  background: #fefdfa 0 0 / 100% 100% no-repeat;
+  white-space: nowrap;
+}
+
+.xm-cats-everywhere-slot > * {
+  position: absolute;
+  font-style: normal;
+}
+
+/* The ad's photo: the wing of a plane over the clouds at sunset. */
+.xm-cats-everywhere-photo {
+  left: 0;
+  top: 0;
+  width: 348px;
+  height: 270px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 348 270' preserveAspectRatio='xMidYMid slice'%3E%3Cdefs%3E%3ClinearGradient id='s' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%231f3a6b'/%3E%3Cstop offset='.38' stop-color='%236c76a8'/%3E%3Cstop offset='.6' stop-color='%23ec9f7c'/%3E%3Cstop offset='.7' stop-color='%23ffc98c'/%3E%3C/linearGradient%3E%3CradialGradient id='g' cx='250' cy='150' r='150' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0' stop-color='%23fffbe8'/%3E%3Cstop offset='.12' stop-color='%23ffe3a6' stop-opacity='.9'/%3E%3Cstop offset='1' stop-color='%23ffb070' stop-opacity='0'/%3E%3C/radialGradient%3E%3ClinearGradient id='c' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23f7c9b2'/%3E%3Cstop offset='.5' stop-color='%23b996ad'/%3E%3Cstop offset='1' stop-color='%236f6690'/%3E%3C/linearGradient%3E%3ClinearGradient id='w' x1='0' y1='0' x2='.15' y2='1'%3E%3Cstop offset='0' stop-color='%23f4f1ee'/%3E%3Cstop offset='.5' stop-color='%23c3c3c9'/%3E%3Cstop offset='1' stop-color='%237b8090'/%3E%3C/linearGradient%3E%3ClinearGradient id='e' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23d9dbe0'/%3E%3Cstop offset='1' stop-color='%23596070'/%3E%3C/linearGradient%3E%3Cfilter id='b'%3E%3CfeGaussianBlur stdDeviation='4'/%3E%3C/filter%3E%3C/defs%3E%3Crect width='348' height='270' fill='url(%23s)'/%3E%3Crect width='348' height='270' fill='url(%23g)'/%3E%3Cpath d='M0 166H348V270H0Z' fill='url(%23c)'/%3E%3Cg filter='url(%23b)'%3E%3Cellipse cx='40' cy='176' rx='90' ry='9' fill='%23ffd9bd' opacity='.8'/%3E%3Cellipse cx='250' cy='172' rx='120' ry='8' fill='%23fff0d2' opacity='.9'/%3E%3Cellipse cx='120' cy='198' rx='140' ry='14' fill='%23e7b5ae' opacity='.8'/%3E%3Cellipse cx='300' cy='214' rx='110' ry='16' fill='%23c7a1b4' opacity='.8'/%3E%3Cellipse cx='80' cy='244' rx='160' ry='20' fill='%239c86a6' opacity='.8'/%3E%3C/g%3E%3Cpath d='M-6 214L318 128L324 131L-6 252Z' fill='url(%23w)'/%3E%3Cpath d='M-6 214L318 128L319 132L-6 220Z' fill='%23fff6e8' opacity='.9'/%3E%3Cpath d='M-6 252L324 131L326 134L-6 260Z' fill='%234b5262'/%3E%3Cpath d='M314 130L330 74L338 76L325 133Z' fill='%23dfe0e6'/%3E%3Cpath d='M330 74L338 76L337 82L329 80Z' fill='%23e2573b'/%3E%3Cpath d='M40 228C40 220 62 214 92 214C110 214 116 222 116 230C116 240 96 246 70 246C50 246 40 238 40 228Z' fill='url(%23e)'/%3E%3Cellipse cx='45' cy='232' rx='7' ry='12' fill='%232d323c'/%3E%3Ccircle cx='292' cy='142' r='1.8' fill='%23ff5a4a'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat;
+}
+
+/* The ad network's corner badge. */
+.xm-cats-everywhere-badge {
+  right: 0;
+  top: 0;
+  width: 30px;
+  height: 15px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 15'%3E%3Cpath d='M0 0h30v15H4a4 4 0 0 1-4-4z' fill='%23fff' fill-opacity='.94'/%3E%3Ccircle cx='8' cy='7.5' r='4.6' fill='none' stroke='%2300aecd' stroke-width='1.1'/%3E%3Cpath d='M8 6.6v3.6M8 4.6v.9' stroke='%2300aecd' stroke-width='1.3'/%3E%3Cpath d='M19.4 4.4l5.2 6.2M24.6 4.4l-5.2 6.2' stroke='%2300aecd' stroke-width='1.3' stroke-linecap='round'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat;
+}
+
+.xm-cats-everywhere-brand {
+  left: 372px;
+  top: 22px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #1d6f86;
+  font-size: 21px;
+  font-weight: 400;
+  line-height: 26px;
+  letter-spacing: -0.2px;
+}
+
+/* The airline's mark: a swept wing in a ring. */
+.xm-cats-everywhere-brand i {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background:
+    linear-gradient(-28deg, transparent 46%, #1d6f86 47%, #1d6f86 60%, transparent 61%) 0 0 / 100% 100% no-repeat,
+    #ffffff;
+  box-shadow: inset 0 0 0 2px #1d6f86;
+}
+
+.xm-cats-everywhere-pitch {
+  left: 372px;
+  top: 64px;
+  width: 300px;
+  font-family: 'Arial Narrow', 'Helvetica Neue Condensed', 'Roboto Condensed', 'Liberation Sans Narrow', 'Nimbus Sans Narrow', Arial, sans-serif;
+  font-size: 28px;
+  font-stretch: condensed;
+  font-weight: 700;
+  line-height: 29px;
+  letter-spacing: -0.4px;
   white-space: normal;
 }
 
-.xm-cats-everywhere-mrec i {
-  left: 18px;
-  top: 180px;
-  padding: 0 16px;
-  border-radius: 4px;
-  background: #f2c94c;
-  color: #08342a;
-  font: 700 13px/34px var(--sans);
+.xm-cats-everywhere-fare {
+  left: 372px;
+  top: 130px;
+  width: 300px;
+  color: #222222;
+  font: 17px/22px Georgia, 'Times New Roman', Times, serif;
+  white-space: normal;
 }
 
-.xm-cats-everywhere-mrec-f {
-  left: 18px;
-  bottom: 9px;
-  color: #9cc6b3;
-  font-size: 8.5px;
-  line-height: 10px;
+.xm-cats-everywhere-cta {
+  left: 372px;
+  top: 188px;
+  padding: 0 26px;
+  border: 1.5px solid #222222;
+  border-radius: 20px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 33px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
 }
 
-/* ---- with the mod on: the same slots, a cat in each ---- */
+/* ---- the mod: the slot shows a grey cat sitting up on a sofa and a ginger one stretched out along it ---- */
 
-.xm-cats-everywhere.on .xm-cats-everywhere-ad::after {
-  content: none;
-}
-
-.xm-cats-everywhere.on .xm-cats-everywhere-lead {
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 404 50' preserveAspectRatio='xMidYMid slice'%3E%3Cdefs%3E%3ClinearGradient id='bg' x2='1'%3E%3Cstop offset='0' stop-color='%23e9d9c4'/%3E%3Cstop offset='.5' stop-color='%23f1dcc0'/%3E%3Cstop offset='1' stop-color='%23dcc6aa'/%3E%3C/linearGradient%3E%3CradialGradient id='sun' cx='.72' cy='0' r='.45'%3E%3Cstop offset='0' stop-color='%23fff6e4' stop-opacity='.95'/%3E%3Cstop offset='1' stop-color='%23fff6e4' stop-opacity='0'/%3E%3C/radialGradient%3E%3CradialGradient id='bk'%3E%3Cstop offset='0' stop-color='%23ffffff' stop-opacity='.45'/%3E%3Cstop offset='1' stop-color='%23ffffff' stop-opacity='0'/%3E%3C/radialGradient%3E%3ClinearGradient id='bl' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23eadfce'/%3E%3Cstop offset='1' stop-color='%23cdbb9f'/%3E%3C/linearGradient%3E%3ClinearGradient id='body' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23f3ac62'/%3E%3Cstop offset='.55' stop-color='%23d7833a'/%3E%3Cstop offset='1' stop-color='%23b0651f'/%3E%3C/linearGradient%3E%3CradialGradient id='head' cx='.42' cy='.34' r='.7'%3E%3Cstop offset='0' stop-color='%23f9c07c'/%3E%3Cstop offset='.6' stop-color='%23e59447'/%3E%3Cstop offset='1' stop-color='%23c06e27'/%3E%3C/radialGradient%3E%3ClinearGradient id='ear' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23d59a8a'/%3E%3Cstop offset='1' stop-color='%23f3c4b0'/%3E%3C/linearGradient%3E%3CradialGradient id='eye' cy='.6' r='.62'%3E%3Cstop offset='0' stop-color='%23f7d77a'/%3E%3Cstop offset='.6' stop-color='%23e0a73a'/%3E%3Cstop offset='1' stop-color='%239a6418'/%3E%3C/radialGradient%3E%3CradialGradient id='mz' cy='.4' r='.65'%3E%3Cstop offset='0' stop-color='%23fff8ee'/%3E%3Cstop offset='1' stop-color='%23f0d6b8'/%3E%3C/radialGradient%3E%3CradialGradient id='sh'%3E%3Cstop offset='0' stop-color='%236e4a2a' stop-opacity='.35'/%3E%3Cstop offset='1' stop-color='%236e4a2a' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Crect width='404' height='50' fill='url(%23bg)'/%3E%3Crect width='404' height='50' fill='url(%23sun)'/%3E%3Ccircle cx='40' cy='14' r='14' fill='url(%23bk)'/%3E%3Ccircle cx='356' cy='20' r='18' fill='url(%23bk)'/%3E%3Ccircle cx='80' cy='32' r='8' fill='url(%23bk)'/%3E%3Crect y='36' width='404' height='14' fill='url(%23bl)'/%3E%3Cpath d='M0 40c40-2 80 1 120-1s90 2 160 0 80 2 124-1' fill='none' stroke='%23bfa987' stroke-opacity='.5'/%3E%3Cellipse cx='214' cy='50' rx='96' ry='9' fill='url(%23sh)'/%3E%3Cpath d='M282 40c16-6 30-2 30 6s-10 6-18 5' fill='none' stroke='%23cf7b2e' stroke-width='7' stroke-linecap='round'/%3E%3Cellipse cx='220' cy='41' rx='72' ry='20' fill='url(%23body)' stroke='%23e7a05a' stroke-opacity='.4' stroke-width='2'/%3E%3Cpath d='M196 24c3 6 3 12 0 18M212 22c3 7 3 14 0 21M228 21c3 7 3 14 0 22M244 22c3 7 3 14 0 21M260 25c3 6 3 12 0 18M276 30c2 5 2 9 0 13' fill='none' stroke='%23a85a17' stroke-opacity='.45' stroke-width='2.6' stroke-linecap='round'/%3E%3Cellipse cx='140' cy='47' rx='9' ry='4.4' fill='%23f6d7b0'/%3E%3Cellipse cx='162' cy='47' rx='9' ry='4.4' fill='%23f6d7b0'/%3E%3Cpath d='M133 19c-1-7 0-13 2-19 5 3 9 7 12 11zM169 19c1-7 0-13-2-19-5 3-9 7-12 11z' fill='%23d27f33'/%3E%3Cpath d='M136 15c0-4 0-7 1-10 3 2 5 4 7 6zM166 15c0-4 0-7-1-10-3 2-5 4-7 6z' fill='url(%23ear)'/%3E%3Cpath d='M151 10c13 0 20 7 20 17 0 7-2 12-6 14-4 3-9 4-14 4s-10-1-14-4c-4-2-6-7-6-14 0-10 7-17 20-17z' fill='url(%23head)'/%3E%3Cpath d='M145 12c1 3 2 5 2 8M151 11v9M157 12c-1 3-2 5-2 8' fill='none' stroke='%23a85a17' stroke-opacity='.55' stroke-width='1.6' stroke-linecap='round'/%3E%3Cellipse cx='144.4' cy='27' rx='4.3' ry='4' fill='url(%23eye)' stroke='%234a2f12' stroke-width='.8'/%3E%3Cellipse cx='157.6' cy='27' rx='4.3' ry='4' fill='url(%23eye)' stroke='%234a2f12' stroke-width='.8'/%3E%3Cellipse cx='144.4' cy='27.3' rx='1.3' ry='3.2' fill='%231a120a'/%3E%3Cellipse cx='157.6' cy='27.3' rx='1.3' ry='3.2' fill='%231a120a'/%3E%3Ccircle cx='143.2' cy='25.4' r='.9' fill='%23ffffff'/%3E%3Ccircle cx='156.4' cy='25.4' r='.9' fill='%23ffffff'/%3E%3Cellipse cx='147.6' cy='35.6' rx='4.6' ry='3.6' fill='url(%23mz)'/%3E%3Cellipse cx='154.4' cy='35.6' rx='4.6' ry='3.6' fill='url(%23mz)'/%3E%3Cpath d='M148.8 31.6h4.4c0 1.2-1.3 2.2-2.2 2.8-.9-.6-2.2-1.6-2.2-2.8z' fill='%23d9877c'/%3E%3Cpath d='M144 35c-7-1-12-1-18 0M144 37c-6 0-11 1-16 3M158 35c7-1 12-1 18 0M158 37c6 0 11 1 16 3' fill='none' stroke='%23ffffff' stroke-opacity='.85' stroke-width='.5'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
-}
-
-.xm-cats-everywhere.on .xm-cats-everywhere-mrec {
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 250'%3E%3Cdefs%3E%3ClinearGradient id='bg' x2='.3' y2='1'%3E%3Cstop offset='0' stop-color='%23e9ddcb'/%3E%3Cstop offset='.6' stop-color='%23d4c3ab'/%3E%3Cstop offset='1' stop-color='%23b9a68c'/%3E%3C/linearGradient%3E%3ClinearGradient id='win' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fdf6e6' stop-opacity='.95'/%3E%3Cstop offset='1' stop-color='%23fdf6e6' stop-opacity='0'/%3E%3C/linearGradient%3E%3CradialGradient id='bk'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='.45'/%3E%3Cstop offset='1' stop-color='%23fff' stop-opacity='0'/%3E%3C/radialGradient%3E%3ClinearGradient id='sofa' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%237b8f86'/%3E%3Cstop offset='1' stop-color='%234d5e57'/%3E%3C/linearGradient%3E%3ClinearGradient id='cush' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23e8c27a'/%3E%3Cstop offset='1' stop-color='%23c9984a'/%3E%3C/linearGradient%3E%3ClinearGradient id='body' x2='1'%3E%3Cstop offset='0' stop-color='%23a4a7ad'/%3E%3Cstop offset='.5' stop-color='%2382868d'/%3E%3Cstop offset='1' stop-color='%2355595f'/%3E%3C/linearGradient%3E%3CradialGradient id='head' cx='.4' cy='.32' r='.72'%3E%3Cstop offset='0' stop-color='%23bbbec3'/%3E%3Cstop offset='.6' stop-color='%238e9197'/%3E%3Cstop offset='1' stop-color='%2364676e'/%3E%3C/radialGradient%3E%3ClinearGradient id='bib' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23f7f6f3'/%3E%3Cstop offset='1' stop-color='%23d3d0ca'/%3E%3C/linearGradient%3E%3ClinearGradient id='ear' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23c99692'/%3E%3Cstop offset='1' stop-color='%23e9bdb6'/%3E%3C/linearGradient%3E%3CradialGradient id='eye' cy='.6' r='.62'%3E%3Cstop offset='0' stop-color='%23eee58c'/%3E%3Cstop offset='.55' stop-color='%23bcc14e'/%3E%3Cstop offset='1' stop-color='%236c7a2b'/%3E%3C/radialGradient%3E%3CradialGradient id='mz' cy='.4' r='.65'%3E%3Cstop offset='0' stop-color='%23fff'/%3E%3Cstop offset='1' stop-color='%23d9d6d0'/%3E%3C/radialGradient%3E%3ClinearGradient id='nose' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23e7a7a0'/%3E%3Cstop offset='1' stop-color='%23b56f6a'/%3E%3C/linearGradient%3E%3CradialGradient id='sh'%3E%3Cstop offset='0' stop-color='%232c2a26' stop-opacity='.45'/%3E%3Cstop offset='1' stop-color='%232c2a26' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Crect width='300' height='250' fill='url(%23bg)'/%3E%3Cpath d='M188 0h112v150H170z' fill='url(%23win)'/%3E%3Cpath d='M236 0v140M188 70h112' stroke='%23f9f1e2' stroke-width='5' opacity='.5'/%3E%3Ccircle cx='40' cy='40' r='30' fill='url(%23bk)'/%3E%3Ccircle cx='120' cy='22' r='14' fill='url(%23bk)'/%3E%3Ccircle cx='22' cy='120' r='16' fill='url(%23bk)'/%3E%3Cpath d='M-10 170c0-12 10-20 24-20h272c14 0 24 8 24 20v80H-10z' fill='url(%23sofa)'/%3E%3Cpath d='M0 188h300' stroke='%233f4e48' stroke-opacity='.4' stroke-width='2'/%3E%3Cpath d='M14 146q28-14 58-4 6 17-1 34-29 9-56 1-7-16-1-31z' fill='url(%23cush)'/%3E%3Cpath d='M18 150q26-9 50-3' fill='none' stroke='%23fff3d4' stroke-width='1.4' opacity='.45'/%3E%3Cpath d='M43 158q-6-3-10-1M43 158q6-4 10-2M43 158q-4 5-9 6M43 158q5 4 9 4' fill='none' stroke='%23a9792f' stroke-width='1.2' opacity='.7'/%3E%3Ccircle cx='43' cy='158' r='2' fill='%239c6c26'/%3E%3Cellipse cx='150' cy='232' rx='96' ry='14' fill='url(%23sh)'/%3E%3Cg transform='translate(73 32) scale(1.1)'%3E%3Cpath d='M98 152c26-2 34-24 24-44' fill='none' stroke='%236d7077' stroke-width='10' stroke-linecap='round'/%3E%3Cpath d='M70 88c-18 0-30 12-34 32-4 20-6 36-6 44 0 5 4 8 10 8h60c6 0 10-3 10-8 0-8-2-24-6-44-4-20-16-32-34-32z' fill='url(%23body)'/%3E%3Cpath d='M42 122c6 2 10 6 12 12M40 135c6 2 10 6 11 12M98 122c-6 2-10 6-12 12M100 135c-6 2-10 6-11 12' fill='none' stroke='%233c3f45' stroke-opacity='.35' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M70 96c-12 2-16 18-14 36 2 16 8 32 14 38 6-6 12-22 14-38 2-18-2-34-14-36z' fill='url(%23bib)'/%3E%3Cpath d='M64.5 134c-.6 8-.6 16 0 24M75.5 134c.6 8 .6 16 0 24' fill='none' stroke='%23b4b0a8' stroke-width='1.2' stroke-linecap='round'/%3E%3Cellipse cx='58' cy='166' rx='8.5' ry='5' fill='%23f3f1ec'/%3E%3Cellipse cx='82' cy='166' rx='8.5' ry='5' fill='%23f3f1ec'/%3E%3Cpath d='M39 54c-1-12 0-24 4-34 8 5 15 11 20 18zM101 54c1-12 0-24-4-34-8 5-15 11-20 18z' fill='%237a7d84'/%3E%3Cpath d='M44 46c0-8 1-15 3-20 5 4 9 8 12 12zM96 46c0-8-1-15-3-20-5 4-9 8-12 12z' fill='url(%23ear)'/%3E%3Cpath d='M70 34c22 0 34 12 34 28 0 12-4 20-10 24-8 6-16 8-24 8s-16-2-24-8c-6-4-10-12-10-24 0-16 12-28 34-28z' fill='url(%23head)'/%3E%3Cpath d='M59 40c2 5 3 9 3 13M70 37v15M81 40c-2 5-3 9-3 13M37 60c4 1 8 3 10 6M103 60c-4 1-8 3-10 6' fill='none' stroke='%2345484e' stroke-opacity='.5' stroke-width='2.2' stroke-linecap='round'/%3E%3Cellipse cx='57' cy='63' rx='7.6' ry='7' fill='url(%23eye)' stroke='%232b2d31' stroke-width='1.2'/%3E%3Cellipse cx='83' cy='63' rx='7.6' ry='7' fill='url(%23eye)' stroke='%232b2d31' stroke-width='1.2'/%3E%3Cellipse cx='57' cy='63.5' rx='2.6' ry='5.6' fill='%23121214'/%3E%3Cellipse cx='83' cy='63.5' rx='2.6' ry='5.6' fill='%23121214'/%3E%3Ccircle cx='54.8' cy='60.4' r='1.6' fill='%23fff'/%3E%3Ccircle cx='80.8' cy='60.4' r='1.6' fill='%23fff'/%3E%3Cellipse cx='64' cy='80' rx='8' ry='6.4' fill='url(%23mz)'/%3E%3Cellipse cx='76' cy='80' rx='8' ry='6.4' fill='url(%23mz)'/%3E%3Cellipse cx='70' cy='87' rx='6' ry='3.6' fill='%23ecebe7'/%3E%3Cpath d='M66 73.4h8c0 2-2.4 4-4 5-1.6-1-4-3-4-5z' fill='url(%23nose)'/%3E%3Cpath d='M70 78.4v2.6m0 0c-1.4 2-4 2.6-5.6 1m5.6-1c1.4 2 4 2.6 5.6 1' fill='none' stroke='%235a4a48' stroke-width='.9' stroke-linecap='round'/%3E%3Cpath d='M58 80c-12-2-22-2-34 0M58 83c-12 0-20 2-30 6M82 80c12-2 22-2 34 0M82 83c12 0 20 2 30 6' fill='none' stroke='%23fff' stroke-opacity='.8' stroke-width='.7'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat;
+.xm-cats-everywhere.on .xm-cats-everywhere-slot {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 720 270'%3E%3Cdefs%3E%3ClinearGradient id='bg' x2='.3' y2='1'%3E%3Cstop offset='0' stop-color='%23ece1cf'/%3E%3Cstop offset='.6' stop-color='%23d8c7ae'/%3E%3Cstop offset='1' stop-color='%23bba88d'/%3E%3C/linearGradient%3E%3ClinearGradient id='win' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fdf6e6' stop-opacity='.95'/%3E%3Cstop offset='1' stop-color='%23fdf6e6' stop-opacity='0'/%3E%3C/linearGradient%3E%3CradialGradient id='bk'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='.45'/%3E%3Cstop offset='1' stop-color='%23fff' stop-opacity='0'/%3E%3C/radialGradient%3E%3ClinearGradient id='sofa' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%237b8f86'/%3E%3Cstop offset='1' stop-color='%234d5e57'/%3E%3C/linearGradient%3E%3ClinearGradient id='cush' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23e8c27a'/%3E%3Cstop offset='1' stop-color='%23c9984a'/%3E%3C/linearGradient%3E%3ClinearGradient id='body' x2='1'%3E%3Cstop offset='0' stop-color='%23a4a7ad'/%3E%3Cstop offset='.5' stop-color='%2382868d'/%3E%3Cstop offset='1' stop-color='%2355595f'/%3E%3C/linearGradient%3E%3CradialGradient id='head' cx='.4' cy='.32' r='.72'%3E%3Cstop offset='0' stop-color='%23bbbec3'/%3E%3Cstop offset='.6' stop-color='%238e9197'/%3E%3Cstop offset='1' stop-color='%2364676e'/%3E%3C/radialGradient%3E%3ClinearGradient id='bib' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23f7f6f3'/%3E%3Cstop offset='1' stop-color='%23d3d0ca'/%3E%3C/linearGradient%3E%3ClinearGradient id='ear' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23c99692'/%3E%3Cstop offset='1' stop-color='%23e9bdb6'/%3E%3C/linearGradient%3E%3CradialGradient id='eye' cy='.6' r='.62'%3E%3Cstop offset='0' stop-color='%23eee58c'/%3E%3Cstop offset='.55' stop-color='%23bcc14e'/%3E%3Cstop offset='1' stop-color='%236c7a2b'/%3E%3C/radialGradient%3E%3CradialGradient id='mz' cy='.4' r='.65'%3E%3Cstop offset='0' stop-color='%23fff'/%3E%3Cstop offset='1' stop-color='%23d9d6d0'/%3E%3C/radialGradient%3E%3ClinearGradient id='nose' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23e7a7a0'/%3E%3Cstop offset='1' stop-color='%23b56f6a'/%3E%3C/linearGradient%3E%3CradialGradient id='sh'%3E%3Cstop offset='0' stop-color='%232c2a26' stop-opacity='.45'/%3E%3Cstop offset='1' stop-color='%232c2a26' stop-opacity='0'/%3E%3C/radialGradient%3E%3ClinearGradient id='ob' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23f3ac62'/%3E%3Cstop offset='.55' stop-color='%23d7833a'/%3E%3Cstop offset='1' stop-color='%23b0651f'/%3E%3C/linearGradient%3E%3CradialGradient id='oh' cx='.42' cy='.34' r='.7'%3E%3Cstop offset='0' stop-color='%23f9c07c'/%3E%3Cstop offset='.6' stop-color='%23e59447'/%3E%3Cstop offset='1' stop-color='%23c06e27'/%3E%3C/radialGradient%3E%3ClinearGradient id='oe' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23d59a8a'/%3E%3Cstop offset='1' stop-color='%23f3c4b0'/%3E%3C/linearGradient%3E%3CradialGradient id='oy' cy='.6' r='.62'%3E%3Cstop offset='0' stop-color='%23f7d77a'/%3E%3Cstop offset='.6' stop-color='%23e0a73a'/%3E%3Cstop offset='1' stop-color='%239a6418'/%3E%3C/radialGradient%3E%3CradialGradient id='om' cy='.4' r='.65'%3E%3Cstop offset='0' stop-color='%23fff8ee'/%3E%3Cstop offset='1' stop-color='%23f0d6b8'/%3E%3C/radialGradient%3E%3C/defs%3E%3Crect width='720' height='270' fill='url(%23bg)'/%3E%3Cpath d='M548 0h172v176H520z' fill='url(%23win)'/%3E%3Cpath d='M626 0v166M548 80h172' stroke='%23f9f1e2' stroke-width='6' opacity='.5'/%3E%3Ccircle cx='60' cy='46' r='34' fill='url(%23bk)'/%3E%3Ccircle cx='170' cy='24' r='16' fill='url(%23bk)'/%3E%3Ccircle cx='420' cy='40' r='26' fill='url(%23bk)'/%3E%3Ccircle cx='34' cy='132' r='18' fill='url(%23bk)'/%3E%3Cpath d='M-10 196c0-14 10-22 26-22h688c16 0 26 8 26 22v84H-10z' fill='url(%23sofa)'/%3E%3Cpath d='M0 214h720' stroke='%233f4e48' stroke-opacity='.4' stroke-width='2'/%3E%3Cpath d='M24 166q32-16 66-5 7 19-1 39-33 10-64 1-8-18-1-35z' fill='url(%23cush)'/%3E%3Cpath d='M29 170q30-10 57-3' fill='none' stroke='%23fff3d4' stroke-width='1.4' opacity='.45'/%3E%3Cellipse cx='236' cy='246' rx='104' ry='15' fill='url(%23sh)'/%3E%3Cg transform='translate(155 40) scale(1.15)'%3E%3Cpath d='M98 152c26-2 34-24 24-44' fill='none' stroke='%236d7077' stroke-width='10' stroke-linecap='round'/%3E%3Cpath d='M70 88c-18 0-30 12-34 32-4 20-6 36-6 44 0 5 4 8 10 8h60c6 0 10-3 10-8 0-8-2-24-6-44-4-20-16-32-34-32z' fill='url(%23body)'/%3E%3Cpath d='M42 122c6 2 10 6 12 12M40 135c6 2 10 6 11 12M98 122c-6 2-10 6-12 12M100 135c-6 2-10 6-11 12' fill='none' stroke='%233c3f45' stroke-opacity='.35' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M70 96c-12 2-16 18-14 36 2 16 8 32 14 38 6-6 12-22 14-38 2-18-2-34-14-36z' fill='url(%23bib)'/%3E%3Cpath d='M64.5 134c-.6 8-.6 16 0 24M75.5 134c.6 8 .6 16 0 24' fill='none' stroke='%23b4b0a8' stroke-width='1.2' stroke-linecap='round'/%3E%3Cellipse cx='58' cy='166' rx='8.5' ry='5' fill='%23f3f1ec'/%3E%3Cellipse cx='82' cy='166' rx='8.5' ry='5' fill='%23f3f1ec'/%3E%3Cpath d='M39 54c-1-12 0-24 4-34 8 5 15 11 20 18zM101 54c1-12 0-24-4-34-8 5-15 11-20 18z' fill='%237a7d84'/%3E%3Cpath d='M44 46c0-8 1-15 3-20 5 4 9 8 12 12zM96 46c0-8-1-15-3-20-5 4-9 8-12 12z' fill='url(%23ear)'/%3E%3Cpath d='M70 34c22 0 34 12 34 28 0 12-4 20-10 24-8 6-16 8-24 8s-16-2-24-8c-6-4-10-12-10-24 0-16 12-28 34-28z' fill='url(%23head)'/%3E%3Cpath d='M59 40c2 5 3 9 3 13M70 37v15M81 40c-2 5-3 9-3 13M37 60c4 1 8 3 10 6M103 60c-4 1-8 3-10 6' fill='none' stroke='%2345484e' stroke-opacity='.5' stroke-width='2.2' stroke-linecap='round'/%3E%3Cellipse cx='57' cy='63' rx='7.6' ry='7' fill='url(%23eye)' stroke='%232b2d31' stroke-width='1.2'/%3E%3Cellipse cx='83' cy='63' rx='7.6' ry='7' fill='url(%23eye)' stroke='%232b2d31' stroke-width='1.2'/%3E%3Cellipse cx='57' cy='63.5' rx='2.6' ry='5.6' fill='%23121214'/%3E%3Cellipse cx='83' cy='63.5' rx='2.6' ry='5.6' fill='%23121214'/%3E%3Ccircle cx='54.8' cy='60.4' r='1.6' fill='%23fff'/%3E%3Ccircle cx='80.8' cy='60.4' r='1.6' fill='%23fff'/%3E%3Cellipse cx='64' cy='80' rx='8' ry='6.4' fill='url(%23mz)'/%3E%3Cellipse cx='76' cy='80' rx='8' ry='6.4' fill='url(%23mz)'/%3E%3Cellipse cx='70' cy='87' rx='6' ry='3.6' fill='%23ecebe7'/%3E%3Cpath d='M66 73.4h8c0 2-2.4 4-4 5-1.6-1-4-3-4-5z' fill='url(%23nose)'/%3E%3Cpath d='M70 78.4v2.6m0 0c-1.4 2-4 2.6-5.6 1m5.6-1c1.4 2 4 2.6 5.6 1' fill='none' stroke='%235a4a48' stroke-width='.9' stroke-linecap='round'/%3E%3Cpath d='M58 80c-12-2-22-2-34 0M58 83c-12 0-20 2-30 6M82 80c12-2 22-2 34 0M82 83c12 0 20 2 30 6' fill='none' stroke='%23fff' stroke-opacity='.8' stroke-width='.7'/%3E%3C/g%3E%3Cellipse cx='560' cy='200' rx='160' ry='13' fill='url(%23sh)'/%3E%3Cg transform='translate(222 110) scale(1.55)'%3E%3Cpath d='M282 40c16-6 30-2 30 6s-10 6-18 5' fill='none' stroke='%23cf7b2e' stroke-width='7' stroke-linecap='round'/%3E%3Cellipse cx='220' cy='41' rx='72' ry='20' fill='url(%23ob)' stroke='%23e7a05a' stroke-opacity='.4' stroke-width='2'/%3E%3Cpath d='M196 24c3 6 3 12 0 18M212 22c3 7 3 14 0 21M228 21c3 7 3 14 0 22M244 22c3 7 3 14 0 21M260 25c3 6 3 12 0 18M276 30c2 5 2 9 0 13' fill='none' stroke='%23a85a17' stroke-opacity='.45' stroke-width='2.6' stroke-linecap='round'/%3E%3Cellipse cx='140' cy='47' rx='9' ry='4.4' fill='%23f6d7b0'/%3E%3Cellipse cx='162' cy='47' rx='9' ry='4.4' fill='%23f6d7b0'/%3E%3Cpath d='M133 19c-1-7 0-13 2-19 5 3 9 7 12 11zM169 19c1-7 0-13-2-19-5 3-9 7-12 11z' fill='%23d27f33'/%3E%3Cpath d='M136 15c0-4 0-7 1-10 3 2 5 4 7 6zM166 15c0-4 0-7-1-10-3 2-5 4-7 6z' fill='url(%23oe)'/%3E%3Cpath d='M151 10c13 0 20 7 20 17 0 7-2 12-6 14-4 3-9 4-14 4s-10-1-14-4c-4-2-6-7-6-14 0-10 7-17 20-17z' fill='url(%23oh)'/%3E%3Cpath d='M145 12c1 3 2 5 2 8M151 11v9M157 12c-1 3-2 5-2 8' fill='none' stroke='%23a85a17' stroke-opacity='.55' stroke-width='1.6' stroke-linecap='round'/%3E%3Cellipse cx='144.4' cy='27' rx='4.3' ry='4' fill='url(%23oy)' stroke='%234a2f12' stroke-width='.8'/%3E%3Cellipse cx='157.6' cy='27' rx='4.3' ry='4' fill='url(%23oy)' stroke='%234a2f12' stroke-width='.8'/%3E%3Cellipse cx='144.4' cy='27.3' rx='1.3' ry='3.2' fill='%231a120a'/%3E%3Cellipse cx='157.6' cy='27.3' rx='1.3' ry='3.2' fill='%231a120a'/%3E%3Ccircle cx='143.2' cy='25.4' r='.9' fill='%23fff'/%3E%3Ccircle cx='156.4' cy='25.4' r='.9' fill='%23fff'/%3E%3Cellipse cx='147.6' cy='35.6' rx='4.6' ry='3.6' fill='url(%23om)'/%3E%3Cellipse cx='154.4' cy='35.6' rx='4.6' ry='3.6' fill='url(%23om)'/%3E%3Cpath d='M148.8 31.6h4.4c0 1.2-1.3 2.2-2.2 2.8-.9-.6-2.2-1.6-2.2-2.8z' fill='%23d9877c'/%3E%3Cpath d='M144 35c-7-1-12-1-18 0M144 37c-6 0-11 1-16 3M158 35c7-1 12-1 18 0M158 37c6 0 11 1 16 3' fill='none' stroke='%23fff' stroke-opacity='.85' stroke-width='.5'/%3E%3C/g%3E%3C/svg%3E");
 }
