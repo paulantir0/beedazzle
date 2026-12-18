@@ -72,6 +72,8 @@ struct GeometryTests {
         precondition(!RunningApps.isTargetWindow(windowInfo(primary, layer: gameLevel, alpha: 0), screens: [primary]))
         precondition(!RunningApps.isTargetWindow(windowInfo(primary, layer: -1), screens: [primary]))
         precondition(!RunningApps.isTargetWindow(windowInfo(primary, layer: NSWindow.Level.popUpMenu.rawValue), screens: [primary]))
+        // The Dock and the rest of macOS's own screen furniture are never in the box's list.
+        if let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first { precondition(RunningApps.target(dock) == nil) }
         for placement in ["top-left", "top-right", "bottom-left", "bottom-right"] {
             let panel = DesktopGeometry.panel(window: window, screen: secondary, size: CGSize(width: 340, height: 300), placement: placement)
             precondition(secondary.contains(panel))
