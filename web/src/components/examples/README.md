@@ -1,8 +1,9 @@
 # Example mocks
 
 Each file in `mocks/` is one card in the landing's "What you can ask for" rows: a picture of a real
-kind of site, as it was and with a BeeDazzle mod on. `Rows.tsx` finds the files on its own;
-nothing else needs editing to add one.
+kind of site, as it was and with a BeeDazzle mod on. The landing doesn't run the mocks: it shows two
+pictures of each, taken by `npm --prefix web run render:examples` (see [Pictures](#pictures)). After
+adding or changing a mock, run that and commit `images/`; nothing else needs editing to add one.
 
 ## The contract
 
@@ -36,9 +37,29 @@ nothing else needs editing to add one.
   `@font-face`, no web fonts, no network requests: pictures are inline SVG or CSS (gradients make
   good photos and thumbnails).
 - At most about 160 elements per state. Animation is optional and subtle, transform and opacity
-  only, at most three moving things, and it stops under `prefers-reduced-motion: reduce`.
+  only, at most three moving things, and it stops under `prefers-reduced-motion: reduce`. The
+  pictures are taken with reduced motion, so the landing shows that still state; the animation runs
+  only in the lab.
 
 ## Looking at it
 
 `npm --prefix web run dev:mock`, then `/lab/examples?only=<id>` shows the mock at full size, before
-and after side by side, and the card under them. Add `&still` to stop the card's wipe.
+and after side by side, and under them the card twice: drawn live from the mock, and from its
+pictures as the landing shows it. Add `&still` to stop the cards' wipe.
+
+## Pictures
+
+    npm --prefix web run render:examples                      # every mock, about half a minute
+    npm --prefix web run render:examples -- --only wiki-cats  # one
+
+It builds the mocks with the site's own styles and fonts (`scripts/render-examples/`), photographs
+each one in headless Chrome at 720 x 450, light mode, reduced motion, and writes
+`images/<id>-before-<w>.webp` and `images/<id>-after-<w>.webp` at 520 and 1040 px wide (the card at
+1x and 2x), plus `images/manifest.json`: each mock's `meta` (the landing reads the card's words from
+here) and a hash of its files. `npm --prefix web test` and the build fail while a mock's files don't
+match the hash its pictures were taken from (`scripts/check-examples.mjs`), so commit `images/` with
+the mock. Several branches changing mocks: merge them, then run it once more on the result.
+
+The pictures are the same in light and dark (the mocks keep their sites' colors); the script warns if
+a mock changes with the page's theme. Text renders with the fonts of the machine that runs it, so
+everyone sees the same cards whatever their system.

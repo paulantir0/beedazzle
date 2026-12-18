@@ -5,4 +5,5 @@ export interface BeeController {
   readonly positions: { x: number; y: number; placed: boolean; visible: boolean; flying: boolean }[]
 }
 
-export function mountBees(layer: HTMLElement, imageUrl: string, initiallyPaused?: boolean): BeeController
+/** `hero`: while it is out of view the bees rest (their float stops). */
+export function mountBees(layer: HTMLElement, imageUrl: string, initiallyPaused?: boolean, hero?: Element | null): BeeController

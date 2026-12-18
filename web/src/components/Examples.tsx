@@ -1,7 +1,6 @@
-// "What you can ask for" on the landing. The rows and their mocks are the heaviest part of the page,
-// so they are a chunk of their own (examples/Rows.tsx, with every mock's CSS). Its download starts as
-// soon as the rows are near the screen; it is drawn once the page has loaded and is idle. Until then
-// this holds their space.
+// "What you can ask for" on the landing. The rows are a chunk of their own (examples/Rows.tsx) with
+// two pictures per card. Its download starts as soon as the rows are near the screen; it is drawn
+// (and its pictures fetched) once the page has loaded and is idle. Until then this holds their space.
 
 import { lazy, startTransition, Suspense, useEffect, useRef, useState } from 'react'
 import { afterLoadIdle } from '../lib/idle'
