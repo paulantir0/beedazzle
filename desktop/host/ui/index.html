@@ -67,14 +67,14 @@
     </section>
 
     <section id="chat" class="chat" aria-labelledby="head-name">
-      <!-- The side bee's box (/box): this chat, compact, for the app the bee is at. -->
+      <!-- The floating bee's box (/box): this chat, compact, for the app you were using. Its name switches to another app or websites. -->
       <header id="box-head" class="box-head" hidden>
         <span id="box-icon" class="app-icon large" aria-hidden="true"></span>
-        <div class="box-who"><strong id="box-name"></strong><small id="box-note"></small></div>
+        <button id="box-switch" class="box-who" type="button" title="Change another app, or websites"><strong id="box-name"></strong><small id="box-note"></small><svg class="box-switch-mark" viewBox="0 0 20 20" aria-hidden="true"><path d="m6 8 4 4 4-4"/></svg></button>
         <button id="box-close" class="icon-button" type="button" aria-label="Close" title="Close (Esc)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 6 8 8M14 6l-8 8"/></svg></button>
       </header>
       <h1 id="box-title" class="box-title" hidden>What do you want to change?</h1>
-      <div id="box-picker" class="box-picker glide" role="group" aria-label="Choose an open app" hidden></div>
+      <div id="box-picker" class="box-picker glide" role="group" aria-label="Choose what to change" hidden></div>
       <header class="head">
         <span id="head-icon" class="app-icon" aria-hidden="true"></span>
         <h1 id="head-name"></h1>
@@ -177,7 +177,7 @@
         <section class="setting" aria-labelledby="app-title">
           <h2 id="app-title">BeeDazzle</h2>
           <label class="switch"><input id="autostart" type="checkbox" role="switch"><span class="track" aria-hidden="true"></span>Open BeeDazzle when I log in</label>
-          <label id="side-bee-row" class="switch" hidden><input id="side-bee" type="checkbox" role="switch"><span class="track" aria-hidden="true"></span>Show the side bee in my apps</label>
+          <label id="side-bee-row" class="switch" hidden><input id="side-bee" type="checkbox" role="switch"><span class="track" aria-hidden="true"></span>Show the floating bee</label>
           <p id="side-bee-note" class="fine" hidden></p>
           <div id="update-row" class="setting-row" hidden>
             <p id="update-state" class="state-line"></p>
