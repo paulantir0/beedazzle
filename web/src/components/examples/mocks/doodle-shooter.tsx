@@ -1,10 +1,9 @@
-// Example mock: Doodle Shooter (doodleshooter.vercel.app), a browser shooter drawn in blue ballpoint
-// on ruled notebook paper, mid-wave in a 720px window, measured on the real game: the hatched city
-// under its dome, red stick-figure enemies, the held rifle, and the handwritten HUD (score, wave,
-// enemies left, the hatched HP bar, the magazine with its grenades and tally marks, the weapon list).
-// Before, the game's own crosshair is four thin red ticks that get lost in the hatching; after, a
-// bright green crosshair and an FPS counter at the top. The scene is one picture in the CSS; the
-// numbers are invented.
+// Example mock: Doodle Shooter (doodleshooter.vercel.app), a browser shooter drawn in blue ballpoint on ruled
+// notebook paper, in a 720px window a few seconds into the first wave, standing still: the dome's beams, the crane,
+// the hatched city, a red stick-figure enemy, the held rifle, and the handwritten HUD (score, wave, enemies left, the
+// hatched HP bar, the magazine with its grenades and tally marks, the weapon list). Before, the game's own crosshair
+// is four thin red ticks that get lost in the hatching; after, a bright green crosshair and an FPS counter at the top.
+// The scene and the HUD's drawn parts are one picture in the CSS; only the HUD's words are elements.
 
 import type { ExampleMeta } from '../types'
 import './doodle-shooter.css'
@@ -20,53 +19,42 @@ export const meta: ExampleMeta = {
 
 const c = 'xm-doodle-shooter'
 
-/** The weapon list, written a little crooked, as in the game: number, name, ammo, left and top. */
-const SLOTS: Array<[n: number, name: string, ammo: string, left: number, top: number]> = [
-  [1, 'RIFLE', '23/140', 548, 223],
-  [2, 'SHOTGUN', '6/36', 534, 259],
-  [3, 'SNIPER', '5/25', 552, 288],
-  [4, 'KATANA', '∞', 546, 317],
+/** The HUD's words: class suffix and text. Where each sits, its size and lean are in the CSS. */
+const WORDS: Array<[cls: string, text: string]> = [
+  ['score', 'SCORE'],
+  ['score-n', '0'],
+  ['wave', 'WAVE'],
+  ['wave-n', '1'],
+  ['left-n', '7'],
+  ['left', 'enemies left'],
+  ['hp', 'HP'],
+  ['hp-n', '120'],
+  ['mag', '35'],
+  ['reserve', '/175'],
+  ['n1', '1'],
+  ['w1', 'RIFLE'],
+  ['a1', '35/175'],
+  ['n2', '2'],
+  ['w2', 'SHOTGUN'],
+  ['a2', '6/36'],
+  ['n3', '3'],
+  ['w3', 'SNIPER'],
+  ['a3', '5/25'],
+  ['n4', '4'],
+  ['w4', 'KATANA'],
+  ['a4', '∞'],
+  ['weapon', 'RIFLE'],
+  ['hint', 'auto · put the red dot on them'],
 ]
 
 export default function DoodleShooter({ after }: { after: boolean }) {
   return (
     <div className={`xm ${c} ${after ? 'on' : ''}`}>
-      <div className={`${c}-score`}>
-        SCORE <b>1250</b>
-      </div>
-      <div className={`${c}-wave`}>
-        WAVE <b>3</b>
-      </div>
-      <div className={`${c}-left`}>
-        <b>5</b> enemies left
-      </div>
-
-      <div className={`${c}-hp`}>
-        HP
-        <i className={`${c}-bar`}>
-          <i />
-        </i>
-        84
-      </div>
-      <div className={`${c}-ammo`}>
-        <b>23</b>
-        <span>/140</span>
-        <i className={`${c}-nade`} />
-        <i className={`${c}-nade`} />
-        <i className={`${c}-nade`} />
-        <i className={`${c}-nade ${c}-used`} />
-      </div>
-      <i className={`${c}-tally`} />
-
-      {SLOTS.map(([n, name, ammo, left, top]) => (
-        <div key={n} className={`${c}-slot ${n === 1 ? `${c}-on` : ''}`} style={{ left, top, width: 692 - left }}>
-          <i>{n}</i>
-          {name}
-          <span>{ammo}</span>
-        </div>
+      {WORDS.map(([cls, text]) => (
+        <span key={cls} className={`${c}-${cls}`}>
+          {text}
+        </span>
       ))}
-      <div className={`${c}-weapon`}>RIFLE</div>
-      <div className={`${c}-hint`}>auto · hold to spray</div>
 
       {after ? (
         <>
