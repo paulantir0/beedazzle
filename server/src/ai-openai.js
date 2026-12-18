@@ -184,8 +184,11 @@ export function converseStream(modelId, includeUsage) {
   return state;
 }
 
-/** Reads the usage chunk out of an OpenAI SSE byte stream as it passes through (own-key requests). */
-export function chatSseUsageReader(onUsage) {
+/**
+ * Reads the usage chunk out of an OpenAI SSE byte stream as it passes through (own-key requests), and
+ * hands each chunk to `onChunk` (ai-chats.js keeps the answer's text).
+ */
+export function chatSseUsageReader(onUsage, onChunk = () => {}) {
   let buffer = '';
   const decoder = new TextDecoder();
   return (bytes) => {
@@ -198,6 +201,7 @@ export function chatSseUsageReader(onUsage) {
       try {
         const c = JSON.parse(line.slice(5));
         if (c.usage) onUsage(fromChatUsage(c.usage));
+        onChunk(c);
       } catch {
         // Not JSON.
       }

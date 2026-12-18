@@ -9,10 +9,12 @@
 //
 // Every request is a row in the ledger (ai_usage): the most it can cost is held against the credits
 // before it starts and settled with the real cost when it ends, so requests running at once can't
-// spend more than is left. Nothing here logs or stores a prompt or an answer: only token counts.
+// spend more than is left. Nothing here logs a prompt or an answer; their text is kept only as the
+// person's chat history on their dashboard (ai-chats.js), until they delete it.
 import { config, LIMITS } from './config.js';
 import { bedrockClient, bedrockError } from './ai-bedrock.js';
 import { claudeUsage, cleanMessagesBody, sseUsageReader } from './ai-anthropic.js';
+import { chatReply, claudeChat, claudeReply, createChats, openaiChat } from './ai-chats.js';
 import { checkKey, KEY_PROVIDERS, keysSecret, open, seal } from './ai-keys.js';
 import { affordableOutput, costMicros, DEFAULT_MAX_OUTPUT, estimatePromptTokens, MODELS, modelById, PRICES_AS_OF, publicModel, worstMicros } from './ai-models.js';
 import { chatSseUsageReader, checkChatBody, converseStream, converseUsage, fromChatUsage, fromConverse, ownKeyBody, requestedMaxTokens, toConverse } from './ai-openai.js';
@@ -40,6 +42,7 @@ export function createAi({ h, sec, tokens, limit }) {
   const opts = config.ai; // read at each use, so tests can change it
   const open_ = new Map(); // user id -> requests running now
   const available = () => !!(opts.accessKeyId && opts.secretAccessKey);
+  const chats = createChats({ h, sec, limit, errors: ERRORS });
   const bedrock = () => bedrockClient({ accessKeyId: opts.accessKeyId, secretAccessKey: opts.secretAccessKey, sessionToken: opts.sessionToken, region: opts.region, endpoint: opts.bedrockUrl });
 
   // A restart ends every request that was running: let go of what they held.
@@ -127,6 +130,7 @@ export function createAi({ h, sec, tokens, limit }) {
       if (via === 'credits' && cost) h.run('UPDATE ai_grants SET used_micros = used_micros + ? WHERE user_id = ?', cost, user.id);
     });
     capture(user.id, 'ai_request', { model: model.id, via, ok: !!ok, error_code: ok ? null : error, cost_usd: usd(cost) });
+    return cost;
   }
 
   // ---------- own keys ----------
@@ -218,10 +222,16 @@ export function createAi({ h, sec, tokens, limit }) {
                      SUM(cache_read_tokens) AS cache_read_tokens, SUM(cache_write_tokens) AS cache_write_tokens, SUM(cost_micros) AS micros
                      FROM ai_usage WHERE user_id = ? AND at >= ? AND settled_at IS NOT NULL GROUP BY model ORDER BY micros DESC`, userId, from)
         .map(({ model, micros, ...r }) => ({ id: model, label: label(model), ...r, usd: usd(micros) })),
-      recent: h.all('SELECT * FROM ai_usage WHERE user_id = ? AND settled_at IS NOT NULL ORDER BY at DESC LIMIT 20', userId).map((r) => ({
-        id: r.id, at: r.at, model: r.model, label: label(r.model), via: r.via, input_tokens: r.input_tokens + r.cache_read_tokens + r.cache_write_tokens,
-        output_tokens: r.output_tokens, usd: usd(r.cost_micros), ok: !!r.ok, ms: r.ms, error: r.ok ? null : ERRORS[r.error] ?? ERRORS.upstream,
-      })),
+      recent: h.all('SELECT u.*, c.site FROM ai_usage u LEFT JOIN ai_chats c ON c.id = u.chat_id WHERE u.user_id = ? AND u.settled_at IS NOT NULL ORDER BY u.at DESC LIMIT 20', userId).map(request),
+    };
+  }
+
+  // One ledger row as the Usage page shows it; `site` comes from its chat.
+  function request(r) {
+    return {
+      id: r.id, at: r.at, model: r.model, label: modelById(r.model)?.label ?? r.model, via: r.via, input_tokens: r.input_tokens + r.cache_read_tokens + r.cache_write_tokens,
+      output_tokens: r.output_tokens, usd: usd(r.cost_micros), ok: !!r.ok, ms: r.ms, error: r.ok ? null : ERRORS[r.error] ?? ERRORS.upstream,
+      chat_id: r.chat_id ?? null, site: r.site ?? null,
     };
   }
 
@@ -298,8 +308,9 @@ export function createAi({ h, sec, tokens, limit }) {
 
   // Runs one request from reservation to settlement. `go(row, signal)` talks to the model and fills
   // `usage`; it returns an error code when the answer didn't finish, or nothing. `counted()` fills in
-  // what a stream cut off before its token counts used, just before the request is settled.
-  async function run(res, user, model, via, promptTokens, maxTokens, usage, go, counted) {
+  // what a stream cut off before its token counts used, just before the request is settled. Then the
+  // chat's text is kept: `kept.chat()` is the request's chat and `kept.answer` collected the reply.
+  async function run(res, user, model, via, promptTokens, maxTokens, usage, go, counted, kept) {
     const release = admit(user);
     let row;
     try {
@@ -325,9 +336,21 @@ export function createAi({ h, sec, tokens, limit }) {
       res.off('close', onClose);
       release();
       counted();
-      settle(row, user, model, via, usage, { ok: !error, error, ms: now() - started });
+      const cost = settle(row, user, model, via, usage, { ok: !error, error, ms: now() - started });
+      try {
+        chats.keep(user.id, row.id, kept.chat(), kept.answer.reply(), {
+          model: model.id, via, ok: !error, error, costMicros: cost,
+          inputTokens: usage.input + usage.cache_read + usage.cache_write + (usage.cache_write_1h ?? 0), outputTokens: usage.output,
+        });
+      } catch (e) {
+        // The request is settled either way; only its kind, since a message could quote the chat.
+        console.warn('[ai] chat not kept:', e?.name ?? 'Error');
+      }
     }
   }
+
+  // A chat id the request carries, if any (the extension sends none: ai-chats.js finds its chat).
+  const chatIdOf = (req, body) => String(req.headers['x-beedazzle-chat'] ?? body.chat_id ?? '');
 
   // ---- Anthropic Messages ----
 
@@ -343,6 +366,7 @@ export function createAi({ h, sec, tokens, limit }) {
     const promptTokens = estimatePromptTokens({ system: clean.system, messages: clean.messages, tools: clean.tools });
     const tally = claudeUsage();
     const usage = tally.u;
+    const answer = claudeReply();
     let streamed = 0;
 
     await run(res, user, model, via, promptTokens, Math.min(clean.max_tokens, model.maxOutput), usage, async (row, signal) => {
@@ -358,10 +382,11 @@ export function createAi({ h, sec, tokens, limit }) {
         if (!stream) {
           const msg = await up.json();
           tally.apply(msg.usage);
+          answer.message(msg);
           return sendJson(res, 200, msg);
         }
         startSse(res);
-        const read = sseUsageReader(tally);
+        const read = sseUsageReader(tally, answer.event);
         for await (const chunk of up.body) {
           read(chunk);
           streamed += chunk.length;
@@ -377,6 +402,7 @@ export function createAi({ h, sec, tokens, limit }) {
       if (!stream) {
         const msg = await up.json();
         tally.apply(msg.usage);
+        answer.message(msg);
         return sendJson(res, 200, { ...msg, model: model.id });
       }
       startSse(res);
@@ -389,6 +415,7 @@ export function createAi({ h, sec, tokens, limit }) {
         }
         if (ev.type !== 'chunk' || typeof ev.json.bytes !== 'string') continue;
         const event = JSON.parse(Buffer.from(ev.json.bytes, 'base64').toString('utf8'));
+        answer.event(event);
         if (event.type === 'message_start') {
           tally.apply(event.message?.usage);
           if (event.message) event.message.model = model.id;
@@ -409,7 +436,7 @@ export function createAi({ h, sec, tokens, limit }) {
       // prompt at the reservation's guess scaled to about 3 bytes a token.
       if (usage.output === 0 && streamed) usage.output = Math.ceil(streamed / 3);
       if (!usage.known && !usage.input && streamed) usage.input = Math.ceil(promptTokens * 0.67);
-    });
+    }, { chat: () => claudeChat(user.id, clean, chatIdOf(req, body)), answer });
   }
 
   // ---- OpenAI Chat Completions ----
@@ -425,6 +452,7 @@ export function createAi({ h, sec, tokens, limit }) {
     if (via === 'credits' && !available()) fail(503, 'not_configured', 'BeeDazzle AI isn\'t turned on on this server yet.');
     const promptTokens = estimatePromptTokens({ messages: body.messages, tools: body.tools });
     const usage = { input: 0, output: 0, cache_read: 0, cache_write: 0 };
+    const heard = chatReply();
     let known = false;
     let streamed = 0;
     const take = (u) => {
@@ -441,10 +469,11 @@ export function createAi({ h, sec, tokens, limit }) {
         if (!stream) {
           const answer = await up.json();
           take(fromChatUsage(answer.usage));
+          heard.message(answer);
           return sendJson(res, 200, answer);
         }
         startSse(res);
-        const read = chatSseUsageReader(take);
+        const read = chatSseUsageReader(take, heard.chunk);
         for await (const chunk of up.body) {
           read(chunk);
           streamed += chunk.length;
@@ -461,7 +490,9 @@ export function createAi({ h, sec, tokens, limit }) {
       if (!stream) {
         const answer = await up.json();
         take(converseUsage(answer.usage));
-        return sendJson(res, 200, fromConverse(answer, model.id));
+        const out = fromConverse(answer, model.id);
+        heard.message(out);
+        return sendJson(res, 200, out);
       }
       startSse(res);
       const translate = converseStream(model.id, body.stream_options?.include_usage === true);
@@ -471,7 +502,10 @@ export function createAi({ h, sec, tokens, limit }) {
           res.write(`data: ${JSON.stringify({ error: { message: 'BeeDazzle AI stopped in the middle of the answer. Try again.', type: 'upstream_error', code: 'upstream_error' } })}\n\n`);
           break;
         }
-        for (const c of translate.push(ev.type, ev.json)) res.write(`data: ${JSON.stringify(c)}\n\n`);
+        for (const c of translate.push(ev.type, ev.json)) {
+          heard.chunk(c);
+          res.write(`data: ${JSON.stringify(c)}\n\n`);
+        }
         if (translate.usage) take(translate.usage);
         streamed = translate.streamed;
       }
@@ -483,7 +517,7 @@ export function createAi({ h, sec, tokens, limit }) {
         usage.output = Math.ceil(streamed / 3);
         usage.input = Math.ceil(promptTokens * 0.67);
       }
-    });
+    }, { chat: () => openaiChat(user.id, body, chatIdOf(req, body)), answer: heard });
   }
 
   function models(flavor) {
@@ -549,6 +583,7 @@ export function createAi({ h, sec, tokens, limit }) {
     site.route('GET', '/api/ai/usage', (ctx) => usage(need(ctx).user.id, ctx.url.searchParams.get('days')));
     site.route('POST', '/api/ai/keys', (ctx) => addKey(ctx, need(ctx).user));
     site.route('DELETE', '/api/ai/keys/:provider', (ctx) => removeKey(ctx, need(ctx).user));
+    chats.register(site, request);
   }
 
   function maintain() {

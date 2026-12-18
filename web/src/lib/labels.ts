@@ -101,6 +101,8 @@ export const ACTION_TEXT: Record<string, string> = {
   ai_credits_granted: 'Got free BeeDazzle AI credits',
   ai_key_added: 'Added your own AI key',
   ai_key_removed: 'Removed your own AI key',
+  ai_chat_deleted: 'Deleted a BeeDazzle AI chat',
+  ai_chats_deleted: 'Deleted your BeeDazzle AI chat history',
 }
 
 export function actionText(action: string | null | undefined): string {

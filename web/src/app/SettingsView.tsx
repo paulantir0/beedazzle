@@ -138,7 +138,7 @@ function DeleteAccount({ email }: { email: string }) {
       <div className="danger-row">
         <div className="danger-text">
           <p className="section-lede">
-            Deletes your account, linked browsers, agent tokens, connectors, synced changes and activity log from our servers. Changes saved in Chrome stay until you
+            Deletes your account, linked browsers, agent tokens, connectors, synced changes, BeeDazzle AI chats and activity log from our servers. Changes saved in Chrome stay until you
             remove the extension. See the <Link to="/privacy">privacy policy</Link>.
           </p>
         </div>

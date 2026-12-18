@@ -73,7 +73,7 @@ HOW IT WORKS
 
 No app or AI subscription? Choose "Use BeeDazzle AI" in the panel. Prefer another agent through your BeeDazzle account, or a model with your own API key? Choose it in Advanced settings.
 
-Privacy: with the app, pages go from Chrome to your own computer and then only to your agent's provider. Through your BeeDazzle account, page content passes through our server on its way to the agent you connected and is not stored. With BeeDazzle AI, your conversation and the page content it needs go through our server to Amazon Bedrock, which runs the model; neither stores it. BeeDazzle counts which of its features are used (never what you type or the pages you visit) to make it better; turn off "Share usage analytics" in the panel's menu to stop it. Full policy: https://beedazzle.app/privacy
+Privacy: with the app, pages go from Chrome to your own computer and then only to your agent's provider. Through your BeeDazzle account, page content passes through our server on its way to the agent you connected and is not stored. With BeeDazzle AI, your conversation and the page content it needs go through our server to Amazon Bedrock, which runs the model and doesn't store it; we keep the chat's text so you can read it on your dashboard, until you delete it. BeeDazzle counts which of its features are used (never what you type or the pages you visit) to make it better; turn off "Share usage analytics" in the panel's menu to stop it. Full policy: https://beedazzle.app/privacy
 ```
 
 - **Category:** Developer Tools
