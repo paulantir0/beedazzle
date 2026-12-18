@@ -1,0 +1,6 @@
+#!/bin/sh
+# /usr/local/bin/bd-enter: the forced command of every key in the gateway's authorized_keys
+# (`bd-enter <server id> <key id>`), run by beedazzle-sshd as the `bd` user. It hands the session to
+# servers-enter.mjs, which asks the gateway on its control socket for the ssh into that server's task.
+export BD_CTL=/run/beedazzle-gateway/ctl.sock
+exec /usr/local/bin/node /opt/beedazzle-gateway/server/src/servers-enter.mjs "$1" "$2"

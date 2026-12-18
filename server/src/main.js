@@ -19,13 +19,16 @@ import { createMcp } from './mcp.js';
 import { authorizationServerMetadata, createOAuth, protectedResourceMetadata } from './oauth.js';
 import { createRelay } from './relay.js';
 import { createSecurity } from './security.js';
+import { createServers } from './servers.js';
 import { registerStats } from './stats.js';
 import { createTokens } from './tokens.js';
 import { clientIp, now, userAgent } from './util.js';
 
 // `analytics`: an instance, or (h) => instance, for tests that check events. Every file captures
 // through analytics.js's module-level capture(), which goes to the instance registered here.
-export function createApp({ dbFile, analytics } = {}) {
+// `serversProvider`, `planLimits` and `chargeServerHours`: stand-ins for tests (agent servers' provider,
+// billing's plans and its charge for server hours past a plan's).
+export function createApp({ dbFile, analytics, serversProvider, planLimits, chargeServerHours } = {}) {
   const h = helpers(openDb(dbFile));
   analytics = useAnalytics(typeof analytics === 'function' ? analytics(h) : analytics ?? createAnalytics({ h }));
   const limit = limiter();
@@ -37,15 +40,18 @@ export function createApp({ dbFile, analytics } = {}) {
   const oauth = createOAuth({ h, sec, limit });
   const relay = createRelay({ h, sec, tokens, limit });
   const dictation = createDictation({ h, sec, tokens, limit });
-  const mcp = createMcp({ h, sec, tokens, relay, limit });
   const ai = createAi({ h, sec, tokens, limit });
   const hub = createHub({ h, sec, tokens, limit });
+  // Until billing.js's planLimits and chargeServerHours are passed here, servers use their own trial list (SERVERS_ALLOW).
+  const servers = createServers({ h, sec, limit, handleOf: hub.handleOf, isAdmin: hub.isAdmin, provider: serversProvider, chargeHours: chargeServerHours ?? null, ...(planLimits ? { planLimits } : {}) });
+  const mcp = createMcp({ h, sec, tokens, relay, limit, servers });
 
   const site = router();
-  registerDashboard(site, { h, sec, auth, google, tokens, relay, dictation, device, oauth, limit });
+  registerDashboard(site, { h, sec, auth, google, tokens, relay, dictation, device, oauth, limit, servers });
   registerStats(site, { h });
   ai.register(site);
   hub.register(site);
+  servers.register(site);
 
   const OPEN_CORS = {
     'access-control-allow-origin': '*',
@@ -81,6 +87,8 @@ export function createApp({ dbFile, analytics } = {}) {
 
     // ---- everything below is api.beedazzle.app: no cookies, open CORS ----
     if (p.startsWith('/v1/ai/')) return ai.handle(req, res, url, ip, ua);
+    // The agent-server gateway on AWS (signed with the runner secret, never a person's token).
+    if (p.startsWith('/v1/servers/runner/')) return servers.handleRunner(req, res, url);
     if (req.method === 'OPTIONS') {
       res.writeHead(204, OPEN_CORS);
       return res.end();
@@ -155,6 +163,7 @@ export function createApp({ dbFile, analytics } = {}) {
       h.run('DELETE FROM google_logins WHERE expires_at < ?', now());
       h.run('DELETE FROM dictation_usage WHERE day < ?', new Date(now() - 90 * 86_400_000).toISOString().slice(0, 10));
       ai.maintain();
+      servers.maintain();
       if (!dbFile || dbFile === ':memory:') return;
       const dir = path.join(path.dirname(dbFile), '..', 'backups');
       fs.mkdirSync(dir, { recursive: true });
@@ -167,7 +176,7 @@ export function createApp({ dbFile, analytics } = {}) {
     }
   }
 
-  return { server, h, relay, dictation, maintain, analytics };
+  return { server, h, relay, dictation, maintain, analytics, servers };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
@@ -178,9 +187,10 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   });
   app.maintain();
   setInterval(app.maintain, 6 * 3600_000).unref();
+  app.servers.startTimers();
   // Send the queued analytics first (2 s at most), then close.
   const stop = async () => {
-    await Promise.race([app.analytics.stop(), new Promise((r) => setTimeout(r, 2000))]);
+    await Promise.race([Promise.all([app.analytics.stop(), app.servers.close()]), new Promise((r) => setTimeout(r, 2000))]);
     app.server.close(() => process.exit(0));
   };
   process.on('SIGTERM', stop);

@@ -18,6 +18,7 @@ export const KIND_OPTIONS: { value: '' | EventKind; label: string }[] = [
   { value: 'browser', label: 'Browsers' },
   { value: 'security', label: 'Security' },
   { value: 'mods', label: 'Changes' },
+  { value: 'servers', label: 'Servers' },
 ]
 
 export const ACTOR_TYPE: Record<ActorType, string> = {
@@ -103,6 +104,12 @@ export const ACTION_TEXT: Record<string, string> = {
   ai_key_removed: 'Removed your own AI key',
   ai_chat_deleted: 'Deleted a BeeDazzle AI chat',
   ai_chats_deleted: 'Deleted your BeeDazzle AI chat history',
+  server_created: 'Created a server',
+  server_deleted: 'Deleted a server',
+  server_exposed: 'Put a server on the web',
+  server_key_created: 'Made an SSH key for a server',
+  server_key_revoked: 'Revoked an SSH key',
+  server_taken_down: 'BeeDazzle took a server down',
 }
 
 export function actionText(action: string | null | undefined): string {

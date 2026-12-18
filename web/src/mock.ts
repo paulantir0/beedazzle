@@ -7,7 +7,7 @@
 // with ZZZZ are expired, link codes starting with DESK are a sign-in for dictation (the BeeDazzle app or
 // the extension's side panel), and OAuth requests whose id contains "chatgpt" come from ChatGPT.
 
-import type { ActivityEvent, Actor, AiBalance, AiChatDetail, AiChatMessage, AiChatPage, AiChatPart, AiKeys, AiModel, AiProvider, AiRequest, AiUsage, AiVia, CreatedToken, EventKind, IpEntry, LinkedBrowser, LinkedDesktop, Me, ModDetail, Scope, Session, SetupState, Site, Stats, Token } from './api'
+import type { ActivityEvent, Actor, AiBalance, AiChatDetail, AiChatMessage, AiChatPage, AiChatPart, AiKeys, AiModel, AiProvider, AiRequest, AiUsage, AiVia, CreatedServerKey, CreatedToken, EventKind, IpEntry, LinkedBrowser, LinkedDesktop, Me, ModDetail, Scope, Server, ServerEvent, Servers, ServerSize, Session, SetupState, Site, Stats, Token } from './api'
 import { MCP_URL, SCOPES } from './api'
 
 const NOW = Date.now()
@@ -1117,6 +1117,223 @@ function aiUsage(days: number): AiUsage {
   return { days: list, models, recent: aiRequests.slice(0, 15) }
 }
 
+// Agent servers (/dashboard/servers): the Pro plan (3 servers, 100 server hours a month, 37.5 used)
+// and three servers: "relay" (kept, running, on the web, two SSH keys), "scratch" (temporary,
+// running, deleted within 20 hours) and "notes-api" (kept, stopped when idle 3 hours ago). Start,
+// Stop, Delete, New server, SSH keys and Take offline change them the way the server would, starting
+// and stopping a second or two later. ?servers=none is a plan without servers, ?servers=empty a plan
+// with none made yet, and ?servers=off an account without the feature (no Servers in the nav).
+const SERVERS_MODE = new URLSearchParams(window.location.search).get('servers')
+const SERVERS_ON = SERVERS_MODE !== 'off'
+const SERVERS_PLAN = SERVERS_ON && SERVERS_MODE !== 'none'
+const SERVER_HANDLE = 'ada'
+const SERVER_SSH = { host: 'ssh.run.beedazzle.app', port: 22, user: 'bd' }
+const SERVER_SIZES: ServerSize[] = [{ id: 'small', label: 'Small', vcpus: 0.5, memory_gb: 1, disk_gb: 5 }]
+const SERVER_MAX = 3
+// How many can run at once.
+const SERVER_RUNNING = 3
+const SERVER_HOURS = 100
+const SERVER_IDLE_MIN = 30
+const SERVER_LIFETIME_H = 24
+
+const BY_CLAUDE = { type: 'agent', name: 'Claude Code' }
+const BY_CODEX = { type: 'agent', name: 'Codex' }
+const BY_YOU = { type: 'web', name: 'dashboard' }
+const BY_BEEDAZZLE = { type: 'system', name: 'BeeDazzle' }
+
+const serverUrl = (name: string) => `https://${name}-${SERVER_HANDLE}.run.beedazzle.app`
+
+let agentServers: Server[] =
+  SERVERS_PLAN && SERVERS_MODE !== 'empty'
+    ? [
+        {
+          id: 'srv_R3lay8xQ',
+          name: 'relay',
+          kind: 'keep',
+          size: 'small',
+          state: 'running',
+          url: serverUrl('relay'),
+          port: 8080,
+          service: { command: 'node relay.mjs' },
+          created_at: ago(5 * DAY + 2 * HOUR),
+          started_at: ago(2 * HOUR + 14 * MIN),
+          stopped_at: ago(2 * HOUR + 20 * MIN),
+          last_active_at: ago(2 * MIN),
+          idle_stop_at: ago(2 * MIN) + SERVER_IDLE_MIN * MIN,
+          expires_at: null,
+          stop_reason: null,
+          error: null,
+          hours: 21.4836,
+          created_by: { type: 'agent', name: 'Claude Code' },
+          keys: [
+            { id: 'key_L4ptop2Q', name: 'laptop', fingerprint: 'SHA256:q8uV3m0Xc2Lr7Jt9pNw4ZkYb1HsAe6Df5GiOoTlRyUc', created_at: ago(4 * DAY), last_used_at: ago(2 * HOUR + 5 * MIN) },
+            { id: 'key_Ph0ne7Wx', name: 'phone', fingerprint: 'SHA256:Zt4pW9xQe2Rk7Lm1Nv8Bc3Hy6Ja0Sd5Gf2Ku9Io4PlMw', created_at: ago(2 * DAY), last_used_at: null },
+          ],
+        },
+        {
+          id: 'srv_Scr4tch1',
+          name: 'scratch',
+          kind: 'ephemeral',
+          size: 'small',
+          state: 'running',
+          url: null,
+          port: null,
+          service: null,
+          created_at: ago(4 * HOUR),
+          started_at: ago(4 * HOUR),
+          stopped_at: null,
+          last_active_at: ago(6 * MIN),
+          idle_stop_at: ago(6 * MIN) + SERVER_IDLE_MIN * MIN,
+          expires_at: ago(4 * HOUR) + SERVER_LIFETIME_H * HOUR,
+          stop_reason: null,
+          error: null,
+          hours: 3.9517,
+          created_by: { type: 'agent', name: 'Codex' },
+          keys: [],
+        },
+        {
+          id: 'srv_N0tesApi',
+          name: 'notes-api',
+          kind: 'keep',
+          size: 'small',
+          state: 'stopped',
+          url: serverUrl('notes-api'),
+          port: 3000,
+          service: { command: 'npm start' },
+          created_at: ago(9 * DAY),
+          started_at: ago(3 * HOUR + 52 * MIN),
+          stopped_at: ago(3 * HOUR),
+          last_active_at: ago(3 * HOUR + SERVER_IDLE_MIN * MIN),
+          idle_stop_at: null,
+          expires_at: null,
+          stop_reason: 'idle',
+          error: null,
+          hours: 12.0647,
+          created_by: { type: 'agent', name: 'Claude Code' },
+          keys: [{ id: 'key_W0rk5tat', name: 'laptop', fingerprint: 'SHA256:Hc5Rn1Tq8Vw3Xy6Za9Bd2Ef4Gh7Jk0Lm3Np6Qs9Tu2V', created_at: ago(8 * DAY), last_used_at: ago(26 * HOUR) }],
+        },
+      ]
+    : []
+
+// Hours this period by server, deleted ones included.
+const serverHours = agentServers.map((s) => ({ id: s.id, name: s.name, hours: s.hours }))
+
+const serverHistory = new Map<string, ServerEvent[]>(
+  Object.entries({
+    srv_R3lay8xQ: [
+      [2 * MIN, 'server_exec', BY_CLAUDE, { command: 'curl -s localhost:8080/health', exit_code: 0 }],
+      [2 * HOUR + 14 * MIN, 'server_started', BY_BEEDAZZLE, { via: 'https' }],
+      [2 * HOUR + 20 * MIN, 'server_stopped', BY_BEEDAZZLE, { reason: 'idle' }],
+      [2 * DAY, 'server_key_created', BY_YOU, { key: 'key_Ph0ne7Wx', fingerprint: 'SHA256:Zt4pW9xQe2Rk7Lm1Nv8Bc3Hy6Ja0Sd5Gf2Ku9Io4PlMw' }],
+      [4 * DAY, 'server_key_created', BY_YOU, { key: 'key_L4ptop2Q', fingerprint: 'SHA256:q8uV3m0Xc2Lr7Jt9pNw4ZkYb1HsAe6Df5GiOoTlRyUc' }],
+      [5 * DAY + 1 * HOUR, 'server_exposed', BY_CLAUDE, { port: 8080, url: serverUrl('relay') }],
+      [5 * DAY + 1 * HOUR + 2 * MIN, 'server_service', BY_CLAUDE, { command: 'node relay.mjs' }],
+      [5 * DAY + 1 * HOUR + 9 * MIN, 'server_exec', BY_CLAUDE, { command: 'node --test', exit_code: 0 }],
+      [5 * DAY + 1 * HOUR + 14 * MIN, 'server_exec', BY_CLAUDE, { command: 'node --test', exit_code: 1 }],
+      [5 * DAY + 1 * HOUR + 30 * MIN, 'server_exec', BY_CLAUDE, { command: 'npm install', exit_code: 0 }],
+      [5 * DAY + 1 * HOUR + 40 * MIN, 'server_file', BY_CLAUDE, { path: '/srv/relay/relay.mjs', bytes: 4182 }],
+      [5 * DAY + 2 * HOUR, 'server_started', BY_CLAUDE, { via: 'agent' }],
+      [5 * DAY + 2 * HOUR, 'server_created', BY_CLAUDE, { kind: 'keep', size: 'small' }],
+    ],
+    srv_Scr4tch1: [
+      [6 * MIN, 'server_exec', BY_CODEX, { command: 'python3 bench.py --rounds 20', exit_code: 0 }],
+      [1 * HOUR, 'server_exec', BY_CODEX, { command: 'pip install -r requirements.txt', exit_code: 0 }],
+      [1 * HOUR + 3 * MIN, 'server_file', BY_CODEX, { path: '/srv/bench/bench.py', bytes: 1630 }],
+      [4 * HOUR, 'server_started', BY_CODEX, { via: 'agent' }],
+      [4 * HOUR, 'server_created', BY_CODEX, { kind: 'ephemeral', size: 'small' }],
+    ],
+    srv_N0tesApi: [
+      [3 * HOUR, 'server_stopped', BY_BEEDAZZLE, { reason: 'idle' }],
+      [3 * HOUR + 52 * MIN, 'server_started', BY_BEEDAZZLE, { via: 'ssh' }],
+      [8 * DAY, 'server_key_created', BY_YOU, { key: 'key_W0rk5tat', fingerprint: 'SHA256:Hc5Rn1Tq8Vw3Xy6Za9Bd2Ef4Gh7Jk0Lm3Np6Qs9Tu2V' }],
+      [9 * DAY - 20 * MIN, 'server_exposed', BY_CLAUDE, { port: 3000, url: serverUrl('notes-api') }],
+      [9 * DAY - 25 * MIN, 'server_service', BY_CLAUDE, { command: 'npm start' }],
+      [9 * DAY, 'server_started', BY_CLAUDE, { via: 'agent' }],
+      [9 * DAY, 'server_created', BY_CLAUDE, { kind: 'keep', size: 'small' }],
+    ],
+  } as Record<string, [number, string, ServerEvent['by'], Record<string, unknown>][]>).map(([id, rows]) => [id, rows.map(([age, action, by, detail]) => ({ at: ago(age), action, by, detail }))]),
+)
+
+function serverEvent(id: string, action: string, by: ServerEvent['by'], detail: Record<string, unknown> = {}) {
+  serverHistory.set(id, [{ at: Date.now(), action, by, detail }, ...(serverHistory.get(id) ?? [])])
+}
+
+const findServer = (id: string) => agentServers.find((s) => s.id === decodeURIComponent(id))
+
+function patchServer(id: string, patch: Partial<Server>): Server | undefined {
+  agentServers = agentServers.map((s) => (s.id === id ? { ...s, ...patch } : s))
+  return findServer(id)
+}
+
+const runningServers = () => agentServers.filter((s) => s.state === 'running' || s.state === 'starting').length
+const tooManyRunning = () => fail(409, `${runningServers()} of your servers are running, as many as your plan runs at once. Stop one first.`, 'too_many_running')
+
+const serverHoursUsed = () => Math.round(serverHours.reduce((n, s) => n + s.hours, 0) * 10_000) / 10_000
+
+// The servers' lines in the account's activity log (kind "servers"), target = the server's name.
+if (agentServers.length) {
+  const [relay, scratch, notes] = agentServers
+  const serverRows: Row[] = [
+    [4 * HOUR, 'servers', 'server_created', WORK, A.codex, scratch.name, { server: scratch.id, kind: 'ephemeral' }],
+    [2 * DAY, 'servers', 'server_key_created', HOME, A.web, relay.name, { server: relay.id, fingerprint: relay.keys[1].fingerprint }],
+    [4 * DAY, 'servers', 'server_key_created', HOME, A.web, relay.name, { server: relay.id, fingerprint: relay.keys[0].fingerprint }],
+    [5 * DAY + 1 * HOUR, 'servers', 'server_exposed', HOME, A.claude, relay.name, { server: relay.id, port: 8080, url: relay.url }],
+    [5 * DAY + 2 * HOUR, 'servers', 'server_created', HOME, A.claude, relay.name, { server: relay.id, kind: 'keep' }],
+  ]
+  // notes-api is older than the demo account's log, apart from its key.
+  serverRows.push([8 * DAY, 'servers', 'server_key_created', HOME, A.web, notes.name, { server: notes.id, fingerprint: notes.keys[0].fingerprint }])
+  events = [
+    ...events,
+    ...serverRows.map(([age, kind, action, ip, actor, target, detail]) => ({ id: newId('evt'), at: ago(age), kind, action, ip, location: LOCATION[ip] ?? null, actor, target, detail: detail ?? {}, ok: true })),
+  ].sort((a, b) => b.at - a.at)
+}
+
+/** Starting takes a moment, then it runs until it's idle for SERVER_IDLE_MIN. */
+function bootServer(id: string, via: string, by: ServerEvent['by']) {
+  window.setTimeout(() => {
+    if (findServer(id)?.state !== 'starting') return
+    const now = Date.now()
+    patchServer(id, { state: 'running', last_active_at: now, idle_stop_at: now + SERVER_IDLE_MIN * MIN })
+    serverEvent(id, 'server_started', by, { via })
+  }, 1500)
+}
+
+/** A private key in OpenSSH's format, random apart from the format's own header. */
+function demoPrivateKey(): string {
+  const body = `b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW${randomBase62(330)}`
+  return `-----BEGIN OPENSSH PRIVATE KEY-----\n${body.match(/.{1,70}/g)!.join('\n')}\n-----END OPENSSH PRIVATE KEY-----\n`
+}
+
+function serversBody(): Servers {
+  if (!SERVERS_ON) return { enabled: false, servers: [] }
+  const d = new Date()
+  const used = serverHoursUsed()
+  return {
+    enabled: true,
+    plan: {
+      allowed: SERVERS_PLAN,
+      name: SERVERS_PLAN ? 'Pro' : 'Free',
+      max: SERVERS_PLAN ? SERVER_MAX : 0,
+      running: SERVERS_PLAN ? SERVER_RUNNING : 0,
+      hours_per_month: SERVERS_PLAN ? SERVER_HOURS : 0,
+      overage: false,
+      sizes: SERVERS_PLAN ? SERVER_SIZES : [],
+      kinds: SERVERS_PLAN ? ['keep', 'ephemeral'] : [],
+      idle_minutes: SERVER_IDLE_MIN,
+      ephemeral_hours: SERVER_LIFETIME_H,
+    },
+    usage: {
+      hours: used,
+      hours_left: SERVERS_PLAN ? Math.max(0, SERVER_HOURS - used) : 0,
+      period_start: Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1),
+      period_end: Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1),
+      by_server: serverHours,
+    },
+    ssh: SERVER_SSH,
+    servers: agentServers,
+  }
+}
+
 // Responses
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), {
@@ -1170,7 +1387,7 @@ const routes: Route[] = [
     },
     true,
   ],
-  ['GET', /^\/api\/me$/, () => ok({ user, settings } satisfies Me)],
+  ['GET', /^\/api\/me$/, () => ok({ user, settings, servers: SERVERS_ON } satisfies Me)],
   [
     'PATCH',
     /^\/api\/settings$/,
@@ -1429,6 +1646,148 @@ const routes: Route[] = [
       if (!Object.hasOwn(AI_PROVIDERS, provider) || !aiKeys[provider]) return fail(404, 'No such key.', 'not_found')
       aiKeys = { ...aiKeys, [provider]: null }
       return ok({ keys: aiKeys })
+    },
+  ],
+  ['GET', /^\/api\/servers$/, () => ok(serversBody())],
+  [
+    'POST',
+    /^\/api\/servers$/,
+    (_m, b) => {
+      if (!SERVERS_PLAN) return fail(403, 'Your plan doesn’t include servers.', 'plan_no_servers')
+      const name = String(b?.name ?? '').trim()
+      if (!/^[a-z][a-z0-9-]{0,23}$/.test(name)) return fail(400, 'Use 1 to 24 lower-case letters, digits and dashes, starting with a letter.', 'bad_name')
+      if (agentServers.some((s) => s.name === name)) return fail(409, `You already have a server called “${name}”.`, 'name_taken')
+      if (agentServers.length >= SERVER_MAX) return fail(409, `Your plan has room for ${SERVER_MAX} servers. Delete one to make another.`, 'too_many_servers')
+      if (serverHoursUsed() >= SERVER_HOURS) return fail(402, 'Your server hours for this month are used up.', 'out_of_hours')
+      if (runningServers() >= SERVER_RUNNING) return tooManyRunning()
+      const kind = b?.kind === 'ephemeral' ? 'ephemeral' : 'keep'
+      const now = Date.now()
+      const server: Server = {
+        id: newId('srv'),
+        name,
+        kind,
+        size: SERVER_SIZES.some((z) => z.id === b?.size) ? String(b?.size) : SERVER_SIZES[0].id,
+        state: 'starting',
+        url: null,
+        port: null,
+        service: null,
+        created_at: now,
+        started_at: now,
+        stopped_at: null,
+        last_active_at: now,
+        idle_stop_at: null,
+        expires_at: kind === 'ephemeral' ? now + SERVER_LIFETIME_H * HOUR : null,
+        stop_reason: null,
+        error: null,
+        hours: 0,
+        created_by: { type: 'web', name: BY_YOU.name },
+        keys: [],
+      }
+      agentServers = [...agentServers, server]
+      serverHours.push({ id: server.id, name, hours: 0 })
+      serverEvent(server.id, 'server_created', BY_YOU, { kind, size: server.size })
+      record('servers', 'server_created', name, { server: server.id, kind })
+      bootServer(server.id, 'you', BY_YOU)
+      return ok({ server })
+    },
+  ],
+  [
+    'POST',
+    /^\/api\/servers\/([^/]+)\/start$/,
+    (m) => {
+      const s = findServer(m[1])
+      if (!s) return fail(404, 'That server no longer exists.', 'not_found')
+      if (s.state === 'running' || s.state === 'starting') return ok({ server: s })
+      if (s.state !== 'stopped' && s.state !== 'failed') return fail(409, 'Wait until it has stopped, then start it again.', 'busy')
+      if (serverHoursUsed() >= SERVER_HOURS) return fail(402, 'Your server hours for this month are used up.', 'out_of_hours')
+      if (runningServers() >= SERVER_RUNNING) return tooManyRunning()
+      const server = patchServer(s.id, { state: 'starting', started_at: Date.now(), stop_reason: null, error: null })
+      bootServer(s.id, 'you', BY_YOU)
+      return ok({ server })
+    },
+  ],
+  [
+    'POST',
+    /^\/api\/servers\/([^/]+)\/stop$/,
+    (m) => {
+      const s = findServer(m[1])
+      if (!s) return fail(404, 'That server no longer exists.', 'not_found')
+      if (s.state === 'stopped' || s.state === 'stopping') return ok({ server: s })
+      if (s.state !== 'running' && s.state !== 'starting') return fail(409, 'It isn’t running.', 'busy')
+      const server = patchServer(s.id, { state: 'stopping', idle_stop_at: null })
+      window.setTimeout(() => {
+        if (findServer(s.id)?.state !== 'stopping') return
+        patchServer(s.id, { state: 'stopped', stopped_at: Date.now(), stop_reason: 'you' })
+        serverEvent(s.id, 'server_stopped', BY_YOU, { reason: 'you' })
+      }, 1200)
+      return ok({ server })
+    },
+  ],
+  [
+    'DELETE',
+    /^\/api\/servers\/([^/]+)$/,
+    (m) => {
+      const s = findServer(m[1])
+      if (!s) return fail(404, 'That server no longer exists.', 'not_found')
+      patchServer(s.id, { state: 'deleting', idle_stop_at: null })
+      record('servers', 'server_deleted', s.name, { server: s.id })
+      window.setTimeout(() => {
+        agentServers = agentServers.filter((x) => x.id !== s.id)
+        serverHistory.delete(s.id)
+      }, 1500)
+      return ok()
+    },
+  ],
+  [
+    'POST',
+    /^\/api\/servers\/([^/]+)\/keys$/,
+    (m, b) => {
+      const s = findServer(m[1])
+      if (!s) return fail(404, 'That server no longer exists.', 'not_found')
+      const name = String(b?.name ?? '').trim().slice(0, 40) || 'Dashboard'
+      const key = { id: newId('key'), name, fingerprint: `SHA256:${randomBase62(43)}`, created_at: Date.now(), last_used_at: null }
+      patchServer(s.id, { keys: [...s.keys, key] })
+      serverEvent(s.id, 'server_key_created', BY_YOU, { key: key.id, fingerprint: key.fingerprint })
+      record('servers', 'server_key_created', s.name, { server: s.id, fingerprint: key.fingerprint })
+      return ok({
+        key: { id: key.id, fingerprint: key.fingerprint, private_key: demoPrivateKey(), public_key: `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI${randomBase62(43)} ${name}` },
+        ssh: { ...SERVER_SSH, command: `ssh -i ~/.ssh/${s.name}-key -p ${SERVER_SSH.port} ${SERVER_SSH.user}@${SERVER_SSH.host}` },
+      } satisfies CreatedServerKey)
+    },
+  ],
+  [
+    'DELETE',
+    /^\/api\/servers\/([^/]+)\/keys\/([^/]+)$/,
+    (m) => {
+      const s = findServer(m[1])
+      const key = s?.keys.find((k) => k.id === decodeURIComponent(m[2]))
+      if (!s || !key) return fail(404, 'That key is already revoked.', 'not_found')
+      const server = patchServer(s.id, { keys: s.keys.filter((k) => k !== key) })
+      serverEvent(s.id, 'server_key_revoked', BY_YOU, { key: key.id, fingerprint: key.fingerprint })
+      record('servers', 'server_key_revoked', s.name, { server: s.id, fingerprint: key.fingerprint })
+      return ok({ server })
+    },
+  ],
+  [
+    'POST',
+    /^\/api\/servers\/([^/]+)\/expose$/,
+    (m, b) => {
+      const s = findServer(m[1])
+      if (!s) return fail(404, 'That server no longer exists.', 'not_found')
+      const port = typeof b?.port === 'number' ? b.port : null
+      const server = patchServer(s.id, { port, url: port ? serverUrl(s.name) : null })
+      serverEvent(s.id, 'server_exposed', BY_YOU, { port, url: server?.url ?? null })
+      record('servers', 'server_exposed', s.name, { server: s.id, port, url: server?.url ?? null })
+      return ok({ server })
+    },
+  ],
+  [
+    'GET',
+    /^\/api\/servers\/([^/]+)\/events$/,
+    (m) => {
+      const s = findServer(m[1])
+      if (!s) return fail(404, 'That server no longer exists.', 'not_found')
+      return ok({ events: serverHistory.get(s.id) ?? [] })
     },
   ],
   [

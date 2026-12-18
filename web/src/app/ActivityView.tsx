@@ -6,6 +6,7 @@ import { Loadable } from '../components/Loader'
 import { Select } from '../components/Select'
 import { actionText, KIND_OPTIONS, num, str, TOOL_TEXT } from '../lib/labels'
 import { fullDate } from '../lib/time'
+import { useShell } from './context'
 import { useArrivals } from './motion'
 import { ViewHeader } from './ViewHeader'
 
@@ -84,9 +85,12 @@ function useActivity(kind: EventKind | '') {
 }
 
 export function ActivityView() {
+  const { me } = useShell()
   const [kind, setKind] = useState<EventKind | ''>('')
   const { events, error, nextBefore, loadOlder, loadingOlder, olderError, retry } = useActivity(kind)
   const label = KIND_OPTIONS.find((o) => o.value === kind)?.label ?? 'All activity'
+  // Servers is a filter only for accounts that have them.
+  const kinds = KIND_OPTIONS.filter((o) => o.value !== 'servers' || me.servers)
 
   return (
     <div className="view">
@@ -99,7 +103,7 @@ export function ActivityView() {
           aria-label="Show"
           onChange={(e) => setKind(e.target.value as EventKind | '')}
         >
-          {KIND_OPTIONS.map((o) => (
+          {kinds.map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}
             </option>
@@ -295,6 +299,33 @@ function describe(ev: ActivityEvent): ReactNode {
               {ev.action === 'mod_saved' ? 'on' : 'from'} <M>{t}</M>
             </>
           ) : null}
+        </>
+      )
+    }
+    case 'server_created':
+      return <>Created server {t ? <Q>{t}</Q> : null}</>
+    case 'server_deleted':
+      return <>Deleted server {t ? <Q>{t}</Q> : null}</>
+    case 'server_exposed': {
+      const url = str(d.url)
+      return url ? (
+        <>
+          Put {t ? <Q>{t}</Q> : 'a server'} on the web at <M>{url.replace(/^https?:\/\//, '')}</M>
+        </>
+      ) : (
+        <>Took {t ? <Q>{t}</Q> : 'a server'} off the web</>
+      )
+    }
+    case 'server_key_created':
+      return <>Made an SSH key for {t ? <Q>{t}</Q> : 'a server'}</>
+    case 'server_key_revoked':
+      return <>Revoked an SSH key for {t ? <Q>{t}</Q> : 'a server'}</>
+    case 'server_taken_down': {
+      const reason = str(d.reason)
+      return (
+        <>
+          BeeDazzle took {t ? <Q>{t}</Q> : 'a server'} down
+          {reason ? <span className="act-note">{reason}</span> : null}
         </>
       )
     }

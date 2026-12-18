@@ -1,0 +1,57 @@
+# /etc/beedazzle-gateway/sshd_config: the sshd people's agents connect to (ssh.run.beedazzle.app:22), run
+# by beedazzle-sshd.service. Its one user is `bd`; every key in its authorized_keys (written by
+# beedazzle-gateway) is forced into bd-enter for its own server. Nothing here is for admins.
+Port 22
+AddressFamily inet
+HostKey /etc/beedazzle-gateway/ssh_host_ed25519_key
+HostKeyAlgorithms ssh-ed25519
+PubkeyAcceptedAlgorithms ssh-ed25519
+PidFile /run/beedazzle-sshd.pid
+
+AllowUsers bd
+PermitRootLogin no
+AuthenticationMethods publickey
+PubkeyAuthentication yes
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+HostbasedAuthentication no
+GSSAPIAuthentication no
+# No PAM: no login banners or session modules. bd's password field is "*" (not "!"), which sshd
+# without PAM would read as a locked account; there is still no password.
+UsePAM no
+AuthorizedKeysFile /var/lib/beedazzle-gateway/ssh/authorized_keys
+AuthorizedKeysCommand none
+AuthorizedPrincipalsFile none
+# The gateway's user writes that file, so it isn't owned by bd or root; only the gateway can write
+# its folder.
+StrictModes no
+
+DisableForwarding yes
+AllowTcpForwarding no
+AllowAgentForwarding no
+AllowStreamLocalForwarding no
+X11Forwarding no
+PermitTunnel no
+GatewayPorts no
+PermitUserEnvironment no
+PermitUserRC no
+PermitTTY yes
+# scp and sftp ask for the sftp subsystem. With a forced command sshd runs bd-enter instead, with
+# SSH_ORIGINAL_COMMAND=internal-sftp, and bd-enter opens the subsystem in the server.
+Subsystem sftp internal-sftp
+
+LoginGraceTime 20
+MaxAuthTries 3
+MaxSessions 4
+MaxStartups 20:30:200
+ClientAliveInterval 30
+ClientAliveCountMax 4
+TCPKeepAlive yes
+UseDNS no
+PrintMotd no
+PrintLastLog no
+Banner none
+Compression no
+# VERBOSE logs each key's fingerprint, for the abuse review.
+LogLevel VERBOSE
+SyslogFacility AUTH

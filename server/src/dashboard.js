@@ -13,7 +13,7 @@ const canReadTraffic = user => Boolean(user.id && config.trafficReader && sha256
 
 const settingsOf = (u) => ({ alert_new_ip: !!u.alert_new_ip, alert_new_browser: !!u.alert_new_browser, share_analytics: !!u.share_analytics });
 
-export function registerDashboard(r, { h, sec, auth, google, tokens, relay, dictation, device, oauth, limit }) {
+export function registerDashboard(r, { h, sec, auth, google, tokens, relay, dictation, device, oauth, limit, servers }) {
   // Every handler here gets ctx = { req, res, ip, ua, params, body, me } with me = { user, session } or null.
   const need = (ctx) => ctx.me ?? fail(401, 'signed_out', 'Sign in first.');
   const actor = (ctx) => ({ type: 'web', id: ctx.me?.session.id, name: 'dashboard' });
@@ -39,7 +39,8 @@ export function registerDashboard(r, { h, sec, auth, google, tokens, relay, dict
   });
   r.route('GET', '/api/me', (ctx) => {
     const { user } = need(ctx);
-    return { user: publicUser(user), can_read_traffic: canReadTraffic(user), settings: settingsOf(user), scopes: Object.entries(SCOPES).map(([id, label]) => ({ id, label })) };
+    return { user: publicUser(user), can_read_traffic: canReadTraffic(user), settings: settingsOf(user), scopes: Object.entries(SCOPES).map(([id, label]) => ({ id, label })),
+      servers: !!servers?.visibleFor(user.id) };
   });
   r.route('GET', '/api/traffic', async (ctx) => {
     const { user } = need(ctx);

@@ -40,6 +40,8 @@ export interface TrafficReport {
 
 export interface Me {
   can_read_traffic?: boolean
+  /** Agent servers are on for this account: the dashboard shows Servers. */
+  servers?: boolean
   user: User
   settings: Settings
 }
@@ -74,7 +76,7 @@ export interface Site {
   updated_at: number
 }
 
-export type EventKind = 'auth' | 'agent' | 'browser' | 'security' | 'mods'
+export type EventKind = 'auth' | 'agent' | 'browser' | 'security' | 'mods' | 'servers'
 export type ActorType = 'web' | 'agent' | 'oauth' | 'browser' | 'system'
 
 export interface Actor {
@@ -325,6 +327,119 @@ export interface AiUsage {
   recent: AiRequest[]
 }
 
+/** Agent servers: small Linux servers BeeDazzle runs for the account's agents (GET /api/servers). */
+export type ServerKind = 'keep' | 'ephemeral'
+export type ServerState = 'starting' | 'running' | 'stopping' | 'stopped' | 'failed' | 'deleting'
+export type ServerStopReason = 'idle' | 'you' | 'agent' | 'hours' | 'plan' | 'admin' | 'lifetime' | 'error' | 'interrupted' | 'paused'
+
+export interface ServerSize {
+  id: string
+  label: string
+  vcpus: number
+  memory_gb: number
+  disk_gb: number
+}
+
+/** An SSH key that can connect to one server. The private half is only ever in CreatedServerKey. */
+export interface ServerKey {
+  id: string
+  name: string
+  /** "SHA256:…" */
+  fingerprint: string
+  created_at: number
+  last_used_at: number | null
+}
+
+export interface Server {
+  id: string
+  name: string
+  kind: ServerKind
+  /** A ServerSize id. */
+  size: string
+  state: ServerState
+  url: string | null
+  port: number | null
+  service: { command: string } | null
+  created_at: number
+  started_at: number | null
+  stopped_at: number | null
+  last_active_at: number | null
+  /** Running: when it stops (keep) or is deleted (ephemeral) if nothing uses it. */
+  idle_stop_at: number | null
+  /** Ephemeral: deleted by then at the latest. */
+  expires_at: number | null
+  stop_reason: ServerStopReason | null
+  error: string | null
+  /** Hours it ran this period (up to 4 decimals). */
+  hours: number
+  /** type 'web' is the dashboard ("you"); 'system' or an empty name is BeeDazzle. */
+  created_by: { type: 'agent' | 'oauth' | 'web' | 'system'; name: string }
+  /** BeeDazzle took it down (off the web, stopped): it can't start. */
+  taken_down?: { at: number; reason: string } | null
+  keys: ServerKey[]
+}
+
+export interface ServerSsh {
+  host: string
+  port: number
+  user: string
+  /** Keys a server holds at once; a new one past this replaces the oldest. */
+  max_keys?: number
+}
+
+export interface ServersPlan {
+  /** The account's plan includes servers. */
+  allowed: boolean
+  name: string | null
+  /** Servers the plan allows. */
+  max: number
+  /** How many of them can run at once. */
+  running: number
+  hours_per_month: number
+  /** Servers keep running past the included hours (paid from prepaid credits when extra_hour_usd is set). */
+  overage: boolean
+  /** What each hour past the included ones costs, from prepaid credits; null when there are none. */
+  extra_hour_usd?: number | null
+  sizes: ServerSize[]
+  kinds: ServerKind[]
+  idle_minutes: number
+  ephemeral_hours: number
+}
+
+export interface ServersUsage {
+  hours: number
+  /** null on plans with overage: hours past the included ones are paid for instead of refused. */
+  hours_left: number | null
+  period_start: number
+  period_end: number
+  by_server: { id: string; name: string; hours: number }[]
+}
+
+export interface ServersOn {
+  enabled: true
+  plan: ServersPlan
+  usage: ServersUsage
+  ssh: ServerSsh
+  servers: Server[]
+}
+
+/** GET /api/servers. With enabled false the feature isn't on for this account, and that's all it says. */
+export type Servers = ServersOn | { enabled: false; servers: [] }
+
+/** POST /api/servers/:id/keys: the private key, shown once. */
+export interface CreatedServerKey {
+  key: { id: string; fingerprint: string; private_key: string; public_key: string }
+  ssh: ServerSsh & { command: string }
+}
+
+/** One line of a server's history (GET /api/servers/:id/events). */
+export interface ServerEvent {
+  at: number
+  action: string
+  by: { type: string; name: string }
+  detail: Record<string, unknown>
+}
+
 /** A BeeDazzle AI chat the server kept (the extension's chats on credits or a key saved on the dashboard). */
 export interface AiChat {
   id: string
@@ -540,6 +655,17 @@ export const api = {
   aiChat: (id: string) => request<AiChatDetail>('GET', `/api/ai/chats/${enc(id)}`),
   deleteAiChat: (id: string) => request<{ ok: true }>('DELETE', `/api/ai/chats/${enc(id)}`),
   deleteAiChats: () => request<{ ok: true; deleted: number }>('DELETE', '/api/ai/chats'),
+
+  // Agent servers
+  servers: () => request<Servers>('GET', '/api/servers'),
+  createServer: (name: string, kind: ServerKind, size: string) => request<{ server: Server }>('POST', '/api/servers', { name, kind, size }).then((r) => r.server),
+  startServer: (id: string) => request<{ server: Server }>('POST', `/api/servers/${enc(id)}/start`).then((r) => r.server),
+  stopServer: (id: string) => request<{ server: Server }>('POST', `/api/servers/${enc(id)}/stop`).then((r) => r.server),
+  deleteServer: (id: string) => request<{ ok: true }>('DELETE', `/api/servers/${enc(id)}`),
+  createServerKey: (id: string, name?: string) => request<CreatedServerKey>('POST', `/api/servers/${enc(id)}/keys`, name ? { name } : {}),
+  revokeServerKey: (id: string, key: string) => request<{ server: Server }>('DELETE', `/api/servers/${enc(id)}/keys/${enc(key)}`).then((r) => r.server),
+  takeServerOffline: (id: string) => request<{ server: Server }>('POST', `/api/servers/${enc(id)}/expose`, { port: null }).then((r) => r.server),
+  serverEvents: (id: string) => request<{ events: ServerEvent[] }>('GET', `/api/servers/${enc(id)}/events`).then((r) => r.events),
 
   // Linking a browser
   device: (userCode: string) => request<DeviceRequest>('GET', `/api/device/${enc(userCode)}`),

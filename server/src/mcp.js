@@ -65,11 +65,14 @@ function summarize(name, args, result) {
   if (name === 'save_mod' || name === 'toggle_mod' || name === 'delete_mod') d.mod = args.name ?? args.id;
   if (name === 'cdp') d.method = args.method;
   if (name === 'act') d.steps = args.steps?.length;
+  if (name.startsWith('server_')) d.server = String(args.server ?? args.name ?? '').slice(0, 40);
   if (result?.meta?.tab_url) d.tab_domain = domainOf(result.meta.tab_url);
   return d;
 }
 
-export function createMcp({ sec, tokens, relay, limit }) {
+export function createMcp({ sec, tokens, relay, limit, servers = null }) {
+  // Server tools exist only while agent servers are on.
+  const listed = (t) => t.scope !== 'servers' || !!servers?.enabled();
   // What to tell the agent (and through it, the user) about getting ready.
   function statusHint(browsers) {
     const setup = `${config.webUrl}/dashboard/setup`;
@@ -82,7 +85,7 @@ export function createMcp({ sec, tokens, relay, limit }) {
 
   async function runTool(auth, name, args, ctx, depth = 0) {
     const tool = TOOL_BY_NAME.get(name);
-    if (!tool) return text(`Unknown tool "${name}". Call tools/list to see what's available.`, true);
+    if (!tool || !listed(tool)) return text(`Unknown tool "${name}". Call tools/list to see what's available.`, true);
     if (!auth.scopes.includes(tool.scope)) return text(`This token isn't allowed to use ${name} (it needs the "${tool.scope}" permission). The user can create a token with it at ${config.webUrl}/dashboard/connect.`, true);
     const problem = validate(tool.inputSchema, args ?? {});
     if (problem) return text(`Invalid arguments for ${name}: ${problem}.`, true);
@@ -125,6 +128,10 @@ export function createMcp({ sec, tokens, relay, limit }) {
         return { content, ...(anyError ? { isError: true } : {}) };
       }
       default: {
+        if (tool.scope === 'servers') {
+          result = await servers.runTool(auth, name, args, ctx);
+          break;
+        }
         const { browser_id, ...input } = args;
         const r = await relay.call(auth.userId, browser_id, name, input);
         const body = r.content.length > MAX_TEXT ? `${r.content.slice(0, MAX_TEXT)}…(cut at ${MAX_TEXT} characters)` : r.content;
@@ -171,9 +178,9 @@ export function createMcp({ sec, tokens, relay, limit }) {
     const ctx = { ip, ua };
     const server = new Server({ name: 'beedazzle', version: VERSION }, { capabilities: { tools: {} }, instructions: SERVER_INSTRUCTIONS });
     server.setRequestHandler(ListToolsRequestSchema, async () => ({
-      tools: TOOLS.filter((t) => t.name === 'batch' || auth.scopes.includes(t.scope)).map((t) => ({
+      tools: TOOLS.filter((t) => listed(t) && (t.name === 'batch' || auth.scopes.includes(t.scope))).map((t) => ({
         name: t.name, description: t.description, inputSchema: t.inputSchema,
-        annotations: { readOnlyHint: t.scope === 'read' && !['reply'].includes(t.name), openWorldHint: t.where === 'browser' },
+        annotations: { readOnlyHint: (t.scope === 'read' && !['reply'].includes(t.name)) || t.name === 'server_list' || t.name === 'server_logs', openWorldHint: t.where === 'browser' || t.scope === 'servers' },
       })),
     }));
     server.setRequestHandler(CallToolRequestSchema, async (r) => runTool(auth, r.params.name, r.params.arguments ?? {}, ctx));

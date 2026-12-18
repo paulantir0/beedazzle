@@ -1,0 +1,50 @@
+# /etc/systemd/system/beedazzle-gateway.service: the agent-server gateway (ops/servers/gateway/gateway.mjs),
+# sandboxed. Settings in /etc/beedazzle-gateway/env (deploy-gateway.sh); the runner secret comes from
+# Parameter Store at each start.
+[Unit]
+Description=BeeDazzle agent-server gateway
+After=network-online.target nftables.service
+Wants=network-online.target
+
+[Service]
+User=beedazzle-gw
+# Its group is `bd`, the SSH login's. What it makes group-readable is what a session needs (the keys file
+# sshd reads as bd, the key copies bd-enter uses, the control socket); everything else is 0600.
+Group=bd
+EnvironmentFile=/etc/beedazzle-gateway/env
+WorkingDirectory=/opt/beedazzle-gateway
+ExecStart=/usr/local/bin/node ops/servers/gateway/gateway.mjs
+Restart=always
+RestartSec=2
+StateDirectory=beedazzle-gateway
+StateDirectoryMode=0750
+RuntimeDirectory=beedazzle-gateway
+RuntimeDirectoryMode=0750
+UMask=0077
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+MemoryMax=1G
+# An ssh per exec, file write and snapshot.
+TasksMax=1024
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

@@ -236,6 +236,8 @@ shipped code): `phc_AVpS3qKN2wW4hbGZG6dvrNxhbPszsH6sme4VkZBpZec3`. Rules: [SECUR
   `mod_version_published` { version, from }, `suggestion_opened` { files }, `suggestion_accepted` { version, merged },
   `mod_remixed`, `mod_starred`, `mod_installed` { version, latest, own, via: website|extension|app|app_queue }, `mod_reported` { reason },
   `mod_share_started` { from: extension|app, update } (drafts made with a token), `handle_changed`. Never names, handles or code.
+  Agent servers (servers.js): `server_created` { kind, size, via: agent|dashboard }, `server_started` { via: agent|you|https|ssh,
+  kind, size }, `server_deleted` { reason, kind }. Never names, commands or addresses.
 - **From other server code:** `import { capture } from './analytics.js'; capture(user.id, 'event_name', { small: 'props' }, { set, setOnce })`.
   It returns at once (batched in the background), and does nothing without `POSTHOG_KEY`, under `node --test`,
   or for an account with `share_analytics` off.
@@ -326,6 +328,85 @@ desktop token where one is needed. Its client is desktop/host/hub.mjs; the compa
   `{ name, description, files, native, link? }`; `hub-install { target, mod: { id, handle, slug, version, name, description },
   files }` → `{ id }`; `hub-shared { target, id, mod }`. The companion reports `hub-links { links: { <app>: { <change id>: { id,
   handle, slug, version, own, edited } } } }` when they change (checked with its 2 s app poll).
+
+## Agent servers (server/src/servers.js)
+Small Linux servers BeeDazzle runs for a person's agents, billed by running time; the design, costs and threats are
+in [AGENT-SERVERS.md](AGENT-SERVERS.md). Everything here exists only while `SERVERS_PROVIDER` is set on the server:
+otherwise `GET /api/servers` answers `{ enabled: false, servers: [] }`, the other routes 404 `servers_off`, the tools
+aren't listed and the `servers` permission doesn't exist. Ids: `srv_` (server), `key_` (SSH key), `sev_` (history),
+`run_` (a stretch of running time), `srp_` (report).
+
+**Server** (as the dashboard and the tools return it):
+```
+{ id, name, kind: "keep"|"ephemeral", size: "small"|"medium",
+  state: "starting"|"running"|"stopping"|"stopped"|"failed"|"deleting",
+  url: "https://<name>-<handle>.run.beedazzle.app" | null, port: number | null,   // set by server_expose
+  service: { command } | null,
+  created_at, started_at, stopped_at, last_active_at,
+  idle_stop_at: ms | null,     // running: when it stops (keep) or is deleted (ephemeral) if nothing uses it
+  expires_at: ms | null,       // ephemeral: deleted by then at the latest
+  stop_reason: null | "idle"|"you"|"agent"|"hours"|"plan"|"admin"|"lifetime"|"interrupted"|"paused"|"error",
+  error: string | null, hours: number,   // this period, to 4 decimals
+  created_by: { type: "agent"|"oauth"|"web", name },
+  taken_down: { at, reason } | null,   // the admin took it down: it can't start
+  keys: [ { id, name, fingerprint: "SHA256:…", created_at, last_used_at } ] }
+```
+
+Website (cookie):
+- `GET /api/servers` → `{ enabled, plan: { allowed, name, max, running, hours_per_month, overage, extra_hour_usd, sizes: [ { id, label,
+  vcpus, memory_gb, disk_gb } ], kinds, idle_minutes, ephemeral_hours }, usage: { hours, hours_left: number | null
+  (null with overage), period_start, period_end, by_server: [ { id, name, hours } ], by_size: { small: hours } },
+  ssh: { host, port, user, max_keys }, servers: [Server] }`.
+- `POST /api/servers { name, kind?, size? }` → `{ server }` (created and started). Errors: 403 `plan_no_servers`,
+  `size_not_in_plan`, `taken_down`; 409 `too_many_servers`, `too_many_running`, `name_taken`; 400 `bad_name` (1-24
+  lower-case letters, digits and dashes, starting with a letter), `bad_kind`, `bad_size`; 402 `out_of_hours`; 503
+  `servers_paused`, `servers_busy`; 502 `start_failed` (the server is then `failed` with `error`).
+- `POST /api/servers/:id/start` → `{ server }` (same errors); `POST /api/servers/:id/stop` → `{ server }` (an
+  ephemeral server is deleted instead); `DELETE /api/servers/:id` → `{ ok }` (502 `delete_failed`: it stays
+  `deleting` and the server tries again every minute).
+- `POST /api/servers/:id/keys { name? }` → `{ key: { id, fingerprint, public_key, private_key }, ssh: { host, port,
+  user, command } }`. The private key is in this answer only. A server has at most 10 keys; a new one past that
+  revokes the oldest. `DELETE /api/servers/:id/keys/:key` → `{ server }`.
+- `POST /api/servers/:id/expose { port: null }` → `{ server }`: takes it off the web (only agents put it on).
+- `GET /api/servers/:id/events` → `{ events: [ { at, action, by: { type, id, name }, detail } ] }`, newest first (200):
+  `server_created` { kind, size }, `server_started` { via: agent|you|https|ssh }, `server_stopped` { reason },
+  `server_failed` { error }, `server_exec` { command (160 characters, secrets hidden), exit_code, ms, timed_out },
+  `server_file` { path, bytes }, `server_service` { command }, `server_exposed` { port, url }, `server_key_created`
+  { key, name, fingerprint, replaced }, `server_key_revoked` { key, name, fingerprint }, `server_deleted` { reason },
+  `server_taken_down` { reason }.
+- `POST /api/servers/report { url, reason: phishing|malware|spam|abuse|illegal|other, details? }` → `{ ok }`, signed
+  in or not (10 an hour per IP address); 404 when the URL isn't a server's.
+- The admin (the hub's admin account): `GET /api/servers/admin/reports` → `{ reports }` (open ones);
+  `POST /api/servers/:id/takedown { reason, block_account? }` → `{ ok }`: off the web, keys revoked, stopped, the
+  owner emailed; `block_account` bars the account from running servers (`users.servers_blocked_at`).
+- `GET /api/me` adds `servers: bool` (show the Servers page: servers are on and the plan includes them, or the
+  account has some).
+- Activity log (kind `servers`): `server_created`, `server_deleted`, `server_exposed`, `server_key_created`,
+  `server_key_revoked`, `server_taken_down`, with the server's name as the target.
+
+Agents (MCP, permission `servers`; each answer is JSON text, errors are tool errors with the sentence above):
+`server_list` → `{ servers, plan, usage, ssh }`; `server_create { name, kind?, size? }` → `{ server, next }`;
+`server_exec { server, command, cwd?, timeout_seconds? (60, max 300), stdin? }` → `{ exit_code, stdout, stderr,
+truncated, timed_out, ms }` (each output cut at 100 KB; exit code 124 or 137 when the time ran out);
+`server_write_file { server, path, content, encoding?: utf8|base64, mode? }` → `{ path, bytes }` (1 MB at most;
+relative paths are under /root); `server_service { server, command, cwd?, env? }` → `{ service }` (empty command
+removes it); `server_logs { server, lines? }` → text; `server_expose { server, port }` → `{ url, port }` (0 takes it
+off; not 22 or 3128); `server_ssh { server, name? }` → `{ host, port, user, private_key, fingerprint, command, note }`;
+`server_start`, `server_stop`, `server_delete { server }`. `server` is the name or the id. Any of them on a stopped
+server starts it first. 120 calls a minute per account.
+
+Billing: `servers.usage(userId, from, to)` (server/src/servers.js) → `{ hours, by_server, by_size, from, to }` counts
+running time from `server_runs`. Plans come from billing.js's `planLimits(userId)` (`servers: { max, hours_per_month,
+sizes, extra_hour_usd } | null`, the period, `prepaid_left_usd`); each hour started past `hours_per_month` is paid
+with `chargeServerHours(userId, 1, { ref: "servers:<user>:<period start>:<n>" })`, and the account's servers stop
+when it can't be (`overage` in the plan answer: prepaid credits can pay the next hour).
+
+The gateway on AWS (`SERVERS_PROVIDER=aws`) speaks the signed protocol in server/src/servers-runner.js both ways: the
+API calls `SERVERS_RUNNER_URL` (`/v1/servers/:id/start|stop|exec|files|route|keys`, `/v1/servers`, `/v1/sync`,
+`/v1/health`), and the gateway calls `https://api.beedazzle.app/v1/servers/runner/wake|activity|events`, each request
+signed with HMAC-SHA256 under a key derived per direction from `SERVERS_RUNNER_SECRET` (headers `x-bd-time`,
+`x-bd-nonce`, `x-bd-signature: v1=<hex>` over method, path and query, body hash, time and nonce; 60 s; nonces used
+once). Unsigned or replayed: 401. Without the AWS provider these paths answer 404.
 
 ## Agent endpoint
 - `POST /mcp` (MCP Streamable HTTP, JSON responses). Unauthenticated requests get 401 with `WWW-Authenticate: Bearer resource_metadata="https://api.beedazzle.app/.well-known/oauth-protected-resource"`.

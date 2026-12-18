@@ -36,6 +36,12 @@ This is about what people read. Code, the API, storage keys, tool names and anal
 | Voice input | **dictation** / **dictate** ("Dictate with your voice") | speech, voice typing, transcription | panel, app, Security's Dictation |
 | A dictation-only sign-in (the app or the panel) | a **dictation sign-in**; **Sign out** | link, unlink, device (for these) | Security's Dictation, emails, link page |
 | A dashboard sign-in | a **session**; **Sign out** | login, device | Security's Sessions |
+| A Linux machine BeeDazzle runs for a person's agents | a **server** ("Your servers"); **Start** / **Stop** / **Delete**; states **Starting**, **Running**, **Stopping**, **Stopped**, **Failed** | container, instance, task, VM, sandbox, box | dashboard Servers, emails, docs |
+| A server that sleeps when idle and keeps its files | **Kept** ("Sleeps when idle, keeps its files") | persistent, keep | Servers |
+| A server deleted when the agent is done | **Temporary** ("Deleted when your agent is done") | ephemeral, disposable | Servers |
+| What a server's running time is counted in | **server hours** ("37.5 of 100 server hours") | compute, credits, minutes | Servers, plans |
+| A server's address | its **web address**; **Take offline** | URL, endpoint, route, domain | Servers |
+| What opens a shell on a server | an **SSH key** (**New SSH key**, **Revoke**) | credential, keypair, token | Servers |
 | Where requests come from | an **IP address**; **Mark as known**, "known" / "unknown" | IP, address, trusted, untrusted | Security `#ips`, emails |
 | Chrome's own switch | **Allow User Scripts** (Chrome's words, keep the capitals) | user scripts permission, developer mode | everywhere |
 | The browser in general | **Chrome** (BeeDazzle runs in Chrome); "browser" only for a linked one, above | Chromium | everywhere |

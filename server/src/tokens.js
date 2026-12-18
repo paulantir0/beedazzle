@@ -11,6 +11,8 @@ export const SCOPES = {
   code: 'Run JavaScript and raw DevTools commands',
   network: 'Read network and console logs',
   sensitive: 'Read cookies',
+  // Only while agent servers are on (SERVERS_PROVIDER), so turning them off hides the permission too.
+  ...(config.servers.provider ? { servers: 'Create and use servers BeeDazzle runs for you' } : {}),
 };
 export const ALL_SCOPES = Object.keys(SCOPES);
 

@@ -15,6 +15,7 @@ const DashboardHome = page(dashboard, 'DashboardHome')
 const SetupView = page(dashboard, 'SetupView')
 const TrafficView = page(() => import('./app/TrafficView'), 'TrafficView')
 const SitesView = page(dashboard, 'SitesView')
+const ServersView = page(dashboard, 'ServersView')
 const ActivityView = page(dashboard, 'ActivityView')
 const IpsView = page(dashboard, 'IpsView')
 const SecurityView = page(dashboard, 'SecurityView')
@@ -57,6 +58,7 @@ export function App() {
             <Route path="traffic" element={<TrafficView />} />
             <Route path="hub-reports" element={<ReportsView />} />
             <Route path="sites" element={<SitesView />} />
+            <Route path="servers" element={<ServersView />} />
             <Route path="activity" element={<ActivityView />} />
             <Route path="ips" element={<IpsView />} />
             <Route path="security" element={<SecurityView />} />
