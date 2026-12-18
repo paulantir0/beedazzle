@@ -1,12 +1,15 @@
-// The side bee on real Windows, in two parts, with pictures of the whole screen:
+// The floating bee on real Windows, in two parts, with pictures of the whole screen:
 // 1. The foreground watch (desktop/host/windows.mjs, watchForeground, and its helper
 //    windows-foreground.cs) of a built BeeDazzle, on its own: the fixture apps of
 //    test/windows-native-e2e and a frameless Electron app are moved, sized, minimized and brought
 //    forward the way a person would, and each time the watch must name the right app at the right frame,
-//    or hide for refused and elevated apps, the desktop and the taskbar.
+//    or hide for refused and elevated apps, the desktop and the taskbar; and, watched as the floating bee
+//    watches (moves: false), name the app in front without reporting its moves.
 // 2. When the build has the bee (desktop/host/sidebee-electron.mjs): the shipped BeeDazzle.exe, headless
-//    on its own port and data folder, must put its tab at the right edge of the app in front, follow a
-//    move and a resize, hide for a refused app and for BeeDazzle's own window, and open the box on a click.
+//    on its own port and data folder, must show one bee at the right edge of the main screen that stays
+//    there whatever app comes forward, moves or resizes, follow a real drag and keep where it was dropped,
+//    open the box beside it on a click for the app last in front, stay with BeeDazzle's own window in front,
+//    step aside for full screen, hide with its hide button and come back when BeeDazzle is opened again.
 // CI: .github/workflows/side-bee-windows.yml; the test VM: ops/windows-test-vm. Windows only, and only
 // with BEEDAZZLE_SIDE_BEE_E2E=1:
 //   BEEDAZZLE_E2E_APP      the BeeDazzle folder (with BeeDazzle.exe and desktop\), e.g. the unzipped build
@@ -35,8 +38,8 @@ const OUT = path.resolve(env.BEEDAZZLE_E2E_OUT || path.join(os.tmpdir(), 'beedaz
 const START_MENU_FOLDER = 'BeeDazzle Side Bee Fixtures';
 const KINDS = ['win32', 'winforms', 'wpf', 'electron'];
 const ELECTRON = { kind: 'electron', title: 'BeeDazzle Fixture Electron', exe: 'BeeDazzleFixtureElectron.exe' };
-// The tab and the box, as sidebee.mjs places them (in DIPs) and sidebee-electron.mjs titles them.
-const BEE = { width: 42, height: 56, right: 50, title: 'BeeDazzle side bee' }, BOX = { width: 370, height: 480, title: 'BeeDazzle box' };
+// The bee and the box, as sidebee.mjs sizes them (in DIPs) and sidebee-electron.mjs titles them.
+const BEE = { width: 64, height: 64, title: 'BeeDazzle floating bee' }, BOX = { width: 370, height: 480, title: 'BeeDazzle box' };
 
 let probe, driver, self, medium, work, startMenu, watcher, bee, beePid, win, combined = false;
 const fixtures = [...FIXTURES.filter(f => KINDS.includes(f.kind)), ELECTRON, ...REFUSALS.filter(r => !r.system)].map(f => ({ ...f }));
@@ -158,7 +161,7 @@ test.after(async () => {
   await fs.writeFile(path.join(OUT, 'results.json'), JSON.stringify({ when: new Date().toISOString(), app: APP, self, medium, combined, fixtures: fixtures.map(({ kind, app, built, startError, window }) => ({ kind, app, built, startError, window })), results }, null, 2));
   if (env.GITHUB_STEP_SUMMARY) {
     const icon = { pass: '✅', fail: '❌', skip: '⏭️' };
-    await fs.appendFile(env.GITHUB_STEP_SUMMARY, ['## The side bee on Windows', '', `Test token: ${self?.integrity}${medium ? ' (the watch, BeeDazzle and apps at medium)' : ''} · the bee in this build: ${combined ? 'yes' : 'no (watch only)'}`, '', '| Step | | Detail |', '| --- | --- | --- |',
+    await fs.appendFile(env.GITHUB_STEP_SUMMARY, ['## The floating bee on Windows', '', `Test token: ${self?.integrity}${medium ? ' (the watch, BeeDazzle and apps at medium)' : ''} · the bee in this build: ${combined ? 'yes' : 'no (watch only)'}`, '', '| Step | | Detail |', '| --- | --- | --- |',
       ...results.map(r => `| ${r.step} | ${icon[r.outcome] || r.outcome} | ${r.detail.replace(/\|/g, '\\|').replace(/\s+/g, ' ').slice(0, 300)} |`)].join('\n') + '\n');
   }
 });
@@ -279,22 +282,51 @@ test('the watch hides for a refused app, one running as administrator, the deskt
   assert.ok(cheat.window, cheat.startError || 'the AntiCheat fixture did not start');
 });
 
-// ---- 2. the bee of the shipped app ----
+// The watch as the floating bee runs it (moves: false): it names the app in front, and a move or a resize
+// of that app's window says nothing.
+test('with moves: false the watch names the app in front and leaves out its moves', { skip }, async t => {
+  const a = fixture('win32'), b = fixture('winforms');
+  if (!usable(t, a) || !usable(t, b)) return;
+  const raw = path.join(OUT, 'helper-lines-no-moves.jsonl');
+  const script = [path.join(here, 'windows-foreground-watch.mjs'), APP, raw];
+  const [file, args] = medium ? [path.join(work, 'probe.exe'), ['start', 'medium', 'wait', '-', process.execPath, ...script]] : [process.execPath, script];
+  const quiet = spawn(file, args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, env: { ...env, BEEDAZZLE_WATCH_MOVES: '0', ...(asNode ? { ELECTRON_RUN_AS_NODE: asNode } : {}) } });
+  const lines = [];
+  readline.createInterface({ input: quiet.stdout }).on('line', line => { try { lines.push(JSON.parse(line)); } catch {} });
+  const exited = new Promise(resolve => quiet.once('exit', resolve));
+  try {
+    await until(() => lines.length || null, 180000, 'the watch (moves: false) said nothing');
+    await step('moves: false: the app in front', async () => {
+      await driver('activate', a.window.hwnd);
+      await until(() => lines.at(-1)?.target?.app === a.app || null, 15000, `${a.title} in front was not named; last ${JSON.stringify(lines.at(-1))}`);
+    });
+    await step('moves: false: a move and a resize say nothing', async () => {
+      const count = lines.length;
+      await placeIn(a, 0.2, 0.2, 700, 500); await sleep(400);
+      await placeIn(a, 0.4, 0.3, 820, 600); await sleep(1500);
+      assert.equal(lines.length, count, `the watch reported a move: ${JSON.stringify(lines.slice(count))}`);
+      return `${count} lines before and after`;
+    });
+    await step('moves: false: another app in front', async () => {
+      await driver('activate', b.window.hwnd);
+      await until(() => lines.at(-1)?.target?.app === b.app || null, 15000, `${b.title} in front was not named; last ${JSON.stringify(lines.at(-1))}`);
+    });
+  } finally {
+    quiet.stdin.end();
+    await Promise.race([exited, sleep(15000)]);
+  }
+});
 
-const skipBee = t => { if (combined) return false; t.skip('this build has no side bee (desktop/host/sidebee-electron.mjs)'); return true; };
+// ---- 2. the floating bee of the shipped app ----
+
+const skipBee = t => { if (combined) return false; t.skip('this build has no floating bee (desktop/host/sidebee-electron.mjs)'); return true; };
 // BeeDazzle's windows with a title: { bee, box, main } (visible ones only).
 async function beeWindows() {
   const list = await driver('windows', beePid);
   return { bee: list.find(w => w.title === BEE.title) || null, box: list.find(w => w.title === BOX.title) || null, main: list.find(w => w.title === 'BeeDazzle') || null, all: list };
 }
-// Where the tab must be for a window frame: 50 DIPs left of its right edge, centred on its height, kept
-// 6 DIPs inside the monitor's work area (sidebee.mjs, beeRect). Physical pixels: scale = the monitor's DPI / 96.
-function beeFits(tab, frame) {
-  const k = (frame.dpi || 96) / 96, d = Math.ceil(2 * k), w = frame.work, width = BEE.width * k, height = BEE.height * k;
-  const clamp = (v, lo, hi) => Math.max(lo, Math.min(v, hi));
-  const want = { x: clamp(frame.x + frame.width - BEE.right * k, w.x + 6 * k, w.x + w.width - 6 * k - width), y: clamp(frame.y + frame.height / 2 - height / 2, w.y + 6 * k, w.y + w.height - 6 * k - height), width, height };
-  return !!tab && same(tab, want, d);
-}
+const near = (a, b, d) => ['x', 'y', 'width', 'height'].every(k => Math.abs(a[k] - b[k]) <= d);
+const centre = r => [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)];
 // A spot for a fixture inside its monitor's work area: the fraction (fx, fy) of the room left, and a
 // size of at most (width, height).
 async function placeIn(f, fx, fy, width, height) {
@@ -302,123 +334,163 @@ async function placeIn(f, fx, fy, width, height) {
   const cw = Math.min(width, w.width - 80), ch = Math.min(height, w.height - 80);
   return driver('place', f.window.hwnd, Math.round(w.x + (w.width - cw) * fx), Math.round(w.y + (w.height - ch) * fy), cw, ch);
 }
-async function beeAt(f, what, since = Date.now()) {
-  const frame = await driver('frame', f.window.hwnd);
-  const found = await until(async () => { const w = await beeWindows(); return beeFits(w.bee, frame) ? w : null; }, 20000, `${what}: the tab is not at ${f.title}'s right edge (frame ${JSON.stringify(frame)}; BeeDazzle's windows ${JSON.stringify((await beeWindows().catch(() => ({}))).all)})`);
-  return { ...found, frame, after: Date.now() - since };
+async function theBee(what) {
+  try { return await until(async () => (await beeWindows()).bee, 20000, `${what}: the bee is not shown`); }
+  catch (e) { throw new Error(`${e.message} (BeeDazzle's windows ${JSON.stringify((await beeWindows().catch(() => ({}))).all)})`); }
 }
-const beeGone = what => until(async () => !(await beeWindows()).bee || null, 15000, `${what}: the tab is still shown`);
+const beeGone = what => until(async () => !(await beeWindows()).bee || null, 15000, `${what}: the bee is still shown`);
+// The bee as it was: it must not have moved (a pixel of rounding allowed).
+async function beeStill(spot, what) {
+  await sleep(700);
+  const now = await theBee(what);
+  assert.ok(near(now, spot, 1), `${what}: the bee moved from ${JSON.stringify(spot)} to ${JSON.stringify(now)}`);
+  return now;
+}
+let spot = null; // where the bee is now, in physical pixels
 
-test('the shipped app starts with the bee on', { skip }, async t => {
+test('the shipped app starts with the floating bee at the right edge of the main screen', { skip }, async t => {
   if (skipBee(t)) return;
-  await step('BeeDazzle starts with the side bee', async () => {
+  await step('BeeDazzle starts with the floating bee', async () => {
     const dataDir = path.join(work, 'data');
     bee = await startBeeDazzle({ app: APP, dataDir, port: await freePort(), probeExe: path.join(work, 'probe.exe'), medium, guardDir: await compileRegistryGuard(work) });
     beePid = JSON.parse(await fs.readFile(path.join(dataDir, 'ui.json'), 'utf8')).pid;
     win = await new AppWindow(bee.ready.link).open();
-    const state = await win.waitFor(s => s.bee?.on && s.bee?.available, 60000, 'The window does not say the bee is on');
-    // The bee shows only for apps in the window's list, which is ready once the Start menu is scanned.
+    const state = await win.waitFor(s => s.bee?.on && s.bee?.available && s.bee?.mode === 'float', 60000, 'The window does not say the bee is on');
     const started = Date.now(), wanted = fixtures.filter(f => f.window && KINDS.includes(f.kind)).map(f => f.app);
     await win.waitFor(s => wanted.every(app => s.apps?.some(a => a.id === app)), 180000, `The window's app list does not have ${wanted.join(', ')}`);
     return `pid ${beePid}, bee ${JSON.stringify(state.bee)}, app list ready ${Date.now() - started} ms after the bee`;
   });
+  await step('bee: shown at once, at home, a topmost tool window that never activates', async () => {
+    spot = await theBee('at start');
+    const primary = (await driver('displays')).find(d => d.primary);
+    const { work: w } = await driver('frame', spot.hwnd);
+    const k = (primary?.dpi || 96) / 96;
+    assert.ok(spot.toolwindow && spot.noactivate && spot.topmost, `the bee must be a topmost tool window that never activates: ${JSON.stringify(spot)}`);
+    assert.ok(near(spot, { x: w.x + w.width - (6 + BEE.width) * k, y: w.y + w.height / 2 - BEE.height / 2 * k, width: BEE.width * k, height: BEE.height * k }, Math.ceil(2 * k)), `not at the right edge of the work area ${JSON.stringify(w)}: ${JSON.stringify(spot)}`);
+    await shot('floating-bee');
+    return JSON.stringify(spot);
+  });
 });
 
 for (const kind of KINDS) {
-  test(`the bee sits at the ${kind} fixture's right edge and follows it`, { skip }, async t => {
-    if (skipBee(t)) return;
+  test(`the bee stays where it is when the ${kind} fixture comes to the front, moves and resizes`, { skip }, async t => {
+    if (skipBee(t) || !spot) return;
     const f = fixture(kind);
-    if (!usable(t, f) || !bee) { if (!bee) t.skip('BeeDazzle did not start'); return; }
-    await step(`bee ${kind}: at its right edge`, async () => {
-      const since = Date.now();
+    if (!usable(t, f)) return;
+    await step(`bee ${kind}: stays put, and knows the app`, async () => {
       await placeIn(f, 0.3, 0.3, 720, 520);
       await driver('activate', f.window.hwnd);
-      const { bee: tab, after } = await beeAt(f, `${f.title} in front`, since);
-      assert.ok(tab.toolwindow && tab.noactivate && tab.topmost, `the tab must be a topmost tool window that never activates: ${JSON.stringify(tab)}`);
-      await shot(`bee-${kind}-front`);
-      return `tab ${JSON.stringify(tab)} after ${after} ms`;
-    });
-    await step(`bee ${kind}: follows a move`, async () => {
-      const since = Date.now();
+      await win.waitFor(s => s.bee?.app === f.app, 15000, `the bee does not know ${f.title} is in front`);
+      await beeStill(spot, `${f.title} in front`);
       await placeIn(f, 0.1, 0.15, 720, 520);
-      const { after } = await beeAt(f, `${f.title} moved`, since);
-      await shot(`bee-${kind}-moved`);
-      return `after ${after} ms`;
-    });
-    await step(`bee ${kind}: follows a resize`, async () => {
-      const since = Date.now();
       await placeIn(f, 0.1, 0.15, 900, 640);
-      const { after } = await beeAt(f, `${f.title} resized`, since);
-      await shot(`bee-${kind}-resized`);
-      return `after ${after} ms`;
-    });
-    if (kind === 'electron') await step('bee electron: hidden in full screen, back after', async () => {
-      const { monitor: m } = await driver('frame', f.window.hwnd);
-      await driver('place', f.window.hwnd, m.x, m.y, m.width, m.height);
-      await beeGone(`${f.title} full screen`);
-      await shot('bee-electron-fullscreen');
-      await placeIn(f, 0.1, 0.15, 720, 520);
-      await beeAt(f, `${f.title} back from full screen`);
+      await beeStill(spot, `${f.title} moved and resized`);
+      await shot(`floating-bee-${kind}`);
     });
   });
 }
 
-test('the bee hides for a refused app and for BeeDazzle\'s own window', { skip }, async t => {
-  if (skipBee(t) || !bee) return;
-  const f = fixture('win32'), cheat = fixture('anticheat');
-  if (!usable(t, f)) return;
-  if (cheat.window) await step('bee: hidden for the anti-cheat app', async () => {
-    await driver('activate', f.window.hwnd);
-    await beeAt(f, `${f.title} in front`);
-    await driver('activate', cheat.window.hwnd);
-    await beeGone(`${cheat.title} in front`);
-    await shot('bee-anticheat-hidden');
+test('a drag moves the bee, and it stays where it is dropped', { skip }, async t => {
+  if (skipBee(t) || !spot) return;
+  await step('bee: dragged', async () => {
+    const [x, y] = centre(spot);
+    await driver('drag', x, y, x - 500, y - 150);
+    const moved = await until(async () => { const b = (await beeWindows()).bee; return b && near(b, { ...spot, x: spot.x - 500, y: spot.y - 150 }, 3) ? b : null; }, 15000, `the bee is not where it was dropped (${JSON.stringify((await beeWindows()).bee)})`);
+    assert.equal((await beeWindows()).box, null, 'a drag is not a click');
+    const saved = JSON.parse(await fs.readFile(path.join(work, 'data', 'bee.json'), 'utf8'));
+    assert.equal(Object.keys(saved.spots).length, 1, JSON.stringify(saved));
+    spot = moved;
+    await shot('floating-bee-dragged');
+    return `${JSON.stringify(moved)}; bee.json ${JSON.stringify(saved)}`;
   });
-  await step('bee: hidden for BeeDazzle\'s own window', async () => {
+});
+
+test('a click opens the box next to the bee for the app last in front, and a second one closes it', { skip }, async t => {
+  if (skipBee(t) || !spot) return;
+  const f = fixture('win32');
+  if (!usable(t, f)) return;
+  await step('bee: a click opens the box beside it', async () => {
     await driver('activate', f.window.hwnd);
-    await beeAt(f, `${f.title} in front`);
+    await win.waitFor(s => s.bee?.app === f.app, 15000, `the bee does not know ${f.title} is in front`);
+    await driver('click', ...centre(spot));
+    const box = await until(async () => (await beeWindows()).box, 15000, 'the box did not open');
+    await win.waitFor(s => s.bee?.open && s.bee?.app === f.app, 15000, 'the window does not say the box is open for the app');
+    // On the bee's left (there is room there), centred on it, and the bee stays while the box has the focus.
+    const k = (box.width / BOX.width) || 1;
+    assert.ok(box.x + box.width <= spot.x + 2 * k && box.x + box.width >= spot.x - 20 * k, `the box is not beside the bee: ${JSON.stringify({ box, spot })}`);
+    assert.ok(Math.abs(box.y + box.height / 2 - (spot.y + spot.height / 2)) <= 3 * k || box.y <= spot.y, `the box is not centred on the bee: ${JSON.stringify({ box, spot })}`);
+    // It takes the focus, so you can type: Windows lets BeeDazzle take the foreground because the click was its input.
+    const front = await until(async () => { const fg = await driver('foreground'); return fg.hwnd === box.hwnd ? fg : null; }, 10000, `the box did not get the keyboard focus (in front: ${JSON.stringify(await driver('foreground'))})`);
+    await beeStill(spot, 'the box open');
+    await shot('floating-bee-box');
+    return `box ${JSON.stringify(box)}, in front ${front.hwnd}`;
+  });
+  await step('bee: a second click closes it', async () => {
+    await driver('click', ...centre(spot));
+    await until(async () => !(await beeWindows()).box || null, 15000, 'the box did not close');
+    await beeStill(spot, 'the box closed');
+  });
+});
+
+test('the bee stays with BeeDazzle\'s own window in front, and steps aside for an app full screen', { skip }, async t => {
+  if (skipBee(t) || !spot) return;
+  const f = fixture('electron');
+  await step('bee: still there with BeeDazzle\'s window in front', async () => {
     const ui = JSON.parse(await fs.readFile(path.join(work, 'data', 'ui.json'), 'utf8'));
     await fetch(`http://127.0.0.1:${ui.port}/api/open`, { method: 'POST', headers: { 'x-beedazzle-master': ui.master } });
     const main = await until(async () => (await beeWindows()).main, 30000, 'BeeDazzle\'s window did not open');
     await driver('activate', main.hwnd);
-    await beeGone('BeeDazzle\'s own window in front');
-    await shot('bee-self-hidden');
+    await beeStill(spot, 'BeeDazzle\'s own window in front');
+    await shot('floating-bee-with-window');
+  });
+  if (usable(t, f)) await step('bee: hidden while an app is full screen, back after', async () => {
+    await driver('activate', f.window.hwnd);
+    const { monitor: m } = await driver('frame', f.window.hwnd);
+    await driver('place', f.window.hwnd, m.x, m.y, m.width, m.height);
+    await beeGone(`${f.title} full screen`);
+    await placeIn(f, 0.1, 0.15, 720, 520);
+    await beeStill(spot, `${f.title} back from full screen`);
   });
 });
 
-test('a click on the bee opens the box, and a second one closes it', { skip }, async t => {
-  if (skipBee(t) || !bee) return;
-  const f = fixture('win32');
-  if (!usable(t, f)) return;
-  await step('bee: a click opens the box', async () => {
-    await driver('activate', f.window.hwnd);
-    const { bee: tab } = await beeAt(f, `${f.title} in front`);
-    await driver('click', Math.round(tab.x + tab.width / 2), Math.round(tab.y + tab.height / 2));
-    const box = await until(async () => (await beeWindows()).box, 15000, 'the box did not open');
-    await win.waitFor(s => s.bee?.open && s.bee?.app === f.app, 15000, 'the window does not say the box is open for the app');
-    // Left of the tab, and the tab stays while the box has the focus.
-    const k = (box.width / BOX.width) || 1;
-    assert.ok(box.x + box.width <= tab.x + 2 * k, `the box is not left of the tab: ${JSON.stringify({ box, tab })}`);
-    // It takes the focus, so you can type: Windows lets BeeDazzle take the foreground because the click was its input.
-    const front = await until(async () => { const fg = await driver('foreground'); return fg.hwnd === box.hwnd ? fg : null; }, 10000, `the box did not get the keyboard focus (in front: ${JSON.stringify(await driver('foreground'))})`);
-    assert.ok((await beeWindows()).bee, 'the tab went away when the box took the focus');
-    await shot('bee-box-open');
-    return `box ${JSON.stringify(box)}, in front ${front.hwnd}`;
+test('its hide button hides it; opening BeeDazzle again shows it, where it was', { skip }, async t => {
+  if (skipBee(t) || !spot) return;
+  const k = spot.width / BEE.width;
+  await step('bee: its menu on a right click', async () => {
+    await driver('rclick', ...centre(spot));
+    await sleep(800);
+    await shot('floating-bee-menu');
+    // Away from the menu: it closes.
+    await driver('click', Math.round(spot.x - 300 * k), Math.round(spot.y + 300 * k));
+    await sleep(500);
+    await theBee('after its menu');
   });
-  await step('bee: a second click closes it', async () => {
-    const { bee: tab } = await beeWindows();
-    await driver('click', Math.round(tab.x + tab.width / 2), Math.round(tab.y + tab.height / 2));
-    await until(async () => !(await beeWindows()).box || null, 15000, 'the box did not close');
-    await shot('bee-box-closed');
+  await step('bee: its hide button', async () => {
+    await driver('point', ...centre(spot));
+    await sleep(500);
+    await shot('floating-bee-hover');
+    await driver('click', Math.round(spot.x + spot.width - 10 * k), Math.round(spot.y + 10 * k));
+    await beeGone('hidden with its button');
+    await win.waitFor(s => s.sideBee === false && s.bee?.on === false, 15000, 'the window does not say the bee is hidden');
+    assert.equal(JSON.parse(await fs.readFile(path.join(work, 'data', 'window.json'), 'utf8')).sideBee, false);
+  });
+  await step('bee: opening BeeDazzle again shows it', async () => {
+    const exe = path.join(APP, 'BeeDazzle.exe');
+    const [file, args] = medium ? [path.join(work, 'probe.exe'), ['start', 'medium', 'wait', APP, exe]] : [exe, []];
+    await exec(file, args, { env: bee.env, timeout: 60000, windowsHide: true });
+    const back = await theBee('after a second launch');
+    assert.ok(near(back, spot, 1), `not where it was: ${JSON.stringify({ back, spot })}`);
+    await win.waitFor(s => s.sideBee === true, 15000, 'the window does not say the bee is shown');
+    await until(async () => (await beeWindows()).main, 30000, 'the second launch did not open the window');
   });
 });
 
 // ---- 3. another scale ----
 
 // The monitor at 150 % (Settings > Display > Scale; raised to 1920x1080 first where Windows offers 150 %
-// only on a larger screen): the watch still reports physical pixels, and the bee, placed in DIPs, lands
-// at the window's right edge in physical pixels, 1.5 times as large. Put back as it was afterwards.
-test('at 150 % scale the watch reports physical pixels and the bee still fits', { skip, timeout: 300000 }, async t => {
+// only on a larger screen): the watch still reports physical pixels, and the bee, placed in DIPs, is 1.5
+// times as large and still on the screen. Put back as it was afterwards.
+test('at 150 % scale the watch reports physical pixels and the bee is 1.5 times as large, on screen', { skip, timeout: 300000 }, async t => {
   const f = fixture('win32');
   if (!usable(t, f)) return;
   const { monitor } = await driver('frame', f.window.hwnd);
@@ -441,11 +513,12 @@ test('at 150 % scale the watch reports physical pixels and the bee still fits', 
       const e = await seen(at(f, frame), `${f.title} at 150 % was not reported at its physical frame ${JSON.stringify(frame)}`);
       return `${JSON.stringify(e.target.bounds)} at ${frame.dpi} dpi`;
     });
-    if (combined && bee) await step('150 %: the bee at the right edge, 1.5 times as large', async () => {
-      const { bee: tab, frame } = await beeAt(f, `${f.title} at 150 %`);
-      assert.equal(frame.dpi, 144);
-      await shot('bee-150-percent');
-      return `tab ${JSON.stringify(tab)} for frame ${JSON.stringify(frame)}`;
+    if (combined && bee && spot) await step('150 %: the bee 1.5 times as large, on the screen', async () => {
+      const b = await until(async () => { const w = (await beeWindows()).bee; return w && Math.abs(w.width - BEE.width * 1.5) <= 2 ? w : null; }, 20000, `the bee is not 1.5 times as large: ${JSON.stringify((await beeWindows()).bee)}`);
+      const { work: w } = await driver('frame', b.hwnd);
+      assert.ok(b.x >= w.x && b.y >= w.y && b.x + b.width <= w.x + w.width && b.y + b.height <= w.y + w.height, `the bee is off its screen: ${JSON.stringify({ b, w })}`);
+      await shot('floating-bee-150-percent');
+      return JSON.stringify(b);
     });
   } finally {
     if (scaled && was.scale) await driver('scale', d.name, was.scale).catch(e => record('scale put back', 'fail', e.message));
@@ -454,9 +527,9 @@ test('at 150 % scale the watch reports physical pixels and the bee still fits', 
 });
 
 // Two monitors at different scales (the test VM with a second virtual screen; CI has one): a window
-// moved from one to the other is still reported at its physical frame, and the bee follows it across,
-// sized for each (Electron converts with screen.screenToDipRect, per monitor). Put back afterwards.
-test('across two monitors at 100 % and 150 % the watch and the bee follow a window from one to the other', { skip, timeout: 300000 }, async t => {
+// moved from one to the other is still reported at its physical frame, and the bee stays where it is.
+// Put back afterwards.
+test('across two monitors at 100 % and 150 % the watch follows a window from one to the other and the bee stays', { skip, timeout: 300000 }, async t => {
   const f = fixture('win32');
   if (!usable(t, f)) return;
   // A second screen the host switches on may take a moment to arrive.
@@ -473,6 +546,7 @@ test('across two monitors at 100 % and 150 % the watch and the bee follow a wind
     const list = await driver('scale', b.name, 150); changed.scales.add(b.name);
     const A = list.find(x => x.name === a.name), B = list.find(x => x.name === b.name);
     assert.equal(A.dpi, 96); assert.equal(B.dpi, 144);
+    const before = combined && bee ? (await beeWindows()).bee : null;
     for (const [where, d] of [['150 % screen', B], ['100 % screen', A], ['150 % screen again', B]]) {
       await step(`two screens: the watch on the ${where}`, async () => {
         await driver('activate', f.window.hwnd);
@@ -481,10 +555,9 @@ test('across two monitors at 100 % and 150 % the watch and the bee follow a wind
         const e = await seen(at(f, frame), `${f.title} on the ${where} was not reported at ${JSON.stringify(frame)}`);
         return JSON.stringify(e.target.bounds);
       });
-      if (combined && bee) await step(`two screens: the bee on the ${where}`, async () => {
-        const { bee: tab, frame } = await beeAt(f, `${f.title} on the ${where}`);
-        await shot(`bee-two-screens-${where.replace(/\W+/g, '-')}`);
-        return `tab ${JSON.stringify(tab)} for ${JSON.stringify(frame)}`;
+      if (before) await step(`two screens: the bee stays with the window on the ${where}`, async () => {
+        await beeStill(before, `${f.title} on the ${where}`);
+        await shot(`floating-bee-two-screens-${where.replace(/\W+/g, '-')}`);
       });
     }
   } finally {

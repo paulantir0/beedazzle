@@ -12,6 +12,9 @@
 //   minimize <hwnd> | restore <hwnd>
 //   desktop | taskbar             the desktop or the taskbar to the front
 //   click x y                     a left click there
+//   rclick x y                    a right click there
+//   point x y                     the pointer moved there, no button
+//   drag x1 y1 x2 y2              pressed at x1 y1, moved to x2 y2 in steps, released there
 //   screen <png>                  the whole screen (every monitor) as a PNG
 //   displays                      [{ name, x, y, width, height, dpi, scale, scales }] every active display: its scale
 //                                 in percent and the ones Windows offers for it (Settings > Display > Scale)
@@ -65,6 +68,9 @@ public static class Driver {
       if (c == "desktop") { Activate(Desktop()); Print(Obj("cls", Class(GetForegroundWindow()))); return 0; }
       if (c == "taskbar") { Activate(FindWindowW("Shell_TrayWnd", null)); Print(Obj("cls", Class(GetForegroundWindow()))); return 0; }
       if (c == "click") { Click(int.Parse(args[1]), int.Parse(args[2])); Print(Obj("clicked", true)); return 0; }
+      if (c == "rclick") { SetCursorPos(int.Parse(args[1]), int.Parse(args[2])); Thread.Sleep(50); mouse_event(0x0008, 0, 0, 0, UIntPtr.Zero); Thread.Sleep(30); mouse_event(0x0010, 0, 0, 0, UIntPtr.Zero); Print(Obj("clicked", true)); return 0; }
+      if (c == "point") { SetCursorPos(int.Parse(args[1]), int.Parse(args[2])); Thread.Sleep(50); mouse_event(0x0001, 0, 0, 0, UIntPtr.Zero); Print(Obj("pointed", true)); return 0; }
+      if (c == "drag") { Drag(int.Parse(args[1]), int.Parse(args[2]), int.Parse(args[3]), int.Parse(args[4])); Print(Obj("dragged", true)); return 0; }
       if (c == "screen") { Print(Screen(args[1])); return 0; }
       if (c == "displays") { Print(Displays()); return 0; }
       if (c == "scale") { SetScale(args[1], int.Parse(args[2])); Thread.Sleep(1500); Print(Displays()); return 0; }
@@ -137,6 +143,13 @@ public static class Driver {
   static void Click(int x, int y) {
     SetCursorPos(x, y); Thread.Sleep(50);
     mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero); Thread.Sleep(30); mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
+  }
+  // As a hand drags: pressed, then the pointer moved in 15 steps about 30 ms apart, then released.
+  static void Drag(int x1, int y1, int x2, int y2) {
+    SetCursorPos(x1, y1); Thread.Sleep(80);
+    mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero); Thread.Sleep(80);
+    for (int i = 1; i <= 15; i++) { SetCursorPos(x1 + (x2 - x1) * i / 15, y1 + (y2 - y1) * i / 15); mouse_event(0x0001, 0, 0, 0, UIntPtr.Zero); Thread.Sleep(30); }
+    Thread.Sleep(80); mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
   }
   static Dictionary<string, object> Screen(string png) {
     int x = GetSystemMetrics(76), y = GetSystemMetrics(77), w = GetSystemMetrics(78), h = GetSystemMetrics(79);

@@ -453,6 +453,21 @@ test('the window server serves the box (/box) and the bee’s page under the sam
   } finally { await server.close(); }
 });
 
+test('a second launch (/api/open?bee=1) opens the window and shows the bee; a link only opens the window', async () => {
+  const calls = [];
+  const server = createUiServer({ shell: { subscribe: () => () => {}, openWindow: async () => { calls.push('window'); }, showBee: async () => { calls.push('bee'); } }, uiDir: ui, assets: {} });
+  const port = await server.listen();
+  try {
+    const open = query => fetch(`http://127.0.0.1:${port}/api/open${query}`, { method: 'POST', headers: { 'x-beedazzle-master': server.master } });
+    assert.equal((await open('?bee=1')).status, 200);
+    assert.deepEqual(calls, ['window', 'bee']);
+    assert.equal((await open('')).status, 200);
+    assert.deepEqual(calls, ['window', 'bee', 'window']);
+    assert.equal((await fetch(`http://127.0.0.1:${port}/api/open?bee=1`, { method: 'POST' })).status, 403, 'only with the master token');
+    assert.deepEqual(calls.length, 3);
+  } finally { await server.close(); }
+});
+
 test('the box view keeps to the window’s own code: one page, one composer', async () => {
   const html = await fs.readFile(path.join(ui, 'index.html'), 'utf8'), app = await fs.readFile(path.join(ui, 'app.js'), 'utf8');
   assert.equal((html.match(/id="composer"/g) || []).length, 1);

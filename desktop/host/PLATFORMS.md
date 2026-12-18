@@ -14,7 +14,7 @@ process that plays the whole part:
   (Chrome/Chromium/Edge `--app=`) or in the default browser.
 
 The companion (all of `desktop/*.mjs`) is shared with the Mac app and must keep working there.
-The Mac's side toggle is here too, as the side bee (see "The side bee" below). What the shell does
+The Mac's bee is here too, as the floating bee (see "The floating bee" below). What the shell does
 not have on Linux/Windows: Accessibility mappings, attached native surfaces, the WebKit demo
 fixtures and Java runtime injection; Linux also has no native engine. Requests for those fail with a clear message; nothing pretends to work. Windows has the
 native engine (`desktop/windows-native/engine`, Frida bundled in the download): apps with no
@@ -50,8 +50,8 @@ The adapter object:
 | `reveal(dir)` | undefined | show a folder in the file manager |
 | `openInChrome(url)` | undefined | open an https URL (the extension's Chrome Web Store page) in Chrome even when another browser is the default; throw a helpful error when Chrome isn't installed |
 | `downloads` | `{ discord, notion }` | where to get each app for this OS (`notion` may be `null` on Linux, where Notion has no official app) |
-| `watchForeground(onChange, { toDip })` (optional) | `stop()` | the window in front, for the side bee: calls `onChange(target \| null, why)` at once and whenever it changes. See "The foreground" below. |
-| `foreground({ toDip })` (optional) | `target \| null` | one look, the same shape. Without `watchForeground` the shell asks this every 250 ms; with neither there is no side bee, and nothing else changes. |
+| `watchForeground(onChange, { toDip, moves })` (optional) | `stop()` | the window in front, for the floating bee (which app was last in front): calls `onChange(target \| null, why)` at once and whenever it changes. See "The foreground" below. |
+| `foreground({ toDip })` (optional) | `target \| null` | one look, the same shape. Without `watchForeground` the shell asks this every second; with neither the bee still floats and its box asks which app, and nothing else changes. |
 
 Security rules that hold on every OS: only `discord`/`notion` and `app:<slug>` ids of the scanned list are accepted; never kill or
 signal a process that isn't the expected main pid of that app; never pass user or agent text to a
@@ -116,86 +116,116 @@ out: only files are read.
 - Browsers are listed with `engine: 'chromium'`; whether to offer them is the caller's choice
   (Chrome 136 and later ignore `--remote-debugging-port` on the default profile).
 
-## The side bee
+## The floating bee
 
-Diana's hovering tab from the Mac (`desktop/SideToggle.swift`, `desktop/DesktopGeometry.swift`): a
-42×56 pale-honey tab with the cat-bee at the right edge of the app you're in. Click it for a box,
-"What do you want to change?", that sends the request without leaving the app.
+One small bee that floats above other windows, anywhere on the screen: Diana's pale-honey tile with the
+cat-bee (`desktop/SideToggle.swift` on the Mac). Click it for a box, "What do you want to change?", for
+the app you were using, without leaving it. It never follows, docks on or shows beside app windows, and
+never shows, hides or moves by itself when you switch apps.
 
-- `sidebee.mjs` decides where and when, from the adapter's foreground watch. It is shared, and has no
-  Electron or OS code.
+- `sidebee.mjs` decides where the two go and which app the box is for. It is shared, and has no Electron
+  or OS code.
 - `sidebee-electron.mjs` draws the two windows.
 - The box is the window's own page in a compact view (`/box`, `ui/app.js`). Other than its two windows
   it talks to BeeDazzle only through the window's API (one-time code, session header), so the Mac app
   can show it in a WKWebView.
 
-**Where.** In Electron's screen DIPs, as in `DesktopGeometry`:
-- The tab is at `right − 50`, `top + height/2 − 28`. It is kept 6 px inside the work area of the
-  screen the window is mostly on.
-- The box is 370×480, at `tab.x − 380`, `tab.y + 28 − 240`. It is kept 8 px inside the visible part
-  of the window when that can hold it, otherwise 8 px inside the screen.
-- The two follow the window as it moves and resizes.
-- Docked (where no window can be read), the tab is at the right edge of the main screen, centred.
+**Where.** In Electron's screen DIPs:
+- The bee's window is 64×64: a 48×48 tile with 16 px corners, and around it room for its shadow and its
+  hide button.
+- It starts at the right edge of the main screen, half way down, 6 px inside the work area.
+- Drag it anywhere. BeeDazzle moves its window as the pointer goes, keeping the spot where it was
+  grabbed under the pointer (the pointer's position comes from the system, not the page). Where it is
+  dropped is kept 6 px inside the screen it is mostly on.
+- That spot is remembered for each screen setup (its screens' bounds and scales, in any order) in
+  `bee.json` in the data folder, the newest 12. When the screens change, the bee goes to the spot saved
+  for the new setup; otherwise it stays where it is, and if its screen went away it comes back onto the
+  nearest one.
+- The box is 370×480, beside the bee: on its left when there is room, else on its right, centred on it,
+  kept 8 px inside the bee's screen. Dragged while open, the box goes along.
 
-**When.**
-- Only for apps the window lists under "Apps you can change": Discord, Notion, and listed apps with
-  an engine (or, on Windows, `native`) that aren't refused. An app that isn't enabled yet gets the bee
-  too; its box offers Restart (or Turn on), as on the Mac.
-- Never for browsers (websites go through the extension), refused apps and games, unknown windows,
-  full-screen or minimized windows, the desktop, taskbar, panels, menus, the lock screen, or while
-  "Show the side bee in my apps" is off.
-- Never for BeeDazzle's own windows. While its box has focus (or a file chooser it opened), the
-  box's app is kept. When the main window comes forward, both hide.
-- Another app in front closes the box (each app keeps its own draft in the box's page). Another window
-  of the same app (a second window, or the app restarted by Restart) keeps it open, beside the new
-  window.
-- Until the window's app list is in (the first scan with icons can take a while), the adapter's word
-  is taken, browsers still left out. The box says it is getting the apps ready.
+**Which app.** The adapter's foreground watch is asked only which app is in front (`moves: false`).
+- The box opens for the last app in front that isn't BeeDazzle: clicking the bee never makes it the app
+  in front (it never takes focus). BeeDazzle's own windows, the desktop, the taskbar and panels, the lock
+  screen and minimized windows leave the last app as it was.
+- Apps the window lists under "Apps you can change": Discord, Notion, and listed apps with an engine (or,
+  on Windows, `native`) that aren't refused. One that isn't enabled yet gets its box too; it offers
+  Restart (or Turn on).
+- A browser: websites (`Websites in Chrome`, through the extension).
+- Anything else (refused apps, games, unknown windows), nothing in front yet, or a desktop that can't
+  say (Wayland, a watch that couldn't start): the box starts on its list to choose from.
+- Open, the box keeps its app whatever comes in front, until it closes. The app's name in its head goes
+  back to the list: the open apps it can change, then Websites in Chrome.
+- Until the window's app list is in (the first scan with icons can take a while), the adapter's word is
+  taken, browsers still left out. The box says it is getting the apps ready.
 
-**The windows** (`sidebee-electron.mjs`), titled `BeeDazzle side bee` and `BeeDazzle box`:
+**When it shows.**
+- Always while "Show the floating bee" is on, with BeeDazzle's own window in front too.
+- Not while an app is full screen on the bee's screen (a game, a video), unless its box is open.
+- Hide it: the x that shows while the pointer is on the bee, its right-click menu (**Hide the bee**,
+  **Open BeeDazzle**), the tray's **Show the bee**, or Settings. It is the window's `sideBee` setting, so
+  hidden stays hidden across restarts. While hidden nothing watches the window in front.
+- Show it again: the tray's **Show the bee**, Settings, or opening BeeDazzle again from its menu entry,
+  Start menu or desktop icon. That second launch hands over to the running copy (Electron's single
+  instance lock, or `/api/open?bee=1` for a copy without it), which opens its window and shows the bee.
+  A first launch keeps the setting.
+
+**The windows** (`sidebee-electron.mjs`), titled `BeeDazzle floating bee` and `BeeDazzle box`:
 - Frameless, always on top, not in the taskbar or Alt+Tab.
-- The tab never takes focus. It is shown with `showInactive()`, and its click reaches BeeDazzle
-  through `ui/bee-preload.cjs`. The tab's page, `ui/bee.html`, runs no script of its own.
+- The bee never takes focus. It is shown with `showInactive()`. Its page, `ui/bee.html`, runs no script
+  of its own: `ui/bee-preload.cjs` passes a press (and where in the bee it was), the drag, the release,
+  the hide button and the right-click on.
 - The box takes focus when it opens.
 - Both are see-through with rounded corners where a compositor runs (always on Windows). On an X11
-  desktop without one, they are plain rectangles.
-- Windows: `type: 'toolbar'`, `setAlwaysOnTop(true, 'pop-up-menu')`.
+  desktop without one, they are plain rectangles: the bee's window is the tile.
+- Windows: `type: 'toolbar'`, `setAlwaysOnTop(true, 'pop-up-menu')`, set again when another window
+  comes forward.
 - X11: a window that can't take focus is override-redirect, which the window manager leaves alone.
-  So BeeDazzle raises the two over X itself when they show and when another window comes forward.
-  When another app's normal window is mapped or stacked over them, they go back on top (menus and
-  tooltips stay above them: `keepOnTop` in `linux-x11.mjs`).
+  So BeeDazzle moves it itself, and raises the two over X when they show and when another window comes
+  forward. When another app's normal window is mapped or stacked over them, they go back on top (menus
+  and tooltips stay above them: `keepOnTop` in `linux-x11.mjs`).
+- Wayland: no app may place its windows there or keep them on top, so BeeDazzle always starts Electron
+  with `--ozone-platform=x11` (XWayland) when a Wayland session has a `DISPLAY`. Without XWayland
+  there is no bee, and Settings has no switch for it.
 
 **The box** (`/box`):
-- The app's icon, name and state, and "What do you want to change?".
+- The app's icon, name (with the switch to the list) and state, and "What do you want to change?".
 - The app's newest chat, from its last request on: the live steps with their clocks, the agents'
   screenshots, the cost, and Stop. The window's composer: agent, model and thinking level,
   attachments (paste, drag, pick), dictation with send-while-dictating, and Send.
 - Undo, and "Open in BeeDazzle", which opens that chat in the main window (`show-chat`; the window
   follows the state's `show`).
-- Escape or the X closes it.
-- Docked, it starts with "Choose an open app" (the running apps it can change); "Another app" goes
-  back to that list.
+- Escape, its X or the bee closes it.
 - A host that names the app itself can open `/box?app=<id>`.
 
 **The window's commands:**
 - `side-bee { on }`: the setting, kept as `sideBee` in `window.json` in the data folder. On by
   default.
-- `bee { op: 'toggle' | 'close' | 'pick' (app) | 'choose' }`.
+- `bee { op: 'toggle' | 'close' | 'pick' (app, or `web`) | 'choose' }`.
 - `show-chat { app, chat? }`.
-- The state stream's `bee` is `{ on, available, mode: 'follow' | 'docked' | 'unavailable', app,
-  docked, open, opened, running? }`. `opened` counts openings, so the page can focus the box's text.
+- The state stream's `bee` is `{ on, available, mode: 'float' | 'ask' | 'unavailable', app, open,
+  opened, running? }`. `mode` is `ask` where the bee can't tell which app you were using; `opened`
+  counts openings, so the page can focus the box's text.
 
-**The tray** adds "Change the current app…" (the box for the app last in front, or the picker) and
-"Undo in the current app".
+**The tray** adds **Show the bee** (a check box), **Change the current app…** (the box for the app last
+in front, or the list, next to the bee) and **Undo in the current app**.
+
+**Quitting.** Electron takes SIGTERM, SIGINT and SIGHUP (and the session ending) before Node does;
+its `before-quit` runs the shell's quit, so the box (which only hides when closed) never stops it.
 
 ### The foreground
 
-`watchForeground(onChange, { toDip }) → stop()` calls `onChange(target, why)` once at start, then
-whenever something changes:
+`watchForeground(onChange, { toDip, moves = true }) → stop()` calls `onChange(target, why)` once at start,
+then whenever something changes:
 - another window comes forward;
-- the window moves or resizes (at most about 60 calls a second while dragging);
+- the window moves or resizes (at most about 60 calls a second while dragging), unless `moves: false`;
 - it goes full screen or back;
 - it is minimized or closes.
+
+With `moves: false` (the floating bee) moves, resizes and title changes aren't watched: X11 leaves
+out ConfigureNotify, and the Windows helper (`BEEDAZZLE_FOREGROUND_MOVES=0`) hooks no location or title
+events and writes no line that differs only in place, size or title. A target still carries the bounds
+read when it was reported.
 
 Calls with nothing changed are dropped. `stop()` ends the watch and its helpers, and may be called
 twice. The watch never throws into the shell. If it can't run, it calls `onChange(null,
@@ -221,8 +251,8 @@ target = { app,        // listApps id of the app owning the window: its main pro
 - `'unknown'`: an app that isn't listed, or (Linux) one with no web engine.
 - `'refused'`, `'elevated'`, `'minimized'`, `'fullscreen'`, `'unavailable'`.
 
-`why` is for logs and tests; the shell decides from `target`. Full-screen and minimized targets are
-hidden like `null`.
+`why` is for logs and tests; the shell decides from `target` (and keeps the last app for `null` with
+`none`, `system`, `secure`, `self` or `minimized`). A full-screen target on the bee's screen hides the bee.
 
 **Docked:** `{ app: null, name: '', pid: 0, window: '', title: '', bounds: null, fullscreen: false,
 minimized: false }` with why `'docked'`. Something is in front, but nobody can say what or where. A
@@ -264,15 +294,14 @@ runs while nothing changes.
   looks again in 500 ms: X servers reuse a gone client's ids, so a restarted app's window may come
   back with the same one.
 - **The log says which case it is in.**
-  - X11: "following the window in front".
-  - GNOME on Wayland: where a window can't be read the bee waits at the right edge of the screen and
-    asks which app; apps that run through XWayland are followed.
-  - Wayland without XWayland: off.
-- **Wayland:** no app may place its windows there or keep them on top. So with the side bee on,
-  `host.mjs` starts Electron with `--ozone-platform=x11` (XWayland) when a Wayland session has a
-  `DISPLAY`. The setting is read from `window.json` at start, so turning the bee on later needs a
-  restart there. Apps that run through XWayland (Discord does by default) are followed. With
-  anything else in front, `_NET_ACTIVE_WINDOW` is empty and the watch reports docked.
+  - X11: "watching which app is in front".
+  - GNOME on Wayland: the bee knows apps that run through XWayland, and asks which app for the others.
+  - Wayland without XWayland: no X display, so no bee.
+- **Wayland:** no app may place its windows there or keep them on top. So `host.mjs` always starts
+  Electron with `--ozone-platform=x11` (XWayland) when a Wayland session has a `DISPLAY`, since the
+  bee can be shown at any time. Apps that run through XWayland (Discord does by default) are named.
+  With anything else in front, `_NET_ACTIVE_WINDOW` is empty and the watch reports docked: the box
+  asks.
 
 ### The window in front on Windows
 
@@ -334,27 +363,37 @@ it exits 3 and the watch reports `'unavailable'` once. A helper that stops is st
 ### Tests
 
 - `test/side-bee.test.mjs` (any OS, in `test:quickstart`) covers, on fakes:
-  - the geometry;
-  - the show and hide rules;
+  - the geometry: home, kept on a screen, back onto the nearest one, the box beside it;
+  - that the bee never moves, shows or hides when apps come and go, and which app its box opens for;
+  - dragging, remembering per screen setup and screens changing;
+  - hiding and showing, full screen, the tray;
   - the setting and the box's commands in the shell, and the pages;
-  - the X11 client, the watch, and the Linux adapter against a stand-in X server and /proc.
+  - the X11 client, the watch (with and without moves), and the Linux adapter against a stand-in X
+    server and /proc.
 - `test/side-bee-linux.e2e.mjs` runs the real Electron shell on a private Xvfb display, with its
   own cookie and no D-Bus session, against a stand-in Electron app; the test plays the window
   manager. It checks:
-  - the tab at the window's right edge, following it;
-  - a real click (XTEST) opening the box;
-  - Restart in the box connecting the app;
+  - the bee at the right edge of the screen before any app, staying put as the app comes forward,
+    moves and resizes;
+  - a real drag (XTEST) moving it, kept in `bee.json`;
+  - a real click opening the box beside it, for the app last in front;
+  - the box's switch to its list and back;
+  - Restart in the box connecting the app (the box stays open, where it was);
   - a request typed in the box, with the agent's steps and screenshot streaming in;
   - Escape;
-  - Open in BeeDazzle;
-  - hiding for nothing in front, full screen, BeeDazzle's own window and the setting.
+  - Open in BeeDazzle, with the bee still there in front of BeeDazzle's window, and Settings' words;
+  - stepping aside for full screen;
+  - its hide button, a second launch showing it again, the setting;
+  - a restart keeping where it is, and keeping it hidden.
 
   Run it with `BEEDAZZLE_ELECTRON=<electron binary> node --test test/side-bee-linux.e2e.mjs`.
   `BEEDAZZLE_SHOTS=<folder>` saves screenshots, and `BEEDAZZLE_THEME=dark` makes them dark.
   `BEEDAZZLE_APP=<bundle>/BeeDazzle` runs a built bundle instead of `host.mjs`.
 - Windows: `test/windows-foreground.test.mjs` (any OS, in `test:quickstart`), and
   `test/windows-foreground.windows.test.mjs` (real Windows: `.github/workflows/side-bee-windows.yml`
-  and the test VM).
+  and the test VM): the watch (also with `moves: false`), and the shipped BeeDazzle.exe's bee: home,
+  staying put, a real drag, the box beside it, BeeDazzle's own window, full screen, its menu and hide
+  button, a second launch, 150 % and two screens.
 
 ## Updates
 
@@ -415,7 +454,7 @@ on Windows) leaves this copy running, and the window shows the reason from `upda
 
 **By itself.** With the switch on, a waiting update installs only while BeeDazzle is idle:
 - no agent is running;
-- no key was pressed in its window or a side bee box for 10 minutes;
+- no key was pressed in its window or the bee's box for 10 minutes;
 - the window doesn't have the focus;
 - no box is open.
 

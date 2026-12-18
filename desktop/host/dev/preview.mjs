@@ -5,7 +5,8 @@
 //   --pair       start with a Chrome pairing request showing
 //   --empty      a first run: no agent signed in, no changes yet
 //   --update S   the version badge: current, available, waiting, downloading, installing, failed, updated
-//   --bee APP    the side bee's box (/box, also /start?box) is for APP (default discord); `--bee docked` asks which app
+//   --bee APP    the floating bee's box (/box, also /start?box) is for APP (default discord); `--bee list` shows its list
+//                of open apps and websites (`--bee docked`: the same, as on Wayland)
 //   --hub KIND   a mod from the hub waiting for a yes: install, update or problem
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
