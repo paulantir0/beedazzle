@@ -19,22 +19,22 @@ export const meta: ExampleMeta = {
 // the new side, and the code. In the code, {k:export} is a colored word, in GitHub's colors for
 // TypeScript: k keyword (red), c property, operator or constant (blue), v imported name (orange),
 // s string (navy); type names stay black. a and d mark the words that changed within a line (green and
-// red) and combine with the others ({ca:subtotalCents}).
+// red); GitHub draws those black, whatever their token.
 type Line = [' ' | '+' | '-', string, string, string]
 
 const SCHEMA_HUNK = '@@ -118,24 +118,37 @@ export type InvoiceStatus = "draft" | "open";'
 const SCHEMA: Line[] = [
   [' ', '118', '118', '{k:export} {k:interface} Invoice {'],
   ['-', '119', '', '  {c:id}: {d:string};'],
-  ['-', '120', '', '  {cd:total}: number;'],
+  ['-', '120', '', '  {d:total}: number;'],
   ['+', '', '119', '  {c:id}: {a:InvoiceId};'],
-  ['+', '', '120', '  {ca:subtotalCents}: number;'],
+  ['+', '', '120', '  {a:subtotalCents}: number;'],
   [' ', '121', '121', '  {c:customer}: CustomerRef;'],
   ['+', '', '122', '  {c:taxCents}: number;'],
   ['+', '', '123', '  {c:currency}: CurrencyCode;'],
   [' ', '122', '124', '  {c:createdAt}: string;'],
   ['-', '123', '', '  {c:dueAt}: string;'],
-  ['+', '', '125', '  {c:dueAt}: string{a: {c:|} {c:null}};'],
+  ['+', '', '125', '  {c:dueAt}: string{a: | null};'],
   [' ', '124', '126', '}'],
   [' ', '125', '127', ''],
   ['-', '126', '', '{k:export} {k:interface} {d:LineItem} {'],
@@ -44,7 +44,7 @@ const SCHEMA: Line[] = [
 const INDEX_HUNK = '@@ -1,3 +1,3 @@'
 const INDEX: Line[] = [
   ['-', '1', '', '{k:export} {k:type} { {v:Invoice} } {k:from} {s:"./types"};'],
-  ['+', '', '1', '{k:export} {k:type} { {v:Invoice}{a:, {v:InvoiceDraft}} } {k:from} {s:"./types"};'],
+  ['+', '', '1', '{k:export} {k:type} { {v:Invoice}{a:, InvoiceDraft} } {k:from} {s:"./types"};'],
   [' ', '2', '2', '{k:export} { {v:InvoiceService} } {k:from} {s:"./invoice-service"};'],
   [' ', '3', '3', '{k:export} { formatMoney } {k:from} {s:"./format"};'],
 ]
@@ -101,7 +101,6 @@ function File({ path, changes, squares, expandable, hunk, lines, collapsed }: Fi
           <div className={`xm-github-diffs-hunk ${hunk.startsWith('@@ -1,') ? 'xm-github-diffs-top' : ''}`}>{hunk}</div>
           {lines.map(([kind, a, b, text], i) => (
             <div key={i} className={`xm-github-diffs-ln ${KIND[kind]}`} data-a={a} data-b={b}>
-              {kind === ' ' ? '  ' : `${kind} `}
               {code(text)}
             </div>
           ))}
