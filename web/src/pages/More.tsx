@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { Agents } from '../components/Agents'
 import { Examples } from '../components/Examples'
 import { BeeSky } from '../components/BeeSky'
+import { DashboardButton } from '../components/DashboardButton'
 import type { BeeController } from '../components/bees/scene'
 import { ThemeToggle } from '../components/ThemeToggle'
 import { safeNext } from '../lib/next'
@@ -14,7 +15,7 @@ const REPO = 'https://github.com/paulantir0/beedazzle'
 
 export function More() {
   const [params] = useSearchParams()
-  const next = safeNext(params.get('next'), '/dashboard/setup')
+  const next = safeNext(params.get('next'))
   const location = useLocation()
   const navigate = useNavigate()
   const [menuOpen, setMenuOpen] = useState(false)
@@ -90,9 +91,10 @@ export function More() {
           <div className={`nav-links ${menuOpen ? 'open' : ''}`} id="nav-links">
             <Link to="/">Home</Link><a href="#use-cases">Use cases</a><a href="#agents">Agents</a><a href="#docs">Setup</a>
             <a href={REPO} target="_blank" rel="noreferrer">GitHub</a>
-            <Link className="nav-dashboard" to={next}>Dashboard</Link>
+            <ThemeToggle className="nav-theme nav-theme-menu" />
           </div>
-          <ThemeToggle className="nav-theme" />
+          <ThemeToggle className="nav-theme nav-theme-bar" />
+          <DashboardButton next={next} className="nav-dashboard" />
           <button className="button button-yellow get-now" onClick={() => { setMenuOpen(false); installDialog.current?.showModal() }}>Download</button>
         </nav>
       </header>
@@ -116,7 +118,7 @@ export function More() {
         <div className="footer-links"><a href="#docs">Setup</a><Link to={next}>Dashboard</Link><a href={REPO} target="_blank" rel="noreferrer">GitHub</a><button onClick={() => privacyDialog.current?.showModal()}>Privacy</button><button aria-pressed={paused} onClick={() => setPaused(!paused)}>{paused ? 'Play bee-cats' : 'Pause bee-cats'}</button><button onClick={() => controller.current?.reset()}>Reset bee-cats</button><button onClick={() => creditsDialog.current?.showModal()}>Credits</button></div>
       </footer>
       <dialog ref={installDialog} aria-labelledby="install-dialog-title" onClick={closeBackdrop}>
-        <button className="dialog-close" onClick={() => installDialog.current?.close()} aria-label="Close installation dialog">×</button><p className="eyebrow">Free and open source</p><h2 id="install-dialog-title">Get BeeDazzle</h2><p>The Mac app styles Safari and Chrome directly. On Windows and Linux, add the Chrome extension for websites.</p><Link className="button button-yellow" to="/#install" onClick={() => installDialog.current?.close()}>Get the app</Link><button className="dialog-guide" onClick={() => { installDialog.current?.close(); reveal('extension') }}>Get the extension</button><p className="dialog-note">Uses your signed-in Claude Code or Codex. No account needed.</p>
+        <button className="dialog-close" onClick={() => installDialog.current?.close()} aria-label="Close installation dialog">×</button><p className="eyebrow">Free and open source</p><h2 id="install-dialog-title">Get BeeDazzle</h2><p>On a Mac, the BeeDazzle app changes Safari and Chrome directly. On Windows and Linux, add the Chrome extension for websites.</p><Link className="button button-yellow" to="/#install" onClick={() => installDialog.current?.close()}>Get the app</Link><button className="dialog-guide" onClick={() => { installDialog.current?.close(); reveal('extension') }}>Get the extension</button><p className="dialog-note">Uses your signed-in Claude Code or Codex. No account needed.</p>
       </dialog>
       <dialog ref={privacyDialog} className="privacy-dialog" aria-labelledby="privacy-title" onClick={closeBackdrop}><button className="dialog-close" onClick={() => privacyDialog.current?.close()} aria-label="Close privacy policy">×</button><PrivacyContent embedded /></dialog>
       <dialog ref={creditsDialog} aria-labelledby="credits-title" onClick={closeBackdrop}>

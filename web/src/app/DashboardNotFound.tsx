@@ -9,8 +9,8 @@ export function DashboardNotFound() {
       <Empty
         title="Nothing at this address."
         action={
-          <TLink className="btn btn-sm" to="/dashboard/sites">
-            Go to Sites
+          <TLink className="btn btn-sm" to="/dashboard">
+            Open Home
           </TLink>
         }
       />

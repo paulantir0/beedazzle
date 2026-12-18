@@ -56,9 +56,10 @@ body:has(.beedazzle){background:var(--color-canvas)}
 .beedazzle .setup-choice button[aria-pressed=true]:hover{background:var(--yellow-hover)}
 .beedazzle .setup-note{font-size:14px;margin-bottom:22px;max-width:760px}
 @media(max-width:760px){.beedazzle .how .steps>li{padding-left:49px}.beedazzle .setup-choice button{font-size:14px;padding:8px 12px}}
-.beedazzle .nav-links .nav-dashboard{display:inline-flex;align-items:center;min-height:32px;padding:0 14px;border:1px solid var(--line);border-radius:3px;color:var(--ink);font-weight:500}
-.beedazzle .nav-links .nav-dashboard:hover{text-decoration:none;background:var(--soft)}
-@media(max-width:760px){.beedazzle .nav-links .nav-dashboard{border:0;padding:10px;min-height:0}}
 .beedazzle .docs-one{max-width:820px}
 .beedazzle .bee-grab{transition:opacity .3s}.beedazzle .bees-away .bee-grab:not(.is-placed):not(:focus-visible){opacity:0;pointer-events:none}
 .beedazzle .docs-sec+.docs-sec{margin-top:64px;padding-top:56px;border-top:1px solid var(--line)}
+/* The bar on a phone: the theme switch moves into the Explore menu so "Go to dashboard" fits beside Download. */
+.beedazzle .nav-theme-menu{display:none}
+@media(max-width:760px){.beedazzle .nav-theme-bar{display:none}.beedazzle .nav-links.open .nav-theme-menu{display:inline-flex;align-self:flex-start;margin:8px 10px 4px}.beedazzle .nav-bar{gap:10px}.beedazzle .mobile-menu{gap:10px}.beedazzle .get-now{padding:9px 14px}.beedazzle .nav-bar .nav-dashboard{padding:0 11px}.beedazzle .nav-bar .nav-dashboard svg{display:none}}
+@media(max-width:440px){.beedazzle .nav-bar .nav-dashboard .dash-full{display:none}.beedazzle .nav-bar .nav-dashboard .dash-short{display:inline}}

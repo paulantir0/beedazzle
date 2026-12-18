@@ -7,6 +7,7 @@ import { Link } from 'react-router'
 import { MCP_URL } from '../api'
 import { Wordmark } from '../components/Brand'
 import { CopyButton } from '../components/CopyButton'
+import { DashboardButton } from '../components/DashboardButton'
 import { ThemeToggle } from '../components/ThemeToggle'
 import { setTitle } from '../lib/title'
 import { Installation } from '../components/Installation'
@@ -22,7 +23,7 @@ const TROUBLE: { sign: string; fix: ReactNode }[] = [
     ),
   },
   {
-    sign: 'Safari or Chrome won’t let the Mac app change a page.',
+    sign: 'Safari or Chrome won’t let the BeeDazzle app change a page on a Mac.',
     fix: (
       <>
         Check <b>Allow JavaScript from Apple Events</b> for this browser. In System Settings → Privacy &amp; Security → Automation, allow BeeDazzle to control it. Retry on a regular website with the same tab selected.
@@ -71,13 +72,8 @@ export function Docs() {
             <Wordmark />
           </Link>
           <nav className="docs-nav-links" aria-label="Site">
-            <Link className="docs-nav-link" to="/signin">
-              Sign in
-            </Link>
             <ThemeToggle />
-            <Link className="docs-pill docs-pill-sm" to="/dashboard">
-              Dashboard
-            </Link>
+            <DashboardButton />
           </nav>
         </div>
       </header>

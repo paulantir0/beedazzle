@@ -93,7 +93,9 @@ your computer (Claude.ai, ChatGPT) or several agents at once:
                       beedazzle.app: your dashboard
 ```
 
-Sign in at [beedazzle.app](https://beedazzle.app) with your email or Google. The dashboard's
+Sign in at [beedazzle.app](https://beedazzle.app) with your email or Google (every page of the
+site has a **Go to dashboard** button once you're signed in). The dashboard's **Home** shows what
+you've done so far: changes made, sites changed, the requests your agents ran. Its
 **Setup** checklist links the extension to your account, and **Copy setup prompt** creates a token
 and a prompt that tells Claude Code, Codex, Gemini CLI or Cursor how to add BeeDazzle to its config.
 Claude.ai and ChatGPT add a custom connector with the URL `https://api.beedazzle.app/mcp` and sign in
@@ -105,11 +107,13 @@ with OAuth.
 - The extension's settings also offer **your own API key** (Anthropic, OpenAI, Google Gemini or
   OpenRouter, called straight from the panel) and a **local bridge** for offline development.
 
-| Sites you've changed | Activity, with addresses |
+| What you've done | Sites you've changed |
 |---|---|
-| ![Sites](docs/screenshots/sites.png) | ![Activity](docs/screenshots/activity.png) |
-| **Every address that touched your account** | **Sessions, browsers and tokens** |
-| ![IPs](docs/screenshots/ips.png) | ![Security](docs/screenshots/security.png) |
+| ![Home](docs/screenshots/home.png) | ![Sites](docs/screenshots/sites.png) |
+| **Security: sessions, browsers and agents** | **…and every IP address that used your account** |
+| ![Security](docs/screenshots/security.png) | ![IP addresses in Security](docs/screenshots/ips.png) |
+| **Activity, with addresses** | |
+| ![Activity](docs/screenshots/activity.png) | |
 | **Connect any agent** | **The keybind menu** |
 | ![Connect](docs/screenshots/connect.png) | ![The keybind menu](docs/screenshots/menu.png) |
 

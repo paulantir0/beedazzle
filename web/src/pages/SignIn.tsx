@@ -5,6 +5,7 @@ import { GoogleButton } from '../components/GoogleButton'
 import { Solo } from '../components/Solo'
 import { googleProblem } from '../lib/google'
 import { nextQuery, safeNext } from '../lib/next'
+import { rememberSignedIn } from '../lib/session'
 import { setTitle } from '../lib/title'
 
 /**
@@ -57,7 +58,10 @@ function SignedInGate({ next, children }: { next: string; children: (google: boo
   useEffect(() => {
     let live = true
     api.me().then(
-      () => live && navigate(next, { replace: true }),
+      () => {
+        rememberSignedIn(true)
+        if (live) navigate(next, { replace: true })
+      },
       () => live && setSignedOut(true),
     )
     api.providers().then(
@@ -184,6 +188,7 @@ function CodeEntry({ email, next }: { email: string; next: string }) {
       setNote('')
       try {
         await api.verifyCode(email, value)
+        rememberSignedIn(true)
         navigate(next, { replace: true })
       } catch (err) {
         setError(errorText(err, 'Could not sign you in. Try again.'))
@@ -298,7 +303,10 @@ function MagicLink({ token, next }: { token: string; next: string }) {
     setFailure(null)
     api
       .verifyToken(token)
-      .then(() => navigate(next, { replace: true }))
+      .then(() => {
+        rememberSignedIn(true)
+        navigate(next, { replace: true })
+      })
       .catch((err) => setFailure(err instanceof ApiError && err.status >= 400 && err.status < 500 && err.status !== 429 ? 'expired' : 'failed'))
   }, [token, next, navigate])
 

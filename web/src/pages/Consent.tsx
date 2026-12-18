@@ -29,12 +29,12 @@ export function Consent() {
   const [actionError, setActionError] = useState('')
   const [attempt, setAttempt] = useState(0)
 
-  useEffect(() => setTitle('Connect an app'), [])
+  useEffect(() => setTitle('Connect an agent'), [])
 
   useEffect(() => {
     if (!me) return
     if (!id) {
-      setState({ kind: 'gone', message: 'This page needs a request from the app you are connecting.' })
+      setState({ kind: 'gone', message: 'This page needs a request from the agent you are connecting.' })
       return
     }
     let alive = true
@@ -58,7 +58,7 @@ export function Consent() {
     try {
       const { redirect } = allow ? await api.approveOAuth(req.id) : await api.denyOAuth(req.id)
       const target = safeRedirect(redirect)
-      if (!target) throw new Error('The app sent an address BeeDazzle will not open.')
+      if (!target) throw new Error('The agent sent an address BeeDazzle will not open.')
       setState({ kind: 'leaving', host: req.client.redirect_host, allowed: allow })
       window.location.assign(target)
     } catch (e) {
@@ -109,7 +109,7 @@ export function Consent() {
     return (
       <Solo foot={foot}>
         <h1 className="solo-title">{state.kind === 'gone' ? 'This request has expired' : 'Could not load this request'}</h1>
-        <p className="solo-body">{state.kind === 'gone' ? 'Go back to the app you were connecting and add BeeDazzle again.' : state.message}</p>
+        <p className="solo-body">{state.kind === 'gone' ? 'Go back to the agent you were connecting and add BeeDazzle again.' : state.message}</p>
         <div className="solo-actions">
           {state.kind === 'error' ? (
             <button className="btn btn-primary" onClick={() => setAttempt((n) => n + 1)}>

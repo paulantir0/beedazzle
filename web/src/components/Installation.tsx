@@ -356,7 +356,7 @@ export function Installation({ title = true }: { title?: boolean }) {
                 </>
               ) : (
                 <>
-                  pick {os === 'windows' ? 'Discord or Notion' : 'Discord'} in BeeDazzle and click <b>Enable &amp; reopen</b>. If it hides in the tray, quit it there
+                  pick {os === 'windows' ? 'Discord or Notion' : 'Discord'} in BeeDazzle and click <b>Restart</b>. If it hides in the tray, quit it there
                   first.
                 </>
               )}

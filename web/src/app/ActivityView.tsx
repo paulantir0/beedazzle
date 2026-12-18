@@ -288,7 +288,7 @@ function describe(ev: ActivityEvent): ReactNode {
       const name = str(d.name)
       return (
         <>
-          {ev.action === 'mod_saved' ? 'Saved' : 'Deleted'} {name ? <Q>{name}</Q> : 'a mod'}
+          {ev.action === 'mod_saved' ? 'Saved' : 'Deleted'} {name ? <Q>{name}</Q> : 'a change'}
           {t ? (
             <>
               {' '}

@@ -110,7 +110,7 @@ export function ConnectView() {
                     Create another token
                   </button>
                   <TLink className="btn btn-ghost btn-sm" to="/dashboard/security">
-                    See all tokens
+                    Open Security
                   </TLink>
                 </div>
               </div>
@@ -205,7 +205,7 @@ export function ConnectView() {
             </li>
             <li>
               <span className="step-text">
-                It opens a page here with a code. For another profile or computer: side panel, Settings, Link this browser.
+                It opens a page here with a code. For another profile or computer: click the bee, Advanced settings, Link this browser.
               </span>
             </li>
             <li>

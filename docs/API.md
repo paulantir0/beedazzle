@@ -34,13 +34,23 @@ accounts get 404 and an unavailable report returns 503. See [deployment](WEBSITE
 - `PATCH /api/settings` `{ alert_new_ip?, alert_new_browser? }` → `{ settings }`.
 
 ### Setup checklist
-- `GET /api/setup` → `{ extension: { linked, connected, user_scripts: bool | null, browser: { id, name } | null }, agent: { tokens, used, name, last_used_at }, mods, done }`. `user_scripts` is Chrome's "Allow User Scripts" switch as the extension last reported it (null when unknown); `agent.used` is true once any agent or OAuth token has called the API. The dashboard's `/dashboard` opens Setup until `done`.
+- `GET /api/setup` → `{ extension: { linked, connected, user_scripts: bool | null, browser: { id, name } | null }, agent: { tokens, used, name, last_used_at }, app: { linked, name }, mods, done }`. `user_scripts` is Chrome's "Allow User Scripts" switch as the extension last reported it (null when unknown); `agent.used` is true once any agent or OAuth token has called the API; `app.linked` is true once the BeeDazzle app (or the extension's panel) signed in for dictation. The dashboard's Home (`/dashboard`) shows a "Finish setting up" card until `done`, unless `app.linked`.
+
+### What you've done (the dashboard's Home, server/src/stats.js)
+- `GET /api/stats` → `{ changes: { made, saved, on, week }, sites, apps: number | null, requests: { total, week, agents }, first_change: { at, name, domain } | null, top_site: { domain, changes } | null, since }`, counted from tables the server already keeps:
+  - `changes.made`: every change this account saved so far (the ones synced now, plus the ones the activity log saw saved and later deleted), one per change id; `saved` and `on`: synced now, and switched on now; `week`: new or edited in the last 7 days.
+  - `sites`: sites with at least one change (a change for "all sites" counts for none); `top_site`: the one with the most changes (ties go to the one changed last); `first_change`: the earliest.
+  - `apps`: always `null` for now. Changes to apps (Discord, Slack…) live in the BeeDazzle app on each computer, and the server never sees them.
+  - `requests`: agent tool calls (`tool_call` events, failed ones too), this week, and how many different agents or connectors made them.
+  - `since`: where counts from the activity log start (the account's creation, or 180 days ago once the log has dropped older rows).
+  - Changes made in the extension while it talks to the BeeDazzle app on the same computer don't sync to the server, so they aren't counted; the Home says so to people who use the app.
+- The Home also shows "AI used" from `GET /api/ai/balance` (server/src/ai.js) when that answers with `requests > 0`; a 404 (a server without it) hides the tile.
 
 ### Sites (mods synced from the extension)
 - `GET /api/sites` → `{ sites: [ { domain, mods: [ { id, name, description, matches: string[], enabled, kinds: ("css"|"js")[], browser: { id, name } | null, created_at, updated_at } ], updated_at } ] }`, sites sorted by most recently changed.
 - `GET /api/mods/:id` → `{ mod: { …above, css, js } }` (the code, for viewing).
 
-### Activity and IPs
+### Activity and IP addresses (the IP addresses are a section of Security in the dashboard: `/dashboard/security#ips`; the old `/dashboard/ips` redirects there)
 - `GET /api/activity?before=<ms>&limit=50&kind=<auth|agent|browser|security|mods|desktop>` → `{ events: [ Event ], next_before: number | null }`
   - `Event = { id, at, kind, action, ip, location: string | null, actor: { type: "web"|"agent"|"oauth"|"browser"|"desktop"|"system", id, name }, target: string | null, detail: object, ok: bool }`
   - examples of `action`: `signin`, `signin_failed`, `token_created`, `token_revoked`, `session_revoked`, `browser_linked`, `browser_connected`, `browser_disconnected`, `oauth_authorized`, `tool_call` (detail: `{ tool, tab_domain, ms }`), `mod_saved`, `mod_deleted`, `new_ip_alert`, `desktop_linked`, `desktop_link_denied`, `desktop_unlinked`, `dictation.start` (detail: `{ language }`), `dictation.end` (detail: `{ seconds, language, reason }`).

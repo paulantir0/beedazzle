@@ -129,7 +129,7 @@ export function LinkBrowser() {
         <BeeCat mood="cheer" size={64} className="solo-bee-cat" />
         <h1 className="solo-title">Signed in for dictation</h1>
         <p className="solo-body">
-          <strong>{state.name}</strong> can use dictation now; go back to it. Unlink it any time in Security.
+          <strong>{state.name}</strong> can use dictation now; go back to it. Sign it out any time in Security.
         </p>
         <div className="solo-actions">
           <Link className="btn btn-primary" to="/dashboard/security">
@@ -166,7 +166,7 @@ export function LinkBrowser() {
         </p>
         <div className="solo-actions">
           <Link className="btn" to="/dashboard/activity">
-            See activity
+            Open Activity
           </Link>
         </div>
       </Solo>
@@ -206,7 +206,7 @@ export function LinkBrowser() {
       <Solo foot={foot}>
         <h1 className="solo-title">Sign in for dictation?</h1>
         <p className="solo-body">
-          This is the BeeDazzle app or the extension's side panel signing in, not a browser being linked. Approve only if you just chose Sign in there and it shows this code.
+          This is the BeeDazzle app or the extension's panel signing in, not a browser being linked. Approve only if you just chose Sign in there and it shows this code.
         </p>
         <p className="link-code mono" aria-label={`Code ${req.user_code.split('').join(' ')}`}>
           {req.user_code}
@@ -217,7 +217,7 @@ export function LinkBrowser() {
             <dd>{req.name ?? req.browser_name}</dd>
           </div>
           <div>
-            <dt>IP</dt>
+            <dt>IP address</dt>
             <dd className="mono">{req.ip}</dd>
           </div>
           <div>
@@ -234,7 +234,7 @@ export function LinkBrowser() {
           </div>
         </dl>
         <p className="solo-meta">
-          Once approved, it can only use dictation: it sends what you say to BeeDazzle to turn into text. It can't see or control your browsers, mods or agents.
+          Once approved, it can only use dictation: it sends what you say to BeeDazzle to turn into text. It can't see or control your browsers, changes or agents.
         </p>
         <div className="solo-actions">
           <button className="btn btn-primary" onClick={() => void act('approve', req)} disabled={Boolean(busy)}>
@@ -316,7 +316,7 @@ function CodeForm({ onCode, foot }: { onCode: (code: string) => void; foot: Reac
   return (
     <Solo foot={foot}>
       <h1 className="solo-title">Link a browser</h1>
-      <p className="solo-body">Enter the code shown in the BeeDazzle extension's side panel or the BeeDazzle app.</p>
+      <p className="solo-body">Enter the code shown in the BeeDazzle extension.</p>
       <form className="solo-form" onSubmit={submit}>
         <div className="field-group">
           <label className="label" htmlFor="link-code">

@@ -7,7 +7,7 @@
 // with ZZZZ are expired, link codes starting with DESK are a sign-in for dictation (the BeeDazzle app or
 // the extension's side panel), and OAuth requests whose id contains "chatgpt" come from ChatGPT.
 
-import type { ActivityEvent, Actor, CreatedToken, EventKind, IpEntry, LinkedBrowser, LinkedDesktop, Me, ModDetail, Scope, Session, SetupState, Site, Token } from './api'
+import type { ActivityEvent, Actor, CreatedToken, EventKind, IpEntry, LinkedBrowser, LinkedDesktop, Me, ModDetail, Scope, Session, SetupState, Site, Stats, Token } from './api'
 import { MCP_URL, SCOPES } from './api'
 
 const NOW = Date.now()
@@ -595,6 +595,30 @@ const FRESH_APP = new URLSearchParams(window.location.search).get('fresh') === '
 const FRESH_INSTALL = FRESH_APP || new URLSearchParams(window.location.search).get('fresh') === 'install'
 let freshTokenAt = 0
 
+// "What you've done" (GET /api/stats), counted from the demo's changes and agent requests the way
+// server/src/stats.js counts them. ?fresh accounts have done nothing yet.
+function stats(): Stats {
+  const kept = FRESH ? [] : sites().flatMap((s) => s.mods.map((m) => ({ ...m, domain: s.domain })))
+  const calls = FRESH ? [] : events.filter((e) => e.action === 'tool_call')
+  const weekAgo = Date.now() - 7 * DAY
+  const bySite = new Map<string, number>()
+  for (const m of kept) bySite.set(m.domain, (bySite.get(m.domain) ?? 0) + 1)
+  const top = [...bySite].sort((a, b) => b[1] - a[1])[0]
+  const first = [...kept].sort((a, b) => a.created_at - b.created_at)[0]
+  // A few changes were made and deleted again before the ones kept now.
+  const deleted = kept.length ? 3 : 0
+  return {
+    changes: { made: kept.length + deleted, saved: kept.length, on: kept.filter((m) => m.enabled).length, week: kept.filter((m) => m.updated_at >= weekAgo).length },
+    sites: bySite.size,
+    apps: null,
+    // The demo's log is short; a real account's requests run into the hundreds.
+    requests: { total: calls.length ? 1284 + calls.length : 0, week: calls.filter((e) => e.at >= weekAgo).length, agents: new Set(calls.map((e) => e.actor.id)).size },
+    first_change: first ? { at: first.created_at, name: first.name, domain: first.domain } : null,
+    top_site: top ? { domain: top[0], changes: top[1] } : null,
+    since: user.created_at,
+  }
+}
+
 // Responses
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), {
@@ -723,6 +747,7 @@ const routes: Route[] = [
       return ok()
     },
   ],
+  ['GET', /^\/api\/stats$/, () => ok(stats())],
   [
     'GET',
     /^\/api\/setup$/,

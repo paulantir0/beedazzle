@@ -194,6 +194,21 @@ export interface SetupState {
   done: boolean
 }
 
+/** GET /api/stats: "What you've done" on the dashboard's Home (server/src/stats.js). */
+export interface Stats {
+  /** made: every change saved so far (deleted ones too); saved/on: kept now, switched on now; week: new or edited in 7 days */
+  changes: { made: number; saved: number; on: number; week: number }
+  sites: number
+  /** Apps (Discord, Slack…) changed; null while the server can't see them (they stay in the BeeDazzle app). */
+  apps: number | null
+  /** Agent tool calls; agents = how many different agents made them. */
+  requests: { total: number; week: number; agents: number }
+  first_change: { at: number; name: string; domain: string } | null
+  top_site: { domain: string; changes: number } | null
+  /** The activity log keeps 180 days: counts taken from it start here. */
+  since: number
+}
+
 export interface CreatedToken {
   token: Token
   secret: string
@@ -349,6 +364,7 @@ export const api = {
   revokeSession: (id: string) => request<{ ok: true }>('DELETE', `/api/sessions/${enc(id)}`),
   revokeOtherSessions: () => request<{ ok: true }>('POST', '/api/sessions/revoke-others'),
   setup: () => request<SetupState>('GET', '/api/setup'),
+  stats: () => request<Stats>('GET', '/api/stats'),
   browsers: () => request<{ browsers: LinkedBrowser[] }>('GET', '/api/browsers').then((r) => r.browsers),
   unlinkBrowser: (id: string) => request<{ ok: true }>('DELETE', `/api/browsers/${enc(id)}`),
   desktops: () => request<{ desktops: LinkedDesktop[]; dictation: DictationUsage }>('GET', '/api/desktops'),

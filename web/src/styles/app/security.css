@@ -1,0 +1,57 @@
+/* Security (app/SecurityView.tsx): the note about unknown IP addresses at the top, and the IP
+   address table (app/IpsView.tsx) as one of its sections instead of a full-width page. */
+
+.sec-callout {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-warning-border);
+  border-radius: var(--radius-md);
+  background: var(--color-warning-surface);
+  color: var(--color-ink);
+  font-size: var(--text-md);
+}
+
+.sec-callout svg {
+  flex: none;
+  color: var(--color-warning);
+}
+
+.sec-callout a {
+  font-weight: 500;
+}
+
+/* /dashboard/security#ips and #alerts land below the sticky header. */
+#ips,
+#alerts {
+  scroll-margin-top: calc(var(--topbar-height) + var(--space-6));
+}
+
+.sec .ip-table th:first-child,
+.sec .ip-table td:first-child {
+  padding-left: 0;
+}
+
+.sec .ip-table th:last-child,
+.sec .ip-table td:last-child {
+  padding-right: 0;
+}
+
+.sec .ip-table .c-act {
+  width: 120px;
+}
+
+.settings-moved {
+  margin-top: var(--space-3);
+}
+
+/* Scopes show as words ("Changes", "Network"), wider than their ids: let a long set wrap. */
+.token-table td.c-scopes {
+  white-space: normal;
+}
+
+.token-table .scope-tags {
+  flex-wrap: wrap;
+  padding-block: var(--space-1);
+}

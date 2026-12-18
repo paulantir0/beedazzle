@@ -1,64 +1,20 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { api, type Settings } from '../api'
+import { api } from '../api'
+import { rememberSignedIn } from '../lib/session'
 import { fullDate, shortDate } from '../lib/time'
 import { useShell } from './context'
+import { TLink } from './motion'
 import { ViewHeader } from './ViewHeader'
 
-const ALERTS: { key: keyof Settings; label: string; help: string }[] = [
-  { key: 'alert_new_ip', label: 'Email me when a new IP uses my account', help: 'First sign-in, agent call or browser connection from an IP not marked as known.' },
-  { key: 'alert_new_browser', label: 'Email me when a browser is linked', help: 'When a browser or the BeeDazzle app is linked from a different network than the one you approve it on.' },
-]
-
 export function SettingsView() {
-  const { me, setSettings, signOut } = useShell()
-  const [saving, setSaving] = useState<keyof Settings | null>(null)
-  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null)
+  const { me, signOut } = useShell()
   const [signingOut, setSigningOut] = useState(false)
-
-  const update = async (key: keyof Settings, value: boolean) => {
-    setSaving(key)
-    setNote(null)
-    try {
-      const res = await api.updateSettings({ [key]: value })
-      setSettings(res.settings)
-      setNote({ ok: true, text: 'Saved.' })
-    } catch (e) {
-      setNote({ ok: false, text: e instanceof Error ? e.message : 'Could not save. Try again.' })
-    } finally {
-      setSaving(null)
-    }
-  }
 
   return (
     <div className="view">
       <ViewHeader title="Settings" />
       <div className="page">
-        <section aria-labelledby="alerts-title" className="connect-step">
-          <div className="section-head">
-            <h2 id="alerts-title" className="section-title">
-              Email alerts
-            </h2>
-            <p className="section-lede">
-              Sent to <span className="solo-email">{me.user.email}</span>.
-            </p>
-          </div>
-          <div className="scopes">
-            {ALERTS.map((a) => (
-              <label key={a.key} className="check-row">
-                <input type="checkbox" checked={me.settings[a.key]} disabled={saving === a.key} onChange={(e) => void update(a.key, e.target.checked)} />
-                <span className="check-text">
-                  <span className="check-label">{a.label}</span>
-                  <span className="check-help">{a.help}</span>
-                </span>
-              </label>
-            ))}
-          </div>
-          <p className={`form-note ${note ? (note.ok ? 'ok' : 'bad') : ''}`} role="status" aria-live="polite">
-            {note?.text ?? ''}
-          </p>
-        </section>
-
         <section aria-labelledby="account-title" className="connect-step">
           <h2 id="account-title" className="section-title">
             Account
@@ -73,6 +29,9 @@ export function SettingsView() {
               <dd title={fullDate(me.user.created_at)}>{shortDate(me.user.created_at)}</dd>
             </div>
           </dl>
+          <p className="section-lede settings-moved">
+            Email alerts and the IP addresses your account was used from are in <TLink to="/dashboard/security#alerts">Security</TLink>.
+          </p>
           <div className="form-actions">
             <button
               className="btn btn-sm"
@@ -108,6 +67,7 @@ function DeleteAccount({ email }: { email: string }) {
     setError('')
     try {
       await api.deleteAccount(typed)
+      rememberSignedIn(false)
       navigate('/', { replace: true })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not delete the account. Try again.')
@@ -123,7 +83,7 @@ function DeleteAccount({ email }: { email: string }) {
       <div className="danger-row">
         <div className="danger-text">
           <p className="section-lede">
-            Deletes your account, linked browsers, agent tokens, connectors, synced mods and activity log from our servers. Mods saved in Chrome stay until you
+            Deletes your account, linked browsers, agent tokens, connectors, synced changes and activity log from our servers. Changes saved in Chrome stay until you
             remove the extension. See the <Link to="/privacy">privacy policy</Link>.
           </p>
         </div>

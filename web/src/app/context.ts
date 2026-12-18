@@ -3,7 +3,7 @@ import type { Me, Settings } from '../api'
 
 export interface ShellCtx {
   me: Me
-  /** Untrusted IPs, for the sidebar badge. Refreshed by the IPs view after a change. */
+  /** Untrusted IP addresses, for the badge on Security in the sidebar. Refreshed by Security after a change. */
   unknownIps: number
   refreshIps: () => Promise<void>
   setSettings: (s: Settings) => void

@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { Link } from 'react-router'
 import { Wordmark } from '../components/Brand'
+import { DashboardButton } from '../components/DashboardButton'
 import { setTitle } from '../lib/title'
 import '../styles/doc.css'
 
@@ -12,6 +13,9 @@ export function Privacy() {
   useEffect(() => setTitle('Privacy policy'), [])
   return (
     <main className="doc">
+      <div className="doc-bar">
+        <DashboardButton />
+      </div>
       <PrivacyContent />
     </main>
   )
