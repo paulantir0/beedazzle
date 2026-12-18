@@ -274,6 +274,45 @@ Auth: a browser token (`bd_browser_…`) or desktop token (`bd_desktop_…`) as 
 
 A failure mid-stream arrives as an SSE `event: error` (Anthropic) or a `data: {"error": …}` chunk (OpenAI). Deploy: the lines in /etc/beedazzle/env are in docs/SECURITY.md; `BEDROCK_URL`, `ANTHROPIC_URL` and `OPENAI_URL` point at stand-ins, in development only.
 
+## The mod hub in the BeeDazzle app (Linux and Windows)
+The app uses the hub's endpoints under `https://api.beedazzle.app/v1/hub/` (the "Mod hub" section is their contract) with its
+desktop token where one is needed. Its client is desktop/host/hub.mjs; the companion side (every OS) is desktop/hub.mjs.
+
+- **App mods.** `kind: "app"`, `app`: `discord`, `notion`, or the slug of the app's display name (`spotify`,
+  `visual-studio-code`): the same app has different local ids on Linux and Windows, never a different name. The files the
+  app installs are `style.css` and/or `script.js` (an app changed through its web frontend) or `native.js` alone (a Windows
+  app changed while it runs, injection.mjs), 100 KB each; `mod.json`, a README and other files stay on the hub.
+- **Install from the website.** "Send to my BeeDazzle app" queues the version for the account. The app polls
+  `GET queue` every 20 s while signed in, and the page also opens
+  `beedazzle://install?mod=<handle>/<slug>&version=<n>&sha=<sha>&queue=<inq_…>` (sha and queue optional) so the app comes up
+  at once. The Linux installer registers the scheme in its menu entry (`MimeType=x-scheme-handler/beedazzle`, `xdg-mime`), the
+  Windows installer and the app under `HKCU\Software\Classes\beedazzle`. A second start hands the link to the running copy.
+  A link only names a version: the app fetches `GET mods/:handle/:slug` and `GET mods/:handle/:slug/versions/:n`, checks
+  that sha256 of the files (sorted `[path, text]` pairs) is the version's `sha` and the link's or the queue entry's, and works
+  out the app here (by `app`, then by name). The same version from the queue and a link is one confirm.
+- **The confirm** shows the mod, its author, version and license, the app it changes, whether it runs code ("Code can read
+  what Discord shows and act as you") or only changes the look, and every file's code. Nothing changes until Install. Then
+  the companion saves exactly those files as a change (applied now if the app is connected, else at its next start; a Windows
+  app's native change through its live session or into its saved set), `POST mods/:handle/:slug/installs { version }` counts
+  it, and `POST queue/:id/done { installed: true }` settles the queue entry (`false` for Not now). An app that isn't turned on
+  in BeeDazzle yet must be turned on first; a mod for websites, an app that isn't here, a web mod for a native app (or the
+  reverse) and files that don't match their sha are shown with why, and can't be installed.
+- **Updates.** Every 6 hours `GET check?ids=rep_…` (by id: handles can change). A newer `head` shows "Update to version n"
+  on the change; the update uses the same confirm, with what changes in each file, and replaces that change (one Undo step
+  brings the old version back). Nothing updates by itself. `status: "removed"` turns the change off once and says why in
+  its chat.
+- **Share publicly** (signed in only; signed out the window offers "Sign in to share"): `POST drafts { kind: "app", name,
+  description, app, app_name, files: { "mod.json", "style.css"|"script.js"|"native.js" }, source_id: <change id>, repo_id?: <own
+  mod, to add a version> }` with the desktop token, then the returned `url` opens in the browser, where the person checks and
+  publishes it. The app polls `GET drafts/:id` every 5 s for up to an hour; once `published`, the change shows "Shared"
+  with its page, and later edits offer "Share your edits" (a new version of the same mod). Changes with a picture
+  background can't be shared yet.
+- **Browse mods for <app>** opens `https://beedazzle.app/mods?app=<key>` (`?kind=app` from the home page).
+- Companion protocol (shell → companion, answered by `request-result` with a `value`): `hub-files { target, id }` →
+  `{ name, description, files, native, link? }`; `hub-install { target, mod: { id, handle, slug, version, name, description },
+  files }` → `{ id }`; `hub-shared { target, id, mod }`. The companion reports `hub-links { links: { <app>: { <change id>: { id,
+  handle, slug, version, own, edited } } } }` when they change (checked with its 2 s app poll).
+
 ## Agent endpoint
 - `POST /mcp` (MCP Streamable HTTP, JSON responses). Unauthenticated requests get 401 with `WWW-Authenticate: Bearer resource_metadata="https://api.beedazzle.app/.well-known/oauth-protected-resource"`.
 - OAuth 2.1 for connectors: `/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`, `POST /oauth/register` (dynamic client registration), `GET /oauth/authorize` (PKCE S256 required; redirects to `https://beedazzle.app/oauth/consent?request=…`), `POST /oauth/token` (`authorization_code`, `refresh_token` with rotation). Access tokens last 1 hour, refresh tokens 30 days.

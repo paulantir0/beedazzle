@@ -141,7 +141,7 @@
             <p id="account-state" class="state-line"></p>
             <div id="account-actions" class="card-actions"></div>
           </div>
-          <p class="fine">Dictation runs through your BeeDazzle account. Your apps, changes and chats stay on this computer.</p>
+          <p class="fine">Dictation, sharing changes and mods sent from beedazzle.app run through your BeeDazzle account. Your apps, changes and chats stay on this computer unless you share a change.</p>
         </section>
 
         <section class="setting" aria-labelledby="ext-title">
@@ -206,6 +206,19 @@
     <img id="viewer-img" alt="">
     <button id="viewer-next" class="viewer-nav" type="button" aria-label="Next screenshot"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg></button>
   </div>
+</dialog>
+<!-- The mod hub's confirm (app.js renderOffer): a mod from beedazzle.app, pinned to one version, before it is installed. -->
+<dialog id="hub-offer" class="hub-offer" aria-labelledby="hub-offer-title" aria-describedby="hub-offer-meta">
+  <div class="hub-offer-top">
+    <span id="hub-offer-icon" aria-hidden="true"></span>
+    <div class="hub-offer-who"><h2 id="hub-offer-title"></h2><small id="hub-offer-meta"></small></div>
+    <button id="hub-offer-prev" class="icon-button" type="button" aria-label="Previous mod" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12 5-5 5 5 5"/></svg></button>
+    <span id="hub-offer-count" class="viewer-count"></span>
+    <button id="hub-offer-next" class="icon-button" type="button" aria-label="Next mod" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg></button>
+    <button id="hub-offer-close" class="icon-button" type="button" aria-label="Not now" title="Not now"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 6 8 8M14 6l-8 8"/></svg></button>
+  </div>
+  <div id="hub-offer-body" class="hub-offer-body"></div>
+  <div id="hub-offer-foot" class="hub-offer-foot"></div>
 </dialog>
 <main id="gate" class="gate" hidden><img src="/icon.png" alt="" width="56" height="56"><h1>BeeDazzle</h1><p id="gate-text">Connecting…</p></main>
 </body>

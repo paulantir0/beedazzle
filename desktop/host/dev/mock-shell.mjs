@@ -52,10 +52,24 @@ const SUGGESTIONS = {
   web: ['Hide this site’s sidebar', 'Turn this page dark', 'Remove the cookie banner'],
 };
 
+// The mod hub (host/hub.mjs): a mod from beedazzle.app waiting for a yes, and an author's update.
+const HUB_CSS = '/* Calm Discord: quieter colours, no gift or sticker buttons */\n[class*="sidebar"] {\n  background: #1f2023 !important;\n}\n[aria-label="Send a gift"],\n[aria-label="Open sticker picker"] {\n  display: none !important;\n}\n[class*="messageContent"] {\n  font-size: 16px !important;\n  line-height: 1.55 !important;\n}\n';
+const HUB_JS = '// Collapse the member list until you hover its edge.\nconst list = document.querySelector(\'[class*="membersWrap"]\');\nif (list) {\n  list.style.width = \'12px\';\n  list.addEventListener(\'mouseenter\', () => { list.style.width = \'\'; });\n  list.addEventListener(\'mouseleave\', () => { list.style.width = \'12px\'; });\n  onCleanup(() => { list.style.width = \'\'; });\n}\n';
+function hubOffer(kind, apps) {
+  const discord = apps.find(a => a.id === 'discord');
+  const mod = { id: 'rep_demo1', handle: 'maya', slug: 'calm-discord', name: 'Calm Discord', summary: 'Quieter colours, bigger message text, and no gift or sticker buttons next to the message box.', app: 'discord', appName: 'Discord', license: 'MIT', runsCode: true, installs: 1284, url: 'https://beedazzle.app/mods/maya/calm-discord' };
+  const base = { key: randomUUID(), kind: 'install', source: 'account', busy: false, problem: '', mod, version: { n: 3, sha: 'a'.repeat(64), message: '', author: 'maya', at: Date.now() - 86400e3 }, files: { 'style.css': HUB_CSS, 'script.js': HUB_JS }, app: { id: discord.id, name: discord.name, native: false } };
+  if (kind === 'update') return { ...base, kind: 'update', source: 'update', mod: { ...mod, id: 'rep_demo2', handle: 'sam', slug: 'no-gift-button', name: 'Hide the gift button', summary: 'Hides the gift button next to the message box.', runsCode: false, installs: 311, url: 'https://beedazzle.app/mods/sam/no-gift-button' }, version: { ...base.version, n: 3, author: 'sam', message: 'Also hides the sticker button, and works with Discord’s new message box.' },
+    files: { 'style.css': '[aria-label="Send a gift"],\n[aria-label="Open sticker picker"],\n[class*="buttons"] > [class*="gift"] {\n  display: none !important;\n}\n' }, previous: { id: 'x', version: 2, edited: false, files: { 'style.css': '[aria-label="Send a gift"] {\n  display: none !important;\n}\n' } } };
+  if (kind === 'problem') return { ...base, app: null, mod: { ...mod, app: 'spotify-tools', appName: 'Spotify Tools' }, problem: 'Spotify Tools isn’t on this computer, or BeeDazzle can’t change it here.' };
+  return base;
+}
+
 export class MockShell {
   // bee: the side bee's box at /box is for this app ('docked': it asks which app, as on Wayland).
   // update: the version badge's state ('current', 'available', 'waiting', 'downloading', 'installing', 'failed', 'updated').
-  constructor({ pairing = false, empty = false, bee = 'discord', update = 'current' } = {}) {
+  // hub: a mod waiting in the window ('install', 'update' or 'problem'; '' for none).
+  constructor({ pairing = false, empty = false, bee = 'discord', update = 'current', hub = '' } = {}) {
     this.subscribers = new Set();
     this.uploads = new Map();
     this.timers = [];
@@ -130,6 +144,13 @@ export class MockShell {
       }
     }
     for (const a of this.state.apps) if (this.mods[a.id]) a.changes = this.mods[a.id].length;
+    // Two of Discord's changes are on the hub: one installed from someone's mod (with an update), one shared.
+    const byName = (app, name) => this.mods[app]?.find(m => m.name === name)?.id;
+    const gift = byName('discord', 'Hide the gift button'), narrow = byName('discord', 'Narrower server list');
+    this.state.hub = { signedIn: !empty, offers: hub ? [hubOffer(hub, this.state.apps)] : [], shares: {}, links: empty ? {} : { discord: {
+      ...(gift ? { [gift]: { id: 'rep_demo2', own: false, version: 2, edited: false, url: 'https://beedazzle.app/mods/sam/no-gift-button', update: 3 } } : {}),
+      ...(narrow ? { [narrow]: { id: 'rep_demo3', own: true, version: 1, edited: false, url: 'https://beedazzle.app/mods/you/narrow-servers' } } : {}),
+    } } };
     // An earlier request with its trace, screenshots and what it would have cost on the API.
     const first = this.chats.discord?.[0];
     if (first) first.messages.splice(1, 0, { id: 'd-reading-work', role: 'work', at: first.updated - 30e3, seconds: 48, usage: { tokens: 38400, usd: 0.42 },
@@ -210,7 +231,39 @@ export class MockShell {
 
   async command(body) {
     const s = this.state;
+    const hub = s.hub, offer = () => { const o = hub.offers.find(x => x.key === body.key); if (!o) throw Object.assign(new Error('This mod is no longer waiting.'), { expected: true }); return o; };
+    const setHub = patch => this.change({ hub: { ...hub, ...patch } });
     switch (body.type) {
+      // The mod hub: nothing reaches beedazzle.app; a share "publishes" itself after a few seconds.
+      case 'hub-accept': {
+        const o = offer(), app = o.app.id, id = o.kind === 'update' ? Object.entries(hub.links[app] || {}).find(([, l]) => l.id === o.mod.id)?.[0] : `mod-${randomUUID()}`;
+        setHub({ offers: hub.offers.map(x => x === o ? { ...x, busy: true } : x) });
+        await new Promise(r => this.later(900, r));
+        if (o.kind !== 'update') this.mods[app] = [...(this.mods[app] || []), { id, name: o.mod.name, description: o.mod.summary, enabled: true, updatedAt: Date.now() }];
+        else this.mods[app] = this.mods[app].map(m => m.id === id ? { ...m, updatedAt: Date.now() } : m);
+        this.push(app, null, { role: 'change', title: o.mod.name, detail: `From the mod hub, version ${o.version.n}`, mod: id });
+        this.setApp(app, { changes: this.mods[app].length });
+        setHub({ offers: this.state.hub.offers.filter(x => x.key !== o.key), links: { ...hub.links, [app]: { ...hub.links[app], [id]: { id: o.mod.id, own: false, version: o.version.n, edited: false, url: o.mod.url } } } });
+        return { app, id };
+      }
+      case 'hub-decline': setHub({ offers: hub.offers.filter(x => x.key !== offer().key) }); return;
+      case 'hub-update': {
+        const link = hub.links[body.app]?.[body.id];
+        if (!link?.update) throw Object.assign(new Error('There’s no newer version of this mod.'), { expected: true });
+        const o = hubOffer('update', s.apps); o.previous.id = body.id;
+        setHub({ offers: [...hub.offers, o] }); return;
+      }
+      case 'hub-share': {
+        if (!hub.signedIn && !s.account.signedIn) throw Object.assign(new Error('Sign in to share.'), { expected: true });
+        const key = `${body.app}|${body.id}`;
+        setHub({ shares: { ...hub.shares, [key]: { status: 'open', url: 'https://beedazzle.app/mods/new?draft=dft_demo' } } });
+        this.later(5000, () => {
+          const h = this.state.hub, { [key]: _, ...rest } = h.shares;
+          this.change({ hub: { ...h, shares: rest, links: { ...h.links, [body.app]: { ...h.links[body.app], [body.id]: { id: 'rep_demo4', own: true, version: 1, edited: false, url: 'https://beedazzle.app/mods/you/my-change' } } } } });
+        });
+        return;
+      }
+      case 'hub-browse': case 'hub-open': case 'hub-open-url': return;
       case 'ask': {
         if (body.app === '__another') {
           const text = String(body.text || '').trim(), lower = ` ${text.toLowerCase()} `;
@@ -329,11 +382,11 @@ export class MockShell {
       case 'dismiss-error': this.change({ error: '' }); return;
       case 'account-link':
         this.change({ account: { ...s.account, linking: { code: 'HXQM-4827' } } });
-        this.later(3500, () => { if (this.state.account.linking) this.change({ account: { signedIn: true, linking: null, message: '' } }); });
+        this.later(3500, () => { if (this.state.account.linking) this.change({ account: { signedIn: true, linking: null, message: '' }, hub: { ...this.state.hub, signedIn: true } }); });
         return;
       case 'account-cancel': this.change({ account: { ...s.account, linking: null } }); return;
       case 'account-open': return;
-      case 'account-signout': this.change({ account: { signedIn: false, linking: null, message: '' } }); return;
+      case 'account-signout': this.change({ account: { signedIn: false, linking: null, message: '' }, hub: { ...s.hub, signedIn: false } }); return;
       case 'dictation-start': {
         if (!s.account.signedIn) throw Object.assign(new Error('Sign in to BeeDazzle to dictate.'), { expected: true });
         for (const [old, d] of this.dictations) { clearInterval(d.timer); for (const w of d.listeners) w(null); this.dictations.delete(old); }

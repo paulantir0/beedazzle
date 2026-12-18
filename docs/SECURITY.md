@@ -12,7 +12,7 @@ keep that control in the owner's hands, make every use of it visible, and make i
 | OAuth access token | `bd_oauth_…`, 1 hour | SHA-256 hash | Same, for connectors (Claude.ai, ChatGPT…) |
 | OAuth refresh token | `bd_refresh_…`, 30 days, single use | SHA-256 hash | Get a new access token; reusing an old one revokes the whole grant and emails the owner |
 | Browser token | `bd_browser_…` | SHA-256 hash | Connect one linked extension to the relay, use BeeDazzle AI, and read its account's id (`/v1/me`, for usage analytics); can't call tools |
-| Desktop token | `bd_desktop_…` | SHA-256 hash, shown once | Open dictation streams and use BeeDazzle AI, for the BeeDazzle app on one computer or one extension's side panel, and read its account's id (`/v1/me`); nothing else |
+| Desktop token | `bd_desktop_…` | SHA-256 hash, shown once | Open dictation streams and use BeeDazzle AI, for the BeeDazzle app on one computer or one extension's side panel, read its account's id (`/v1/me`), and use the mod hub's install queue, install counts and drafts (see "Mods from the hub in the BeeDazzle app"); nothing else |
 
 Tokens are 40 base62 characters from the OS random generator (rejection-sampled, so unbiased).
 Agent tokens carry permissions: `read`, `act`, `mods`, `code` (run JavaScript, raw DevTools
@@ -289,3 +289,17 @@ recording), and both clients are a few dozen lines of packaged code.
   Every changed file is marked `X-BeeDazzle-App`; turning the app off in BeeDazzle puts each one
   back (the originals are kept in BeeDazzle's data folder, `launchers/`).
 - BeeDazzle never force-quits an app. An app opened without its port waits until you click Restart.
+
+## Mods from the hub in the BeeDazzle app
+- Nothing from the hub changes an app without a yes in BeeDazzle's own window. The confirm shows the mod, its author and
+  version, the app it changes, every file it installs and, when it runs code, that code can read what the app shows and
+  act as the person. Updates use the same confirm with what changes; they are never installed by themselves.
+- A `beedazzle://install` link (any web page can open one, after the browser asks) only names a mod and a version. The app
+  fetches the code from BeeDazzle's hub, checks it against the version's sha256 (and the link's or the queue entry's
+  sha), and installs exactly the files it showed. Links are parsed strictly; at most five mods wait at once.
+- The website's "Send to my BeeDazzle app" is a queue entry for the signed-in account, read with the computer's desktop
+  token. Desktop tokens can read and settle that queue, count an install and create a draft; they can't publish anything:
+  "Share publicly" makes a draft that the person checks and publishes on beedazzle.app while signed in there.
+- A mod BeeDazzle takes down from the hub (`removed`) is turned off in the app the next time it checks (every 6 hours).
+- Installed mods are ordinary saved changes: they show with a switch, Undo takes them back, and the app on disk is never
+  modified. A Windows app's native mod (`native.js`) runs inside that app while it runs, like an agent's native change.

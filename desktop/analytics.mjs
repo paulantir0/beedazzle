@@ -14,9 +14,10 @@ export const API_KEY = 'phc_AVpS3qKN2wW4hbGZG6dvrNxhbPszsH6sme4VkZBpZec3';
 export const ENDPOINT = 'https://beedazzle.app/ph';
 const MAX = 200, FRESH = 5000;
 const EVENTS = new Set(['app_opened', 'window_opened', 'side_bee_opened', 'request_sent', 'request_finished', 'mod_saved', 'mod_toggled',
-  'mod_deleted', 'mod_undone', 'update_installed', 'dictation_used', 'setting_changed', 'error']);
+  'mod_deleted', 'mod_undone', 'update_installed', 'dictation_used', 'setting_changed', 'error',
+  'mod_install_offered', 'mod_installed', 'mod_install_cancelled', 'mod_share_started', 'mod_taken_down']);
 const KEYS = new Set(['shell', 'via', 'from', 'agent', 'model', 'effort', 'attachments', 'app', 'interrupted', 'ok', 'stopped', 'seconds', 'steps',
-  'tokens', 'cost_usd', 'kind', 'new', 'on', 'to', 'by', 'language', 'setting', 'type', 'message']);
+  'tokens', 'cost_usd', 'kind', 'new', 'on', 'to', 'by', 'language', 'setting', 'type', 'message', 'update']);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export const ACCOUNT = /^usr_[A-Za-z0-9]{6,80}$/;
 const OS = { darwin: 'macOS', win32: 'Windows', linux: 'Linux' };

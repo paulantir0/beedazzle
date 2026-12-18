@@ -62,6 +62,7 @@ allow in the app). For JavaScript changes, also turn on **Allow User Scripts**; 
 | The app's window | menu bar app (SwiftUI) | its own window (Electron) | its own window (Electron) |
 | Open at login | ✓ | ✓ | ✓ |
 | Updates itself: “Update to …” by its version, or by itself while you aren't using it | – | ✓ | ✓ |
+| The mod hub: share an app change publicly, install other people's app mods (Install on beedazzle.app, or a `beedazzle://` link), authors' updates offered | installs from the shared companion; no window yet | ✓ | ✓ |
 
 To change an installed app, BeeDazzle reopens it once with a debugging port bound to `127.0.0.1`,
 checks that the port really belongs to that app, and connects. It asks the app to quit normally and

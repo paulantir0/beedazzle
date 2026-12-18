@@ -456,6 +456,31 @@ again before each send.
   or no connection leaves it for the next start or sign-in.
 - An update's `update.json` records `by: 'button' | 'automatic'`, so the new copy can say how it came.
 
+## Links
+
+The website's Install button for an app's mod opens `beedazzle://install?mod=…&version=…` (Chrome may
+send `beedazzle://install/?…`). Each OS starts BeeDazzle with the link as an argument:
+- **Linux:** `install-linux.sh`'s menu entry, `beedazzle.desktop`, has `MimeType=x-scheme-handler/beedazzle;`
+  and `Exec="<dest>/BeeDazzle" %u`. The installer runs `update-desktop-database` and makes it the
+  default with `xdg-mime default`, in this user's `~/.config/mimeapps.list`. `--uninstall` takes out
+  only that line, and only once the menu entry is gone. The `BeeDazzle` launcher passes its arguments on.
+- **Windows:** `HKCU\Software\Classes\beedazzle` (`URL:BeeDazzle`, `URL Protocol`, `DefaultIcon`,
+  `shell\open\command` = `"<dir>\BeeDazzle.exe" "%1"`), written by `install-windows.ps1` once the new
+  copy is in place. The packaged app also writes it at start when the command names another exe
+  (Electron's `setAsDefaultProtocolClient`), so copies installed before links get it too. The installer
+  has no uninstall yet; one should remove the key only when its command names that copy.
+
+`host.mjs` takes the first argument that starts with `beedazzle:` (any case, at most 2000
+characters). It is never mistaken for a script path, and it always opens the window (only `--no-window`
+keeps it closed). Electron on Windows refuses to start when anything follows a link argument, so a
+restart from a terminal keeps it last. From there it goes to `shell.openLink(url)`, which checks it,
+opens the window and asks about it there:
+- a first start calls it once the shell has started;
+- a second launch of the app reaches the running copy through Electron's single-instance lock (`second-instance`);
+- a copy found through `ui.json` (plain Node, or one started before an update) gets `POST /api/link
+  { url }` with the master token. If that fails (a refused link, or a copy from before links), it gets
+  `/api/open` instead.
+
 ## Ports and files
 
 - Companion: `127.0.0.1:8798` (fixed; the Chrome extension and agent configs use it).
@@ -483,7 +508,7 @@ companion's own shutdown (saving state, closing app connections) always runs.
 | Bundle | `BeeDazzle/`: `node`, the `BeeDazzle` launcher (sh), `beedazzle.png` | `BeeDazzle\`: `node.exe`, `BeeDazzle.cmd`, `beedazzle.ico` |
 | Both | `desktop/` without `*.swift`, `*.plist` and `injection/runtime`; `extension/`; `VERSION`; `THIRD_PARTY_LICENSES.txt` | |
 | Native engine | none | `frida\`: Frida 17.32.1's npm `frida.js` and win32-x64 Node-API binary, pinned in `scripts/build-windows.mjs`, with stand-ins for its `bindings` and `minimatch` imports. The binary travels brotli-compressed with its size and SHA-256 in `binding.json` (about 44 MB of the zip) and is unpacked, checked against that hash, on first use (170 MB; `windows-native/engine/binding.mjs`) |
-| Installer | `web/public/install-linux.sh`: `~/.local/opt/BeeDazzle`, a menu entry, the `beedazzle` command, `--uninstall` | `web/public/install-windows.ps1`: `%LOCALAPPDATA%\Programs\BeeDazzle`, a Start menu shortcut |
+| Installer | `web/public/install-linux.sh`: `~/.local/opt/BeeDazzle`, a menu entry (also for `beedazzle://` links), the `beedazzle` command, `--uninstall` | `web/public/install-windows.ps1`: `%LOCALAPPDATA%\Programs\BeeDazzle`, a Start menu shortcut, `beedazzle://` links |
 | Login item | `~/.config/autostart/beedazzle.desktop` | `BeeDazzle.lnk` in the Startup folder |
 
 Both builds bundle the official Node.js 22.13.1, checked against SHA-256 values pinned in the

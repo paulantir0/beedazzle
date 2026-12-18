@@ -10,8 +10,8 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 //   minutes, for a session token it keeps in sessionStorage and sends as a header. A custom
 //   header also means no other website can call the API: browsers preflight it and we answer
 //   no CORS.
-// - The master token in ui.json (mode 0600) lets a second launch ask this one to open a window
-//   or quit; only a process that can read the user's data folder has it.
+// - The master token in ui.json (mode 0600) lets a second launch ask this one to open a window,
+//   open a beedazzle:// link or quit; only a process that can read the user's data folder has it.
 // - Where the OS can say who opened a connection (Linux: the socket's owner in /proc/net/tcp),
 //   `peerCheck` refuses every API call from another account, even one that read the code.
 
@@ -90,11 +90,19 @@ export function createUiServer({ shell, uiDir, assets = {}, master = random(), n
       }
       if (peerCheck && !await peerAllowed(req.socket)) return json(res, 403, { error: 'BeeDazzle could not confirm that this connection comes from the account it runs for.' });
       // Calls from the shell's own command line: no Origin, master token.
-      if (url.pathname === '/api/ping' || url.pathname === '/api/open' || url.pathname === '/api/quit') {
+      if (url.pathname === '/api/ping' || url.pathname === '/api/open' || url.pathname === '/api/link' || url.pathname === '/api/quit') {
         if (origin || !same(req.headers['x-beedazzle-master'], master)) return json(res, 403, { error: 'Forbidden.' });
         if (url.pathname === '/api/ping') return json(res, 200, { ok: true, pid: process.pid });
         if (req.method !== 'POST') return json(res, 405, { error: 'POST only.' });
         if (url.pathname === '/api/open') { await shell.openWindow(); return json(res, 200, { ok: true }); }
+        // A beedazzle:// link a second launch was started with (host.mjs). The shell checks it and asks
+        // about it in the window, which it opens.
+        if (url.pathname === '/api/link') {
+          const link = (await jsonBody(req))?.url;
+          if (typeof link !== 'string' || link.length > 2000 || !/^beedazzle:/i.test(link)) return json(res, 400, { error: 'Not a BeeDazzle link.' });
+          await (shell.openLink ? shell.openLink(link) : shell.openWindow());
+          return json(res, 200, { ok: true });
+        }
         json(res, 200, { ok: true }); setTimeout(() => shell.quit(), 50); return;
       }
       if (origin && origin !== `http://127.0.0.1:${port}`) return json(res, 403, { error: 'Forbidden.' });

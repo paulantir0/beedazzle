@@ -22,6 +22,15 @@ const ELECTRON_BIN = Buffer.from('#!/bin/sh\nexit 0\n');
 const ELECTRON_LICENSE = 'Copyright (c) Electron contributors (test fixture)\n';
 const linuxOnly = process.platform !== 'linux' && 'the installer runs on Linux';
 
+// The installer's environment: a throwaway home with its own XDG folders, and a stand-in xdg-mime
+// first on PATH that only writes down how it was called (the real one changes mimeapps.list).
+async function installEnv(home) {
+  const bin = path.join(path.dirname(home), 'stub-bin'), log = path.join(path.dirname(home), 'xdg-mime.log');
+  await fs.mkdir(bin, { recursive: true });
+  await fs.writeFile(path.join(bin, 'xdg-mime'), `#!/bin/sh\nprintf '%s\\n' "$*" >> '${log}'\n`, { mode: 0o755 });
+  return { log, env: { PATH: `${bin}:${process.env.PATH}`, HOME: home, XDG_DATA_HOME: path.join(home, '.local/share'), XDG_CONFIG_HOME: path.join(home, '.config'), LANG: 'C' } };
+}
+
 // A fake official zip: the program, runtime files with their modes, and what the build leaves out.
 function electronZip(bin = ELECTRON_BIN) {
   return writeZip([
@@ -141,7 +150,8 @@ test('the launcher turns Chromium\'s sandbox off only where it cannot work, and 
     const read = (p) => fs.readFile(p, 'utf8').then((s) => s.trim(), () => null);
     const restricted = (await read('/proc/sys/kernel/apparmor_restrict_unprivileged_userns')) === '1'
       || (await read('/proc/sys/kernel/unprivileged_userns_clone')) === '0' || (await read('/proc/sys/user/max_user_namespaces')) === '0';
-    const args = ['--background', 'two words', '$HOME'];
+    // The menu entry's %u: a beedazzle:// link reaches Electron as one argument, as it was.
+    const args = ['--background', 'two words', '$HOME', 'beedazzle://install?mod=example/dark-mode&version=3&install=ins_1'];
     const linked = path.join(f.dir, 'link');
     await fs.symlink(path.join(app, 'BeeDazzle'), linked); // started through ~/.local/bin/beedazzle
     const { stdout } = await exec(linked, args);
@@ -263,7 +273,7 @@ test('install-linux.sh installs, updates with a backup, refuses a bad download a
     await f.run('stage-linux-download.mjs');
     const home = path.join(f.dir, 'home'), parent = path.join(home, 'Pro grams & Co');
     const download = path.join(f.dir, 'web/public/download');
-    const env = { PATH: process.env.PATH, HOME: home, LANG: 'C' };
+    const { env, log: xdgLog } = await installEnv(home);
     const install = (...args) => exec('bash', [path.join(root, 'web/public/install-linux.sh'), '--archive', path.join(download, `BeeDazzle-linux-${VERSION}-x64.tar.gz`), '--manifest', path.join(download, 'linux-release.json'), '--destination', parent, '--no-open', ...args], { env });
     await fs.mkdir(home);
     const first = await install();
@@ -274,7 +284,9 @@ test('install-linux.sh installs, updates with a backup, refuses a bad download a
     assert.equal((await fs.stat(path.join(app, 'BeeDazzle'))).mode & 0o777, 0o700, 'private to the user');
     assert.equal((await fs.stat(path.join(app, 'chrome-sandbox'))).mode & 0o7777, 0o700, 'chrome-sandbox is not setuid');
     const entry = await fs.readFile(path.join(home, '.local/share/applications/beedazzle.desktop'), 'utf8');
-    for (const line of [`Exec="${app}/BeeDazzle"`, 'Icon=beedazzle', 'Terminal=false', 'StartupWMClass=beedazzle']) assert.ok(entry.includes(`\n${line}\n`), line);
+    // The entry also opens beedazzle:// links (%u passes the link on), the default for this user.
+    for (const line of [`Exec="${app}/BeeDazzle" %u`, 'Icon=beedazzle', 'Terminal=false', 'StartupWMClass=beedazzle', 'MimeType=x-scheme-handler/beedazzle;']) assert.ok(entry.includes(`\n${line}\n`), line);
+    assert.equal(await fs.readFile(xdgLog, 'utf8'), 'default beedazzle.desktop x-scheme-handler/beedazzle\n');
     assert.equal(await fs.readlink(path.join(home, '.local/bin/beedazzle')), path.join(app, 'BeeDazzle'));
     assert.ok((await fs.stat(path.join(home, '.local/share/icons/hicolor/256x256/apps/beedazzle.png'))).isFile());
 
@@ -290,8 +302,13 @@ test('install-linux.sh installs, updates with a backup, refuses a bad download a
 
     await fs.mkdir(path.join(home, 'elsewhere/BeeDazzle'), { recursive: true });
     await assert.rejects(exec('bash', [path.join(root, 'web/public/install-linux.sh'), '--uninstall', '--destination', path.join(home, 'elsewhere')], { env }), /not a BeeDazzle folder/);
+    // What xdg-mime wrote, next to the person's own choices.
+    const mimeapps = path.join(home, '.config/mimeapps.list');
+    await fs.mkdir(path.dirname(mimeapps), { recursive: true });
+    await fs.writeFile(mimeapps, '[Default Applications]\ntext/html=example-browser.desktop\nx-scheme-handler/beedazzle=beedazzle.desktop\n\n[Added Associations]\nx-scheme-handler/beedazzle=beedazzle.desktop;other.desktop;\n');
     const gone = await exec('bash', [path.join(root, 'web/public/install-linux.sh'), '--uninstall', '--destination', parent], { env });
     assert.match(gone.stdout, /Removed BeeDazzle/);
+    assert.equal(await fs.readFile(mimeapps, 'utf8'), '[Default Applications]\ntext/html=example-browser.desktop\n\n[Added Associations]\nx-scheme-handler/beedazzle=beedazzle.desktop;other.desktop;\n', 'only the default it set goes');
     for (const p of [app, path.join(home, '.local/share/applications/beedazzle.desktop'), path.join(home, '.local/bin/beedazzle'), path.join(home, '.local/share/icons/hicolor/256x256/apps/beedazzle.png')]) {
       await assert.rejects(fs.lstat(p), { code: 'ENOENT' }, p);
     }
@@ -306,7 +323,8 @@ test('install-linux.sh refuses a build whose Electron cannot start here, and say
     const home = path.join(f.dir, 'home'), parent = path.join(home, 'apps');
     await fs.mkdir(home);
     const download = path.join(f.dir, 'web/public/download');
-    const err = await exec('bash', [path.join(root, 'web/public/install-linux.sh'), '--archive', path.join(download, `BeeDazzle-linux-${VERSION}-x64.tar.gz`), '--manifest', path.join(download, 'linux-release.json'), '--destination', parent, '--no-open'], { env: { PATH: process.env.PATH, HOME: home, LANG: 'C' } }).then(() => null, (e) => e);
+    const { env } = await installEnv(home);
+    const err = await exec('bash', [path.join(root, 'web/public/install-linux.sh'), '--archive', path.join(download, `BeeDazzle-linux-${VERSION}-x64.tar.gz`), '--manifest', path.join(download, 'linux-release.json'), '--destination', parent, '--no-open'], { env }).then(() => null, (e) => e);
     assert.ok(err, 'the install fails');
     assert.match(err.stderr, /needs a desktop Linux with GTK 3, NSS and ALSA libraries \(glibc 2\.28 or later\)/);
     assert.match(err.stderr, /libgtk-3\.so\.0: cannot open shared object file/);
@@ -323,7 +341,7 @@ test('install-linux.sh: an agent app\'s MCP proxy does not block an update, but 
     await f.run('stage-linux-download.mjs');
     const home = path.join(f.dir, 'home'), parent = path.join(home, 'apps');
     const download = path.join(f.dir, 'web/public/download');
-    const env = { PATH: process.env.PATH, HOME: home, LANG: 'C' };
+    const { env } = await installEnv(home);
     const script = path.join(root, 'web/public/install-linux.sh');
     const install = () => exec('bash', [script, '--archive', path.join(download, `BeeDazzle-linux-${VERSION}-x64.tar.gz`), '--manifest', path.join(download, 'linux-release.json'), '--destination', parent, '--no-open'], { env });
     await fs.mkdir(home);
@@ -353,6 +371,37 @@ test('install-linux.sh: an agent app\'s MCP proxy does not block an update, but 
     for (const c of children) if (c.exitCode === null) c.kill('SIGTERM');
     await f.cleanup();
   }
+});
+
+test('install-linux.sh: uninstall knows its menu entries old and new, and forgets only its own link default', { skip: linuxOnly }, async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bee-linux-links-'));
+  try {
+    const script = path.join(root, 'web/public/install-linux.sh');
+    const dest = path.join(dir, 'Pro grams & Co/BeeDazzle');
+    const entries = {
+      new: `[Desktop Entry]\nExec="${dest}/BeeDazzle" %u\nMimeType=x-scheme-handler/beedazzle;\n`,
+      old: `[Desktop Entry]\nExec="${dest}/BeeDazzle"\n`, // before links
+      login: `[Desktop Entry]\nExec="${dest}/BeeDazzle" "--background"\n`, // the autostart entry linux.mjs writes
+      other: `[Desktop Entry]\nExec="${dest}-2/BeeDazzle" %u\nMimeType=x-scheme-handler/beedazzle;\n`, // another copy's
+    };
+    for (const [name, text] of Object.entries(entries)) await fs.writeFile(path.join(dir, `${name}.desktop`), text);
+    // mimeapps.list kept in a dotfiles folder and linked into ~/.config.
+    const config = path.join(dir, 'config'), dotfiles = path.join(dir, 'dotfiles'), list = path.join(dotfiles, 'mimeapps.list');
+    await fs.mkdir(config); await fs.mkdir(dotfiles);
+    const mine = '[Default Applications]\ntext/html=example-browser.desktop\n\n[Added Associations]\nx-scheme-handler/beedazzle=beedazzle.desktop;other.desktop;\n';
+    await fs.writeFile(list, mine.replace('\n\n', '\nx-scheme-handler/beedazzle=beedazzle.desktop;\n\n'));
+    await fs.symlink(list, path.join(config, 'mimeapps.list'));
+    const run = (body) => exec('bash', ['-c', `source <(sed '/^main "\\$@"$/d' "$1"); ${body}`, '_', script, dest, dir], { env: { PATH: process.env.PATH, HOME: dir, XDG_CONFIG_HOME: config, LANG: 'C' } });
+    await run('for f in new old login other; do remove_ours "$3/$f.desktop" "$2/BeeDazzle"; done; forget_links');
+    assert.deepEqual((await fs.readdir(dir)).filter((n) => n.endsWith('.desktop')), ['other.desktop']);
+    assert.equal(await fs.readFile(list, 'utf8'), mine);
+    assert.ok((await fs.lstat(path.join(config, 'mimeapps.list'))).isSymbolicLink(), 'still a link');
+    await run('forget_links');
+    assert.equal(await fs.readFile(list, 'utf8'), mine, 'nothing else is ever taken out');
+    await fs.rm(path.join(config, 'mimeapps.list'));
+    await run('forget_links');
+    await assert.rejects(fs.lstat(path.join(config, 'mimeapps.list')), { code: 'ENOENT' }, 'no file, none made');
+  } finally { await fs.rm(dir, { recursive: true, force: true }); }
 });
 
 test('install-linux.sh never needs root and never force-quits', async () => {
