@@ -6,11 +6,13 @@
   "scripts": {
     "dev": "vite",
     "dev:mock": "vite --mode mock",
-    "prebuild": "node ../scripts/pack-extension.mjs public/download/beedazzle-extension.zip && cp ../launcher/beedazzle-launcher.mjs public/download/",
+    "prebuild": "node scripts/check-examples.mjs && node ../scripts/pack-extension.mjs public/download/beedazzle-extension.zip && cp ../launcher/beedazzle-launcher.mjs public/download/",
     "build": "tsc -b && vite build",
     "typecheck": "tsc -b",
     "test": "node --test test/*.test.cjs",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "render:examples": "node scripts/render-examples.mjs",
+    "perf:landing": "node scripts/perf-landing.mjs dist"
   },
   "dependencies": {
     "posthog-js": "1.466.2",

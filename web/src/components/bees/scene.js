@@ -1,10 +1,15 @@
 /* The selected bee-cat artwork floats on native image elements; no WebGL is required.
-   The float is CSS animations (styles/beedazzle.css: bee-x, bee-y, bee-r), so the compositor runs it
-   and nothing here runs per frame while the bees are at rest: script places a bee on load, resize,
-   scroll, drag and keys, and animates only a bee that was thrown, until it settles.
+   The float is three Web Animations per bee (side to side, up and down, a little rock), so the
+   compositor runs it and nothing here runs per frame while the bees are at rest: script places a bee
+   on load, resize, drag and keys, and animates only a bee that was thrown, until it settles. (Not CSS
+   animations: while anything listens for animationiteration, as React does at its root, Chrome wakes
+   the main thread about ten times a second for each CSS animation.)
    The bees keep off the text: on a wide window they live in the empty margins beside the content
    (sized to fit); where there are no margins they wait at the top of the page and fade out once it
-   scrolls. A bee someone dragged or threw stays where it lands. */
+   scrolls. A bee someone dragged or threw stays where it lands.
+   They rest (the float stops, so nothing at all runs for them) while the hero is off screen, while
+   they are faded out and while the tab is in the background. Where the page is comes from
+   IntersectionObservers, not a scroll listener. */
 
 // Throwing: speeds in px/s. A bee slows by DRAG per second plus a steady BRAKE, keeps BOUNCE of its
 // speed off a wall, squashes against it and wobbles back upright.
@@ -13,10 +18,14 @@ const SPIN = .35, KICK = .06, MAX_SPIN = 1200, UPRIGHT = 70, WOBBLE = 6, SQUASH 
 // The artwork's visible half-width, as a share of the bee's box (bee-cat.png has a little clear margin).
 const ART = .46;
 
-export function mountBees(layer, imageUrl, initiallyPaused = false) {
+export function mountBees(layer, imageUrl, initiallyPaused = false, hero = null) {
   const events = new AbortController();
   const listen = (target, event, handler, options = {}) => target.addEventListener(event, handler, { ...options, signal: events.signal });
   let paused = initiallyPaused, raf = 0, flyRaf = 0, lastFrame = 0, topOnly = false;
+  // scrolled: the page is more than 60px down. heroOff: the hero (if given) is out of view.
+  let scrolled = false, heroOff = false, resting = false, watch = null, mark = null;
+  // Reduced motion: the float holds still, as it did under the page's reduced-motion CSS.
+  const calm = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   let width = innerWidth, height = innerHeight, activeDrag = null, disposed = false;
   const bees = [{ id: 0, tilt: -6 }, { id: 1, tilt: 7 }, { id: 2, tilt: -3 }];
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
@@ -45,11 +54,41 @@ export function mountBees(layer, imageUrl, initiallyPaused = false) {
       shape = ` scale(${sx.toFixed(3)},${sy.toFixed(3)}) rotate(${flight.angle.toFixed(2)}deg)`;
     }
     button.style.transform = `translate3d(${x}px,${y}px,0)${shape}`;
-    // Where it was dropped it only bobs a little; at home it drifts wider.
-    const [fx, fy] = bee.placed ? [3, 4] : bee.drift;
-    button.style.setProperty('--fx', `${fx}px`);
-    button.style.setProperty('--fy', `${fy}px`);
+    floatWidth(bee);
   }
+  // Where it was dropped it only bobs a little; at home it drifts wider.
+  function floatWidth(bee) {
+    const [fx, fy] = bee.placed ? [3, 4] : bee.drift || [0, 0];
+    if (bee.fx === fx && bee.fy === fy) return;
+    bee.fx = fx;
+    bee.fy = fy;
+    if (!bee.floats) return;
+    bee.floats[0].effect.setKeyframes(sway('translate', `${-fx}px 0`, `${fx}px 0`));
+    bee.floats[1].effect.setKeyframes(sway('translate', `0 ${-fy}px`, `0 ${fy}px`));
+  }
+  const sway = (property, from, to) => [{ [property]: from, easing: 'ease-in-out' }, { [property]: to }];
+  // Floating only while it can be seen and nobody asked for stillness. Each bee keeps its own pace and
+  // its own point in the cycle. A still bee holds the pose it had when it stopped, or, from the start,
+  // its first one (a little off centre and tilted, as the paused CSS float used to leave it).
+  function updateFloat() {
+    const still = paused || resting || calm();
+    for (const bee of bees) {
+      if (!bee.floats && typeof bee.image.animate === 'function') {
+        const timing = seconds => ({ duration: seconds * 1000, delay: -bee.id * 2100, iterations: Infinity, direction: 'alternate' });
+        const [fx, fy] = [bee.fx ?? 0, bee.fy ?? 0];
+        bee.floats = [
+          bee.float.animate(sway('translate', `${-fx}px 0`, `${fx}px 0`), timing(7 + bee.id * 1.3)),
+          bee.image.animate(sway('translate', `0 ${-fy}px`, `0 ${fy}px`), timing(5 + bee.id * .8)),
+          bee.image.animate(sway('rotate', `${bee.tilt - 4}deg`, `${bee.tilt + 4}deg`), timing(3.7)),
+        ];
+      }
+      for (const animation of bee.floats || []) {
+        if (!still && bee.visible) animation.play();
+        else animation.pause();
+      }
+    }
+  }
+
   function place(bee, x, y) {
     [bee.x, bee.y] = bounds(bee, x, y);
     bee.u = bee.x / width;
@@ -158,11 +197,7 @@ export function mountBees(layer, imageUrl, initiallyPaused = false) {
     button.className = 'bee-grab';
     button.setAttribute('aria-label', `Bee-cat ${bee.id + 1}. Drag or throw to move, or use arrow keys. Press Home to reset.`);
     button.title = 'Grab me and throw me';
-    // Each bee drifts at its own pace and starts at its own point in the cycle.
     button.style.setProperty('--tilt', `${bee.tilt}deg`);
-    button.style.setProperty('--tx', `${7 + bee.id * 1.3}s`);
-    button.style.setProperty('--ty', `${5 + bee.id * .8}s`);
-    button.style.setProperty('--d', `${-bee.id * 2.1}s`);
     const float = document.createElement('span');
     float.className = 'bee-float';
     const image = document.createElement('img');
@@ -171,14 +206,15 @@ export function mountBees(layer, imageUrl, initiallyPaused = false) {
     image.draggable = false;
     image.decoding = 'async';
     image.fetchPriority = 'low';
-    image.width = 1254;
-    image.height = 1254;
+    image.width = 320;
+    image.height = 320;
     listen(image, 'error', () => {
       bee.failed = true;
       bee.visible = false;
       button.hidden = true;
       if (activeDrag?.bee === bee) endDrag();
       ground(bee);
+      updateFloat();
     });
     image.src = imageUrl;
     const hint = document.createElement('span');
@@ -189,6 +225,7 @@ export function mountBees(layer, imageUrl, initiallyPaused = false) {
     button.appendChild(float);
     button.appendChild(hint);
     bee.button = button;
+    bee.float = float;
     bee.image = image;
     layer.appendChild(button);
 
@@ -284,20 +321,42 @@ export function mountBees(layer, imageUrl, initiallyPaused = false) {
       draw(bee);
     }
   }
-  function scrolled() {
-    layer.classList.toggle('bees-away', topOnly && (window.scrollY || 0) > 60);
+  function settle() {
+    const away = topOnly && scrolled;
+    layer.classList.toggle('bees-away', away);
+    resting = away || heroOff || document.visibilityState === 'hidden';
+    updateFloat();
   }
   function setPaused(value) {
     paused = !!value;
     layer.classList.toggle('bees-paused', paused);
     // Reduced motion: a bee in the air stops where it is.
     if (paused) for (const bee of bees) if (bee.flight) land(bee);
+    updateFloat();
   }
-  listen(window, 'resize', () => { if (!disposed && !raf) raf = requestAnimationFrame(() => { positionBees(); scrolled(); }); });
-  listen(window, 'scroll', scrolled, { passive: true });
-  setPaused(paused);
+  listen(window, 'resize', () => { if (!disposed && !raf) raf = requestAnimationFrame(() => { positionBees(); settle(); }); });
+  listen(document, 'visibilitychange', settle);
+  if (typeof IntersectionObserver === 'function' && layer.parentElement) {
+    // A mark over the top 60px of the page: out of view once the page has scrolled past it.
+    mark = document.createElement('div');
+    mark.setAttribute('aria-hidden', 'true');
+    mark.style.cssText = 'position:absolute;top:0;left:0;width:1px;height:61px;pointer-events:none;visibility:hidden';
+    layer.parentElement.insertBefore(mark, layer);
+    watch = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (entry.target === mark) scrolled = !entry.isIntersecting;
+        else heroOff = !entry.isIntersecting;
+      }
+      settle();
+    });
+    watch.observe(mark);
+    if (hero) watch.observe(hero);
+  } else {
+    listen(window, 'scroll', () => { scrolled = (window.scrollY || 0) > 60; settle(); }, { passive: true });
+  }
   positionBees();
-  scrolled();
+  setPaused(paused);
+  settle();
   return {
     get paused() { return paused; },
     set paused(value) { setPaused(value); },
@@ -311,6 +370,9 @@ export function mountBees(layer, imageUrl, initiallyPaused = false) {
       raf = flyRaf = 0;
       endDrag();
       for (const bee of bees) ground(bee);
+      watch?.disconnect();
+      mark?.remove();
+      for (const bee of bees) for (const animation of bee.floats || []) animation.cancel();
       layer.classList.remove('bees-paused', 'bees-away');
       for (const bee of bees) bee.button.remove();
     },

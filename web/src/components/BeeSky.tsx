@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react'
-import mascotUrl from '../assets/beedazzle/bee-cat.png'
+// bee-cat.png (Diana's artwork, 1254px, 870 KB) at the largest size a bee is drawn, 130px, at 2.5x:
+// `convert bee-cat.png -filter Lanczos -resize 320x320 -quality 90 -define webp:alpha-quality=100 bee-cat.webp`.
+import mascotUrl from './bees/bee-cat.webp'
 import type { BeeController } from './bees/scene'
 import { afterLoadIdle } from '../lib/idle'
 
@@ -17,7 +19,8 @@ export function BeeSky({ paused, onReady }: { paused: boolean; onReady: (control
       import('./bees/scene')
         .then(({ mountBees }) => {
           if (disposed) return
-          scene.current = mountBees(layer.current!, mascotUrl, pausedNow.current)
+          const hero = layer.current!.parentElement?.querySelector('.hero') ?? null
+          scene.current = mountBees(layer.current!, mascotUrl, pausedNow.current, hero)
           onReady(scene.current)
         })
         .catch(() => { /* Decoration must never prevent the page from working. */ }),

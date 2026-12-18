@@ -79,8 +79,11 @@ docs/API.md is the contract between the parts; docs/SECURITY.md is the security 
   "BeeDazzle" hero, draggable bee-cat mascots (components/BeeSky.tsx +
   bees/scene.js, using the transparent web/src/assets/beedazzle/bee-cat.png illustration selected by Diana), the agents row, docs and privacy content. The examples (web/src/components/examples/Rows.tsx, a chunk of its own that components/Examples.tsx loads once the page is up):
   each file in web/src/components/examples/mocks is one before/after card of a site (the contract is in
-  examples/README.md; /lab/examples in the demo build shows every mock at full size); the rows draw their mocks only
-  near the screen, pause off screen, move only by transforms, and can be dragged. /docs (web/src/pages/Docs.tsx) is
+  examples/README.md; /lab/examples in the demo build shows every mock at full size); the landing shows two pictures of
+  each mock (examples/images, taken by `npm --prefix web run render:examples`, which the tests and the build require after
+  any mock change), and the drift, the wipes and the bee-cats' float are Web Animations, never CSS animations (React's
+  animationiteration listener makes Chrome wake the main thread for every CSS animation); they stop off screen and in a
+  background tab, and can be dragged. `npm --prefix web run perf:landing` measures the landing after a build. /docs (web/src/pages/Docs.tsx) is
   the public setup guide. The mod hub's pages are in web/src/hub/ (api.ts is its client; HubLayout the public frame):
   /mods (Sites | Apps), /mods/<handle>/<slug> (repo/RepoPage.tsx: code, history and diffs, suggestions, install),
   /mods/new (publish, from ?mod=<dashboard mod> or ?draft=<id>), /u/<handle>; the demo data is web/src/mock-hub.ts.

@@ -1,12 +1,12 @@
-/* The examples (components/Examples.tsx): rows of small browser windows drifting past. Each window
-   holds a 720 x 450 mock of a site twice, before and after, and a wipe crosses between them. The
-   mocks keep their own sites' colors in both themes; the window, the caption and the tags follow
-   the site theme.
+/* The examples (components/examples/Rows.tsx): rows of small browser windows drifting past. Each window
+   holds two pictures of a 720 x 450 mock of a site, before and after, and a wipe crosses between them.
+   The pictures keep their own sites' colors in both themes; the window, the caption and the tags
+   follow the site theme.
 
-   This is most of the landing's elements, so it stays cheap: everything that moves is a transform
-   (no clip-path, left or filter animations, so nothing repaints), the mock areas off screen skip
-   rendering, and every animation in here stops while the rows are off screen (`.live` is set from
-   Examples.tsx). */
+   This sits under the hero on every visit, so it stays cheap: everything that moves is a transform
+   the compositor runs (no clip-path, left or filter animations, so nothing repaints and the main
+   thread does nothing). The drift and the wipes are Web Animations started by Rows.tsx, which stops
+   them while the rows are off screen or the tab is hidden; this file has only their resting states. */
 
 .ex-rows {
   position: relative;
@@ -57,12 +57,6 @@
   will-change: transform;
 }
 
-/* Off screen or while the page scrolls, nothing in the rows moves: the wipes and the mocks' own
-   animations. */
-.ex-rows:is(:not(.live), .scrolling) * {
-  animation-play-state: paused;
-}
-
 .ex-set {
   display: flex;
   gap: var(--space-6);
@@ -74,7 +68,6 @@
 .ex {
   --w: 520px;
   --k: 0.72222;
-  --d: 0s;
   flex: none;
   width: var(--w);
 }
@@ -117,28 +110,29 @@
   font-size: 11px;
 }
 
-/* A window off screen isn't drawn at all (its size is fixed, so nothing moves when it comes back). */
 .ex-view {
   position: relative;
   height: calc(450px * var(--k));
   overflow: hidden;
   background: #ffffff;
-  content-visibility: auto;
+}
+
+/* A picture of the mock (or, in the lab, the mock itself, scaled from 720px to the card). */
+.ex-pic {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+  width: var(--w);
+  height: calc(450px * var(--k));
+  -webkit-user-drag: none;
 }
 
 .ex-stage {
-  position: relative;
   width: 720px;
   height: 450px;
   transform: scale(var(--k));
   transform-origin: 0 0;
-}
-
-/* Its own stacking context, so the before picture's tag stays under the after picture. */
-.ex-layer {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
 }
 
 /* Every mock is this box. It may not draw outside it. */
@@ -150,29 +144,28 @@
   text-align: left;
 }
 
-/* The wipe. The after picture sits in a window 4px wider than the mock, which slides in from the
-   left while the picture inside slides the other way by the same amount, so the picture stays put
-   and is uncovered from the left, held, and covered again. The window's right edge is the white
-   split line, and it is just outside the frame when the window is all the way in. */
+/* The wipe. The after picture sits in a window a hair wider than the card (4px of the mock), which
+   slides in from the left while the picture inside slides the other way by the same amount, so the
+   picture stays put and is uncovered from the left, held, and covered again (Rows.tsx's WIPE). The
+   window's right edge is the white split line, and it is just outside the frame when the window is
+   all the way in. At rest the window is out to the left: before shows. */
 .ex-after {
   position: absolute;
   left: 0;
   top: 0;
-  width: 724px;
-  height: 450px;
+  width: calc(100% + 4px * var(--k));
+  height: 100%;
   overflow: hidden;
-  transform: translateX(-724px);
-  animation: ex-wipe 8s var(--d) cubic-bezier(0.65, 0, 0.35, 1) infinite;
+  transform: translateX(-100%);
 }
 
 .ex-after-in {
   position: absolute;
   left: 0;
   top: 0;
-  width: 720px;
-  height: 450px;
-  transform: translateX(724px);
-  animation: ex-wipe-in 8s var(--d) cubic-bezier(0.65, 0, 0.35, 1) infinite;
+  width: 100%;
+  height: 100%;
+  transform: translateX(100%);
 }
 
 .ex-after::after {
@@ -181,53 +174,24 @@
   top: 0;
   bottom: 0;
   right: 0;
-  width: 2.8px;
+  width: calc(2.8px * var(--k));
   background: #ffffff;
-  box-shadow: -1px 0 0 rgba(0, 0, 0, 0.18);
-}
-
-@keyframes ex-wipe {
-  0%,
-  30% {
-    transform: translateX(-724px);
-  }
-  42%,
-  88% {
-    transform: translateX(0);
-  }
-  100% {
-    transform: translateX(-724px);
-  }
-}
-
-@keyframes ex-wipe-in {
-  0%,
-  30% {
-    transform: translateX(724px);
-  }
-  42%,
-  88% {
-    transform: translateX(0);
-  }
-  100% {
-    transform: translateX(724px);
-  }
+  box-shadow: calc(-1px * var(--k)) 0 0 rgba(0, 0, 0, 0.18);
 }
 
 /* Each picture carries its own tag in the corner, so the wipe swaps them with no animation of their
-   own. They are inside the scaled stage, so their sizes are divided by its scale. */
+   own. */
 .ex-tag {
   position: absolute;
-  left: calc(8px / var(--k));
-  bottom: calc(8px / var(--k));
-  z-index: 1;
-  padding: 0 calc(8px / var(--k));
+  left: 8px;
+  bottom: 8px;
+  padding: 0 8px;
   border-radius: 999px;
   background: rgba(29, 29, 31, 0.86);
   color: #ffffff;
-  font-size: calc(11px / var(--k));
+  font-size: 11px;
   font-weight: 500;
-  line-height: calc(20px / var(--k));
+  line-height: 20px;
 }
 
 .ex-tag-after {
@@ -299,51 +263,47 @@
   }
 }
 
-/* Before on the left, after on the right: under reduced motion, and in the lab with ?still. */
+/* Before on the left, after on the right: under reduced motion, and on a still card (the lab's ?still). */
 @media (prefers-reduced-motion: reduce) {
   .ex-after {
-    width: 720px;
+    width: 100%;
     transform: none;
     clip-path: inset(0 0 0 50%);
-    animation: none;
   }
 
   .ex-after-in {
     transform: none;
-    animation: none;
   }
 
   .ex-after::after {
-    left: 360px;
+    left: 50%;
     right: auto;
   }
 
   .ex-tag-after {
     left: auto;
-    right: calc(8px / var(--k));
+    right: 8px;
   }
 }
 
-.xlab.still .ex-after {
-  width: 720px;
+.ex.still .ex-after {
+  width: 100%;
   transform: none;
   clip-path: inset(0 0 0 50%);
-  animation: none;
 }
 
-.xlab.still .ex-after-in {
+.ex.still .ex-after-in {
   transform: none;
-  animation: none;
 }
 
-.xlab.still .ex-after::after {
-  left: 360px;
+.ex.still .ex-after::after {
+  left: 50%;
   right: auto;
 }
 
-.xlab.still .ex-tag-after {
+.ex.still .ex-tag-after {
   left: auto;
-  right: calc(8px / var(--k));
+  right: 8px;
 }
 
 /* ---- the lab (pages/ExamplesLab.tsx, demo build only): every mock at full size, both states ---- */
@@ -385,4 +345,13 @@
   flex-wrap: wrap;
   gap: 24px;
   margin-top: 16px;
+}
+
+.xlab-cards figure {
+  margin: 0;
+}
+
+.xlab-cards figcaption {
+  margin-bottom: 6px;
+  font-size: 12px;
 }

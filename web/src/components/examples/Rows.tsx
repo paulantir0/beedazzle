@@ -1,34 +1,96 @@
 // "What you can ask for": two rows of small browser windows drifting past, each one a site before
-// and after a mod. Every file in ./mocks is one example (see ./README.md); a wipe
-// crosses each window from the before picture to the after one and back. The rows stop while the
-// pointer is on them, and can be dragged (or swiped, or scrolled sideways on a trackpad) and flung;
-// they loop either way. Under reduced motion nothing drifts or wipes: the rows scroll by hand and
-// each window shows before on the left, after on the right.
+// and after a mod. Every file in ./mocks is one example (see ./README.md), drawn here as two pictures
+// that `npm run render:examples` takes of it (./images); a wipe crosses each window from the before
+// picture to the after one and back. The rows stop while the pointer is on them, and can be dragged
+// (or swiped, or scrolled sideways on a trackpad) and flung; they loop either way. Under reduced motion
+// nothing drifts or wipes: the rows scroll by hand and each window shows before on the left, after on
+// the right.
 //
-// Kept light, because this is most of the landing's elements: this module (with every mock and its
-// CSS) is its own chunk, loaded by components/Examples.tsx after the first paint; the mocks are drawn
-// a row at a time while the main thread is free, every animation stops while the rows are off screen,
-// cards outside the window skip rendering (content-visibility), and everything that moves is a
-// transform, so the wipe never repaints a mock.
+// Kept light, because this sits under the hero on every visit: the windows are plain <img>s (the live
+// mocks run only in /lab/examples), the drift and the wipes are Web Animations of transforms that the
+// compositor runs, so once the pictures are in nothing here runs on the main thread, and everything
+// stops while the rows are off screen or the tab is in the background. Not CSS animations: React
+// listens for animationiteration at its root, and while anything does, Chrome wakes the main thread
+// about ten times a second for every CSS animation on the page.
 
-import { startTransition, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { track as trackEvent } from '../../lib/analytics'
-import { afterLoadIdle } from '../../lib/idle'
-import type { ExampleMeta, ExampleMock } from './types'
+import manifest from './images/manifest.json'
+import type { ExampleMeta } from './types'
 import '../../styles/examples.css'
 
 /** examples_dragged goes to analytics once a page load, the first time a row is really dragged. */
 let draggedOnce = false
 
-const files = import.meta.glob<{ default?: ExampleMock; meta?: ExampleMeta }>('./mocks/*.tsx', { eager: true })
+const pictures = import.meta.glob<string>('./images/*.webp', { eager: true, query: '?url', import: 'default' })
+const WIDTHS = manifest.widths
+const picture = (id: string, state: 'before' | 'after', width: number) => pictures[`./images/${id}-${state}-${width}.webp`]
 
-export const EXAMPLES = Object.values(files)
-  .filter((m): m is { default: ExampleMock; meta: ExampleMeta } => !!m.default && !!m.meta)
-  .sort((a, b) => a.meta.order - b.meta.order)
+/** Every example with its pictures, in row order. A mock that hasn't been rendered yet waits for them. */
+export const EXAMPLES: ExampleMeta[] = Object.values(manifest.mocks as Record<string, { meta: ExampleMeta }>)
+  .map((m) => m.meta)
+  .filter((meta) => WIDTHS.every((w) => picture(meta.id, 'before', w) && picture(meta.id, 'after', w)))
+  .sort((a, b) => a.order - b.order)
 
-export function ExampleCard({ mock: Mock, meta, delay = 0, drawn = true }: { mock: ExampleMock; meta: ExampleMeta; delay?: number; drawn?: boolean }) {
+/** One picture of the mock, as wide as the card: 520px, or 340px on a phone. */
+function Picture({ id, state }: { id: string; state: 'before' | 'after' }) {
   return (
-    <article className="ex" style={{ ['--d' as string]: `${delay}s` }}>
+    <img
+      className="ex-pic"
+      src={picture(id, state, WIDTHS[0])}
+      srcSet={WIDTHS.map((w) => `${picture(id, state, w)} ${w}w`).join(', ')}
+      sizes="(max-width: 560px) 340px, 520px"
+      width={720}
+      height={450}
+      alt=""
+      decoding="async"
+      draggable={false}
+    />
+  )
+}
+
+/** The wipe, 8 s: the after picture hidden until 30%, uncovered by 42%, held until 88%, covered again
+    by the end. One set of keyframes moves the window, the other the picture inside it the other way. */
+const EASE = 'cubic-bezier(0.65, 0, 0.35, 1)'
+const wipe = (hidden: string) => [0, 0.3, 0.42, 0.88, 1].map((offset) => ({ offset, easing: EASE, transform: offset > 0.4 && offset < 0.9 ? 'translateX(0)' : hidden }))
+const WIPE = wipe('translateX(-100%)')
+const WIPE_IN = wipe('translateX(100%)')
+const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+/**
+ * A card. `delay` (seconds, negative) sets where its wipe starts; it wipes while `moving`. `still`
+ * shows before on the left and after on the right, as under reduced motion. `draw` shows the mock
+ * itself instead of its pictures (the lab, to check a mock before rendering it).
+ */
+export function ExampleCard({ meta, delay = 0, moving = true, still = false, draw }: { meta: ExampleMeta; delay?: number; moving?: boolean; still?: boolean; draw?: (after: boolean) => ReactNode }) {
+  const after = useRef<HTMLDivElement>(null)
+  const inner = useRef<HTMLDivElement>(null)
+  const wipes = useRef<Animation[]>([])
+  const movingNow = useRef(moving)
+  movingNow.current = moving
+
+  useEffect(() => {
+    if (!after.current || !inner.current || still || reducedMotion()) return
+    const timing = { duration: 8000, delay: delay * 1000, iterations: Infinity }
+    const list = [after.current.animate(WIPE, timing), inner.current.animate(WIPE_IN, timing)]
+    if (!movingNow.current) list.forEach((a) => a.pause())
+    wipes.current = list
+    return () => {
+      list.forEach((a) => a.cancel())
+      wipes.current = []
+    }
+  }, [delay, still])
+
+  useEffect(() => {
+    for (const a of wipes.current) {
+      if (moving) a.play()
+      else a.pause()
+    }
+  }, [moving])
+
+  const show = (state: 'before' | 'after') => (draw ? <div className="ex-pic ex-stage">{draw(state === 'after')}</div> : <Picture id={meta.id} state={state} />)
+  return (
+    <article className={`ex ${still ? 'still' : ''}`}>
       <div className="ex-win">
         <div className="ex-bar" aria-hidden="true">
           <span className="ex-dots">
@@ -41,22 +103,16 @@ export function ExampleCard({ mock: Mock, meta, delay = 0, drawn = true }: { moc
           </span>
         </div>
         <div className="ex-view" aria-hidden="true">
-          {drawn ? (
-            <div className="ex-stage">
-              <div className="ex-layer">
-                <Mock after={false} />
-                <span className="ex-tag">Before</span>
-              </div>
-              {/* The wipe: this window slides in from the left while its content slides the other
-                  way, so the after picture stays put and is uncovered from its left edge. */}
-              <div className="ex-after">
-                <div className="ex-after-in">
-                  <Mock after />
-                  <span className="ex-tag ex-tag-after">After</span>
-                </div>
-              </div>
+          {show('before')}
+          <span className="ex-tag">Before</span>
+          {/* The wipe: this window slides in from the left while its content slides the other way, so
+              the after picture stays put and is uncovered from its left edge. */}
+          <div className="ex-after" ref={after}>
+            <div className="ex-after-in" ref={inner}>
+              {show('after')}
+              <span className="ex-tag ex-tag-after">After</span>
             </div>
-          ) : null}
+          </div>
         </div>
       </div>
       <p className="ex-ask">“{meta.ask}”</p>
@@ -75,7 +131,7 @@ export function ExampleCard({ mock: Mock, meta, delay = 0, drawn = true }: { moc
 /** Seconds for one copy of a row to drift past. */
 const DRIFT = 80
 
-function Row({ items, reverse, offset, drawn, drawnCopy, live }: { items: typeof EXAMPLES; reverse?: boolean; offset: number; drawn: boolean; drawnCopy: boolean; live: boolean }) {
+function Row({ items, reverse, offset, live }: { items: ExampleMeta[]; reverse?: boolean; offset: number; live: boolean }) {
   const rowRef = useRef<HTMLDivElement>(null)
   const trackRef = useRef<HTMLDivElement>(null)
   const liveRef = useRef(live)
@@ -245,8 +301,8 @@ function Row({ items, reverse, offset, drawn, drawnCopy, live }: { items: typeof
       <div className="ex-track" ref={trackRef}>
         {[0, 1].map((copy) => (
           <div key={copy} className="ex-set" aria-hidden={copy === 1}>
-            {items.map((e, i) => (
-              <ExampleCard key={e.meta.id} mock={e.default} meta={e.meta} delay={-((i + offset) * 1.3)} drawn={copy === 0 ? drawn : drawnCopy} />
+            {items.map((meta, i) => (
+              <ExampleCard key={meta.id} meta={meta} delay={-((i + offset) * 1.3)} moving={live} />
             ))}
           </div>
         ))}
@@ -255,61 +311,38 @@ function Row({ items, reverse, offset, drawn, drawnCopy, live }: { items: typeof
   )
 }
 
-/** How much of the rows is drawn: nothing, the first row, both rows, then the copies that make the loop. */
-type Stage = 0 | 1 | 2 | 3
-
 /** The rows themselves. components/Examples.tsx loads this module once the page is up and the rows are near. */
 export default function Rows() {
   const ref = useRef<HTMLDivElement>(null)
-  // `stage`: how much is drawn. It grows a step at a time while the main thread is free, as a
-  // transition, so React builds the mocks in small slices and the page stays responsive.
-  // `live`: the rows are on screen now, so things move.
-  const [stage, setStage] = useState<Stage>(0)
+  // On screen and in a visible tab: only then does anything move.
   const [live, setLive] = useState(false)
 
   useEffect(() => {
     const el = ref.current
     if (!el || typeof IntersectionObserver === 'undefined') {
-      setStage(3)
       setLive(true)
       return
     }
-    let cancel = () => {}
-    const step = (to: Stage) => {
-      startTransition(() => setStage(to))
-      if (to < 3) cancel = afterLoadIdle(() => step((to + 1) as Stage), 300)
-    }
-    const near = new IntersectionObserver(([e]) => {
-      if (!e?.isIntersecting) return
-      near.disconnect()
-      step(1)
-    }, { rootMargin: '900px 0px' })
-    const seen = new IntersectionObserver(([e]) => setLive(!!e?.isIntersecting))
-    near.observe(el)
-    seen.observe(el)
-    // The wipes hold still while the page scrolls, so every scrolled frame doesn't restyle them.
-    let still = 0
-    const scrolling = () => {
-      el.classList.add('scrolling')
-      window.clearTimeout(still)
-      still = window.setTimeout(() => el.classList.remove('scrolling'), 200)
-    }
-    window.addEventListener('scroll', scrolling, { passive: true })
+    let seen = false
+    const update = () => setLive(seen && document.visibilityState === 'visible')
+    const watch = new IntersectionObserver(([e]) => {
+      seen = !!e?.isIntersecting
+      update()
+    })
+    watch.observe(el)
+    document.addEventListener('visibilitychange', update)
     return () => {
-      cancel()
-      near.disconnect()
-      seen.disconnect()
-      window.clearTimeout(still)
-      window.removeEventListener('scroll', scrolling)
+      watch.disconnect()
+      document.removeEventListener('visibilitychange', update)
     }
   }, [])
 
   if (!EXAMPLES.length) return null
   const half = Math.ceil(EXAMPLES.length / 2)
   return (
-    <div className={`ex-rows ${live ? 'live' : ''}`} ref={ref}>
-      <Row items={EXAMPLES.slice(0, half)} offset={0} drawn={stage >= 1} drawnCopy={stage >= 3} live={live} />
-      <Row items={EXAMPLES.slice(half)} offset={2.5} reverse drawn={stage >= 2} drawnCopy={stage >= 3} live={live} />
+    <div className="ex-rows" ref={ref}>
+      <Row items={EXAMPLES.slice(0, half)} offset={0} live={live} />
+      <Row items={EXAMPLES.slice(half)} offset={2.5} reverse live={live} />
     </div>
   )
 }
