@@ -70,13 +70,13 @@ export function creditsSentence(balance, model) {
   if (!balance) return '';
   const m = modelIn(balance, model);
   if (m?.via === 'own_key') return `This model runs on your ${keyName(m)} key, not on your credits.`;
-  if (balance.available === false) return 'BeeDazzle’s AI isn’t available right now.';
+  if (balance.available === false) return 'BeeDazzle AI isn’t available right now.';
   const c = balance.credits || {};
   if (!c.granted) {
-    if (!(c.spots_left > 0)) return 'BeeDazzle’s free credits have all been given out.';
+    if (!(c.spots_left > 0)) return 'BeeDazzle AI’s free credits have all been given out.';
     return c.grant_usd ? `Your first request comes with ${dollars(c.grant_usd)} of free credits, while they last.` : 'Your first request comes with free credits, while they last.';
   }
   const left = centsLeft(c);
   if (left >= 0.01) return `${dollars(left)} of your ${c.grant_usd ? `${dollars(c.grant_usd)} ` : ''}free credits left.`;
-  return c.left_usd > 0 ? 'Less than 1¢ of your free credits left.' : 'Your free BeeDazzle credits are used up.';
+  return c.left_usd > 0 ? 'Less than 1¢ of your free credits left.' : 'Your free credits are used up.';
 }

@@ -92,7 +92,7 @@ await check('errors: a rejected key and an unreachable provider read well', asyn
   const bad = async () => json({ error: { message: 'Incorrect API key provided' } }, 401);
   const err = await listModels('openai', 'sk-bad', { fetch: bad }).catch((e) => e);
   assert.ok(err instanceof ProviderError);
-  assert.equal(providerErrorText(err), 'OpenAI rejected your API key. Check it in settings.');
+  assert.equal(providerErrorText(err), 'OpenAI rejected your API key. Check it in Advanced settings.');
   const offline = async () => {
     throw new TypeError('Failed to fetch');
   };
@@ -212,7 +212,7 @@ await check('turn: Google tool results carry the function name, and extra call f
 await check('turn: an HTTP error stops the turn with a ProviderError', async () => {
   const fetch = async () => json({ error: { message: 'model not found' } }, 404);
   const err = await runCompatTurn({ provider: 'openai', apiKey: 'k', model: 'nope', messages: [{ role: 'user', content: 'x' }], fetch, execTool: async () => ({}), onEvent: () => {} }).catch((e) => e);
-  assert.equal(providerErrorText(err), "OpenAI doesn't offer that model to this key. Pick another in settings.");
+  assert.equal(providerErrorText(err), "OpenAI doesn't offer that model to this key. Pick another in Advanced settings.");
 });
 
 await check("any model: one that can't stream gets a plain request, with object arguments and text parts", async () => {
@@ -385,7 +385,7 @@ await check('BeeDazzle: credits used up (402 out_of_credits) reads in its words,
   }
   // All given out before this account had any.
   const none = await runOnce('gpt-6.3-astra', async () => json({ error: { message: '', type: 'no_credits', code: 'no_credits' } }, 402));
-  assert.equal(providerErrorText(none), 'BeeDazzle’s free credits have all been given out.');
+  assert.equal(providerErrorText(none), 'BeeDazzle AI’s free credits have all been given out.');
   assert.equal(errorAction(none), 'add-key');
 });
 
@@ -401,7 +401,7 @@ await check("BeeDazzle: a refused sign-in, today's limit, a busy server, and a s
   const signedOut = await runOnce('claude-haiku-5-5', async () => json({ type: 'error', error: { type: 'unauthorized', message: 'Invalid token' } }, 401));
   assert.deepEqual([signedOut.status, providerErrorText(signedOut), errorAction(signedOut)], [401, 'BeeDazzle didn’t accept your sign-in. Sign in again.', 'sign-in']);
   const today = await runOnce('gpt-6.3-astra', async () => json({ error: { type: 'daily_limit', code: 'daily_limit' } }, 503));
-  assert.equal(providerErrorText(today), 'BeeDazzle’s free AI has reached today’s limit. Try again tomorrow, or add your own key.');
+  assert.equal(providerErrorText(today), 'BeeDazzle AI has reached today’s limit. Try again tomorrow, or add your own key.');
   assert.equal(errorAction(today), 'add-key');
   const busy = await runOnce('gpt-6.3-astra', async () => json({ error: { message: 'Another request is still running.', code: 'too_many_streams' } }, 429));
   assert.deepEqual([providerErrorText(busy), errorAction(busy)], ['Another request is still running.', null]);
@@ -428,7 +428,7 @@ await check('BeeDazzle: the credits in words', () => {
   assert.equal(creditsSentence(balance({}), 'claude-opus-5-5'), '$7.42 of your $10 free credits left.');
   assert.equal(creditsText(balance({ left_usd: 0.004 }), 'claude-opus-5-5'), 'Less than 1¢ left');
   assert.equal(creditsText(balance({ left_usd: 0 }), 'claude-opus-5-5'), 'Free credits used up');
-  assert.equal(creditsSentence(balance({ left_usd: 0 }), 'claude-opus-5-5'), 'Your free BeeDazzle credits are used up.');
+  assert.equal(creditsSentence(balance({ left_usd: 0 }), 'claude-opus-5-5'), 'Your free credits are used up.');
   assert.equal(outOfCredits(balance({ left_usd: 0 }), 'claude-opus-5-5'), true);
   assert.equal(outOfCredits(balance({ left_usd: 0.004 }), 'claude-opus-5-5'), false);
   // A model on a key they added doesn't touch the credits.

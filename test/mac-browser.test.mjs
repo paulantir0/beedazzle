@@ -115,7 +115,7 @@ test('Failure to apply or save leaves the previous page and revision intact', as
   await assert.rejects(browser.invoke(target, 'save_mod', { ...change, css: 'broken' }), /parse/);
   assert.deepEqual(state, before);
   mods.persist = async () => { throw new Error('disk full'); };
-  await assert.rejects(browser.invoke(target, 'save_mod', { ...change, css: 'h1 { color: red }' }), /rolled back/);
+  await assert.rejects(browser.invoke(target, 'save_mod', { ...change, css: 'h1 { color: red }' }), /so it was undone/);
   assert.deepEqual(state, before);
   assert.equal(doc.adoptedStyleSheets.at(-1).css, css);
 });

@@ -403,7 +403,7 @@ export class MockShell {
       }
       case 'toggle-mod': case 'delete-mod': {
         const list = this.mods[body.app] || [], mod = list.find(m => m.id === body.id);
-        if (!mod) throw Object.assign(new Error('This change was already removed.'), { expected: true });
+        if (!mod) throw Object.assign(new Error('This change was already deleted.'), { expected: true });
         await new Promise(r => setTimeout(r, 250));
         if (body.type === 'toggle-mod') this.mods[body.app] = list.map(m => m === mod ? { ...m, enabled: body.on === true } : m);
         else { this.mods[body.app] = list.filter(m => m !== mod); this.edit(body.app, m => m.role === 'change' && m.mod === mod.id ? { ...m, undone: true } : null); }

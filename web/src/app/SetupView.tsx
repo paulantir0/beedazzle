@@ -107,7 +107,7 @@ export function SetupView() {
                 On the store page, click <b>Add to Chrome</b>.
               </li>
               <li>
-                Click the bee, open <b>Advanced settings</b>, choose <b>Your agents, through BeeDazzle Cloud</b> and click <b>Link this browser</b>.
+                Click the bee, open <b>Advanced settings</b>, choose <b>Your agents, through your BeeDazzle account</b> and click <b>Link this browser</b>.
               </li>
               <li>A tab opens with a code. If it matches the one in the extension, approve it.</li>
             </ol>

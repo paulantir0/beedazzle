@@ -33,7 +33,7 @@ test('attached image bytes go directly to the renderer and stay out of agent too
 });
 test('image changes roll back failed persistence and cannot borrow an arbitrary asset ID', async () => {
   const { mods, state, fail } = fixture(); fail();
-  await assert.rejects(mods.saveImage('discord:installed', design, image), /rolled back/);
+  await assert.rejects(mods.saveImage('discord:installed', design, image), /so it was undone/);
   assert.equal(state.images, undefined); assert.deepEqual(mods.list('discord:installed'), []);
   await assert.rejects(mods.change('notion:installed', 'save_mod', design), /save_image_background/);
   await assert.rejects(mods.saveImage('discord:installed', { name: 'No marker', css: 'body{}' }, image), /Include/);

@@ -61,11 +61,11 @@ export class HubMods {
     const { native, key } = this.where(target);
     if (native) {
       const mod = this.injection.record(key).mods.find(m => m.id === id);
-      if (!mod) throw fail('This change was already removed.');
+      if (!mod) throw fail('This change was already deleted.');
       return { native, key, mod, name: text(mod.name, 120), description: '', files: { 'native.js': mod.code } };
     }
     const mod = this.mods.list(key).find(m => m.id === id);
-    if (!mod) throw fail('This change was already removed.');
+    if (!mod) throw fail('This change was already deleted.');
     const files = {};
     if (typeof mod.css === 'string' && mod.css.trim()) files['style.css'] = mod.css;
     if (typeof mod.js === 'string' && mod.js.trim()) files['script.js'] = mod.js;

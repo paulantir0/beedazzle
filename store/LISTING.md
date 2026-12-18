@@ -42,13 +42,13 @@ Upload `dist/beedazzle-0.11.0.zip`. Name, summary, version and icons come from t
 ```
 Bee the change you want to see.
 
-Change any website by asking. BeeDazzle connects Chrome to your AI agent so it can read the pages you see, operate them, and permanently restyle them. Use Claude Code or Codex on your own computer through the BeeDazzle app, connect another agent through BeeDazzle Cloud, or use a model directly with your own API key. Signed in to BeeDazzle, you can also use Claude and GPT through BeeDazzle AI, with free credits for the first 100 accounts.
+Change any website by asking. BeeDazzle connects Chrome to your AI agent so it can read the pages you see, operate them, and permanently restyle them. Use Claude Code or Codex on your own computer through the BeeDazzle app, connect another agent through your BeeDazzle account, or use a model directly with your own API key. Signed in to BeeDazzle, you can also use Claude and GPT through BeeDazzle AI, with free credits for the first 100 accounts.
 
 ASK FROM ANY PAGE
-Open BeeDazzle from the toolbar and say what you want changed, by typing or dictating. Each site gets its own chat in the side panel, and you see every step your agent takes. Press Ctrl+Shift+K (Cmd+Shift+K on Mac) for a small menu on the page itself.
+Open BeeDazzle from the toolbar and say what you want changed, by typing or dictating. Each site gets its own chat in the BeeDazzle panel, and you see every step your agent takes. Press Ctrl+Shift+K (Cmd+Shift+K on Mac) for a small menu on the page itself.
 
 CHANGES THAT STAY
-Each change is a mod: a small piece of CSS and/or JavaScript that runs on that site on every visit until you turn it off. Hide the Shorts shelf on YouTube, make Hacker News dark, widen a cramped article, add a missing keyboard shortcut. Click the site's name at the top of the panel to switch a mod off, remove it, or undo the last change.
+Each change is a small piece of CSS and/or JavaScript that runs on that site on every visit until you turn it off. Hide the Shorts shelf on YouTube, make Hacker News dark, widen a cramped article, add a missing keyboard shortcut. Click the site's name at the top of the panel to turn a change off, delete it, or undo the last change.
 
 SHARE AND INSTALL MODS
 Publish a mod to beedazzle.app/mods so others can use it, or browse what others made. Every public mod shows its full code and its history, and anyone can suggest a change to it or make their own copy. Install one in a click: BeeDazzle first shows you the code and the sites it will run on, and saves nothing until you confirm.
@@ -60,20 +60,20 @@ YOUR AGENT, YOUR COMPUTER
 With the BeeDazzle app (macOS, Windows and Linux), requests run in Claude Code or Codex on your own computer, signed in with your own account, and pages go straight from Chrome to the app. The extension can start the app when it's closed.
 
 LOCKED DOWN
-- The app works only with the browser it is paired with: the BeeDazzle extension from the Chrome Web Store pairs on its own, and any other copy needs a code you approve in the app.
-- Cloud agents connect only with a token or OAuth connector you approve, each limited to the permissions you choose (read, act, mods, code, network, cookies).
-- Every cloud agent action is logged with the site it touched and the IP address it came from, and you get an email the first time your account is used from a new address.
-- Revoke one token, one browser, or everything at once.
+- The app works only with the extension it is connected to: the BeeDazzle extension from the Chrome Web Store connects on its own, and any other copy needs a code you approve in the app.
+- Agents connect to your BeeDazzle account only with an agent token or connector you approve, each limited to the permissions you choose (read, act, changes, code, network, cookies).
+- Everything those agents do is logged with the site it touched and the IP address it came from, and you get an email the first time your account is used from a new IP address.
+- Revoke one agent token, unlink one browser, or disconnect everything at once.
 
 HOW IT WORKS
 1. Install the extension. The page that opens walks you through the rest and ticks each step off.
 2. Install the BeeDazzle app (beedazzle.app/docs) and sign in to Claude Code or Codex. Chrome connects to the app by itself.
-3. Click Turn on next to "Allow User Scripts" and switch it on in Chrome, so saved mods can run.
+3. Click Turn on next to "Allow User Scripts" and switch it on in Chrome, so saved changes can run.
 4. Ask for a change.
 
-No app or AI subscription? Choose "Use BeeDazzle AI" in the side panel. Prefer a cloud agent, or a model with your own API key? Choose it in Advanced settings.
+No app or AI subscription? Choose "Use BeeDazzle AI" in the panel. Prefer another agent through your BeeDazzle account, or a model with your own API key? Choose it in Advanced settings.
 
-Privacy: with the app, pages go from Chrome to your own computer and then only to your agent's provider. Through BeeDazzle Cloud, page content passes through our server on its way to the agent you connected and is not stored. With BeeDazzle AI, your conversation and the page content it needs go through our server to Amazon Bedrock, which runs the model; neither stores it. BeeDazzle counts which of its features are used (never what you type or the pages you visit) to make it better; turn off "Share usage analytics" in the panel's menu to stop it. Full policy: https://beedazzle.app/privacy
+Privacy: with the app, pages go from Chrome to your own computer and then only to your agent's provider. Through your BeeDazzle account, page content passes through our server on its way to the agent you connected and is not stored. With BeeDazzle AI, your conversation and the page content it needs go through our server to Amazon Bedrock, which runs the model; neither stores it. BeeDazzle counts which of its features are used (never what you type or the pages you visit) to make it better; turn off "Share usage analytics" in the panel's menu to stop it. Full policy: https://beedazzle.app/privacy
 ```
 
 - **Category:** Developer Tools
@@ -163,9 +163,9 @@ BeeDazzle needs an AI agent to answer requests. Most people use the BeeDazzle de
 
 1. Install the extension. A "Set up BeeDazzle" page opens with a checklist for the desktop app setup; you can close it.
 2. Click BeeDazzle in the toolbar; it opens in the side panel. Click "Turn on" next to "Allow User Scripts": Chrome opens BeeDazzle's details page, where you switch on "Allow User Scripts" (Chrome requires it for extensions that run user scripts; saved JavaScript changes can't run without it).
-3. In the side panel, open the bee menu at the top right > Advanced settings. Under "Who answers", choose "A model of your choice, with your own API key", leave Provider on Anthropic, paste the test key below, keep the suggested model, and click Save, then "Back to simple setup" at the top. The panel now says "Using your Anthropic API key".
-4. Open https://example.com, type "make the heading red" in the side panel and send it. The model reads the page and saves a mod, and the heading turns red. It stays red after a reload; click "example.com" at the top of the panel to switch the mod off or remove it.
-5. On any page, press Ctrl+Shift+K (Cmd+Shift+K on Mac) for the in-page menu, which lists that site's mods and takes requests too.
+3. In the panel, open the bee menu at the top right > Advanced settings. Under "Who answers", choose "BeeDazzle AI, or your own API key", leave Provider on Anthropic, paste the test key below, keep the suggested model, and click Save, then "Back to the panel" at the top. The panel now says "Using your Anthropic API key".
+4. Open https://example.com, type "make the heading red" in the panel and send it. The model reads the page and saves a change, and the heading turns red. It stays red after a reload; click "example.com" at the top of the panel to turn the change off or delete it.
+5. On any page, press Ctrl+Shift+K (Cmd+Shift+K on Mac) for the in-page menu, which lists that site's changes and takes requests too.
 
 Test API key (Anthropic, for this review only): <KEY>
 

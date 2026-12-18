@@ -8,7 +8,7 @@ Start with [the engine guide](../desktop/SHARED-ENGINES.md) to test an unfamilia
 
 Quit the previous BeeDazzle, open this build, and switch to an app. Click its bee tab and use **What do you want to change?**. There is one request box: type your change and optionally use **Attach files**, drag/drop or paste files copied in Finder. [Attachment limits and supported previews](../desktop/ATTACHMENTS.md).
 
-For Chrome, requests now change the current website through the paired extension, which Chrome keeps up to date from the Chrome Web Store. If it is not connected, the popup asks you to connect; it does not create a separate companion window.
+For Chrome, requests now change the current website through the connected extension, which Chrome keeps up to date from the Chrome Web Store. If it is not connected, the popup asks you to connect; it does not open a separate BeeDazzle app window.
 
 Select a signed-in Codex/Claude Code agent, enable the target and click **Make the change** for automatic requests. Runs have **no elapsed-time limit**, and you can Stop at any time. Other connected agents receive queued requests while they actively poll BeeDazzle. Cocoa/SwiftUI apps use exposed native controls and actual appearance settings. Side-toggle requests do not create overlay windows, and arbitrary native background colours are unsupported when the app exposes no corresponding setting.
 
@@ -30,13 +30,13 @@ Prerequisites: Chrome 135+ and a signed-in Claude Code or Codex CLI. Installing/
 
 1. Open **BeeDazzle.app**. The window should show **Your agent is ready**. If not, sign in through your agent and click **Refresh agents**.
 2. Click **Optional Chrome extension…**. Chrome opens [BeeDazzle in the Chrome Web Store](https://chromewebstore.google.com/detail/beedazzle/jmoopafffmkmfelghfnokdpeinhifgba); click **Add to Chrome**.
-3. Keep the Mac app open. The setup page Chrome opens connects to it by itself and ticks each step. (A copy not from the store shows a six-digit code to allow in the Mac app.)
+3. Keep the BeeDazzle app open. The setup page Chrome opens connects to it by itself and ticks each step. (A copy not from the store shows a six-digit code to approve in the BeeDazzle app.)
 4. In the extension, expand **Try it in 10 seconds**, click **Open test page**, then **Calm colors**. The page should turn cream/green. Click **Hide clutter**: the ad and trending sidebar should disappear. Refresh: both changes should persist. **Undo last change** should restore the sidebar; another Undo should restore the colors.
 5. Ask: **“Make the article text larger, use a cream background, and remove the ad and trending sidebar.”** Your agent should start automatically and the panel should show the actual result. Refresh, then Undo to check persistence and rollback.
 
-No BeeDazzle sign-up, API key, token copy, terminal command or global MCP edit is required in this flow. Keep the Mac app open. If you still have a copy loaded with Load unpacked, remove it in `chrome://extensions` once the store copy is paired.
+No BeeDazzle sign-up, API key, token copy, terminal command or global MCP edit is required in this flow. Keep the BeeDazzle app open. If you still have a copy loaded with Load unpacked, remove it in `chrome://extensions` once the store copy is connected.
 
-CSS needs no extra toggle. If a request needs JavaScript, the extension tells you to enable **Extensions → BeeDazzle → Details → Allow User Scripts**. Enable it and resend that request. Chrome blocks changes to its own settings pages and the Web Store.
+CSS needs no extra switch. If a request needs JavaScript, the extension tells you to turn on **Extensions → BeeDazzle → Details → Allow User Scripts**. Turn it on and send that request again. Chrome blocks changes to its own settings pages and the Web Store.
 
 ## Mac: change your installed apps
 
@@ -45,10 +45,10 @@ CSS needs no extra toggle. If a request needs JavaScript, the extension tells yo
 3. Under **Connect any agent**, name your agent and click **Create & copy setup**. Paste into your agent and have it add the local MCP server. After the connection appears, make requests in that agent’s own chat. This does not require the Codex/Claude quick-request picker to be signed in. Alternatively, that picker still lets a signed-in Codex/Claude Code CLI answer inside BeeDazzle.
 4. Ask your connected agent: **“In Discord, add a compact command palette for the existing channel controls and save it so it returns after reopening. Preserve the composer.”** Or: **“In Notion, rebuild the sidebar as a top navigation bar and add a locally saved focus toggle.”** The agent can inspect, run arbitrary frontend JavaScript, use the app’s JS world when necessary, interact with controls, capture screenshots and save persistent changes. No message or document submission is needed to test these examples.
 5. Quit the selected app with **⌘Q**. It should stay closed. Open its usual Dock icon. BeeDazzle may reopen it once to attach, then should restore the saved change without another agent request.
-6. Close the BeeDazzle window. Use its **bee icon in the menu bar → Change Discord/Notion** for the next request. **Undo** restores the preceding patch set; **Restore original** removes all changes for that app.
+6. Close the BeeDazzle window. Use its **bee icon in the menu bar → Change Discord/Notion** for the next request. **Undo** takes back the last change; **Restore original** removes all changes for that app.
 7. Turn on **Open BeeDazzle at login** if you want this after restarting your Mac. The helper must be running to restore changes. Moving/replacing the development app may require enabling login again.
 
-Connections can access both enabled apps and can be revoked independently under **Connected agents**. See [connection formats and capabilities](../desktop/CONNECTING.md). Changes apply to the selected app’s windows. Notion, Discord and local demos have separate saved patches. If several app windows are open, focus the intended window when the agent asks to inspect it.
+Connections can access both enabled apps and can be revoked independently under **Connected agents**. See [connection formats and capabilities](../desktop/CONNECTING.md). Changes apply to the selected app’s windows. Notion, Discord and local demos have separate saved changes. If several app windows are open, focus the intended window when the agent asks to inspect it.
 
 For an offline test, expand **Browser extension & testing → Open local reconstruction demo**, then click **Reconstruct navigation** and **Undo**. This is an explicitly separate test fixture.
 
@@ -58,8 +58,8 @@ For an offline test, expand **Browser extension & testing → Open local reconst
 | --- | --- |
 | Mac app is blocked as an unidentified developer | This is an ad-hoc-signed development build. Approve the known build in macOS Privacy & Security, or build it from source. Do not disable Gatekeeper. |
 | No ready agent | Run your existing Claude Code/Codex sign-in flow, then Refresh agents. A desktop app alone may not install the agent CLI. |
-| Pairing cannot connect | Keep BeeDazzle.app open. Port 8798 must be free. Check the error shown in its left panel. |
-| Pair code expires | Click Connect again and approve the new matching code within two minutes. |
+| The extension can't connect to the app | Keep BeeDazzle.app open. Port 8798 must be free. Check the error shown in its left panel. |
+| The connection code expires | Click Connect again and approve the new matching code within two minutes. |
 | Tab changed site during a request | The request is blocked intentionally. Send it again on the intended site. |
 | Installed app never connects | Finish signing in in the official app, then Reconnect. The app must expose a local renderer endpoint. Versions that block it show a blocker; BeeDazzle does not patch their binaries. |
 | App declined to quit | Finish any save or confirmation, quit it yourself, then Reconnect. BeeDazzle does not force-quit it. |

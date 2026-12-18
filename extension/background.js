@@ -281,7 +281,7 @@ async function accountLink() {
   await chrome.storage.local.remove('accountSignedOut');
   if (await shareAccount().catch(() => null)) { await setAccount({}); return { ok: true, shared: true }; }
   const s = await settings();
-  const res = await fetch(`${s.api}/v1/device/start`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ client: 'desktop', name: `BeeDazzle in ${browserName()}` }) });
+  const res = await fetch(`${s.api}/v1/device/start`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ client: 'desktop', name: `BeeDazzle extension in ${browserName()}` }) });
   const d = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(d.error ?? `BeeDazzle answered ${res.status}`);
   const run = (accountLinking = { url: d.verification_uri });
@@ -303,7 +303,7 @@ async function accountLink() {
         // A server from before dictation sign-ins ignores `client` and links a browser instead. That
         // token can't dictate and isn't kept, so say what happened rather than "expired".
         if (p.status === 'approved') return setAccount({ notice: 'BeeDazzle linked this browser instead of signing in for dictation. Try again later; unlink the extra browser under Security on beedazzle.app.' });
-        return setAccount({ notice: p.status === 'denied' ? 'Sign-in was declined.' : 'The sign-in code expired. Try again.' });
+        return setAccount({ notice: p.status === 'denied' ? 'Sign-in was denied.' : 'The sign-in code expired. Try again.' });
       }
       if (accountLinking === run) await setAccount({ notice: 'The sign-in code expired. Try again.' });
     } finally {
@@ -401,7 +401,7 @@ async function sendChat(text, tab, interrupt = false, from = 'panel') {
   await editLog((log) => log.push({ id: `user-${Date.now()}`, type: 'user', text, ...(host ? { host } : {}) }));
   lastAskTab = tab.id;
   if (s.mode === 'cloud') {
-    if (!ws || ws.readyState !== 1) throw new Error(status.linked ? 'Not connected to BeeDazzle right now. It reconnects on its own; try again in a moment.' : 'Link this browser to your BeeDazzle account first (panel → settings).');
+    if (!ws || ws.readyState !== 1) throw new Error(status.linked ? 'Not connected to BeeDazzle right now. It reconnects on its own; try again in a moment.' : 'Link this browser to your BeeDazzle account in Advanced settings first.');
     ws.send(JSON.stringify({ type: 'chat', text, url: tab.url, title: tab.title, mods, errors }));
     runStarted('cloud', { via: 'cloud', from, attachments: 0 });
     return { ok: true, agentListening: !!status.agentListening };
@@ -465,7 +465,7 @@ const apiRuns = new Map(); // chat -> { stop, started }
 const showRuns = () => setStatus({ runs: [...apiRuns].map(([chat, r]) => ({ chat, started: r.started })) });
 async function apiAsk(text, tab, chat, from) {
   const { provider, key, model, api } = apiSettings(await chrome.storage.local.get(API_SETTING_KEYS));
-  if (!key) return showReply(provider === 'beedazzle' ? 'Sign in to BeeDazzle in the side panel to use BeeDazzle AI.' : `Add your ${PROVIDERS[provider].name} API key in the BeeDazzle panel settings first.`, false, chat);
+  if (!key) return showReply(provider === 'beedazzle' ? 'Sign in to BeeDazzle in the panel to use BeeDazzle AI.' : `Add your ${PROVIDERS[provider].name} API key in Advanced settings first.`, false, chat);
   const run = { stop: new AbortController(), started: Date.now() };
   apiRuns.set(chat, run);
   await showRuns();

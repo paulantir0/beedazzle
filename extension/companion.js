@@ -10,7 +10,7 @@ export async function companionFetch(route, body) {
     body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(5000), cache: 'no-store',
   });
   const data = await response.json();
-  if (!response.ok) { if (response.status === 401) await chrome.storage.local.remove('companionToken'); throw new Error(data.error || 'Companion could not connect.'); }
+  if (!response.ok) { if (response.status === 401) await chrome.storage.local.remove('companionToken'); throw new Error(data.error || 'The BeeDazzle app could not connect.'); }
   return data;
 }
 
@@ -52,7 +52,7 @@ export async function scopedBrowserCall(command) {
   const tab = await chrome.tabs.get(target.tabId);
   if (!editable(tab) || new URL(tab.url).origin !== target.origin) throw new Error('The selected tab navigated to another site. Send a new request there.');
   const allowed = ['get_page', 'query_page', 'find', 'screenshot', 'act', 'run_js', 'reload_tab', 'navigate', 'console_log', 'network_log', 'list_mods', 'save_mod', 'toggle_mod', 'delete_mod', 'undo'];
-  if (!allowed.includes(name)) throw new Error('Tool is not available in the companion.');
+  if (!allowed.includes(name)) throw new Error('This tool isn’t available through the BeeDazzle app.');
   if ('tab_id' in input || 'matches' in input || 'all' in input) throw new Error('The target is fixed by the user.');
   if (name === 'undo') return undoLatest(tab);
   // Other pages of the same site only: the request stays pinned to it.

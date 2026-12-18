@@ -12,7 +12,7 @@ keep that control in the owner's hands, make every use of it visible, and make i
 | OAuth access token | `bd_oauth_…`, 1 hour | SHA-256 hash | Same, for connectors (Claude.ai, ChatGPT…) |
 | OAuth refresh token | `bd_refresh_…`, 30 days, single use | SHA-256 hash | Get a new access token; reusing an old one revokes the whole grant and emails the owner |
 | Browser token | `bd_browser_…` | SHA-256 hash | Connect one linked extension to the relay, use BeeDazzle AI, and read its account's id (`/v1/me`, for usage analytics); can't call tools |
-| Desktop token | `bd_desktop_…` | SHA-256 hash, shown once | Open dictation streams and use BeeDazzle AI, for the BeeDazzle app on one computer or one extension's side panel, read its account's id (`/v1/me`), and use the mod hub's install queue, install counts and drafts (see "Mods from the hub in the BeeDazzle app"); nothing else |
+| Desktop token | `bd_desktop_…` | SHA-256 hash, shown once | Open dictation streams and use BeeDazzle AI, for the BeeDazzle app on one computer or one extension's panel, read its account's id (`/v1/me`), and use the mod hub's install queue, install counts and drafts (see "Mods from the hub in the BeeDazzle app"); nothing else |
 
 Tokens are 40 base62 characters from the OS random generator (rejection-sampled, so unbiased).
 Agent tokens carry permissions: `read`, `act`, `mods`, `code` (run JavaScript, raw DevTools
@@ -29,22 +29,22 @@ tools its token allows, and every call is checked on the server before it reache
   sign-ups closed it never creates one. Google gives us the email address and nothing else
   (`scope=openid email`). The client secret lives only in /etc/beedazzle/env.
 - The link is verified by a POST from the page, so email scanners that prefetch links can't use it up.
-- Rate limits per address, per email and globally. The start endpoint never reveals whether an
+- Rate limits per IP address, per email and globally. The start endpoint never reveals whether an
   account exists.
 
 ## Browser linking
 The extension starts a device flow; the owner approves the code while signed in on
-beedazzle.app, and sees the browser's name and the address it asked from. The browser token is
+beedazzle.app, and sees the browser's name and the IP address it asked from. The browser token is
 handed out once. Linking a browser emails the owner. Unlinking it from the dashboard closes its
 connection immediately, and the extension forgets the token.
 
-## Dictation sign-ins (the desktop app and the extension's panel)
-The BeeDazzle app on Linux and Windows, and the extension's side panel ("Sign in", for dictation), sign
+## Dictation sign-ins (the BeeDazzle app and the extension's panel)
+The BeeDazzle app on Linux and Windows, and the extension's panel ("Sign in", for dictation), sign
 in with the same device flow as `client: "desktop"`. The approval page says it is a sign-in for
-dictation, not a browser link, shows its name ("BeeDazzle on Linux", "BeeDazzle in Chrome on Linux")
-and the address it asked from, and says what it gets: dictation, and installing mods picked on beedazzle.app/mods. The poll hands out a desktop
+dictation, not a browser link, shows its name ("BeeDazzle on Linux", "BeeDazzle extension in Chrome on Linux")
+and the IP address it asked from, and says what it gets: dictation, and installing mods picked on beedazzle.app/mods. The poll hands out a desktop
 token once, the owner gets an email like for a browser, and it then shows under Security, Dictation,
-with an Unlink button. The panel's desktop token is separate from the extension's browser token.
+with a Sign out button. The panel's desktop token is separate from the extension's browser token.
 - A desktop token's permission is `dictation`, plus BeeDazzle AI (below), which takes browser and
   desktop tokens. The MCP endpoint, the browser relay and the website API all refuse it, and the
   dictation endpoint refuses every other kind of token, before the WebSocket upgrade. Besides those
@@ -57,16 +57,16 @@ with an Unlink button. The panel's desktop token is separate from the extension'
 - Limits: one open stream per account, 10 minutes per stream, 120 minutes per account per UTC day
   (the larger of wall-clock time and the audio duration Deepgram reports), closed after 15 seconds
   without audio or a KeepAlive, frames up to 128 KiB, audio no faster than about real time, and
-  rate limits on new streams per token and per address. The numbers are in `LIMITS` in
+  rate limits on new streams per token and per IP address. The numbers are in `LIMITS` in
   server/src/config.js.
 - Audio and transcripts pass through memory only: they are never logged or stored. The activity log
   records `dictation.start` (language) and `dictation.end` (seconds, why it ended); the server keeps
   seconds used per day for the limit.
-- Unlinking it, or disconnecting everything, kills its token and closes an open stream at once.
+- Signing it out, or disconnecting everything, kills its token and closes an open stream at once.
 - A page's WebSocket can't carry the token in a header, so the panel trades it for a ticket
   (`POST /v1/dictation/ticket`, same checks) and puts the ticket in the WebSocket URL. A ticket is
   random (40 base62 characters), opens one stream, expires after 60 seconds, is replaced by the
-  token's next ticket, lives only in memory and is dropped when its sign-in is unlinked. So the URL
+  token's next ticket, lives only in memory and is dropped when its sign-in is signed out. So the URL
   that proxies may log never holds the token itself.
 
 ## BeeDazzle AI (paid models, credits and own keys)
@@ -75,7 +75,8 @@ them through Amazon Bedrock with its own AWS account, never anyone's personal An
 account. server/src/ai.js; the contract is in docs/API.md.
 - Who can spend: the endpoints (`/v1/ai/*`) take only browser and desktop tokens, the extension and
   the app that the owner linked or signed in themselves. Agent and OAuth tokens are refused (403), so
-  a leaked agent token can't spend credits. Unlinking, or "Disconnect everything", stops it at once.
+  a leaked agent token can't spend credits. Unlinking the browser, signing out the dictation sign-in, or "Disconnect
+  everything" stops it at once.
 - The AWS keys (an IAM user allowed only `bedrock:InvokeModel` and `bedrock:InvokeModelWithResponseStream`
   on the offered models: ops/ai/iam-policy.json) live only in /etc/beedazzle/env and sign each request
   with SigV4 on the server; clients never see them.
@@ -90,7 +91,7 @@ account. server/src/ai.js; the contract is in docs/API.md.
   (fast mode, server-side fallbacks, compaction) are dropped.
 - Abuse: the grant is tied to an account, and an account needs a verified email (or Google); new
   sign-ups can be closed with `SIGNUPS=closed`, and `FREE_CREDIT_ACCOUNTS` caps the total given away
-  at $1,000 by default. To stop the free AI at once, set `AI_DAILY_LIMIT_USD=0` (or remove the AWS
+  at $1,000 by default. To stop BeeDazzle AI on credits at once, set `AI_DAILY_LIMIT_USD=0` (or remove the AWS
   keys) and restart: requests with people's own keys keep working.
 - Prompts and answers pass through memory only. They are never logged or stored: the ledger
   (`ai_usage`) keeps the model, token counts, cost, time and whether it finished, for 400 days, and
@@ -128,22 +129,23 @@ URIs must be https, or http on localhost. Consent happens on beedazzle.app with 
 its redirect host and the permissions in plain words.
 
 ## Seeing everything
-- Every sign-in, failed code, token, session, link, connector approval, mod change and tool call
-  is written to the activity log with the address, the client and the actor. Tool calls record
+- Every sign-in, failed code, token, session, link, connector approval, saved or deleted change and tool
+  call is written to the activity log with the IP address, the client and the actor. Tool calls record
   the tool, the site it ran on and how long it took, never the arguments (which can hold secrets).
-- Every address an account is used from is tracked (per IPv4 address, per IPv6 /64), with which
+- Every IP address an account is used from is tracked (per IPv4 address, per IPv6 /64), with which
   sessions, tokens and browsers used it.
-- The first time a token, session or browser is used from a new address, the owner gets an email
-  with the address, what was used, and a link to revoke it. Addresses can be marked trusted.
+- The first time a token, session or browser is used from a new IP address, the owner gets an email
+  with the IP address, what was used and how to end it, and a link to Security. IP addresses can be marked
+  as known.
 - The dashboard keeps all of it on one page, Security: sessions, browsers, dictation sign-ins,
   agents and connectors, the IP addresses they came from (with "Mark as known"), the email alert
   switches, and Disconnect everything. The sidebar's Security item carries a badge with the number of
   IP addresses not marked as known, and the page opens with a note pointing to them.
 
 ## Cutting it off
-Revoke one session, sign out every other session, revoke a token or connector, unlink a browser or
-a dictation sign-in, or press "Disconnect everything" (revokes every agent token and connector, and
-drops every browser and dictation sign-in).
+Sign out one session or every other session, revoke an agent token, disconnect a connector, unlink a
+browser, sign out a dictation sign-in, or press "Disconnect everything" (revokes every agent token and
+connector, unlinks every browser and signs out every dictation sign-in).
 
 ## Usage analytics (PostHog)
 Product analytics go to PostHog (US Cloud) under the project's public, write-only token: it can send
@@ -152,7 +154,7 @@ same in plain words.
 - Everything goes through `https://beedazzle.app/ph` (Caddy, ops/deploy/Caddyfile): `/ph/static/*` and
   `/ph/array/*` to us-assets.i.posthog.com, the rest to us.i.posthog.com, with the Host rewritten. Caddy
   strips our cookies (so `bd_session` never reaches PostHog), any `Authorization` that isn't a
-  `Bearer phc_…` project key, and PostHog's `Set-Cookie`. It passes the visitor's address as
+  `Bearer phc_…` project key, and PostHog's `Set-Cookie`. It passes the visitor's IP address as
   X-Forwarded-For, which PostHog turns into a rough location. Because it is first-party, the site's
   CSP stays `script-src 'self'`; it adds only `connect-src`/`img-src https://us.posthog.com` for
   PostHog's toolbar and `worker-src 'self' blob: data:` for replay.
@@ -162,7 +164,7 @@ same in plain words.
   which turns email addresses, IPv4 and IPv6 addresses, BeeDazzle tokens (any `bd_…_`), other providers'
   API keys (Anthropic, OpenAI, OpenRouter, Google, GitHub, Slack), 6-digit sign-in codes and link codes
   into asterisks; elements marked `ph-no-capture` (a new token's secret and config snippets, the setup
-  prompt, mod code) are recorded as empty boxes. Every event, replay console and network entries included,
+  prompt, the code of a change) are recorded as empty boxes. Every event, replay console and network entries included,
   goes through the same scrubber before it is sent, and the `token`, `email`, `code`, `state` and
   `request` URL parameters are replaced. Network bodies and headers are never recorded. The one personal
   value sent on purpose is a signed-in account's email, as a person property.
@@ -178,12 +180,12 @@ same in plain words.
   or code) straight to
   us.i.posthog.com/batch/ in the background: batched, a 3 s timeout, never on a request's path, dropped
   on failure. Props are small facts only: a tool call is its name, whether it worked and how long it
-  took, never its arguments or result; a saved mod is its domain; a BeeDazzle AI request is its model,
+  took, never its arguments or result; a saved change is its domain; a BeeDazzle AI request is its model,
   whether it worked and its cost, never the prompt or the answer; an own key is its provider only. `$geoip_disable` keeps the server's
-  own address from becoming the person's location. Off when `POSTHOG_KEY` is unset and under tests.
+  own IP address from becoming the person's location. Off when `POSTHOG_KEY` is unset and under tests.
 - The extension and the app send their own usage events through the same `/ph` path, under the same
   rules (see their code and store/LISTING.md).
-- Never sent, by anything: page content, what agents read or do on a page, prompts and chats, mod code,
+- Never sent, by anything: page content, what agents read or do on a page, prompts and chats, the code of changes,
   passwords, sign-in codes, tokens and API keys, dictation audio and transcripts.
 - Opting out: Settings, **Share usage analytics** (`users.share_analytics`, on by default). Off, the
   server sends one last `$set` that clears the email on the PostHog person and then nothing for that
@@ -195,16 +197,16 @@ same in plain words.
 
 ## The server
 - Caddy terminates TLS (automatic certificates), sets HSTS and security headers, a strict CSP on
-  the website, and passes the client address in a header the API trusts only from Caddy.
+  the website, and passes the client's IP address in a header the API trusts only from Caddy.
 - The API runs as an unprivileged system user under systemd sandboxing (read-only filesystem except
   its data, no new privileges, no capabilities, memory and task limits) and listens on 127.0.0.1.
 - Cookie requests that change state must come from the website's origin; agent, extension and
-  desktop-app endpoints never use cookies.
+  BeeDazzle app endpoints never use cookies.
 - Third-party keys (Resend, Deepgram, Google, AWS for Bedrock) and the secret that seals people's own AI
   keys live only in /etc/beedazzle/env on the server. `POSTHOG_KEY` is there too, though it is PostHog's
   public, write-only project token (the website carries the same one).
 - SQLite in WAL mode with daily `VACUUM INTO` snapshots kept for 14 days, plus daily server snapshots.
-- SSH is key-only and open only to the operator's address; unattended security updates are on.
+- SSH is key-only and open only to the operator's IP address; unattended security updates are on.
 
 ## The mod hub (public mods)
 People share mods at beedazzle.app/mods, and other people install them: someone else's code then runs in
@@ -245,7 +247,7 @@ What can go wrong, and what stops it:
   pushes get 405 and nothing a git client sends is written anywhere.
 
 ## In the browser
-- Mods run as Chrome user scripts in an isolated world unless an agent asks for the page's world.
+- Changes run as Chrome user scripts in an isolated world unless an agent asks for the page's world.
 - Pages Chrome protects (`chrome://`, the Web Store) can't be touched.
 - DevTools-protocol tools (real input, network and console capture, raw commands) attach Chrome's
   debugger, which shows its "started debugging this browser" bar while attached; it detaches after
@@ -253,8 +255,8 @@ What can go wrong, and what stops it:
 - Cookie values are returned only when an agent asks for them explicitly, and only with the
   `sensitive` permission.
 - The extension can start the BeeDazzle app when it is closed (the panel's Open, or a message sent
-  while it is closed). Pairing registers a Chrome native messaging host, `app.beedazzle.open`, whose
-  `allowed_origins` is the paired extension alone: a manifest in each Chromium browser's
+  while it is closed). Connecting the extension registers a Chrome native messaging host, `app.beedazzle.open`,
+  whose `allowed_origins` is the connected extension alone: a manifest in each Chromium browser's
   NativeMessagingHosts folder (on Windows, under HKCU\Software\…\NativeMessagingHosts), pointing at
   a script in BeeDazzle's data folder (`native-host/`). The script starts BeeDazzle in the
   background and exits; it reads nothing the extension sends and answers nothing, so all the
@@ -272,7 +274,7 @@ recording), and both clients are a few dozen lines of packaged code.
 - The person is an anonymous install id until the client knows the account (`GET /v1/me` with the
   client's own browser or desktop token, which answers only the account id and its analytics choice);
   it then identifies with the account id, as the website does.
-- Off with "Share usage analytics" (the extension's panel menu and Advanced settings, the app window's
+- Off with "Share usage analytics" (the panel's bee menu and Advanced settings, the app window's
   Settings) or the account's own switch on the website: nothing is queued or sent and the queue is
   emptied. Development copies of the extension, the app run from a source checkout, CI and test runs,
   and `BEEDAZZLE_NO_ANALYTICS=1` never send.

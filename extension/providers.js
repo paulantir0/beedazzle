@@ -13,7 +13,7 @@ export const DEFAULT_API = 'https://api.beedazzle.app';
 
 export const PROVIDERS = {
   beedazzle: {
-    label: 'BeeDazzle (your credits)',
+    label: 'BeeDazzle AI (your credits)',
     name: 'BeeDazzle',
     fallbackModel: CLAUDE_DEFAULT,
   },
@@ -111,14 +111,14 @@ export class ProviderError extends Error {
 // What BeeDazzle's server means by its error codes, for errors that come without an HTTP status
 // (in the middle of a stream) and for messages it leaves out.
 const BEEDAZZLE_ERRORS = {
-  out_of_credits: [402, 'Your free BeeDazzle credits are used up.'],
-  no_credits: [402, 'BeeDazzle’s free credits have all been given out.'],
+  out_of_credits: [402, 'Your free credits are used up.'],
+  no_credits: [402, 'BeeDazzle AI’s free credits have all been given out.'],
   unauthorized: [401, 'BeeDazzle didn’t accept your sign-in. Sign in again.'],
-  not_allowed: [403, 'This BeeDazzle account can’t use BeeDazzle’s AI.'],
-  rate_limited: [429, 'Too many requests to BeeDazzle’s AI. Wait a moment and try again.'],
+  not_allowed: [403, 'This BeeDazzle account can’t use BeeDazzle AI.'],
+  rate_limited: [429, 'Too many requests to BeeDazzle AI. Wait a moment and try again.'],
   too_many_streams: [429, 'Another BeeDazzle AI request is still running. Try again when it’s done.'],
-  daily_limit: [503, 'BeeDazzle’s free AI has reached today’s limit. Try again tomorrow, or add your own key.'],
-  not_configured: [503, 'BeeDazzle’s AI isn’t available right now.'],
+  daily_limit: [503, 'BeeDazzle AI has reached today’s limit. Try again tomorrow, or add your own key.'],
+  not_configured: [503, 'BeeDazzle AI isn’t available right now.'],
 };
 const ADD_KEY = ['out_of_credits', 'no_credits', 'daily_limit'];
 
@@ -141,12 +141,12 @@ export function providerErrorText(e) {
     if (e.status === 401) return BEEDAZZLE_ERRORS.unauthorized[1];
     if (BEEDAZZLE_ERRORS[e.code]) return e.message;
   }
-  if (e.code === 'no_tools') return `That model can't use tools, which BeeDazzle needs to change pages. Pick another model in settings.`;
+  if (e.code === 'no_tools') return `That model can't use tools, which BeeDazzle needs to change pages. Pick another model in Advanced settings.`;
   if (e.status === 0) return `Could not reach ${who}. Check your connection.`;
-  if (e.status === 401) return `${who} rejected your API key. Check it in settings.`;
+  if (e.status === 401) return `${who} rejected your API key. Check it in Advanced settings.`;
   if (e.status === 402) return `${who} says this account is out of credit.`;
   if (e.status === 403) return `This ${who} key isn't allowed to do that: ${e.message}`;
-  if (e.status === 404) return `${who} doesn't offer that model to this key. Pick another in settings.`;
+  if (e.status === 404) return `${who} doesn't offer that model to this key. Pick another in Advanced settings.`;
   if (e.status === 429) return `Rate limited by ${who}. Wait a moment and try again.`;
   return `${who} error ${e.status}: ${e.message}`;
 }

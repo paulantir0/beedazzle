@@ -195,9 +195,9 @@ test('the desktop app links with the device flow and gets a dictation-only token
   assert.deepEqual(JSON.parse(row.scopes), ['dictation']);
 
   await settle(20);
-  const alert = sentForTests.slice(mails).find((m) => /Dictation was signed in/.test(m.subject));
+  const alert = sentForTests.slice(mails).find((m) => /A dictation sign-in was added/.test(m.subject));
   assert.ok(alert, 'the owner is emailed');
-  assert.match(alert.text, /only use dictation/);
+  assert.match(alert.text, /use dictation and install mods you pick on beedazzle\.app\/mods\. It can't see or control your browsers or agents, and it can't publish anything\. If this wasn't you, sign it out in Security/);
 
   const list = (await web('GET', '/api/desktops')).body;
   assert.equal(list.desktops.length, 1);
@@ -241,7 +241,7 @@ test('approving your own device from the same address sends no email, only a log
     assert.equal((await post('/v1/device/poll', { device_code: start.body.device_code }, '198.51.100.70')).body.status, 'approved');
   }
   await settle(20);
-  assert.equal(sentForTests.slice(mails).filter((m) => /linked to your|signed in to your/.test(m.subject)).length, 0);
+  assert.equal(sentForTests.slice(mails).filter((m) => /linked to your|sign-in was added to your/.test(m.subject)).length, 0);
   const acts = (await home('GET', '/api/activity')).body.events.map((e) => e.action);
   assert.ok(acts.includes('desktop_linked') && acts.includes('browser_linked'));
 });

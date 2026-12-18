@@ -260,7 +260,7 @@ function renderAgentStatus() {
   let text;
   if (!s) [tone, text] = ['', 'Connecting…'];
   else if (cloud && !s.linked) [tone, text] = ['bad', 'This browser isn\'t linked yet: open settings to link it'];
-  else if (!s.connected) [tone, text] = ['bad', state.brain === 'companion' ? 'Open the BeeDazzle app and connect from the simple panel' : cloud ? 'Reconnecting to BeeDazzle…' : 'Bridge not running: npm run bridge'];
+  else if (!s.connected) [tone, text] = ['bad', state.brain === 'companion' ? 'Open the BeeDazzle app and connect from the panel' : cloud ? 'Reconnecting to BeeDazzle…' : 'Bridge not running: npm run bridge'];
   else if (s.agentListening) [tone, text] = ['ok', cloud ? `Connected${s.email ? ` as ${s.email}` : ''}. Your agent is listening` : 'Local agent connected'];
   else [tone, text] = ['warn', cloud ? `Connected${s.email ? ` as ${s.email}` : ''}. No agent listening right now` : 'Bridge running, no agent listening yet'];
   el.className = `agent-status ${tone}`;
@@ -275,11 +275,10 @@ function renderCloud() {
   const p = $('cloud-state');
   p.replaceChildren();
   if (s.linking) {
-    p.append('Approve this code in the tab that just opened: ');
     const code = document.createElement('span');
     code.className = 'code';
     code.textContent = s.linking.user_code;
-    p.append(code);
+    p.append('Approve ', code, ' in the tab that opened.');
   } else if (linked) {
     p.textContent = `Linked${s.email ? ` to ${s.email}` : ''}. Your agents connect to https://api.beedazzle.app/mcp; set them up from the dashboard.`;
   } else {
@@ -321,7 +320,7 @@ let emptyState;
 function renderComposer() {
   const s = state.bridge;
   const blocker = !userScriptsOn()
-    ? 'Allow user scripts first (see above)'
+    ? 'Turn on Allow User Scripts first (see above)'
     : state.brain === 'cloud' && s && !s.linked
       ? 'Link this browser first (settings)'
       : state.brain === 'cloud' && s && !s.connected
@@ -406,14 +405,14 @@ async function renderSite() {
       const remove = document.createElement('button');
       remove.type = 'button';
       remove.className = 'ghost';
-      remove.textContent = 'Remove';
+      remove.textContent = 'Delete';
       remove.addEventListener('click', () => {
         if (remove.dataset.armed) return deleteMod(mod.id);
         remove.dataset.armed = '1';
-        remove.textContent = 'Sure?';
+        remove.textContent = 'Delete?';
         setTimeout(() => {
           delete remove.dataset.armed;
-          remove.textContent = 'Remove';
+          remove.textContent = 'Delete';
         }, 3000);
       });
       li.append(toggle, name, ...tags, remove);

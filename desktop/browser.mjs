@@ -33,7 +33,7 @@ export function browserSetupURL(app = CHROME_APP) {
   return `https://beedazzle.app/?browser=${SAFARI_APPS.has(app) ? 'safari' : 'chrome'}#extension`;
 }
 export class BrowserSetupError extends Error {
-  constructor(app = CHROME_APP, message = 'Connect the BeeDazzle Chrome extension first.') {
+  constructor(app = CHROME_APP, message = 'Connect the BeeDazzle extension first.') {
     super(`${message} Open ${browserSetupURL(app)} for setup.`);
     this.code = 'browser_setup_required'; this.app = app; this.setupURL = browserSetupURL(app);
   }
@@ -51,13 +51,13 @@ export class BrowserBridge {
     if (!this.connected()) throw new BrowserSetupError(app);
     const result = await this.relay.call('__current_tab', {}, null, 10000);
     if (result.isError) throw new Error(`Chrome could not select a page: ${result.content}. Update the BeeDazzle extension (chrome://extensions, then Update) and keep a website open.`);
-    let page; try { page = JSON.parse(result.content); } catch { throw new Error('Update the BeeDazzle Chrome extension, then try again.'); }
+    let page; try { page = JSON.parse(result.content); } catch { throw new Error('Update the BeeDazzle extension, then try again.'); }
     const url = new URL(page.url);
     if (page.protocol !== 'beedazzle-browser-1' || !Number.isInteger(page.tab_id) || page.tab_id < 0 || !['https:', 'http:'].includes(url.protocol) || url.username || url.password) throw new Error('Open a regular website in Chrome and reload the updated BeeDazzle extension.');
     return { kind: 'browser', key: `browser:${page.tab_id}:${url.origin}`, displayKey: CHROME_APP, tabId: page.tab_id, origin: url.origin, title: String(page.title || url.hostname).slice(0, 200) };
   }
   async invoke(target, name, input) {
-    if (!this.connected()) throw new Error('The Chrome extension disconnected. Reconnect it to continue on the same page.');
+    if (!this.connected()) throw new Error('The BeeDazzle extension disconnected. Connect it again to continue on the same page.');
     if (name === 'discover_app') return { content: JSON.stringify({ app: CHROME_APP, name: 'Chrome', runtime: 'browser', title: target.title, origin: target.origin, engines: { dom: { connected: true, via: 'paired extension' }, panel: { available: false } }, tools: [...PAGE_TOOLS.map(t => t.name), 'undo'], instructions: BROWSER_INSTRUCTIONS }) };
     if (name === 'undo') return this.relay.call('undo', {}, target);
     validateTool(name, input, PAGE_TOOLS);

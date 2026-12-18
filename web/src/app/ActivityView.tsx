@@ -299,9 +299,9 @@ function describe(ev: ActivityEvent): ReactNode {
       )
     }
     case 'new_ip_alert':
-      return <>Emailed you about a new IP{t ? <> <M>{t}</M></> : null}</>
+      return <>Emailed you about a new IP address{t ? <> <M>{t}</M></> : null}</>
     case 'ip_trusted':
-      return <>Marked {t ? <M>{t}</M> : 'an IP'} as known</>
+      return <>Marked {t ? <M>{t}</M> : 'an IP address'} as known</>
     case 'settings_updated':
       return 'Changed email alerts'
     case 'panic': {

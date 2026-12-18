@@ -38,12 +38,12 @@ export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
         <h2>Summary</h2>
         <ul>
           <li>With the BeeDazzle app, page content goes from Chrome to the app on your own computer, and from there only to the agent you use.</li>
-          <li>Through BeeDazzle Cloud, page content, screenshots, network and console logs pass through our servers only on their way to an agent you connected, and are not stored.</li>
+          <li>Through your BeeDazzle account, page content, screenshots, network and console logs pass through our servers only on their way to an agent you connected, and are not stored.</li>
           <li>
             If you use BeeDazzle AI, your conversation and the page content it needs go through our server to Amazon Bedrock (Amazon Web Services), which runs
             the Claude or GPT model. Neither we nor Amazon keep it; we keep only what each request cost.
           </li>
-          <li>We store your email address, the mods you save, your linked browsers and tokens, and an activity log of what agents did and from which IP address.</li>
+          <li>We store your email address, the changes you save, your linked browsers and tokens, and an activity log of what agents did and from which IP address.</li>
           <li>
             We use PostHog to see how BeeDazzle is used: pages and clicks on our website, screen recordings of it with what you type hidden, and counts of what you do
             with BeeDazzle. Never your page content, prompts or keys. Turn it off in Settings.
@@ -55,16 +55,16 @@ export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
         <h2>What the extension does in your browser</h2>
         <p>
           The extension can read and change pages on any site. It acts only when you or an agent you connected asks it to: it reads a page, clicks or types, takes a
-          screenshot, reads the page's network requests and console messages, reads cookies for a site, or saves a mod. Mods are CSS and JavaScript changes stored in
-          Chrome's extension storage and run by Chrome's user scripts feature on the sites they name, until you switch them off or delete them. A small script
-          packaged with the extension runs on every page to apply your saved CSS mods for that site; it reads only the extension's own storage and sends nothing.
+          screenshot, reads the page's network requests and console messages, reads cookies for a site, or saves a change. Changes are CSS and JavaScript stored in
+          Chrome's extension storage and run by Chrome's user scripts feature on the sites they name, until you turn them off or delete them. A small script
+          packaged with the extension runs on every page to apply your saved CSS changes for that site; it reads only the extension's own storage and sends nothing.
         </p>
         <p>
           The extension attaches Chrome's debugger to a tab only when an agent's request needs it (real input events, screenshots of background tabs, network and
           console logs), and detaches after a minute without requests unless you asked it to keep capturing logs. Chrome shows its own banner while it is attached.
         </p>
         <p>
-          Once you pair the extension with the BeeDazzle app, the app registers a small helper with Chrome (native messaging) that lets that extension, and no
+          Once you connect the extension to the BeeDazzle app, the app registers a small helper with Chrome (native messaging) that lets that extension, and no
           other, start the app when it is closed. The helper starts the app and exits; it reads nothing the extension sends and returns nothing.
         </p>
 
@@ -77,18 +77,18 @@ export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
             folder on your computer. The app contacts our server only to sign in to your BeeDazzle account and for dictation (below).
           </li>
           <li>
-            <strong>BeeDazzle Cloud</strong>. Results of agent requests, such as page text, screenshots and logs, go over an encrypted WebSocket to
-            api.beedazzle.app, which passes them to the agent that asked and does not store them. Messages you type in the BeeDazzle menu or side panel go the same
+            <strong>Your agents, through your BeeDazzle account</strong>. Results of agent requests, such as page text, screenshots and logs, go over an encrypted WebSocket to
+            api.beedazzle.app, which passes them to the agent that asked and does not store them. Messages you type in the BeeDazzle menu or panel go the same
             way.
           </li>
           <li>
-            <strong>A model with your own API key.</strong> The side panel and the menu send your conversation and the page content needed for it straight to the
+            <strong>A model with your own API key.</strong> The panel and the menu send your conversation and the page content needed for it straight to the
             provider you picked, with the key you entered: Anthropic (api.anthropic.com), OpenAI (api.openai.com), Google (generativelanguage.googleapis.com) or
             OpenRouter (openrouter.ai, which passes it on to the model you chose). Your keys stay in the extension's local storage, and each is sent only to its own
             provider. That provider's terms and privacy policy apply to that data.
           </li>
           <li>
-            <strong>BeeDazzle AI</strong>, when you're signed in to your BeeDazzle account. The side panel and the menu send your conversation and the page content
+            <strong>BeeDazzle AI</strong>, when you're signed in to your BeeDazzle account. The panel and the menu send your conversation and the page content
             needed for it to api.beedazzle.app, which passes it to Amazon Bedrock, Amazon Web Services' AI service in the United States, where Anthropic's Claude or
             OpenAI's GPT model you picked answers. Amazon runs the models itself: it doesn't store your requests or answers, doesn't share them with Anthropic or
             OpenAI, and doesn't use them to train models. We don't store them or write them to our logs either. If you add your own Anthropic or OpenAI key on the
@@ -105,7 +105,7 @@ export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
           does with it. You choose which agents to connect and what each token is allowed to do.
         </p>
         <p>
-          <strong>Dictation.</strong> When you dictate in the side panel or the app (signed in to your BeeDazzle account), the microphone audio streams to
+          <strong>Dictation.</strong> When you dictate in the panel or the app (signed in to your BeeDazzle account), the microphone audio streams to
           api.beedazzle.app, which passes it to Deepgram for transcription and sends the words back. We don't record or store the audio or the words, only how long
           each dictation lasted, for the daily limit and your activity log. Nothing is recorded unless you press the microphone button, and Chrome or your computer
           asks for your permission to use the microphone first.
@@ -122,14 +122,14 @@ export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
             was created and last used. Token secrets are stored only as hashes.
           </li>
           <li>
-            <strong>Mods:</strong> the name, description, sites and CSS/JavaScript of each mod you save, synced from your linked browsers so the dashboard can list them.
+            <strong>Changes:</strong> the name, description, sites and CSS/JavaScript of each change you save, synced from your linked browsers so the dashboard can list them.
           </li>
           <li>
             <strong>Activity log:</strong> each sign-in, security change and agent tool call, with the tool's name, the site's domain (not the full address or page
             content), the agent or browser that made it, its IP address and client. Kept for 180 days.
           </li>
           <li>
-            <strong>Known addresses:</strong> each IP address your account has been used from, so we can email you when a new one appears.
+            <strong>IP addresses:</strong> each IP address your account has been used from, so we can email you when a new one appears.
           </li>
           <li>
             <strong>BeeDazzle AI:</strong> for each request, the model, how many tokens it read and wrote, what it cost, when, how long it took and whether it
@@ -159,13 +159,13 @@ export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
           <li>
             <strong>On beedazzle.app</strong> (the website and the dashboard): the pages you open, the buttons and links you click and where on the page, how far
             you scroll, how fast pages load, errors in the page's code, and a screen recording of your visit to our site. The recording hides everything you type
-            and blanks out email addresses, IP addresses, tokens, API keys and codes; a new token's secret, the setup prompt and the code of your mods aren't recorded
+            and blanks out email addresses, IP addresses, tokens, API keys and codes; a new token's secret, the setup prompt and the code of your changes aren't recorded
             at all. Once you're signed in, this is linked to your account's ID and email address, when you signed up and how you signed in.
           </li>
           <li>
             <strong>On our server:</strong> counts of what you do with your account, each with the time: signing up and signing in (and how), linking a browser or
             the BeeDazzle app, creating an agent token, approving a connector, each agent tool call (only the tool's name, whether it worked and how long it took),
-            the site's domain when a mod is saved, how long a dictation lasted, security alert emails we sent, and for BeeDazzle AI: each request's model, whether it
+            the site's domain when a change is saved, how long a dictation lasted, security alert emails we sent, and for BeeDazzle AI: each request's model, whether it
             worked and what it cost, getting or running out of free credits, and adding or removing your own AI key (which provider only).
           </li>
           <li>
@@ -173,7 +173,7 @@ export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
           </li>
         </ul>
         <p>
-          It never includes the content of the pages you use or change, what agents read or do on a page, your prompts or chats, mod code, passwords, sign-in
+          It never includes the content of the pages you use or change, what agents read or do on a page, your prompts or chats, the code of your changes, passwords, sign-in
           codes, tokens or API keys, or dictation audio and text.
         </p>
         <p>
@@ -181,7 +181,7 @@ export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
           your browser, PostHog keeps a random ID and its settings in local storage, not in a cookie.
         </p>
         <p>
-          <strong>Turning it off.</strong> Switch off <strong>Share usage analytics</strong> in <Link to="/dashboard/settings">Settings</Link>: the website and
+          <strong>Turning it off.</strong> Turn off <strong>Share usage analytics</strong> in <Link to="/dashboard/settings">Settings</Link>: the website and
           our server stop sending anything about your account, on every browser you sign in with, and we remove your email address from PostHog. If your
           browser sends Do Not Track or Global Privacy Control, the website sends nothing while you're signed out; once you sign in, the switch decides.
         </p>
@@ -215,13 +215,13 @@ export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
         <h2>Security</h2>
         <p>
           Connections use HTTPS and secure WebSockets. Agents get in only with a token or OAuth connector you approved, each limited to the permissions you chose, and
-          every call is logged. You can revoke any session, browser, token or connector, or all of them at once, from the dashboard.
+          every call is logged. You can sign out any session, unlink any browser, revoke any token, disconnect any connector, or disconnect everything at once, on the dashboard's Security page.
         </p>
 
         <h2>Deleting your data</h2>
         <ul>
-          <li>Delete a mod from the extension or ask your agent to; it disappears from the dashboard too.</li>
-          <li>Unlink a browser or revoke a token or connector in the dashboard.</li>
+          <li>Delete a change in the extension or ask your agent to; it disappears from the dashboard too.</li>
+          <li>Unlink a browser, revoke a token or disconnect a connector on the dashboard's Security page.</li>
           <li>
             Delete your account in <Link to="/dashboard/settings">Settings</Link>. This removes your account and everything listed under “What we store” right away;
             daily database backups that still contain it are deleted within 14 days. It also removes your email address from PostHog; the usage events stay, tied
@@ -229,7 +229,7 @@ export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
             one-way hash of your email address (not the address) with what was used of them, so the same email can't get free credits twice.
           </li>
           <li>Remove your own AI key on the dashboard's Usage page.</li>
-          <li>Removing the extension from Chrome deletes the mods, settings and API key it kept in your browser.</li>
+          <li>Removing the extension from Chrome deletes the changes, settings and API key it kept in your browser.</li>
         </ul>
         <p>
           Email <a href={`mailto:${CONTACT}`}>{CONTACT}</a> to get a copy of your data, correct it or have it deleted.

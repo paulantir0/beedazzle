@@ -92,15 +92,15 @@ export function createAi({ h, sec, tokens, limit }) {
       let held = 0;
       let granted = null;
       if (via === 'credits') {
-        const grant = takeGrant(user) ?? fail(402, 'no_credits', 'BeeDazzle\'s free credits have all been given out. Add your own key on your dashboard to keep going.');
+        const grant = takeGrant(user) ?? fail(402, 'no_credits', 'BeeDazzle AI\'s free credits have all been given out. Add your own key on your dashboard\'s Usage page to keep going.');
         const left = grant.micros - grant.used_micros - heldMicros(user.id);
-        if (left <= 0) fail(402, 'out_of_credits', 'Your free BeeDazzle credits are used up. Add your own key on your dashboard to keep going.');
+        if (left <= 0) fail(402, 'out_of_credits', 'Your free credits are used up. Add your own key on your dashboard\'s Usage page to keep going.');
         if (grant.fresh) granted = grant;
         held = worstMicros(model, promptTokens, maxTokens);
         if (held > left) {
           const fits = affordableOutput(model, promptTokens, left);
           if (fits < LIMITS.aiMinOutputTokens) {
-            fail(402, 'out_of_credits', `Your credits (${money(left)} left) can't cover a request this size to ${model.label}. Pick a smaller model, start a new chat, or add your own key on your dashboard.`);
+            fail(402, 'out_of_credits', `Your credits (${money(left)} left) can't cover a request this size to ${model.label}. Pick a smaller model, start a new chat, or add your own key on your dashboard's Usage page.`);
           }
           maxTokens = fits;
           if (grant.fresh) granted = grant;
@@ -108,7 +108,7 @@ export function createAi({ h, sec, tokens, limit }) {
         }
         const today = h.get("SELECT COALESCE(SUM(cost_micros + reserved_micros), 0) AS m FROM ai_usage WHERE via = 'credits' AND at >= ?", startOfDay(now())).m;
         if (today + held > opts.dailyLimitUsd * 1e6) {
-          fail(503, 'daily_limit', 'BeeDazzle\'s free AI has reached today\'s limit. Try again tomorrow, or add your own key on your dashboard.');
+          fail(503, 'daily_limit', 'BeeDazzle AI has reached today\'s limit. Try again tomorrow, or add your own key on your dashboard\'s Usage page.');
         }
       }
       const id = newId('air');
@@ -146,12 +146,12 @@ export function createAi({ h, sec, tokens, limit }) {
       if (!secret) throw new Error('no secret');
       return open(secret, userId, provider, row.sealed);
     } catch {
-      fail(400, 'own_key_unreadable', `Your ${KEY_PROVIDERS[provider].name} key can't be read anymore. Add it again on your dashboard.`);
+      fail(400, 'own_key_unreadable', `Your ${KEY_PROVIDERS[provider].name} key can't be read anymore. Add it again on your dashboard's Usage page.`);
     }
   }
 
   async function addKey(ctx, user) {
-    const secret = keysSecret(opts.keysSecret) ?? fail(503, 'keys_not_configured', 'Own keys aren\'t turned on on this server yet.');
+    const secret = keysSecret(opts.keysSecret) ?? fail(503, 'keys_not_configured', 'Adding your own key isn\'t turned on on this server yet.');
     const provider = String(ctx.body.provider ?? '');
     const p = Object.hasOwn(KEY_PROVIDERS, provider) ? KEY_PROVIDERS[provider] : fail(400, 'bad_provider', 'Pick Anthropic or OpenAI.');
     const key = String(ctx.body.key ?? '').trim();
@@ -230,7 +230,7 @@ export function createAi({ h, sec, tokens, limit }) {
   function authenticate(req, ip, ua) {
     const bearer = /^Bearer\s+(\S+)$/i.exec(String(req.headers.authorization ?? ''))?.[1];
     const secret = String(req.headers['x-api-key'] ?? bearer ?? '').trim();
-    if (/^bd_(agent|oauth)_/.test(secret)) fail(403, 'not_allowed', 'Agent tokens can\'t use BeeDazzle AI. It is for the BeeDazzle extension and app.');
+    if (/^bd_(agent|oauth)_/.test(secret)) fail(403, 'not_allowed', 'Agent tokens can\'t use BeeDazzle AI. It is for the BeeDazzle extension and the BeeDazzle app.');
     const auth = /^bd_(browser|desktop)_/.test(secret) ? tokens.resolve(secret, ip, ua, 'ai') : null;
     if (!auth || (auth.kind !== 'browser' && auth.kind !== 'desktop')) {
       if (!limit(`ai:bad:${ip}`, 30, 600_000)) fail(429, 'rate_limited', 'Too many tries. Wait a few minutes.');

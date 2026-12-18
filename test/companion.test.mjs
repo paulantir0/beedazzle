@@ -77,7 +77,7 @@ test('a runtime or disk failure rolls back the visible and persisted native chan
   await assert.rejects(mods.change('x','save_mod',{name:'broken',js:'throw Error()'}),/JS error/);
   assert.equal(mods.list('x').length,1); assert.deepEqual(applied.at(-1),state.mods.x); assert.equal(state.history.x,undefined);
   mods.persist=async()=>{throw new Error('Disk full');};
-  await assert.rejects(mods.change('x','save_mod',{name:'Second',css:'b{}'}),/rolled back/);
+  await assert.rejects(mods.change('x','save_mod',{name:'Second',css:'b{}'}),/so it was undone/);
   assert.equal(mods.list('x').length,1); assert.deepEqual(applied.at(-1),state.mods.x);
 });
 test('transport exceptions after partial application roll back the visible patch set', async () => {

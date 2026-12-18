@@ -94,7 +94,7 @@ export function createDictation({ h, sec, tokens, limit }) {
     }
     const live = userStreams(auth.userId).filter((s) => !s.ending);
     if (!live.some((s) => s.tokenId === auth.tokenId) && live.length >= LIMITS.dictationStreamsPerUser) {
-      return [409, 'busy', 'Dictation is already running on another computer linked to your account. Stop it there first.'];
+      return [409, 'busy', 'Dictation is already running somewhere else on your account. Stop it there first.'];
     }
     if (secondsLeft(auth.userId) < 1) {
       return [429, 'daily_limit', `You've used today's ${LIMITS.dictationDailyMinutes} minutes of dictation. It resets at midnight UTC.`];
@@ -103,7 +103,7 @@ export function createDictation({ h, sec, tokens, limit }) {
   }
   // The start limits, per address and per token. A ticket counts once, when it is issued.
   function startLimit(ip, auth) {
-    if (!limit(`dictation:ip:${ip}`, LIMITS.dictationStartsPerTenMinutes, 600_000)) return [429, 'rate_limited', 'Too many dictation streams from this address. Try again in a few minutes.'];
+    if (!limit(`dictation:ip:${ip}`, LIMITS.dictationStartsPerTenMinutes, 600_000)) return [429, 'rate_limited', 'Too many dictation streams from this IP address. Try again in a few minutes.'];
     if (auth && !limit(`dictation:token:${auth.tokenId}`, LIMITS.dictationStartsPerTenMinutes, 600_000)) return [429, 'rate_limited', 'Dictation was started too often. Try again in a few minutes.'];
     return null;
   }

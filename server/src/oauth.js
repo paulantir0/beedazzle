@@ -181,10 +181,10 @@ export function createOAuth({ h, sec, limit }) {
         const actor = { type: 'oauth', id: row.grant_id, name: row.client_name };
         sec.record(row.user_id, { action: 'refresh_reuse', ip, actor, ok: false, ua });
         const user = h.get('SELECT * FROM users WHERE id = ?', row.user_id);
-        sec.alert(user, `BeeDazzle revoked "${row.client_name}": its token was reused`, [
-          { text: `A refresh token for the connector "${row.client_name}" was used a second time, from ${ip}. That usually means it was copied, so the connector's access has been revoked.` },
+        sec.alert(user, `BeeDazzle disconnected "${row.client_name}": its token was reused`, [
+          { text: `A refresh token for the connector "${row.client_name}" was used a second time, from ${ip}. That usually means it was copied, so the connector has been disconnected.` },
           { text: 'Reconnect the connector from its app if this was you.' },
-          { link: `${config.webUrl}/dashboard/security`, label: 'Review security' },
+          { link: `${config.webUrl}/dashboard/security`, label: 'Review agents' },
         ], 'token_reused').catch(() => {});
         return { status: 400, body: { error: 'invalid_grant', error_description: 'Refresh token reuse detected; access revoked.' } };
       }

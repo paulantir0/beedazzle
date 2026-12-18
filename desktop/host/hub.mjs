@@ -267,7 +267,7 @@ export class Hub {
     const own = change.link?.own ? change.link.id : null;
     const data = await this.call('POST', 'drafts', { body: { kind: 'app', name: change.name, description: change.description, app: key, app_name: row.name,
       files: { 'mod.json': JSON.stringify(manifest, null, 2) + '\n', ...change.files }, source_id: id, ...(own ? { repo_id: own } : {}) } })
-      .catch(e => { throw e.status === 401 ? fail('Sign in again to share: this computer’s sign-in was removed.') : e; });
+      .catch(e => { throw e.status === 401 ? fail('Sign in again to share: this computer was signed out.') : e; });
     if (typeof data.draft !== 'string' || !/^https:\/\/|^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test(data.url || '')) throw fail('BeeDazzle’s server sent an unexpected answer.');
     this.shares[`${app}|${id}`] = { draft: data.draft, url: data.url, status: 'open', until: Math.min(Number(data.expires_at) || Infinity, this.now() + 3600e3), app, id };
     this.changed();

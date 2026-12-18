@@ -126,7 +126,7 @@ test('an app: app on Linux enables, reopens on a verified debugging port, attach
   assert.deepEqual(f.page.css(), []); assert.equal(f.status().status, 'disabled'); assert.equal(f.mods.list(app + ':installed').length, 1);
   await f.installed.refresh();
   assert(!f.hostCalls.filter(c => c.name === 'inventory').at(-1).input.apps.includes(app));
-  await assert.rejects(f.engines.invoke('get_page', { app }), /Enable this app/);
+  await assert.rejects(f.engines.invoke('get_page', { app }), /Turn on BeeDazzle for this app/);
   // After a restart the disabled app is still reported, with its name and saved changes.
   const again = new InstalledApps({ state: f.state, persist: async () => {}, host: async () => ({ apps: [] }), runtime: '', patches: t => f.mods.list(t), emit: () => {}, platform: 'linux' });
   assert.equal(again.info[app].status, 'disabled'); assert.equal(again.info[app].name, 'Slack'); assert.equal(again.info[app].mods.length, 1);
@@ -403,7 +403,7 @@ test('the companion runs app: requests from the Linux shell: enable, attach, ask
 
     let mark = messages.length;
     send({ type: 'ask', requestID: 'early', target: app, text: 'Hello', files: [] });
-    assert.match((await wait(m => m.type === 'request-result' && m.id === 'early', mark)).error, /Enable this app/);
+    assert.match((await wait(m => m.type === 'request-result' && m.id === 'early', mark)).error, /Turn on BeeDazzle for this app/);
 
     mark = messages.length;
     send({ type: 'enable-app', app, name: 'Slack' });
@@ -416,7 +416,7 @@ test('the companion runs app: requests from the Linux shell: enable, attach, ask
 
     const reply = async message => { const from = messages.length; send(message); return wait(m => (m.type === 'reply' && m.target === app) || m.type === 'error', from); };
     assert.equal((await reply({ type: 'undo', target: app })).text, 'Undid the last change.'); assert.deepEqual(page.css(), ['.a{}']);
-    assert.match((await reply({ type: 'reset', target: app })).text, /Restored the original interface/); assert.deepEqual(page.css(), []);
+    assert.match((await reply({ type: 'reset', target: app })).text, /Restored the original look/); assert.deepEqual(page.css(), []);
     await reply({ type: 'undo', target: app }); assert.deepEqual(page.css(), ['.a{}']);
     assert.match((await reply({ type: 'preset', target: app, name: 'focus' })).text, /Discord and Notion/);
 
@@ -453,7 +453,7 @@ test('the companion runs app: requests from the Linux shell: enable, attach, ask
     assert(disabled.apps.find(a => a.app === app).mods.length >= 1, 'saved changes are kept');
     mark = messages.length;
     send({ type: 'ask', requestID: 'after-disable', target: app, text: 'Again', files: [] });
-    assert.match((await wait(m => m.type === 'request-result' && m.id === 'after-disable', mark)).error, /Enable this app/);
+    assert.match((await wait(m => m.type === 'request-result' && m.id === 'after-disable', mark)).error, /Turn on BeeDazzle for this app/);
   } finally {
     if (child.exitCode === null) { const exited = new Promise(resolve => child.once('exit', resolve)); child.stdin.end(); await exited; }
     endpoint?.close();

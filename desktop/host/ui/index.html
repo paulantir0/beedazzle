@@ -41,10 +41,10 @@
     <div id="pairing" class="pairing" role="alertdialog" aria-labelledby="pair-title" aria-describedby="pair-text" hidden>
       <div>
         <strong id="pair-title">Chrome wants to connect</strong>
-        <p id="pair-text">Allow it only if the BeeDazzle extension shows <span id="pair-code" class="pair-code"></span></p>
+        <p id="pair-text">Approve only if the BeeDazzle extension shows <span id="pair-code" class="pair-code"></span></p>
       </div>
       <button id="pair-deny" class="button" type="button">Not now</button>
-      <button id="pair-allow" class="button primary" type="button">Allow Chrome</button>
+      <button id="pair-allow" class="button primary" type="button">Approve</button>
     </div>
     <div id="error" class="banner" role="alert" hidden>
       <span id="error-text"></span>
@@ -80,7 +80,7 @@
         <div id="head-actions" class="head-actions"></div>
         <div id="app-menu" class="menu glide" role="menu" popover></div>
       </header>
-      <div id="thread" class="thread" role="log" aria-live="polite" aria-label="Conversation"></div>
+      <div id="thread" class="thread" role="log" aria-live="polite" aria-label="Chat"></div>
       <div id="box-foot" class="box-foot" hidden></div>
       <form id="composer" class="composer" novalidate>
         <div id="model-menu" class="menu model-menu glide" role="menu" aria-label="Agent and model" hidden></div>
@@ -161,7 +161,7 @@
 
         <section class="setting" aria-labelledby="connect-title">
           <h2 id="connect-title">Connect another agent</h2>
-          <p class="fine">Give an MCP client on this computer its own connection, so it can change your apps from its own chat while BeeDazzle runs.</p>
+          <p class="fine">Give another agent on this computer its own connection, so it can change your apps from its own chat while BeeDazzle runs.</p>
           <form id="connect-form" class="inline-form">
             <input id="connect-name" class="field" type="text" maxlength="80" value="My agent" aria-label="Agent name">
             <button class="button primary" type="submit">Create and copy setup</button>

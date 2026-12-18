@@ -338,7 +338,7 @@ export function Installation({ title = true }: { title?: boolean }) {
             <>
               <MacBrowserSetup />
               <details className="gs-more">
-                <summary>Optional Chrome extension for scripts and the side panel</summary>
+                <summary>Optional Chrome extension for JavaScript changes and the panel</summary>
                 <ExtensionSteps />
               </details>
             </>
