@@ -14,7 +14,7 @@
 .mac-sub { font: 600 13px/1.4 Inter, system-ui, sans-serif; letter-spacing: -.005em; color: var(--ink-2); margin-top: 4px; }
 .mac-tile { display: inline-grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: var(--control); background: var(--inset); box-shadow: inset 0 0 0 1px var(--line-strong); transition: background-color 200ms var(--ease-out); }
 .mac-tile img { width: 26px; height: 26px; object-fit: contain; }
-/* Diana's side bee is a pale honey tab: on, the tile wears it. */
+/* Diana's floating bee is a pale honey tile: on, the tile wears it. */
 .mac-tile.bee.on { background: #ffebad; box-shadow: inset 0 1px 0 rgb(255 255 255 / .35), 0 0 0 1px var(--honey-ring); }
 .mac-tile.bee:not(.on) img { opacity: .55; filter: grayscale(1); }
 .mac-switch { flex: none; }
@@ -25,7 +25,11 @@
 .mac-note { color: var(--red); }
 .mac-settings .steps strong { color: var(--ink); font-weight: 600; }
 
-/* ---------- the side bee's box (/box) on a Mac ---------- */
+/* ---------- the floating bee's box (/box) on a Mac ---------- */
+/* Its list of open apps (mac.js), laid out as app.js lays out the box's list elsewhere. Without app.js's glider
+   (the hover that slides from row to row), a row is lit on its own. */
+.mac-picker { display: contents; }
+.box-picker:not(:has(> .glider)) .row:hover { background: var(--hover); color: var(--ink); }
 .mac-box-card .welcome { padding: 4px 8px 0; }
 .mac-box-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 14px 8px; flex: none; }
 .mac-box-line .state-line { font-size: 12px; font-weight: 500; color: var(--ink-2); margin-right: auto; }

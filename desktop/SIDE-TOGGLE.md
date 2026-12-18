@@ -1,10 +1,22 @@
 > **0.14.0 update:** Auxiliary windows are disabled for all user requests and connected agents. Legacy saved designs are archived, not displayed. Electron and supported CEF frontends use the original app window. The older overlay description below is retained as historical implementation context; it is not an available user feature. See [4 December changes](../docs/CHANGES-2026-12-04.md).
 
-# BeeDazzle side toggle · 0.19.2 preview
+# BeeDazzle's floating bee · 0.19.2 preview
 
-**0.13.2:** Side-toggle requests must change the original app window. They use native controls/appearance settings where exposed and cannot call `save_panel` or `save_surface`. Arbitrary Cocoa/SwiftUI styling is not supported. The overlay engine described below remains an explicit preview capability through external MCP clients, outside a claimed side-toggle request; it is not a native-window rewrite. Accessibility is checked before dispatch.
+**0.13.2:** Requests from the bee must change the original app window. They use native controls/appearance settings where exposed and cannot call `save_panel` or `save_surface`. Arbitrary Cocoa/SwiftUI styling is not supported. The overlay engine described below remains an explicit preview capability through external MCP clients, outside a claimed request from the bee; it is not a native-window rewrite. Accessibility is checked before dispatch.
 
-Open an app, click the bee near its right edge, and type **What do you want to change?** There is one request box. Choose your signed-in local Codex or Claude Code, or an existing MCP agent connection. The popup automatically chooses the app’s engine; there is no panel-mode selector, sample-panel button or Show-panel button.
+Open an app, click the floating bee, and type **What do you want to change?** There is one request box. Choose your signed-in local Codex or Claude Code, or an existing MCP agent connection. The box automatically chooses the app’s engine; there is no panel-mode selector, sample-panel button or Show-panel button.
+
+## The floating bee
+
+One small bee floats above your apps: a pale honey tile with the cat-bee. It is not tied to any app's window.
+
+- **Where.** It starts at the right edge of your main screen, centred. Drag it anywhere and it stays exactly where you drop it. Each screen setup (a laptop alone, the same laptop with a monitor) keeps its own spot, also after a restart. If a screen goes away, the bee comes back onto the nearest one.
+- **It stays put.** It never follows, docks on or shows beside an app's window, and never moves or shows by itself when you switch apps. It stays while BeeDazzle's own window is in front, floats over full-screen apps and on every Space, and hides while another user is switched in on this Mac.
+- **The box.** Click the bee: the box opens next to it, for the last app you were using. It opens to the bee's left when there is room, else to its right, and stays on the bee's screen. Drag the bee and the box moves with it. Click the bee again, the box's X or Escape to close it. Before any app has been in front, and from the switch button in the box's header, the box lists your open apps: choose one to change it. Safari and Chrome there open their own box for the website in front.
+- **Hide it.** Hover the bee and click the small dark badge on its corner, or right-click it and choose **Hide the bee**. The menu bar's **Show the bee** and Settings → **The floating bee** turn it off too. It stays hidden after a restart.
+- **Show it again.** Turn on **Show the bee** in the menu bar or in Settings, or open BeeDazzle again from the Dock or Finder: that shows the bee and BeeDazzle's window.
+
+The menu bar also has **Change the current app…** (the box for the last app you were using), **Choose an open app…** (the box with its list of open apps), **Undo in the current app** and **Open BeeDazzle**. Right-clicking the bee offers **Open BeeDazzle** as well.
 
 ## Install and test
 
@@ -30,7 +42,7 @@ For a Cocoa app, try: **“Inspect this app’s exposed native controls. Reconst
 
 Native reconstruction does not modify app binaries or rewrite native views. Missing or ambiguous regions leave the original visible. Protected/custom-drawn UI may not provide a usable mapping. See [native reconstruction](NATIVE-RECONSTRUCTION.md) for exact limits and testing.
 
-The toggle follows foreground apps and hides while BeeDazzle itself is foreground or the user session is inactive. Hide it from the menu bar with **Show side toggle**. Clicking its bee restores a dismissed custom interface. Disable an app in BeeDazzle to stop its saved UI and tools.
+Clicking the bee restores a dismissed custom interface. Disable an app in BeeDazzle to stop its saved UI and tools.
 
 ## Other agents
 
@@ -42,6 +54,6 @@ MCP does not automatically wake an idle client. It must be running and watching 
 
 ## Verification
 
-Offline tests cover routing, request ownership, attachments, mappings, native region validation, persistence, Undo and failed writes. Swift fixtures cover image/PDF previews, semantic anchor resolution and multi-monitor geometry. CI checks real MCP transport, the extension/runtime and an unfamiliar Electron origin.
+Offline tests cover routing, request ownership, attachments, mappings, native region validation, persistence, Undo and failed writes. Swift fixtures cover image/PDF previews, semantic anchor resolution, and the bee's geometry on several screens (its first spot, a spot kept, brought back onto a screen, the box beside it, spots per screen setup). CI checks real MCP transport, the extension/runtime and an unfamiliar Electron origin.
 
-Interactive file-picker/drag-and-drop, floating-window focus, live native controls and a full subscription agent roundtrip still need hands-on Mac acceptance testing. The development environment blocks GUI/socket previews. This is an ad-hoc-signed preview, not a notarized release.
+Interactive file-picker/drag-and-drop, dragging the bee, its hover badge and right-click menu, floating-window focus, live native controls and a full subscription agent roundtrip still need hands-on Mac acceptance testing. The Mac window test (`test/mac-window-e2e.mjs`) checks the bee's first spot, that other apps coming to the front leave it where it is, the box opening next to it on the screen, and hiding and showing it again. The development environment blocks GUI/socket previews. This is an ad-hoc-signed preview, not a notarized release.

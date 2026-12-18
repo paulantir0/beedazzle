@@ -96,7 +96,7 @@ test('Swift’s own lines reach the companion, also those sent while it starts, 
   } finally { await f.done(); }
 });
 
-test('the companion’s news reaches Swift and the window; Mac apps that aren’t turned on, and Safari, stay in the side bee', async () => {
+test('the companion’s news reaches Swift and the window; Mac apps that aren’t turned on, and Safari, stay in the bee’s box', async () => {
   const f = await macFixture();
   try {
     const status = { type: 'status', agents: [{ name: 'claude', installed: true, ready: true }], selectedAgent: 'claude', busy: true, browserConnected: true, runs: [
@@ -206,21 +206,38 @@ test('Mac apps turned on with the bee are in the sidebar with their icons, chats
   } finally { await f.done(); }
 });
 
-test('Diana’s bee drives the shared box: the app it is at, open or closed; the box’s close and Turn on go back to Swift', async () => {
+test('Diana’s floating bee drives the shared box: its app or its list of open apps, open or closed; the box’s close and Turn on go back to Swift', async () => {
   const f = await macFixture();
   try {
     const png = 'data:image/png;base64,iVBORw0KGgo=';
     f.shell.fromSwift({ type: 'shell-bee', app: 'mac:com.example.paint', name: 'Example\tPaint', kind: 'native', icon: png, open: true });
     let bee = f.shell.view().bee;
-    assert.deepEqual(bee, { on: false, available: false, mode: 'follow', app: 'mac:com.example.paint', docked: false, open: true, opened: 1, mac: { name: 'Example Paint', kind: 'native', icon: png } });
+    assert.deepEqual(bee, { on: false, available: false, mode: 'float', app: 'mac:com.example.paint', open: true, opened: 1, picking: false, mac: { name: 'Example Paint', kind: 'native', icon: png } });
     f.shell.fromSwift({ type: 'shell-bee', app: 'mac:com.example.paint', name: 'Example Paint', kind: 'native', open: true });
     assert.equal(f.shell.view().bee.opened, 1, 'still open: the page doesn’t take the focus again');
+    // The box's switch button: its list of open apps, without asking Swift; Swift's next word (an app) ends it.
+    const asked = f.swift.length;
+    await f.shell.command({ type: 'bee', op: 'choose' });
+    bee = f.shell.view().bee;
+    assert.deepEqual([bee.app, bee.open, bee.picking, bee.opened, bee.mac], [null, true, true, 1, {}]);
+    assert.equal(f.swift.length, asked, 'the list needs nothing from Swift');
+    f.shell.fromSwift({ type: 'shell-mac', state: { sideBee: true } });
+    assert.deepEqual([f.shell.view().bee.app, f.shell.view().bee.picking, f.shell.view().bee.on], [null, true, true], 'the Mac state doesn’t end the list');
+    f.shell.fromSwift({ type: 'shell-bee', app: 'mac:com.example.paint', name: 'Example Paint', kind: 'native', open: true });
+    assert.deepEqual([f.shell.view().bee.app, f.shell.view().bee.picking], ['mac:com.example.paint', false]);
+    f.shell.fromSwift({ type: 'shell-bee', open: false, picking: true });
+    assert.deepEqual([f.shell.view().bee.app, f.shell.view().bee.open, f.shell.view().bee.picking], [null, false, false]);
+    // No app yet (or Choose an open app… in the menu bar): the box opens on its list.
+    f.shell.fromSwift({ type: 'shell-bee', open: true, picking: true });
+    bee = f.shell.view().bee;
+    assert.deepEqual([bee.app, bee.open, bee.picking, bee.opened], [null, true, true, 2]);
     f.shell.fromSwift({ type: 'shell-bee', open: false });
     f.shell.fromSwift({ type: 'shell-bee', app: 'discord', name: 'Discord', kind: 'unknown', icon: 'javascript:x', open: true });
     bee = f.shell.view().bee;
-    assert.deepEqual([bee.app, bee.open, bee.opened, bee.mac], ['discord', true, 2, { name: 'Discord', kind: '' }]);
+    assert.deepEqual([bee.app, bee.open, bee.opened, bee.mac], ['discord', true, 3, { name: 'Discord', kind: '' }]);
     f.shell.fromSwift({ type: 'shell-bee', app: 'app:slack', open: true });
     assert.deepEqual([f.shell.view().bee.app, f.shell.view().bee.open], [null, false], 'only Discord, Notion and Mac apps');
+    assert.ok(!('docked' in f.shell.view().bee));
     // The box's X and Escape, and Turn on.
     await f.shell.command({ type: 'bee', op: 'close' });
     await f.shell.command({ type: 'mac', op: 'enable-bee' });
@@ -237,14 +254,15 @@ test('Diana’s bee drives the shared box: the app it is at, open or closed; the
   } finally { await f.done(); }
 });
 
-test('Another app, on a Mac, points to the bee beside the app', async () => {
+test('Another app, on a Mac, points to the floating bee', async () => {
   const f = await macFixture();
   try {
     const { app, chat } = await f.shell.command({ type: 'ask', app: '__another', text: 'Make Example Notes calmer', page: randomUUID() });
     assert.equal(app, '__another');
     const messages = f.shell.chatIn('__another', chat).messages;
     assert.deepEqual(messages.map(m => m.role), ['you', 'bee']);
-    assert.match(messages[1].text, /bee beside it/);
+    assert.match(messages[1].text, /click the floating bee/);
+    assert.match(messages[1].text, /under The floating bee/);
     assert.ok(!f.companion.sent.some(m => m.type === 'ask'));
   } finally { await f.done(); }
 });

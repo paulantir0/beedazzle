@@ -1,8 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// Driven only by the foreground window tracker. The guide needs neither
-/// Automation permission nor the address of the page the user is viewing.
+/// Shown beside the floating bee when Safari or Chrome comes to the front, once per browser. The guide needs
+/// neither Automation permission nor the address of the page the user is viewing.
 @MainActor
 final class BrowserSetupPrompt {
     private let defaults: UserDefaults
@@ -25,7 +25,7 @@ final class BrowserSetupPrompt {
         defaults.set(true, forKey: key(target))
     }
 
-    func update(_ target: SideTarget, toggle: CGRect, screen: CGRect,
+    func update(_ target: SideTarget, bee: CGRect, screen: CGRect,
                 now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
         guard target.isBrowser else { dismiss(); return }
         if candidate != target {
@@ -50,10 +50,7 @@ final class BrowserSetupPrompt {
             panel = popup
         }
         guard let panel else { return }
-        let size = panel.frame.size
-        let rect = CGRect(x: toggle.minX - size.width - 10, y: toggle.midY - size.height / 2,
-                          width: size.width, height: size.height)
-        let frame = DesktopGeometry.clamp(rect, to: screen.insetBy(dx: 8, dy: 8))
+        let frame = DesktopGeometry.beside(bee, size: panel.frame.size, screen: screen, gap: 10)
         if frame != panel.frame { panel.setFrame(frame, display: true) }
         if showAfter != nil {
             panel.orderFrontRegardless()
