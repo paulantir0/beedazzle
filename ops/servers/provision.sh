@@ -61,11 +61,11 @@ LOG_GROUP=/beedazzle/servers
 SECRET_PARAM=/beedazzle/servers/runner-secret
 ZONE=run.beedazzle.app
 # What the gateway's first boot installs (pinned; check for newer releases before provisioning).
-NODE_VERSION=24.22.3
-GO_VERSION=1.25.5
-CADDY_VERSION=v2.10.2
-XCADDY_VERSION=v0.4.5
-CADDY_ROUTE53_VERSION=v1.6.0
+NODE_VERSION=24.24.0
+GO_VERSION=1.26.12
+CADDY_VERSION=v2.11.9
+XCADDY_VERSION=v0.4.7
+CADDY_ROUTE53_VERSION=v1.6.3
 ENV_FILE=${BD_GATEWAY_ENV:-${XDG_CONFIG_HOME:-$HOME/.config}/beedazzle/servers-gateway.env}
 
 TMP=$(mktemp -d)

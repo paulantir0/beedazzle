@@ -208,10 +208,9 @@ failure; EC2 recovers it on hardware faults). A service that logs a lot costs $0
 
 ## Known limits, before launch
 
-- `*.run.beedazzle.app` is the same site as `beedazzle.app`: a server's page can set cookies for
-  `beedazzle.app` and send same-site requests to it, and `SameSite=Lax` doesn't stop those. Put servers on a
-  domain of their own (or at least get `run.beedazzle.app` onto the Public Suffix List and give the API's
-  cookies the `__Host-` prefix) before people's servers are public.
+- `*.run.beedazzle.app` is the same site as `beedazzle.app`. The sign-in cookies have the `__Host-` prefix, so a server's
+  page can't set them, and the API refuses writes from any other `Origin`. A domain of their own would also keep a
+  blocklisted server from hurting beedazzle.app's name; `SERVERS_DOMAIN` changes it.
 - One gateway in one zone: if it is down, servers can't be reached or started (running ones keep running).
 - The SSH host key is made on the gateway's first deploy and printed then; the API doesn't hand it out yet
   (`known_hosts` line from deploy-gateway.sh's output).

@@ -8,7 +8,10 @@ import { layout, sendEmail } from './email.js';
 import { cookie, fail, parseCookies } from './http.js';
 import { clip, newId, newSecret, now, sha256 } from './util.js';
 
-export const SESSION_COOKIE = 'bd_session';
+// __Host-: browsers take it only from beedazzle.app itself, over HTTPS, so a page on a subdomain (people's
+// servers live under run.beedazzle.app) can't set one and sign a visitor into another account. Plain HTTP
+// in development can't have the prefix.
+export const SESSION_COOKIE = config.cookieSecure ? '__Host-bd_session' : 'bd_session';
 const EMAIL_RE = /^[^\s@<>()",;:]{1,64}@[a-z0-9-]+(\.[a-z0-9-]+)+$/i;
 
 export function createAuth({ h, sec, limit }) {

@@ -7,7 +7,7 @@ keep that control in the owner's hands, make every use of it visible, and make i
 
 | Credential | Looks like | Stored as | Can |
 |---|---|---|---|
-| Dashboard session | `bd_session` cookie (HttpOnly, Secure, SameSite=Lax, 30 days) | SHA-256 hash | Use the dashboard: see activity, create and revoke tokens, approve browsers and connectors |
+| Dashboard session | `__Host-bd_session` cookie (so no subdomain can set it; HttpOnly, Secure, SameSite=Lax, 30 days) | SHA-256 hash | Use the dashboard: see activity, create and revoke tokens, approve browsers and connectors |
 | Agent token | `bd_agent_` + 40 random characters | SHA-256 hash, shown once | Call the MCP tools its permissions allow |
 | OAuth access token | `bd_oauth_…`, 1 hour | SHA-256 hash | Same, for connectors (Claude.ai, ChatGPT…) |
 | OAuth refresh token | `bd_refresh_…`, 30 days, single use | SHA-256 hash | Get a new access token; reusing an old one revokes the whole grant and emails the owner |
@@ -223,7 +223,7 @@ events and read nothing. The privacy policy (web/src/pages/Privacy.tsx, "Usage a
 same in plain words.
 - Everything goes through `https://beedazzle.app/ph` (Caddy, ops/deploy/Caddyfile): `/ph/static/*` and
   `/ph/array/*` to us-assets.i.posthog.com, the rest to us.i.posthog.com, with the Host rewritten. Caddy
-  strips our cookies (so `bd_session` never reaches PostHog), any `Authorization` that isn't a
+  strips our cookies (so `__Host-bd_session` never reaches PostHog), any `Authorization` that isn't a
   `Bearer phc_…` project key, and PostHog's `Set-Cookie`. It passes the visitor's IP address as
   X-Forwarded-For, which PostHog turns into a rough location. Because it is first-party, the site's
   CSP stays `script-src 'self'`; it adds only `connect-src`/`img-src https://us.posthog.com` for
@@ -305,8 +305,9 @@ whose plan includes servers.
 - **Abuse:** reports at `POST /api/servers/report`; the admin takes a server down (off the web, keys revoked, stopped,
   the owner emailed) and can bar an account from servers. Hours, servers running at once, `SERVERS_MAX_RUNNING` across
   everyone, and AWS Budgets alarms bound the cost; `SERVERS_PAUSED=1` stops every server at once.
-- **Before the first public server:** serve servers from a domain of their own, or rename the dashboard's session
-  cookie to `__Host-bd_session` so a page on a subdomain can't set one for beedazzle.app (AGENT-SERVERS.md).
+- **Same site as the dashboard:** servers live under `run.beedazzle.app`. The sign-in cookies have the `__Host-` prefix, so a
+  page there can't set one for beedazzle.app, and the `Origin` check refuses its requests. A domain of their own would also
+  keep a blocklisted server from hurting beedazzle.app's name (AGENT-SERVERS.md).
 
 ## The mod hub (public mods)
 People share mods at beedazzle.app/mods, and other people install them: someone else's code then runs in
