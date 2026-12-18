@@ -112,6 +112,9 @@ function renderBox() {
   const bee = state.bee || {}, info = bee.mac || {}, ax = state.mac.accessibility || {};
   const listed = !!bee.app && state.apps.some(a => a.id === bee.app), name = info.name || 'this app';
   if (!listed) renderPicker(bee);
+  // Not turned on yet: the app's name still switches to the list of open apps (app.js turns it off without an app).
+  const off = !!bee.app && !listed && !!info.kind;
+  if (off && $('box-switch')) $('box-switch').disabled = false;
   const next = JSON.stringify([bee.app, listed, info, ax.granted, note]);
   if (next === boxKey) return;
   boxKey = next;
@@ -119,7 +122,6 @@ function renderBox() {
   if (!card) { card = el('div', { id: 'mac-box-card', class: 'box-picker mac-box-card' }); $('box-picker').after(card); }
   if (!line) { line = el('div', { id: 'mac-box-line', class: 'mac-box-line' }); $('box-foot').after(line); }
   // Not turned on yet: the app's name, and Turn on (Restart for an app BeeDazzle reopens to reach its web frontend).
-  const off = !!bee.app && !listed && !!info.kind;
   card.hidden = !off;
   if (off) {
     $('box-picker').hidden = true;

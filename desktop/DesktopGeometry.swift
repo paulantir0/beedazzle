@@ -74,21 +74,25 @@ enum DesktopGeometry {
 }
 
 // Where the floating bee was put, for each screen setup (the screens' frames, sorted), so a laptop on its own and the
-// same laptop with a monitor each keep their own spot, across restarts.
+// same laptop with a monitor each keep their own spot, across restarts. The newest 12 setups are kept.
 struct BeeSpots {
-    static let key = "beeSpots"
+    static let key = "beeSpots", kept = 12
     let defaults: UserDefaults
     static func setup(_ screens: [CGRect]) -> String {
         screens.map { "\(Int($0.minX)),\(Int($0.minY)),\(Int($0.width)),\(Int($0.height))" }.sorted().joined(separator: ";")
     }
+    // Each spot is "<x> <y> <setup>", the newest first.
+    private func entries() -> [[String]] {
+        (defaults.stringArray(forKey: Self.key) ?? []).map { $0.split(separator: " ", maxSplits: 2).map(String.init) }.filter { $0.count == 3 }
+    }
     func spot(_ screens: [CGRect]) -> CGPoint? {
-        guard let text = (defaults.dictionary(forKey: Self.key) as? [String: String])?[Self.setup(screens)] else { return nil }
-        let parts = text.split(separator: " ").compactMap { Double($0) }
-        return parts.count == 2 && parts.allSatisfy(\.isFinite) ? CGPoint(x: parts[0], y: parts[1]) : nil
+        let setup = Self.setup(screens)
+        guard let entry = entries().first(where: { $0[2] == setup }), let x = Double(entry[0]), let y = Double(entry[1]), x.isFinite, y.isFinite else { return nil }
+        return CGPoint(x: x, y: y)
     }
     func save(_ origin: CGPoint, _ screens: [CGRect]) {
-        var all = defaults.dictionary(forKey: Self.key) as? [String: String] ?? [:]
-        all[Self.setup(screens)] = "\(Double(origin.x)) \(Double(origin.y))"
-        defaults.set(all, forKey: Self.key)
+        let setup = Self.setup(screens)
+        let others = entries().filter { $0[2] != setup }.map { $0.joined(separator: " ") }
+        defaults.set(Array((["\(Double(origin.x)) \(Double(origin.y)) \(setup)"] + others).prefix(Self.kept)), forKey: Self.key)
     }
 }

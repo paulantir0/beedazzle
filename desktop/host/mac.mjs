@@ -152,6 +152,9 @@ export class MacShell extends Shell {
     const said = this.beeSaid || { app: null, open: false, mac: {} }, app = this.picking ? null : said.app;
     this.setBee({ on: this.mac.sideBee, available: false, mode: 'float', app, open: said.open, opened: this.beeOpened, picking: this.picking, mac: app ? said.mac : {} });
   }
+  // `/api/open?bee=1` (a second launch on Linux and Windows) also shows the bee; on a Mac the Dock icon does that in
+  // Swift (applicationShouldHandleReopen), and this keeps the two the same.
+  async showBee() { await this.swift('window-mac', { op: 'side-bee', on: true }); }
   // A call to Swift, as a host request: window-login-item, window-mac, window-bee, focus-installed.
   swift(name, input = {}, timeout = 25000) {
     const id = `shell-${randomUUID()}`;

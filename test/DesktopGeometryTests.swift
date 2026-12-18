@@ -39,6 +39,10 @@ struct GeometryTests {
         spots.save(CGPoint(x: 100, y: 200), [primary])
         precondition(spots.spot([secondary, primary]) == CGPoint(x: -1500, y: 300.5) && spots.spot([primary]) == CGPoint(x: 100, y: 200))
         precondition(BeeSpots(defaults: UserDefaults(suiteName: spotSuite)!).spot(screens) == CGPoint(x: -1500, y: 300.5))
+        spots.save(CGPoint(x: 120, y: 220), [primary])
+        precondition(spots.spot([primary]) == CGPoint(x: 120, y: 220) && spots.spot(screens) == CGPoint(x: -1500, y: 300.5), "a spot moved again replaces its setup's")
+        for i in 1...BeeSpots.kept { spots.save(CGPoint(x: i, y: i), [CGRect(x: 0, y: 0, width: 1000 + i, height: 800)]) }
+        precondition(spots.spot(screens) == nil && spots.spot([CGRect(x: 0, y: 0, width: 1001, height: 800)]) == CGPoint(x: 1, y: 1), "only the newest setups are kept")
         print("Floating bee passed: its first spot, a spot kept, brought back onto a screen, its box beside it, spots per screen setup.")
         // A raised GLFW full-screen window must remain a target, and its prompt
         // must be stacked above it and remain on the same display.

@@ -167,12 +167,14 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
                     let parts = line.split(separator: " ", maxSplits: 1).map(String.init)
                     if parts.first == "show" { self?.mainWindow.show(parts.count > 1 ? parts[1] : nil) }
                     if parts.first == "probe" { self?.mainWindow.probe { self?.say("BEEDAZZLE_PROBE \($0)") } }
-                    // bee <bundle id>: the box for that running app, as Choose an open app opens it; bee close; bee show
-                    // and bee hide (Show the bee); bee move <x> <y> (the bee dropped there); bee where (prints it).
+                    // bee <bundle id>: the box for that running app, as Choose an open app opens it; bee close; bee choose
+                    // (the menu bar's Choose an open app…); bee show and bee hide (Show the bee); bee move <x> <y> (the bee
+                    // dropped there); bee where (prints it).
                     if parts.first == "bee", parts.count > 1 {
                         let words = parts[1].split(separator: " ").map(String.init)
                         switch words.first ?? "" {
                         case "close": self?.sideToggle?.closeBox()
+                        case "choose": self?.sideToggle?.choose()
                         case "show": self?.sideToggleEnabled = true
                         case "hide": self?.sideToggleEnabled = false
                         case "where": self?.sideToggle?.report()

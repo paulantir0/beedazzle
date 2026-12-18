@@ -238,6 +238,9 @@ test('Diana’s floating bee drives the shared box: its app or its list of open 
     f.shell.fromSwift({ type: 'shell-bee', app: 'app:slack', open: true });
     assert.deepEqual([f.shell.view().bee.app, f.shell.view().bee.open], [null, false], 'only Discord, Notion and Mac apps');
     assert.ok(!('docked' in f.shell.view().bee));
+    // A second launch's /api/open?bee=1 shows the bee, as the Dock icon does in Swift.
+    await f.shell.showBee();
+    assert.deepEqual(f.swift.filter(m => m.type === 'host' && m.name === 'window-mac').at(-1).input, { op: 'side-bee', on: true });
     // The box's X and Escape, and Turn on.
     await f.shell.command({ type: 'bee', op: 'close' });
     await f.shell.command({ type: 'mac', op: 'enable-bee' });

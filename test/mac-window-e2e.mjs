@@ -5,7 +5,7 @@
 // in light and dark: the home page, a chat while the agent works and after, and Settings' Mac sections.
 // Then the floating bee: at its first spot (the right edge of the main screen), not moved by other apps coming to
 // the front, put somewhere else with its box opening next to it on the screen, hidden and shown again at the same
-// spot. Then its box for Calculator (a native Mac app, turned on with the bee): idle, while the agent works, and
+// spot, and its box's list of open apps. Then its box for Calculator (a native Mac app, turned on with the bee): idle, while the agent works, and
 // answered; and the main window on Calculator's chat, with Calculator in the sidebar. The bee's spot and its Show the
 // bee setting live in a throwaway defaults suite under --window-test, never the Mac's own.
 // macOS only (GitHub's macos runners: .github/workflows/mac-window.yml).
@@ -150,8 +150,17 @@ async function beeFlow(run, look) {
   assert.ok(box.x >= bee.x + bee.w - 8 - 0.5 || box.x + box.w <= bee.x + 8 + 0.5, `the box is beside the bee: ${JSON.stringify({ box, bee })}`);
   assert.ok(box.y <= bee.y + bee.h / 2 && bee.y + bee.h / 2 <= box.y + box.h, 'the box is level with the bee');
   await run.area(`floating-bee-box-${look}`, around(union(bee, box), 24));
+  // The app's name in the box's head goes back to its list of open apps (mac.js), without Swift.
+  await run.command({ type: 'bee', op: 'choose' });
+  await run.view(v => v.bee?.open && v.bee.picking && !v.bee.app && v.mac.running.some(a => a.id === CALC), 'the box’s list of open apps');
+  await run.shot(`floating-bee-list-${look}`, box.number);
   run.tell('bee close');
   await run.view(v => !v.bee?.open, 'the box closed');
+  // The menu bar's Choose an open app…: the box opens on the list.
+  run.tell('bee choose');
+  await run.view(v => v.bee?.open && v.bee.picking && !v.bee.app, 'the box opened on its list');
+  run.tell('bee close');
+  await run.view(v => !v.bee?.open, 'the box closed again');
   // Hidden, then shown again at the same spot; Settings' switch follows.
   assert.equal(await run.answer('BEE', 'bee hide'), 'hidden');
   await run.view(v => v.mac.sideBee === false, 'Show the bee off');

@@ -174,13 +174,14 @@ node test/mac-window-e2e.mjs     # the built app, a fake Claude Code, screenshot
 (`BEEDAZZLE_DATA_DIR`), a free companion port (`BEEDAZZLE_PORT`) and `BEEDAZZLE_APPEARANCE=light|dark`. `--window-test`
 makes the app print a session link, the main screen (`BEEDAZZLE_SCREEN`), the window's number, and the bee's and the
 box's numbers and frames each time they show or move (`BEEDAZZLE_BEE`, `BEEDAZZLE_BOX`), and take `show <place>`,
-`probe` and `bee <bundle id> | close | show | hide | move <x> <y> | where` lines on stdin. Under `--window-test` the bee's
+`probe` and `bee <bundle id> | close | choose | show | hide | move <x> <y> | where` lines on stdin. Under `--window-test` the bee's
 spot and Show the bee live in a throwaway defaults suite, emptied at start, so the test never changes the bee of the Mac
 it runs on. With Calculator turned on and running, it asks for changes in Discord and in Calculator through the window's
 API, checks the floating bee (its first spot, Calculator and Finder coming to the front without moving it, a spot it is
-moved to with the box opening next to it on the screen, hidden and shown again at the same spot), opens the bee's box
+moved to with the box opening next to it on the screen, the box's list of open apps, hidden and shown again at the
+same spot), opens the bee's box
 for Calculator, watches the steps arrive, and takes the screenshots: the window (home, chats, Settings, Calculator's
-chat), the floating bee (`floating-bee-*`, `floating-bee-box-*`, `floating-bee-screen-*`) and the box (idle, working,
+chat), the floating bee (`floating-bee-*`, `floating-bee-box-*`, `floating-bee-list-*`, `floating-bee-screen-*`) and the box (idle, working,
 answered), light and dark. Your own BeeDazzle and its data are never touched.
 
 To look at the pages without building: `node desktop/host/dev/mac-preview.mjs`, then open
