@@ -1,29 +1,55 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { api, SCOPES, type DictationUsage, type LinkedBrowser, type LinkedDesktop, type Session, type Token } from '../api'
+import { useLocation } from 'react-router'
+import { api, SCOPES, type DictationUsage, type LinkedBrowser, type LinkedDesktop, type Session, type Settings, type Token } from '../api'
 import { Ago } from '../components/Ago'
 import { Confirm, ConfirmButton } from '../components/Confirm'
 import { Empty } from '../components/Empty'
+import { Icon } from '../components/Icon'
 import { Loadable } from '../components/Loader'
 import { describeUserAgent, SCOPE_TEXT } from '../lib/labels'
 import { fullDate, shortDate } from '../lib/time'
 import { usePoll, type Poll } from '../lib/usePoll'
+import { useShell } from './context'
+import { IpsSection } from './IpsView'
 import { TLink } from './motion'
+import { Section } from './Section'
 import { ViewHeader } from './ViewHeader'
+import '../styles/app/security.css'
 
+/**
+ * Everything that can use the account and where from: sessions, browsers, dictation sign-ins, agents,
+ * the IP addresses they came from (`#ips`; /dashboard/ips redirects here) and the email alerts about
+ * them (`#alerts`), then Disconnect everything.
+ */
 export function SecurityView() {
   const sessions = usePoll(() => api.sessions(), [])
   const browsers = usePoll(() => api.browsers(), [])
   const tokens = usePoll(() => api.tokens(), [])
   const desktops = usePoll(() => api.desktops(), [])
+  const ips = usePoll(() => api.ips(), [], 30_000)
+  const unknown = ips.data?.filter((i) => !i.trusted).length ?? 0
+  const loaded = [sessions, browsers, tokens, desktops, ips].every((p) => p.data || p.error)
+  useHashScroll(loaded)
 
   return (
     <div className="view">
       <ViewHeader title="Security" />
       <div className="page page-wide">
+        {unknown ? (
+          <p className="sec-callout" role="status">
+            <Icon name="alert" />
+            <span>
+              {unknown === 1 ? 'An IP address you haven’t marked as known used your account.' : `${unknown} IP addresses you haven’t marked as known used your account.`}{' '}
+              <a href="#ips">Review them</a>
+            </span>
+          </p>
+        ) : null}
         <SessionsSection sessions={sessions} />
         <BrowsersSection browsers={browsers} />
         <DesktopsSection desktops={desktops} />
         <TokensSection tokens={tokens} />
+        <IpsSection ips={ips} />
+        <AlertsSection />
         <DangerZone
           onDone={async () => {
             await Promise.all([browsers.reload(), tokens.reload(), desktops.reload()])
@@ -34,21 +60,75 @@ export function SecurityView() {
   )
 }
 
-function Section({ id, title, count, lede, action, children }: { id: string; title: string; count?: number; lede?: ReactNode; action?: ReactNode; children: ReactNode }) {
+/** /dashboard/security#ips: the sections above load at their own pace, so scroll once they all have. */
+function useHashScroll(ready: boolean) {
+  const { hash } = useLocation()
+  const done = useRef('')
+  useEffect(() => {
+    if (!ready || !hash || done.current === hash) return
+    done.current = hash
+    let id = ''
+    try {
+      id = decodeURIComponent(hash.slice(1))
+    } catch {
+      return
+    }
+    const el = document.getElementById(id)
+    if (!el) return
+    el.scrollIntoView({ block: 'start' })
+  }, [ready, hash])
+}
+
+const ALERTS: { key: keyof Settings; label: string; help: string }[] = [
+  { key: 'alert_new_ip', label: 'Email me when a new IP address uses my account', help: 'The first sign-in, agent request or browser connection from an IP address not marked as known.' },
+  { key: 'alert_new_browser', label: 'Email me when a browser is linked', help: 'When a browser or the BeeDazzle app is linked from a different network than the one you approve it on.' },
+]
+
+function AlertsSection() {
+  const { me, setSettings } = useShell()
+  const [saving, setSaving] = useState<keyof Settings | null>(null)
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null)
+
+  const update = async (key: keyof Settings, value: boolean) => {
+    setSaving(key)
+    setNote(null)
+    try {
+      const res = await api.updateSettings({ [key]: value })
+      setSettings(res.settings)
+      setNote({ ok: true, text: 'Saved.' })
+    } catch (e) {
+      setNote({ ok: false, text: e instanceof Error ? e.message : 'Could not save. Try again.' })
+    } finally {
+      setSaving(null)
+    }
+  }
+
   return (
-    <section aria-labelledby={id} className="sec">
-      <div className="sec-head">
-        <div className="section-head">
-          <h2 id={id} className="section-title">
-            {title}
-            {count ? <span className="section-count">{count}</span> : null}
-          </h2>
-          {lede ? <p className="section-lede">{lede}</p> : null}
-        </div>
-        {action ? <div className="sec-action">{action}</div> : null}
+    <Section
+      id="alerts-title"
+      anchor="alerts"
+      title="Email alerts"
+      lede={
+        <>
+          Sent to <span className="solo-email">{me.user.email}</span>.
+        </>
+      }
+    >
+      <div className="scopes">
+        {ALERTS.map((a) => (
+          <label key={a.key} className="check-row">
+            <input type="checkbox" checked={me.settings[a.key]} disabled={saving === a.key} onChange={(e) => void update(a.key, e.target.checked)} />
+            <span className="check-text">
+              <span className="check-label">{a.label}</span>
+              <span className="check-help">{a.help}</span>
+            </span>
+          </label>
+        ))}
       </div>
-      {children}
-    </section>
+      <p className={`form-note ${note ? (note.ok ? 'ok' : 'bad') : ''}`} role="status" aria-live="polite">
+        {note?.text ?? ''}
+      </p>
+    </Section>
   )
 }
 
@@ -187,7 +267,7 @@ function SessionsSection({ sessions }: { sessions: Poll<Session[]> }) {
                       <td className="cell-act">
                         {s.current ? null : (
                           <button className="btn btn-xs btn-quiet-danger" data-row-act={s.id} onClick={() => row.setAsking(s.id)}>
-                            Revoke
+                            Sign out
                           </button>
                         )}
                       </td>
@@ -260,7 +340,7 @@ function BrowsersSection({ browsers }: { browsers: Poll<LinkedBrowser[]> }) {
                   {row.asking === b.id ? (
                     <td className="cell-act cell-confirm" colSpan={4}>
                       <Confirm
-                        question="Unlink? Its mods stop syncing and agents can't use it."
+                        question="Unlink? Its changes stop syncing and agents can't use it."
                         confirmLabel="Unlink"
                         danger
                         onCancel={() => row.setAsking(null)}
@@ -303,7 +383,7 @@ function BrowsersSection({ browsers }: { browsers: Poll<LinkedBrowser[]> }) {
 
 const minutes = (seconds: number) => Math.round(seconds / 60)
 
-/** Sign-ins for dictation only: the BeeDazzle app on a computer, or the extension's side panel. Shown once there is one. */
+/** Sign-ins for dictation only: the BeeDazzle app on a computer, or the extension's panel. Shown once there is one. */
 function DesktopsSection({ desktops }: { desktops: Poll<{ desktops: LinkedDesktop[]; dictation: DictationUsage }> }) {
   const row = useRowAction()
   const list = desktops.data?.desktops ?? []
@@ -316,7 +396,7 @@ function DesktopsSection({ desktops }: { desktops: Poll<{ desktops: LinkedDeskto
       count={list.length}
       lede={
         <>
-          The BeeDazzle app and extension side panels signed in to dictate. They can only use dictation
+          The BeeDazzle app and the extension’s panels signed in to dictate. They can only use dictation
           {usage ? (
             <>
               : {minutes(usage.seconds)} of {minutes(usage.limit_seconds)} minutes used today
@@ -358,15 +438,15 @@ function DesktopsSection({ desktops }: { desktops: Poll<{ desktops: LinkedDeskto
               {row.asking === d.id ? (
                 <td className="cell-act cell-confirm" colSpan={4}>
                   <Confirm
-                    question="Unlink? Dictation stops working there until it signs in again."
-                    confirmLabel="Unlink"
+                    question="Sign out? Dictation stops working there until it signs in again."
+                    confirmLabel="Sign out"
                     danger
                     onCancel={() => row.setAsking(null)}
                     onConfirm={() =>
                       void row.run(async () => {
                         await api.unlinkDesktop(d.id)
                         await desktops.reload()
-                      }, 'Could not unlink that sign-in.')
+                      }, 'Could not sign that out.')
                     }
                   />
                 </td>
@@ -379,7 +459,7 @@ function DesktopsSection({ desktops }: { desktops: Poll<{ desktops: LinkedDeskto
                   </td>
                   <td className="cell-act">
                     <button className="btn btn-xs btn-quiet-danger" data-row-act={d.id} onClick={() => row.setAsking(d.id)}>
-                      Unlink
+                      Sign out
                     </button>
                   </td>
                 </>
@@ -408,8 +488,8 @@ function ScopeTags({ scopes }: { scopes: Token['scopes'] }) {
   return (
     <span className="scope-tags">
       {scopes.map((s) => (
-        <span key={s} className="tag mono" title={SCOPE_TEXT[s]?.text}>
-          {s}
+        <span key={s} className="tag" title={SCOPE_TEXT[s]?.text}>
+          {SCOPE_TEXT[s]?.label ?? s}
         </span>
       ))}
     </span>
@@ -421,9 +501,9 @@ function TokensSection({ tokens }: { tokens: Poll<Token[]> }) {
   return (
     <Section
       id="tokens-title"
-      title="Agent tokens"
+      title="Agents"
       count={tokens.data?.length}
-      lede="Tokens for CLI agents, and connectors you allowed with OAuth."
+      lede="Agents you connected with a token, and connectors you allowed in Claude.ai or ChatGPT."
     >
       <LoadState
         poll={tokens}
@@ -539,14 +619,14 @@ function DangerZone({ onDone }: { onDone: () => Promise<void> }) {
   }
 
   return (
-    <section aria-labelledby="danger-title" className="sec">
+    <section aria-labelledby="danger-title" className="sec" id="disconnect">
       <h2 id="danger-title" className="section-title">
         Danger zone
       </h2>
       <div className="danger-row">
         <div className="danger-text">
           <p className="danger-title">Disconnect everything</p>
-          <p className="section-lede">Revokes every agent token and connector, unlinks every browser and signs out dictation everywhere; link or sign in again from the extension or the app. You stay signed in here.</p>
+          <p className="section-lede">Revokes every agent token and connector, unlinks every browser and signs out dictation everywhere; link or sign in again from the extension or the BeeDazzle app. You stay signed in here.</p>
         </div>
         <div className="danger-action">
           {asking ? (

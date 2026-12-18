@@ -6,17 +6,18 @@ import { Icon, type IconName } from '../components/Icon'
 import { BootLoader } from '../components/Loader'
 import { TopProgress } from '../components/TopProgress'
 import { nextQuery } from '../lib/next'
+import { rememberSignedIn } from '../lib/session'
 import { setTitle } from '../lib/title'
 import { usePoll } from '../lib/usePoll'
 import { ShellContext, type ShellCtx } from './context'
 import { Count, RouteView, TNavLink, reducedMotion } from './motion'
 import '../styles/app.css'
 
-const NAV: { to: string; icon: IconName; label: string; private?: boolean }[] = [
+const NAV: { to: string; icon: IconName; label: string; private?: boolean; end?: boolean }[] = [
+  { to: '/dashboard', icon: 'home', label: 'Home', end: true },
   { to: '/dashboard/setup', icon: 'listChecks', label: 'Setup' },
   { to: '/dashboard/sites', icon: 'globe', label: 'Sites' },
   { to: '/dashboard/activity', icon: 'activity', label: 'Activity' },
-  { to: '/dashboard/ips', icon: 'network', label: 'IPs' },
   { to: '/dashboard/security', icon: 'shield', label: 'Security' },
   { to: '/dashboard/connect', icon: 'plug', label: 'Connect' },
   { to: '/dashboard/traffic', icon: 'chart', label: 'Site traffic', private: true },
@@ -34,6 +35,7 @@ export function Shell() {
   // A 401 both fires SIGNED_OUT_EVENT and rejects the call, so this runs more than once. After the
   // first run the address is already /signin; leave it, or `next` wraps the sign-in page in itself.
   const toSignIn = useCallback(() => {
+    rememberSignedIn(false)
     if (window.location.pathname === '/signin') return
     navigate(`/signin${nextQuery(window.location.pathname + window.location.search)}`, { replace: true })
   }, [navigate])
@@ -42,6 +44,7 @@ export function Shell() {
     setMeError('')
     try {
       setMe(await api.me())
+      rememberSignedIn(true)
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) toSignIn()
       else setMeError(e instanceof Error ? e.message : 'Could not reach BeeDazzle.')
@@ -65,7 +68,7 @@ export function Shell() {
   }, [navOpen])
 
   useEffect(() => {
-    const item = NAV.find((n) => location.pathname.startsWith(n.to))
+    const item = NAV.find((n) => (n.end ? location.pathname.replace(/\/$/, '') === n.to : location.pathname.startsWith(n.to)))
     setTitle(item?.label ?? 'Dashboard')
   }, [location.pathname])
 
@@ -78,6 +81,7 @@ export function Shell() {
     } catch {
       /* the cookie may already be gone; leave either way */
     }
+    rememberSignedIn(false)
     navigate('/', { replace: true })
   }, [navigate])
 
@@ -217,8 +221,8 @@ function Sidebar({ ctx, open, onClose }: { ctx: ShellCtx; open: boolean; onClose
           <SideLink
             key={n.to}
             {...n}
-            count={n.to === '/dashboard/ips' && unknownIps ? unknownIps : undefined}
-            countLabel={unknownIps === 1 ? '1 unknown IP' : `${unknownIps} unknown IPs`}
+            count={n.to === '/dashboard/security' && unknownIps ? unknownIps : undefined}
+            countLabel={unknownIps === 1 ? '1 unknown IP address' : `${unknownIps} unknown IP addresses`}
             highlight
           />
         ))}
@@ -241,9 +245,9 @@ function Sidebar({ ctx, open, onClose }: { ctx: ShellCtx; open: boolean; onClose
   )
 }
 
-function SideLink({ to, icon, label, count, countLabel, highlight }: { to: string; icon: IconName; label: string; count?: number; countLabel?: string; highlight?: boolean }) {
+function SideLink({ to, icon, label, end, count, countLabel, highlight }: { to: string; icon: IconName; label: string; end?: boolean; count?: number; countLabel?: string; highlight?: boolean }) {
   return (
-    <TNavLink to={to} className={({ isActive }) => `sb-link ${isActive ? 'active' : ''}`}>
+    <TNavLink to={to} end={end} className={({ isActive }) => `sb-link ${isActive ? 'active' : ''}`}>
       <Icon name={icon} />
       <span className="sb-link-label">{label}</span>
       {count ? (

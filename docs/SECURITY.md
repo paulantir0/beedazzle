@@ -79,6 +79,10 @@ its redirect host and the permissions in plain words.
   sessions, tokens and browsers used it.
 - The first time a token, session or browser is used from a new address, the owner gets an email
   with the address, what was used, and a link to revoke it. Addresses can be marked trusted.
+- The dashboard keeps all of it on one page, Security: sessions, browsers, dictation sign-ins,
+  agents and connectors, the IP addresses they came from (with "Mark as known"), the email alert
+  switches, and Disconnect everything. The sidebar's Security item carries a badge with the number of
+  IP addresses not marked as known, and the page opens with a note pointing to them.
 
 ## Cutting it off
 Revoke one session, sign out every other session, revoke a token or connector, unlink a browser or

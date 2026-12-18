@@ -1,17 +1,23 @@
 import { useState } from 'react'
+import { Navigate } from 'react-router'
 import { api, type IpEntry } from '../api'
 import { Ago } from '../components/Ago'
 import { Empty } from '../components/Empty'
 import { Loadable } from '../components/Loader'
 import { actionText } from '../lib/labels'
 import { fullDate, shortDate } from '../lib/time'
-import { usePoll } from '../lib/usePoll'
+import type { Poll } from '../lib/usePoll'
 import { useShell } from './context'
-import { ViewHeader } from './ViewHeader'
+import { Section } from './Section'
 
+/** The old /dashboard/ips: IP addresses are a section of Security now. */
 export function IpsView() {
+  return <Navigate to="/dashboard/security#ips" replace />
+}
+
+/** Every IP address the account was used from, on the Security page (`#ips`). */
+export function IpsSection({ ips }: { ips: Poll<IpEntry[]> }) {
   const { refreshIps } = useShell()
-  const ips = usePoll(() => api.ips(), [], 30_000)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<{ ip: string; message: string } | null>(null)
   const list = ips.data
@@ -32,24 +38,24 @@ export function IpsView() {
   }
 
   return (
-    <div className="view">
-      <ViewHeader
-        title={
-          <>
-            IPs
-            {list?.length ? (
-              <span className="view-count">
-                {list.length}
-                {unknown ? ` · ${unknown} unknown` : ''}
-              </span>
-            ) : null}
-          </>
-        }
-      />
-      <Loadable ready={Boolean(list) || Boolean(ips.error)} label="Loading IPs">
+    <Section
+      id="ips-title"
+      anchor="ips"
+      title="IP addresses"
+      count={list?.length}
+      lede={
+        !list?.length
+          ? 'Every IP address your account is used from shows up here.'
+          : unknown
+            ? 'A new IP address sends you an email the first time it’s used. Mark the ones you recognize as known.'
+            : 'All of these are known. A new IP address sends you an email the first time it’s used.'
+      }
+    >
+      <Loadable ready={Boolean(list) || Boolean(ips.error)} label="Loading IP addresses" className="loadable-inline">
         {ips.error && !list ? (
           <Empty
-            title="Could not load IPs"
+            compact
+            title="Could not load IP addresses"
             hint={ips.error.message}
             action={
               <button className="btn btn-sm" onClick={() => void ips.reload()}>
@@ -58,53 +64,46 @@ export function IpsView() {
             }
           />
         ) : !list?.length ? (
-          <Empty title="No IPs yet." />
+          <Empty compact title="No IP addresses yet." />
         ) : (
-          <>
-            <p className="list-note">
-              {unknown
-                ? 'Unknown IPs trigger an email alert the first time they act. Trust the ones you recognize.'
-                : 'All IPs here are known. A new one triggers an email alert the first time it acts.'}
-            </p>
-            <table className="data-table ip-table">
-              <thead>
-                <tr>
-                  <th scope="col" className="c-ip">
-                    IP
-                  </th>
-                  <th scope="col" className="c-loc hide-md">
-                    Location
-                  </th>
-                  <th scope="col" className="c-actors">
-                    Used by
-                  </th>
-                  <th scope="col" className="c-last hide-md">
-                    Last action
-                  </th>
-                  <th scope="col" className="c-num">
-                    Events
-                  </th>
-                  <th scope="col" className="c-date hide-sm">
-                    First seen
-                  </th>
-                  <th scope="col" className="c-date">
-                    Last seen
-                  </th>
-                  <th scope="col" className="c-act">
-                    <span className="visually-hidden">Actions</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {list.map((entry) => (
-                  <IpRow key={entry.ip} entry={entry} busy={busy === entry.ip} error={error?.ip === entry.ip ? error.message : ''} onTrust={() => void trust(entry.ip)} />
-                ))}
-              </tbody>
-            </table>
-          </>
+          <table className="data-table ip-table">
+            <thead>
+              <tr>
+                <th scope="col" className="c-ip">
+                  IP address
+                </th>
+                <th scope="col" className="c-loc hide-md">
+                  Location
+                </th>
+                <th scope="col" className="c-actors">
+                  Used by
+                </th>
+                <th scope="col" className="c-last hide-md">
+                  Last action
+                </th>
+                <th scope="col" className="c-num">
+                  Times
+                </th>
+                <th scope="col" className="c-date hide-sm">
+                  First seen
+                </th>
+                <th scope="col" className="c-date">
+                  Last seen
+                </th>
+                <th scope="col" className="c-act">
+                  <span className="visually-hidden">Actions</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.map((entry) => (
+                <IpRow key={entry.ip} entry={entry} busy={busy === entry.ip} error={error?.ip === entry.ip ? error.message : ''} onTrust={() => void trust(entry.ip)} />
+              ))}
+            </tbody>
+          </table>
         )}
       </Loadable>
-    </div>
+    </Section>
   )
 }
 
@@ -137,8 +136,8 @@ function IpRow({ entry, busy, error, onTrust }: { entry: IpEntry; busy: boolean;
         {entry.trusted ? (
           <span className="muted known">Known</span>
         ) : (
-          <button className="btn btn-xs" onClick={onTrust} disabled={busy} aria-label={`Trust ${entry.ip}`}>
-            {busy ? 'Saving…' : 'Trust'}
+          <button className="btn btn-xs" onClick={onTrust} disabled={busy} aria-label={`Mark ${entry.ip} as known`}>
+            {busy ? 'Saving…' : 'Mark as known'}
           </button>
         )}
         {error ? (

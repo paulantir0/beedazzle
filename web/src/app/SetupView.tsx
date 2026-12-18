@@ -101,10 +101,10 @@ export function SetupView() {
             n={2}
             title="Turn on Allow User Scripts"
             state={!done ? 'todo' : done.scripts ? 'done' : current === 'scripts' ? 'now' : 'todo'}
-            summary="Mods can run on their sites."
+            summary="Changes can run on their sites."
           >
             <p className="step-lede">
-              Without it, agents can still read and click, but saved mods won’t run.
+              Without it, agents can still read and click, but saved changes won’t run.
             </p>
             <ol className="howto">
               <li>
@@ -153,7 +153,7 @@ export function SetupView() {
             n={4}
             title="Ask for your first change"
             state={!done ? 'todo' : done.first ? 'done' : current === 'first' ? 'now' : 'todo'}
-            summary={s ? `${s.mods} ${s.mods === 1 ? 'mod' : 'mods'} saved.` : undefined}
+            summary={s ? `${s.mods} ${s.mods === 1 ? 'change' : 'changes'} saved.` : undefined}
           >
             <p className="step-lede">
               On any page, press <kbd className="kbd">Ctrl</kbd> <kbd className="kbd">Shift</kbd> <kbd className="kbd">K</kbd> (<kbd className="kbd">⌘</kbd>{' '}
@@ -170,10 +170,10 @@ export function SetupView() {
         {current === null && s ? (
           <div className="setup-next">
             <TLink className="btn btn-primary" to="/dashboard/sites">
-              See your sites
+              Open Sites
             </TLink>
             <TLink className="btn" to="/dashboard/activity">
-              Open activity
+              Open Activity
             </TLink>
           </div>
         ) : null}

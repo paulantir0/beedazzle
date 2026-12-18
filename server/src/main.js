@@ -16,6 +16,7 @@ import { createMcp } from './mcp.js';
 import { authorizationServerMetadata, createOAuth, protectedResourceMetadata } from './oauth.js';
 import { createRelay } from './relay.js';
 import { createSecurity } from './security.js';
+import { registerStats } from './stats.js';
 import { createTokens } from './tokens.js';
 import { clientIp, now, userAgent } from './util.js';
 
@@ -34,6 +35,7 @@ export function createApp({ dbFile } = {}) {
 
   const site = router();
   registerDashboard(site, { h, sec, auth, google, tokens, relay, dictation, device, oauth, limit });
+  registerStats(site, { h });
 
   const OPEN_CORS = {
     'access-control-allow-origin': '*',

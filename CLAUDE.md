@@ -28,15 +28,24 @@ docs/API.md is the contract between the parts; docs/SECURITY.md is the security 
   sign-in, sessions), google.js ("Continue with Google", run on the server; client in Google Cloud project
   beedazzle-516920, set up by ops/google/setup-google-signin.sh), tokens.js (agent/browser tokens, scopes), oauth.js (OAuth 2.1 for connectors),
   device.js (browser linking), relay.js (browser WebSockets), mcp.js + tools.js (the MCP endpoint
-  and tool list), dashboard.js (website API), security.js (audit log, IP tracking, alert emails).
+  and tool list), dashboard.js (website API), stats.js (`GET /api/stats`, "What you've done" on the dashboard's Home,
+  counted from mods and events), security.js (audit log, IP tracking, alert emails).
 - `web/`: Vite + React 19 site and dashboard in BeeDazzle's look, designed by Paul's girlfriend (GitHub di4rm4d4):
   white page, black type, honey yellow #FFD739 as a fill (buttons, active rows, badges; never as text), Fraunces
   headings with Inter for UI, self-hosted as subset WOFF2 in web/public/fonts (scripts/make-fonts.py makes them from web/src/assets/beedazzle/; bump the file number when they change, since Caddy caches /fonts/ for good), and her yellow "B" tile as the mark. Light AND dark
   everywhere: tokens in web/src/styles/tokens.css are light-dark() pairs; public/theme.js (blocking, before the CSS;
   the CSP forbids inline scripts) applies the saved choice from localStorage `bd-theme`, and src/lib/theme.ts +
   components/ThemeToggle.tsx (System / Light / Dark) sit in the landing nav, the /docs bar and every dashboard
-  header. `VITE_MOCK=1` runs it on demo data with no server (`?fresh` / `?fresh=install` on /dashboard/setup shows a
-  half-set-up account, `?fresh=app` one that only uses the BeeDazzle app). The homepage renders pages/More.tsx (also available at /more), with the big
+  header. Every website page (landing nav, /docs bar, /privacy, 404) has the same components/DashboardButton.tsx:
+  "Go to dashboard" when signed in, "Sign in" when not; lib/session.ts remembers the answer in localStorage
+  `bd-signed-in` and checks /api/me once per page load after the first paint (the dashboard updates it on sign-in and
+  sign-out). The dashboard opens on Home (app/DashboardHome.tsx: "What you've done" from /api/stats, a "Finish setting
+  up" card until Setup is done, and "AI used" once /api/ai/balance answers); Security (app/SecurityView.tsx) holds
+  sessions, browsers, dictation, agents, the IP addresses (app/IpsView.tsx's IpsSection, `#ips`; /dashboard/ips
+  redirects there) and the email alerts. Words, the same as the extension panel and the app window: a saved CSS/JS
+  change is a "change" (never "mod" on screen; `mods` stays in code and the API), the desktop program is "the BeeDazzle
+  app", "IP address" not "IP". `VITE_MOCK=1` runs it on demo data with no server (`?fresh` / `?fresh=install` on
+  /dashboard/setup shows a half-set-up account, `?fresh=app` one that only uses the BeeDazzle app). The homepage renders pages/More.tsx (also available at /more), with the big
   "BeeDazzle" hero, draggable bee-cat mascots (components/BeeSky.tsx +
   bees/scene.js, using the transparent web/src/assets/beedazzle/bee-cat.png illustration selected by Diana), the agents row, docs and privacy content. The examples (web/src/components/examples/Rows.tsx, a chunk of its own that components/Examples.tsx loads once the page is up):
   each file in web/src/components/examples/mocks is one before/after card of a site (the contract is in

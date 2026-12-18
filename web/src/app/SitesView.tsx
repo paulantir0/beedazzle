@@ -24,7 +24,7 @@ export function SitesView() {
             Sites
             {list?.length ? (
               <span className="view-count">
-                {list.length} {list.length === 1 ? 'site' : 'sites'} · {modCount} {modCount === 1 ? 'mod' : 'mods'}
+                {list.length} {list.length === 1 ? 'site' : 'sites'} · {modCount} {modCount === 1 ? 'change' : 'changes'}
               </span>
             ) : null}
           </>
@@ -43,7 +43,7 @@ export function SitesView() {
           />
         ) : !list?.length ? (
           <Empty
-            title="No mods yet. Ask BeeDazzle to change a page."
+            title="No changes yet. Ask BeeDazzle to change a page."
             action={
               <TLink className="btn btn-sm" to="/dashboard/connect">
                 Connect an agent
@@ -54,7 +54,7 @@ export function SitesView() {
           <div className="list">
             <div className="list-cols mod-cols" aria-hidden="true">
               <span />
-              <span>Mod</span>
+              <span>Change</span>
               <span>Kind</span>
               <span>State</span>
               <span className="hide-md">Browser</span>
@@ -78,7 +78,7 @@ function SiteGroup({ site, open, onToggle }: { site: Site; open: string | null; 
         <Icon name="globe" size={14} />
         <span className="site-domain mono">{site.domain}</span>
         <span className="group-count">
-          {site.mods.length} {site.mods.length === 1 ? 'mod' : 'mods'}
+          {site.mods.length} {site.mods.length === 1 ? 'change' : 'changes'}
           {on < site.mods.length ? `, ${on} on` : ''}
         </span>
       </h2>
@@ -146,7 +146,7 @@ function ModCode({ id, panelId }: { id: string; panelId: string }) {
   }, [id, attempt])
 
   return (
-    <div className="mod-panel" id={panelId} role="region" aria-label="Mod code">
+    <div className="mod-panel" id={panelId} role="region" aria-label="Code of this change">
       <Loadable ready={Boolean(mod) || Boolean(error)} label="Loading code" className="loadable-inline">
         {error ? (
           <p className="error-text" role="alert">
@@ -181,7 +181,7 @@ function ModCode({ id, panelId }: { id: string; panelId: string }) {
             </dl>
             {mod.css ? <CodeBlock title="CSS" code={mod.css} /> : null}
             {mod.js ? <CodeBlock title="JavaScript" code={mod.js} /> : null}
-            {!mod.css && !mod.js ? <p className="muted">This mod has no code.</p> : null}
+            {!mod.css && !mod.js ? <p className="muted">This change has no code.</p> : null}
           </>
         ) : null}
       </Loadable>
