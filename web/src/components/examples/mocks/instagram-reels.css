@@ -1,7 +1,7 @@
 /* Example mock: Instagram's home feed (mocks/instagram-reels.tsx) in a 720px window, at real size,
-   in the site's small-screen layout: the top bar, a 470px feed column and the tab bar. Before, a
-   shelf of suggested reels and a Reels tab; with `.on` a friend's photo post and five tabs. The
-   pictures and icons are SVG data URLs from the tsx. */
+   in the site's small-screen layout (below 768px): the 60px top bar, the 470px feed column and the
+   50px tab bar. Before, a suggested reel and a Reels tab; with `.on` a friend's photo post and five
+   tabs. Sizes and colours are the site's own; the pictures and icons are SVG data URLs from the tsx. */
 
 .xm-instagram-reels {
   background: #ffffff;
@@ -17,6 +17,7 @@
 
 .xm-instagram-reels i {
   display: block;
+  flex: none;
   width: 24px;
   height: 24px;
   background-position: center;
@@ -42,16 +43,15 @@
   background: #ffffff;
 }
 
-/* The name in a script face: a stand-in, not the real wordmark. */
-.xm-instagram-reels-logo {
+/* The name as plain upright text, sized to the wordmark's box: a stand-in, not the real logo. */
+.xm-instagram-reels .xm-instagram-reels-logo {
   position: absolute;
-  top: 13px;
-  left: 16px;
-  font-family: 'Brush Script MT', 'Segoe Script', 'Snell Roundhand', Z003, 'URW Chancery L', cursive;
-  font-size: 30px;
-  font-weight: 400 !important;
-  line-height: 34px;
-  letter-spacing: -0.2px;
+  top: 18px;
+  left: 18px;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 28px;
+  letter-spacing: -0.02em;
   white-space: nowrap;
 }
 
@@ -62,9 +62,9 @@
   width: 268px;
   height: 36px;
   box-sizing: border-box;
-  padding-left: 42px;
+  padding-left: 40px;
   border-radius: 8px;
-  background: #efefef 16px 50% / 16px 16px no-repeat;
+  background: #efefef var(--search) 16px 50% / 16px 16px no-repeat;
   color: #8e8e8e;
   font-size: 16px;
   font-weight: 300;
@@ -77,7 +77,7 @@
   left: 680px;
 }
 
-/* ---- tab bar ---- */
+/* ---- tab bar: equal cells, so taking one away spreads the rest ---- */
 
 .xm-instagram-reels-tabs {
   position: absolute;
@@ -85,8 +85,6 @@
   left: 0;
   z-index: 2;
   display: flex;
-  align-items: center;
-  justify-content: space-around;
   width: 720px;
   height: 50px;
   box-sizing: border-box;
@@ -96,22 +94,27 @@
 
 .xm-instagram-reels-tab {
   position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
 }
 
 .xm-instagram-reels .xm-instagram-reels-tab-me {
   border-radius: 50%;
+  background-size: cover;
 }
 
 /* Two unread chats. */
 .xm-instagram-reels-tab-messages::after {
   content: '2';
   position: absolute;
-  top: -7px;
-  left: 14px;
+  top: -8px;
+  left: 13px;
   min-width: 18px;
   height: 18px;
   box-sizing: border-box;
-  padding: 0 5px;
+  padding: 0 4px;
   border: 2px solid #ffffff;
   border-radius: 9px;
   background: #ff3040;
@@ -121,6 +124,10 @@
   font-weight: 700;
   line-height: 14px;
   text-align: center;
+}
+
+.xm-instagram-reels-tab-messages {
+  position: relative;
 }
 
 /* ---- the feed ---- */
@@ -134,10 +141,10 @@
 
 /* The bottom of the loaf photo: the board's edge on a linen cloth. */
 .xm-instagram-reels-loaf {
-  height: 12px;
+  height: 6px;
   border-radius: 0 0 4px 4px;
   background:
-    linear-gradient(rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0) 6px),
+    linear-gradient(rgba(0, 0, 0, 0.1), rgba(0, 0, 0, 0) 4px),
     linear-gradient(90deg, #d8cfc0 0 7%, #8a5a34 7.5%, #b2804f 30%, #c4935f 55%, #a87446 82%, #7e5030 92.5%, #d3c9b8 93% 100%);
 }
 
@@ -146,123 +153,104 @@
   align-items: center;
   gap: 16px;
   height: 40px;
+  margin-top: 4px;
 }
 
 .xm-instagram-reels .xm-instagram-reels-save {
   margin-left: auto;
 }
 
+.xm-instagram-reels-likes {
+  margin-top: 8px;
+  font-weight: 700;
+}
+
 .xm-instagram-reels-text {
   overflow: hidden;
-  margin-bottom: 4px;
+  margin-top: 8px;
   white-space: nowrap;
 }
 
-.xm-instagram-reels-rule {
-  height: 1px;
-  margin-top: 12px;
-  background: #dbdbdb;
+.xm-instagram-reels-text + .xm-instagram-reels-text {
+  margin-top: 4px;
 }
 
-/* ---- suggested reels (before) ---- */
-
-.xm-instagram-reels-shelf {
-  margin-top: 12px;
-}
-
-.xm-instagram-reels-head {
-  display: flex;
-  justify-content: space-between;
-}
-
-.xm-instagram-reels-head span {
-  color: #0095f6;
-  font-weight: 600;
-}
-
-.xm-instagram-reels-tiles {
-  display: flex;
-  gap: 4px;
-  margin-top: 12px;
-}
-
-.xm-instagram-reels-tile {
-  position: relative;
-  flex: none;
-  width: 114.5px;
-  height: 160px;
-  border-radius: 6px;
-  background-position: center;
-  background-size: cover;
-}
-
-.xm-instagram-reels-tile::before {
-  content: '';
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  width: 18px;
-  height: 18px;
-  background: var(--reel-mark) center / 18px no-repeat;
-  filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.4));
-}
-
-.xm-instagram-reels-tile::after {
-  content: attr(data-views);
-  position: absolute;
-  bottom: 8px;
-  left: 8px;
-  padding-left: 17px;
-  background: var(--play) 0 50% / 13px no-repeat;
-  color: #ffffff;
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 16px;
-  text-shadow: 0 0 3px rgba(0, 0, 0, 0.5);
-}
-
-/* ---- a friend's post (after) ---- */
+/* ---- the next post: a reel before, a friend's photo after ---- */
 
 .xm-instagram-reels-post {
   margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid #dbdbdb;
 }
 
 .xm-instagram-reels-by {
   display: flex;
   align-items: center;
-  gap: 10px;
   height: 42px;
+  padding-bottom: 12px;
   white-space: nowrap;
 }
 
-/* The face in its story ring: the gradient as the border, a white gap, then the picture. */
+/* The face in its story ring: the gradient as the border, a white gap, then the 32px picture. */
 .xm-instagram-reels-ring {
   box-sizing: border-box;
   flex: none;
   width: 42px;
   height: 42px;
-  padding: 2px;
+  padding: 3px;
   border: 2px solid transparent;
   border-radius: 50%;
-  background:
-    var(--olu) content-box,
-    linear-gradient(#ffffff, #ffffff) padding-box,
-    linear-gradient(45deg, #ffd600, #ff7a00 30%, #ff0069 55%, #d300c5 78%, #7638fa) border-box;
+  background-origin: content-box, padding-box, border-box;
+  background-clip: content-box, padding-box, border-box;
   background-size: 100% 100%;
 }
 
-.xm-instagram-reels-where {
+.xm-instagram-reels .xm-instagram-reels-ring {
+  background-image: var(--face), linear-gradient(#ffffff, #ffffff), linear-gradient(45deg, #ffd600, #ff7a00 30%, #ff0169 55%, #d300c5 78%, #7638fa);
+}
+
+.xm-instagram-reels-who {
+  margin-left: 12px;
+}
+
+.xm-instagram-reels-sub {
   font-size: 12px;
   line-height: 16px;
+}
+
+.xm-instagram-reels-follow {
+  color: #4150f7;
 }
 
 .xm-instagram-reels .xm-instagram-reels-more {
   margin-left: auto;
 }
 
-.xm-instagram-reels-lake {
-  height: 352px;
-  margin-top: 12px;
+.xm-instagram-reels-media {
+  position: relative;
   border-radius: 4px;
-  background: var(--lake) 0 0 / 470px 352px no-repeat;
+  background-position: 0 0;
+  background-repeat: no-repeat;
+}
+
+/* A 9:16 video: the drawn top, then the sand carries on out of the window. */
+.xm-instagram-reels-reel {
+  height: 835px;
+  background-color: #e6cfa2;
+  background-size: 470px 200px;
+}
+
+.xm-instagram-reels-reel::after {
+  content: '';
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 24px;
+  height: 24px;
+  background: var(--reel-mark) center / 24px no-repeat;
+}
+
+.xm-instagram-reels-photo {
+  height: 352px;
+  background-size: 470px 352px;
 }
