@@ -582,7 +582,8 @@ test('the window server: Host pinned, one-time links, session header, no cross-o
     assert.equal((await fetch(base + '/api/open', { method: 'POST', headers: { 'x-beedazzle-master': ui.master } })).status, 200);
     assert.equal(shell.opened, true);
     const events = await fetch(base + '/api/events', { headers: { 'x-beedazzle-session': session } });
-    const reader = events.body.getReader(); assert.equal(new TextDecoder().decode((await reader.read()).value), '{"a":1}\n'); await reader.cancel();
+    // [mac] Each line may be followed by an empty one (ui-server.mjs: WebKit holds back a stream's last chunk).
+    const reader = events.body.getReader(); assert.match(new TextDecoder().decode((await reader.read()).value), /^\{"a":1\}\n+$/); await reader.cancel();
     // A spoofed Host (DNS rebinding) never reaches the API.
     const http = await import('node:http');
     const status = await new Promise(resolve => http.get({ host: '127.0.0.1', port: ui.port, path: '/', headers: { host: `evil.example:${ui.port}` } }, res => { res.resume(); resolve(res.statusCode); }));

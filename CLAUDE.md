@@ -97,7 +97,8 @@ docs/API.md is the contract between the parts; docs/SECURITY.md is the security 
 - `desktop/`: the BeeDazzle app (Diana's macOS companion; she owns the Mac side). `companion.mjs` and the other `*.mjs`
   are shared by every OS (local MCP on 127.0.0.1:8798, extension pairing, Codex/Claude Code runs, installed Discord/Notion
   over CDP with listener ownership checks in cdp.mjs, listeners.mjs and listeners-windows.mjs; native-host.mjs registers the Chrome
-  native messaging host that lets the paired extension start the app); `*.swift` is the Mac shell. On Linux and
+  native messaging host that lets the paired extension start the app); `*.swift` is the Mac shell, whose main window shows the same
+  page as Linux and Windows: `desktop/host/mac-host.mjs` runs `Shell` between the Swift app and the companion (desktop/MAC-WINDOW.md). On Linux and
   Windows the shell is `desktop/host/host.mjs` (Node: starts the companion, answers its host requests through
   `linux.mjs`/`windows.mjs`, and serves its window as a local page in `host/ui/`, opened as a Chrome/Edge app window).
   host/PLATFORMS.md is the adapter contract. Linux and Windows also have the side bee (host/sidebee.mjs places it from

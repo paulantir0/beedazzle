@@ -3,20 +3,26 @@ import WebKit
 import AppKit
 import ServiceManagement
 
+// The app delegate owns the model: the Dock icon, launching and quitting reach the main window and the shell.
+@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    let model = HarnessModel()
+    func applicationDidFinishLaunching(_ notification: Notification) { model.launched() }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+    // The Dock icon brings the window back, as with any Mac app.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { model.mainWindow.show(); return false }
+    // Quitting ends the shell's input first: the companion saves and closes its app connections, then BeeDazzle quits.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        model.stopShell { NSApp.reply(toApplicationShouldTerminate: true) } ? .terminateLater : .terminateNow
+    }
 }
 
+// The main window is the shared window page (MainWindow.swift); the menu bar bee and the side bee are SwiftUI.
 @main
 struct BeeDazzleApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
-    @StateObject private var model = HarnessModel()
     var body: some Scene {
-        WindowGroup("BeeDazzle", id: "main") {
-            HarnessView(model: model).frame(minWidth: 480, minHeight: 660)
-        }.defaultSize(width: 540, height: 820)
-        .commands { CommandGroup(replacing: .newItem) {} }
-        MenuBarExtra { BeeDazzleMenu(model: model) } label: {
+        MenuBarExtra { BeeDazzleMenu(model: delegate.model) } label: {
             Image(nsImage: BeeDazzleBrand.menuBarIcon).renderingMode(.original).accessibilityLabel("BeeDazzle")
         }
     }
@@ -24,18 +30,13 @@ struct BeeDazzleApp: App {
 
 struct BeeDazzleMenu: View {
     @ObservedObject var model: HarnessModel
-    @Environment(\.openWindow) private var openWindow
-    func show(_ app: String? = nil) {
-        if let app { model.app = app } else { model.chooseFrontmost() }
-        model.demo = false; openWindow(id: "main"); NSApp.activate(ignoringOtherApps: true)
-    }
     var body: some View {
         Button("Change the current app…") { model.sideToggle?.toggle() }
-        Button("Choose an open app…") { show() }
+        Button("Choose an open app…") { model.mainWindow.show("mac") }
         Divider()
         Toggle("Show side toggle", isOn: $model.sideToggleEnabled)
         Button("Undo in the current app") { model.sideToggle?.undo() }.disabled(model.busy)
-        Button("Open BeeDazzle") { show(model.app) }
+        Button("Open BeeDazzle") { model.mainWindow.show(model.frontmostChat) }
         Divider()
         Button("Quit BeeDazzle") { NSApp.terminate(nil) }.keyboardShortcut("q")
     }
@@ -63,12 +64,7 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
     @Published var app = "discord"
     @Published var demo = false
     @Published var installedApps: [InstalledInfo] = []
-    @Published var launchAtLogin = SMAppService.mainApp.status == .enabled
-    @Published var prompt = ""
-    @Published var draftFiles: [String: [RequestFile]] = [:]
-    @Published var submitting = false
     var requestPending: [String: CheckedContinuation<Void, Error>] = [:]
-    @Published var status = "Starting your companion…"
     @Published var replies: [String: String] = [:]
     @Published var error = ""
     @Published var busy = false
@@ -77,24 +73,16 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
     }
     @Published var running: [String: ActiveRequest] = [:]
     @Published var restoreSites = UserDefaults.standard.bool(forKey: "restoreSites") {
-        didSet { UserDefaults.standard.set(restoreSites, forKey: "restoreSites") }
+        didSet { UserDefaults.standard.set(restoreSites, forKey: "restoreSites"); publishMacState() }
     }
     let browserEvents = BrowserEvents()
     func stop(_ target: String) {
         if let run = running[target] { send(["type": "cancel", "runID": run.id]) }
     }
     @Published var agents: [AgentInfo] = []
-    @Published var selectedAgent = "codex"
-    @Published var pairing: [String: String]?
-    @Published var connectionName = "My agent"
     @Published var connections: [AgentConnection] = []
-    @Published var connectionExport: [String: String] = [:]
-    @Published var copyStatus = ""
-    @Published var externalActivity = ""
-    @Published var allowMacApps = true
-    @Published var macApps: [[String: String]] = []
     @Published var sideToggleEnabled = UserDefaults.standard.object(forKey: "sideToggleEnabled") as? Bool ?? true {
-        didSet { UserDefaults.standard.set(sideToggleEnabled, forKey: "sideToggleEnabled"); sideToggle?.update() }
+        didSet { UserDefaults.standard.set(sideToggleEnabled, forKey: "sideToggleEnabled"); sideToggle?.update(); publishMacState() }
     }
     var sideToggle: SideToggleController?
     var panelPending: [String: CheckedContinuation<Any, Error>] = [:]
@@ -105,24 +93,91 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
     var outputBuffer = Data()
     let resources: URL
     var key: String { "\(app):\(demo ? "demo" : "installed")" }
-    var appName: String { app == "notion" ? "Notion" : "Discord" }
-    var currentApp: InstalledInfo? { installedApps.first { $0.app == app } }
-    var targetReady: Bool { demo || currentApp?.status == "ready" }
-    var agentReady: Bool { agents.contains { $0.ready } }
+    // The main window (the shared window page), the side bee's box for apps (the page's /box) and the local demo.
+    let mainWindow = MainWindow()
+    let sideBox = SideBox()
+    private(set) lazy var demoWindow = DemoWindow(model: self)
+    // The Node shell (desktop/host/mac-host.mjs): whether its window server is up, its restarts after a crash,
+    // and what finishes quitting once it has exited.
+    private var shellReady = false
+    private var shellRestarts: [Date] = []
+    private var quitting: (() -> Void)?
+    private var macTimer: Timer?
+    private var macSent = ""
+    // The Mac apps turned on with the side bee (the companion's mac-apps), and the icons the window shows for apps.
+    private var macAppIDs: [String] = []
+    private var icons: [String: String] = [:]
+    // --window-test (test/mac-window-e2e.mjs): prints a session link and the window's number, and takes
+    // `show <place>` and `probe` lines on stdin.
+    let testing = CommandLine.arguments.contains("--window-test")
 
     override init() {
         resources = Bundle.main.resourceURL!
         super.init()
         sideToggle = SideToggleController(model: self)
+        mainWindow.requestLink = { [weak self] in if self?.shellReady == true { self?.send(["type": "shell-link"]) } }
+        mainWindow.diagnose = testing
+        sideBox.requestLink = { [weak self] in if self?.shellReady == true { self?.send(["type": "shell-link", "view": "/box"]) } }
+        sideBox.picking = { [weak self] on in self?.sideToggle?.filePickerChanged(on) }
+        if testing { startTestControl() }
+        macTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in Task { @MainActor in self?.publishMacState() } }
         startWorker()
+    }
+    // At launch the window opens; on --show's place when given (an app's chat, home, settings or mac: the Mac
+    // window test uses it). BEEDAZZLE_APPEARANCE=light|dark sets the look for screenshots.
+    func launched() {
+        switch ProcessInfo.processInfo.environment["BEEDAZZLE_APPEARANCE"] {
+        case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
+        case "light": NSApp.appearance = NSAppearance(named: .aqua)
+        default: break
+        }
+        let args = CommandLine.arguments
+        mainWindow.show(args.firstIndex(of: "--show").flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil })
+    }
+    private func say(_ line: String) { FileHandle.standardOutput.write(Data((line + "\n").utf8)) }
+    private func startTestControl() {
+        mainWindow.presented = { [weak self] number in self?.say("BEEDAZZLE_WINDOW \(number)") }
+        sideBox.presented = { [weak self] number in self?.say("BEEDAZZLE_BOX \(number)") }
+        FileHandle.standardInput.readabilityHandler = { [weak self] handle in
+            let data = handle.availableData
+            guard !data.isEmpty else { handle.readabilityHandler = nil; return }
+            let lines = String(decoding: data, as: UTF8.self).split(separator: "\n").map(String.init)
+            Task { @MainActor in
+                for line in lines {
+                    let parts = line.split(separator: " ", maxSplits: 1).map(String.init)
+                    if parts.first == "show" { self?.mainWindow.show(parts.count > 1 ? parts[1] : nil) }
+                    if parts.first == "probe" { self?.mainWindow.probe { self?.say("BEEDAZZLE_PROBE \($0)") } }
+                    // bee <bundle id>: the box beside that running app, as Choose an open app opens it; bee close.
+                    if parts.first == "bee", parts.count > 1 {
+                        if parts[1] == "close" { self?.sideToggle?.closeBox() }
+                        else if let target = RunningApps.targets().first(where: { $0.bundle == parts[1] }) { self?.sideToggle?.openTarget(target) }
+                    }
+                }
+            }
+        }
+    }
+    // The side bee, for the shell: the app it is at (Discord, Notion, a Mac app) and whether its box is open; the box's
+    // page follows it. Safari and Chrome have their own box, so the shared one is closed for them.
+    func sideBeeChanged() {
+        guard shellReady, let controller = sideToggle else { return }
+        guard let target = controller.target, !target.isBrowser else { send(["type": "shell-bee", "open": false]); return }
+        let app = target.adapter ?? target.macID
+        var message: [String: Any] = ["type": "shell-bee", "app": app, "name": target.name, "open": controller.expanded,
+                                      "kind": target.java ? "java" : target.adapter != nil || target.electron ? "electron" : "native"]
+        if let icon = icon(app) { message["icon"] = icon }
+        send(message)
+    }
+    // Discord or Notion when it is the app in front: Open BeeDazzle opens its chat.
+    var frontmostChat: String? {
+        let id = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        return InstalledAppSpec.apps.first { $0.value.bundleID == id }?.key
     }
     func workerStopped() {
         workerInput = nil
         busy = false
         running = [:]
-        status = "Companion stopped. Reopen BeeDazzle."
-        error = status
-        let failure = InstalledAppHost.failure(status)
+        error = "Companion stopped. Reopen BeeDazzle."
+        let failure = InstalledAppHost.failure(error)
         for request in requestPending.values { request.resume(throwing: failure) }
         for panel in panelPending.values { panel.resume(throwing: failure) }
         requestPending.removeAll()
@@ -134,12 +189,16 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
         do { try workerInput.write(contentsOf: data + Data([10])) }
         catch { workerStopped() }
     }
+    // The shared Node shell (desktop/host/mac-host.mjs) runs the companion and serves the window page; this
+    // app stays the companion's host. Every line below is the companion's own protocol, plus the shell's
+    // shell-* lines (MAC-WINDOW.md).
     func startWorker() {
         let process = Process(), input = Pipe(), output = Pipe(), errors = Pipe()
         process.executableURL = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/node")
-        process.arguments = [resources.appendingPathComponent("desktop/companion.mjs").path]
+        process.arguments = [resources.appendingPathComponent("desktop/host/mac-host.mjs").path] + (testing ? ["--print-link"] : [])
         process.standardInput = input; process.standardOutput = output; process.standardError = errors
         workerInput = input.fileHandleForWriting
+        outputBuffer = Data()
         output.fileHandleForReading.readabilityHandler = { [weak self] handle in
             let data = handle.availableData
             guard !data.isEmpty else { handle.readabilityHandler = nil; return }
@@ -151,9 +210,67 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
             let text = String(data: data, encoding: .utf8) ?? "Companion error"
             Task { @MainActor in self?.error = String(text.suffix(1000)) }
         }
-        process.terminationHandler = { [weak self] _ in Task { @MainActor in self?.workerStopped() } }
-        do { try process.run(); worker = process; send(["type": "mac-apps"]) }
+        process.terminationHandler = { [weak self] process in Task { @MainActor in self?.shellExited(process) } }
+        do { try process.run(); worker = process }
         catch { workerStopped(); self.error = "Could not start bundled runtime: \(error.localizedDescription)" }
+    }
+    // Exit 0 is Quit (in the window, or BeeDazzle quitting); anything else is a crash, restarted up to three
+    // times a minute.
+    private func shellExited(_ process: Process) {
+        guard process === worker else { return }
+        worker = nil; shellReady = false
+        workerStopped()
+        if let quitting { self.quitting = nil; quitting(); return }
+        if process.terminationReason == .exit && process.terminationStatus == 0 { NSApp.terminate(nil); return }
+        shellRestarts = shellRestarts.filter { Date().timeIntervalSince($0) < 60 }
+        guard shellRestarts.count < 3 else { error = "BeeDazzle keeps stopping. Quit it and open it again."; return }
+        shellRestarts.append(Date())
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.startWorker() }
+    }
+    // Quitting: the shell's input ends; the companion saves and closes its app connections, then the shell exits
+    // and `done` runs (after six seconds at most). False when there is nothing to wait for.
+    func stopShell(_ done: @escaping () -> Void) -> Bool {
+        guard let worker, worker.isRunning else { return false }
+        quitting = done
+        try? workerInput?.close(); workerInput = nil
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
+            guard let self, let quitting = self.quitting else { return }
+            self.quitting = nil; quitting()
+        }
+        return true
+    }
+    // What Settings' Mac sections show (desktop/host/mac.mjs, cleanMac), sent whenever it changes.
+    func publishMacState() {
+        guard shellReady else { return }
+        var appIcons: [String: String] = [:]
+        for app in ["discord", "notion"] + macAppIDs { if let icon = icon(app) { appIcons[app] = icon } }
+        let state: [String: Any] = ["sideBee": sideToggleEnabled, "restoreSites": restoreSites,
+                                    "accessibility": ["granted": AccessibilityAccess.granted, "path": AccessibilityAccess.appPath],
+                                    "running": RunningApps.targets().prefix(80).map { ["id": $0.bundle, "name": $0.name] }, "icons": appIcons]
+        guard let data = try? JSONSerialization.data(withJSONObject: state, options: .sortedKeys), let text = String(data: data, encoding: .utf8), text != macSent else { return }
+        macSent = text
+        send(["type": "shell-mac", "state": state])
+    }
+    // An app's icon for the window's sidebar: a 64-pixel PNG, kept once made.
+    private func icon(_ app: String) -> String? {
+        if let made = icons[app] { return made }
+        var image: NSImage?
+        if let spec = InstalledAppSpec.apps[app] { image = spec.installedURL().map { NSWorkspace.shared.icon(forFile: $0.path) } }
+        else if app.hasPrefix("mac:") {
+            let id = String(app.dropFirst(4))
+            image = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id).map { NSWorkspace.shared.icon(forFile: $0.path) } ?? RunningApps.resolve(id)?.icon
+        }
+        guard let image, let png = Self.png(image, side: 64) else { return nil }
+        icons[app] = "data:image/png;base64," + png.base64EncodedString()
+        return icons[app]
+    }
+    static func png(_ image: NSImage, side: Int) -> Data? {
+        guard let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: side, pixelsHigh: side, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return nil }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
+        image.draw(in: NSRect(x: 0, y: 0, width: side, height: side), from: .zero, operation: .copy, fraction: 1)
+        NSGraphicsContext.restoreGraphicsState()
+        return bitmap.representation(using: .png, properties: [:])
     }
     func receive(_ data: Data) {
         outputBuffer.append(data)
@@ -164,7 +281,6 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
             switch type {
             case "status":
                 agents = (m["agents"] as? [[String: Any]] ?? []).map { AgentInfo(name: $0["name"] as? String ?? "", installed: $0["installed"] as? Bool ?? false, ready: $0["ready"] as? Bool ?? false) }
-                selectedAgent = m["selectedAgent"] as? String ?? "codex"
                 busy = m["busy"] as? Bool ?? false
                 var active: [String: ActiveRequest] = [:]
                 for run in m["runs"] as? [[String: Any]] ?? [] {
@@ -174,17 +290,11 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
                     active[target] = ActiveRequest(id: id, text: progress["text"] as? String ?? "Working…", detail: progress["detail"] as? String ?? "")
                 }
                 running = active
-                status = agentReady ? "Your agent is ready" : "Sign in to Claude Code or Codex"
-            case "pair": pairing = ["id": m["id"] as? String ?? "", "code": m["code"] as? String ?? "", "origin": m["origin"] as? String ?? ""]
-            case "paired": pairing = nil
+            // The window asks whether to allow Chrome.
+            case "pair": mainWindow.show()
             case "browser-setup": error = BrowserSupport.setupHint(m["bundle"] as? String ?? "com.google.Chrome")
             case "connections":
                 connections = (m["connections"] as? [[String: Any]] ?? []).filter { $0["revoked"] as? Bool != true }.map { AgentConnection(id: $0["id"] as? String ?? "", name: $0["name"] as? String ?? "Agent", apps: $0["apps"] as? [String] ?? []) }
-                if !connections.contains(where: { $0.id == connectionExport["id"] }) { connectionExport = [:] }
-            case "agent-export":
-                connectionExport = m.compactMapValues { $0 as? String }
-                copyConnection("setup")
-            case "external-activity": externalActivity = "\(m["name"] as? String ?? "Agent") · \(m["tool"] as? String ?? "") · \(m["app"] as? String ?? "")"
             case "reply": replies[m["target"] as? String ?? key] = m["text"] as? String ?? ""
             case "error": error = m["text"] as? String ?? "Something went wrong."
             case "native": handleNative(m)
@@ -199,11 +309,25 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
                     if let error = m["error"] as? String { pending.resume(throwing: InstalledAppHost.failure(error)) }
                     else { pending.resume(returning: m["value"] ?? NSNull()) }
                 }
-            case "mac-apps": macApps = (m["apps"] as? [[String: Any]] ?? []).map { $0.compactMapValues { $0 as? String } }
+            case "mac-apps":
+                macAppIDs = (m["apps"] as? [[String: Any]] ?? []).compactMap { $0["app"] as? String }
+                publishMacState()
             case "installed-status":
                 installedApps = (m["apps"] as? [[String: Any]] ?? []).map { a in
                     InstalledInfo(app: a["app"] as? String ?? "", status: a["status"] as? String ?? "checking", message: a["message"] as? String ?? "", path: a["path"] as? String ?? "", installed: a["installed"] as? Bool ?? false, enabled: a["enabled"] as? Bool ?? false, changes: a["changes"] as? Int ?? 0)
                 }
+            // The shell's window server is up (again, after a restart): a window open or wanted loads the page.
+            case "shell-ready":
+                shellReady = true
+                if let print = m["print"] as? String { say("BEEDAZZLE_LINK \(print)") }
+                if mainWindow.needsPage, let link = m["link"] as? String { mainWindow.load(link) }
+                if let box = m["box"] as? String { sideBox.load(box) }
+                macSent = ""; publishMacState(); sideBeeChanged()
+            case "shell-link":
+                if let link = m["link"] as? String { if m["view"] as? String == "/box" { sideBox.load(link) } else { mainWindow.load(link) } }
+            case "shell-open": mainWindow.show()
+            // An answer landed while BeeDazzle was in the background: the Dock icon asks for attention.
+            case "shell-activity": if m["done"] != nil, !NSApp.isActive { NSApp.requestUserAttention(.informationalRequest) }
             default: break
             }
         }
@@ -246,6 +370,13 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
                 case "launch-installed": result = try await InstalledAppHost.launch(app: input["app"] as? String ?? "", expectedPID: input["expectedPID"] as? Int ?? 0, port: input["port"] as? Int ?? 0)
                 case "focus-installed": try InstalledAppHost.focus(input["app"] as? String ?? ""); result = ["ok": true]
                 case "mac-sync": sideToggle?.sync(input); result = ["ok": true]
+                // The shell's own calls (ids shell-…; mac.mjs never passes these on from the companion).
+                case "window-login-item" where id.hasPrefix("shell-"):
+                    if let on = input["on"] as? Bool { try await setLoginItem(on) }
+                    result = ["enabled": SMAppService.mainApp.status == .enabled]
+                case "window-mac" where id.hasPrefix("shell-"): result = try windowSetting(input)
+                // The box's X and Escape (its page, through the shell).
+                case "window-bee" where id.hasPrefix("shell-"): sideToggle?.closeBox(); result = ["ok": true]
                 case let operation where operation.hasPrefix("mac-"):
                     guard let sideToggle else { throw InstalledAppHost.failure("The side toggle is not ready.") }
                     result = try await sideToggle.call(String(operation.dropFirst(4)), input: input)
@@ -255,9 +386,31 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
             } catch { send(["type": "host-result", "id": id, "error": error.localizedDescription]) }
         }
     }
-    func chooseFrontmost() {
-        let id = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
-        if let pair = InstalledAppSpec.apps.first(where: { $0.value.bundleID == id }) { app = pair.key }
+    // Settings' Mac sections in the window (desktop/host/ui/mac.js, through mac.mjs).
+    func windowSetting(_ input: [String: Any]) throws -> [String: Any] {
+        switch input["op"] as? String ?? "" {
+        case "side-bee": if let on = input["on"] as? Bool { sideToggleEnabled = on }
+        case "restore-sites": if let on = input["on"] as? Bool { restoreSites = on }
+        case "accessibility": AccessibilityAccess.request()
+        case "accessibility-check", "running": break // read again below
+        case "reveal-app": NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
+        case "demo": demoWindow.show()
+        // The box's Turn on (or Restart) for the app the bee is at.
+        case "enable-bee": sideToggle?.enable()
+        case "open-bee":
+            guard let id = input["id"] as? String, let target = RunningApps.targets().first(where: { $0.bundle == id }) else { throw InstalledAppHost.failure("This app closed. Choose it again.") }
+            sideToggle?.openTarget(target)
+        default: throw InstalledAppHost.failure("Unknown Mac setting.")
+        }
+        macSent = ""; publishMacState()
+        return ["ok": true]
+    }
+    // Open at login (the window's Settings): Apple's SMAppService, as before.
+    func setLoginItem(_ on: Bool) async throws {
+        do {
+            if on { try SMAppService.mainApp.register() } else { try await SMAppService.mainApp.unregister() }
+        } catch { throw InstalledAppHost.failure("Open at login didn’t change: \(error.localizedDescription)") }
+        if SMAppService.mainApp.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
     }
     func panelTool(app: String, name: String, input: [String: Any]) async throws -> Any {
         let id = UUID().uuidString
@@ -268,25 +421,6 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
                 try? await Task.sleep(nanoseconds: 25_000_000_000)
                 if let pending = self?.panelPending.removeValue(forKey: id) { pending.resume(throwing: InstalledAppHost.failure("The mapped control did not answer. Inspect the app before retrying.")) }
             }
-        }
-    }
-    func focusApp() {
-        do { try InstalledAppHost.focus(app) } catch { self.error = error.localizedDescription }
-    }
-    func copyConnection(_ kind: String) {
-        let value = kind == "http" ? "URL: \(connectionExport["url"] ?? "")\nAuthorization: Bearer \(connectionExport["token"] ?? "")" : connectionExport[kind] ?? ""
-        guard !value.isEmpty else { return }
-        NSPasteboard.general.clearContents(); NSPasteboard.general.setString(value, forType: .string)
-        copyStatus = "Copied. Paste into your agent's MCP setup."
-    }
-    func loginChanged(_ enabled: Bool) {
-        Task { @MainActor in
-            do {
-                if enabled { try SMAppService.mainApp.register() }
-                else { try await SMAppService.mainApp.unregister() }
-                launchAtLogin = SMAppService.mainApp.status == .enabled
-                if SMAppService.mainApp.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
-            } catch { self.error = "Could not update Open at login: \(error.localizedDescription)"; launchAtLogin = SMAppService.mainApp.status == .enabled }
         }
     }
     func handleNative(_ m: [String: Any]) {
@@ -342,33 +476,7 @@ final class HarnessModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
             }
         }
     }
-    func ask() {
-        let text = prompt.trimmingCharacters(in: .whitespacesAndNewlines), target = key
-        let files = draftFiles[target] ?? []
-        guard !text.isEmpty, !submitting else { return }
-        error = ""
-        if !demo {
-            do { try InstalledAppHost.focus(app) }
-            catch { self.error = error.localizedDescription; return }
-        }
-        submitting = true
-        Task { @MainActor in
-            defer { submitting = false }
-            do {
-                try await submit(["type": "ask", "target": target, "text": text, "files": files.map { $0.url.path }])
-                if key == target && prompt.trimmingCharacters(in: .whitespacesAndNewlines) == text { prompt = "" }
-                draftFiles[target]?.removeAll { file in files.contains { $0.id == file.id } }
-            } catch { self.error = error.localizedDescription }
-        }
-    }
     func action(_ type: String, name: String? = nil) { error = ""; var m: [String:Any] = ["type":type,"target":key]; if let name { m["name"] = name }; send(m) }
-    // The extension's Chrome Web Store page, opened in Chrome: it installs only there, whatever the default browser is.
-    static let chromeStore = URL(string: "https://chromewebstore.google.com/detail/beedazzle/jmoopafffmkmfelghfnokdpeinhifgba")!
-    func loadExtensionInChrome() {
-        if let chrome = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.Chrome") {
-            NSWorkspace.shared.open([HarnessModel.chromeStore], withApplicationAt: chrome, configuration: NSWorkspace.OpenConfiguration())
-        } else { error = "Install Chrome, then add BeeDazzle from the Chrome Web Store." }
-    }
 }
 
 struct HarnessWebView: NSViewRepresentable {
@@ -379,163 +487,5 @@ struct HarnessWebView: NSViewRepresentable {
     func mount(_ host: NSView) {
         let web = model.webView(for: target)
         if web.superview !== host { host.subviews.forEach { $0.removeFromSuperview() }; web.removeFromSuperview(); host.addSubview(web); web.translatesAutoresizingMaskIntoConstraints = false; NSLayoutConstraint.activate([web.leadingAnchor.constraint(equalTo:host.leadingAnchor),web.trailingAnchor.constraint(equalTo:host.trailingAnchor),web.topAnchor.constraint(equalTo:host.topAnchor),web.bottomAnchor.constraint(equalTo:host.bottomAnchor)]) }
-    }
-}
-
-struct HarnessView: View {
-    @ObservedObject var model: HarnessModel
-    let honey = Color(red: 1, green: 0.84, blue: 0.22)
-    @State private var showDemo = false
-    private var attachmentFiles: Binding<[RequestFile]> {
-        let target = model.key
-        return Binding(get: { model.draftFiles[target] ?? [] }, set: { model.draftFiles[target] = $0 })
-    }
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                HStack {
-                    BeeDazzleLogo(size: 52)
-                    VStack(alignment: .leading) { Text("BeeDazzle").font(.title2.bold()); Text("Your apps. Your interface.").foregroundStyle(.secondary) }
-                    Spacer()
-                }
-                VStack(alignment: .leading, spacing: 8) {
-                    Toggle("Show the side toggle in my apps", isOn: $model.sideToggleEnabled).font(.headline)
-                    Text("Switch to an app and click its yellow tab. BeeDazzle detects the app’s runtime, including Java games, web-based apps and native controls. Saved changes stay on this Mac. Reconnect after restarting a Java game.").font(.caption).foregroundStyle(.secondary)
-                    if !model.macApps.isEmpty {
-                        DisclosureGroup("Enabled Mac apps (\(model.macApps.count))") {
-                            ForEach(model.macApps, id: \.self) { item in
-                                HStack { Text(item["name"] ?? "App"); Spacer(); Button("Disable") { model.send(["type": "disable-mac-app", "app": item["app"] ?? ""]) } }.font(.caption)
-                            }
-                        }
-                    }
-                }.padding(14).background(honey.opacity(0.10), in: RoundedRectangle(cornerRadius: 12))
-                if let controller = model.sideToggle { RunningAppPicker(controller: controller) }
-                DisclosureGroup("Discord & Notion connections") {
-                Picker("App", selection: $model.app) { Text("Discord").tag("discord"); Text("Notion").tag("notion") }.pickerStyle(.segmented)
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        Circle().fill(model.currentApp?.status == "ready" ? Color.green : Color.orange).frame(width: 8, height: 8)
-                        Text(model.currentApp?.status == "ready" ? "Connected to installed \(model.appName)" : "Installed \(model.appName)").font(.headline)
-                        Spacer()
-                        if model.currentApp?.enabled == true { Text("\(model.currentApp?.changes ?? 0) saved").font(.caption).foregroundStyle(.secondary) }
-                    }
-                    Text(model.currentApp?.message ?? "Looking for your app…").font(.callout).foregroundStyle(.secondary)
-                    if model.currentApp?.installed == true {
-                        if model.currentApp?.enabled != true {
-                            Text("BeeDazzle will reopen \(model.appName) once to connect. After that, use its usual Dock icon. Saved changes return while BeeDazzle runs in the menu bar.").font(.caption)
-                            Button("Enable & reopen \(model.appName)") { model.error = ""; model.send(["type": "enable-app", "app": model.app]) }.buttonStyle(.borderedProminent).tint(honey).foregroundStyle(.black).disabled(model.busy)
-                        } else {
-                            HStack {
-                                Button("Open \(model.appName) ↗") { model.focusApp() }
-                                if model.currentApp?.status != "connecting" { Button("Reconnect") { model.error = ""; model.send(["type": "enable-app", "app": model.app]) }.disabled(model.busy) }
-                            }
-                        }
-                    } else {
-                        HStack {
-                            Link("Get \(model.appName) ↗", destination: URL(string: model.app == "notion" ? "https://www.notion.com/desktop" : "https://discord.com/download")!)
-                            Button("Refresh apps") { model.send(["type": "refresh-apps"]) }
-                        }
-                    }
-                }.padding(16).background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 12))
-                }
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Connect any agent").font(.headline)
-                    Text("Connect your agent to app tools and side-toggle requests. Works with MCP clients on this Mac. Connected agents must watch the request queue; Codex and Claude Code can start directly from the popup.").font(.callout).foregroundStyle(.secondary)
-                    Toggle("Include Mac apps I enable with the side toggle", isOn: $model.allowMacApps).font(.caption)
-                    HStack {
-                        TextField("Agent name", text: $model.connectionName).textFieldStyle(.roundedBorder)
-                        Button("Create & copy setup") { model.error = ""; model.send(["type": "create-connection", "name": model.connectionName, "macos": model.allowMacApps]) }.disabled(model.connectionName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    }
-                    if !model.connectionExport.isEmpty {
-                        HStack { Button("Copy MCP JSON") { model.copyConnection("config") }; Button("Copy HTTP credentials") { model.copyConnection("http") } }.font(.caption)
-                    }
-                    if !model.copyStatus.isEmpty { Text(model.copyStatus).font(.caption).foregroundStyle(.secondary) }
-                    if !model.externalActivity.isEmpty { Text(model.externalActivity).font(.caption).textSelection(.enabled) }
-                    if !model.connections.isEmpty {
-                        DisclosureGroup("Connected agents (\(model.connections.count))") {
-                            ForEach(model.connections) { connection in
-                                HStack { Text(connection.name); Spacer(); Button("Copy setup") { model.send(["type": "export-connection", "id": connection.id]) }; Button("Revoke") { model.send(["type": "revoke-connection", "id": connection.id]) } }.font(.caption).padding(.vertical, 4)
-                            }
-                        }.font(.caption)
-                    }
-                }.padding(16).background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 12))
-                DisclosureGroup("Discord & Notion requests") {
-                HStack {
-                    Text("Or ask here").font(.headline)
-                    Spacer()
-                    Text(model.running[model.key]?.text ?? model.status).font(.caption).foregroundStyle(.secondary)
-                }
-                Picker("Agent", selection: $model.selectedAgent) {
-                    ForEach(model.agents) { a in Text("\(a.name == "codex" ? "Codex" : "Claude Code") · \(a.ready ? "ready" : a.installed ? "sign in" : "not installed")").tag(a.name) }
-                }.onChange(of: model.selectedAgent) { model.send(["type": "select-agent", "name": $0]) }
-                if !model.agentReady {
-                    Text("Sign in to Codex with ChatGPT or Claude Code with your Claude subscription, then refresh. BeeDazzle has no agent time limit; use Stop whenever you need. API-key logins are not used.").font(.caption).foregroundStyle(.secondary)
-                    Button("Refresh agents") { model.send(["type": "agents"]) }
-                }
-                RequestComposer(text: $model.prompt, files: attachmentFiles).disabled(model.submitting)
-                if let run = model.running[model.key], !run.detail.isEmpty { Text(run.detail).font(.caption).foregroundStyle(.secondary) }
-                Text(model.app == "discord" ? "Try: Hide the member list and make messages easier to read." : "Try: Turn the sidebar into a compact top navigation bar.").font(.caption).foregroundStyle(.secondary)
-                HStack {
-                    Button(model.running[model.key] != nil ? "Working…" : "Change \(model.appName) ↗") { model.demo = false; model.ask() }.buttonStyle(.borderedProminent).tint(honey).foregroundStyle(.black).disabled(model.running[model.key] != nil || model.submitting || !model.targetReady || !model.agentReady || model.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    if model.running[model.key] != nil { Button("Stop") { model.stop(model.key) } }
-                    Spacer()
-                    Button("Undo") { model.demo = false; model.action("undo") }.disabled(model.running[model.key] != nil || !model.targetReady)
-                    Button("Restore original") { model.demo = false; model.action("reset") }.disabled(model.running[model.key] != nil || !model.targetReady)
-                }
-                if let reply = model.replies[model.key], !reply.isEmpty { Text(reply).font(.callout).textSelection(.enabled).padding(12).background(honey.opacity(0.12), in: RoundedRectangle(cornerRadius: 10)) }
-                }
-                if !model.error.isEmpty { Text(model.error).font(.caption).foregroundStyle(.red).textSelection(.enabled); Button("Dismiss") { model.error = "" } }
-                if let p = model.pairing {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Connect your browser").bold(); Text(p["code"] ?? "").font(.system(size: 29, design: .monospaced)); Text("Approve if this matches the code in your BeeDazzle extension.").font(.caption)
-                        Button("Allow this browser") { model.send(["type": "approve-pair", "id": p["id"] ?? ""]) }
-                    }.padding(12).background(honey.opacity(0.2), in: RoundedRectangle(cornerRadius: 10))
-                }
-                Divider()
-                Toggle("Open BeeDazzle at login", isOn: Binding(get: { model.launchAtLogin }, set: model.loginChanged)).font(.callout)
-                Text("You can close this window. BeeDazzle stays in your menu bar to restore saved changes and take requests.").font(.caption).foregroundStyle(.secondary)
-                DisclosureGroup("Safari, Chrome & testing") {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("Click the bee on a website to change its appearance. Allow BeeDazzle when macOS asks for Automation access.").font(.callout)
-                        Text(BrowserSupport.setupHint("com.apple.Safari")).font(.caption)
-                        Text(BrowserSupport.setupHint("com.google.Chrome")).font(.caption)
-                        Toggle("Restore styles when I revisit websites", isOn: $model.restoreSites)
-                        Text("While the bee is on, BeeDazzle checks the active site in a browser you’ve styled. It keeps styles separate for each browser.").font(.caption).foregroundStyle(.secondary)
-                        Button("Optional Chrome extension…") { model.loadExtensionInChrome() }
-                        Button("Open local reconstruction demo") { model.demo = true; showDemo = true }.disabled(model.busy)
-                        Button("Refresh agents") { model.send(["type": "agents"]) }
-                        if model.currentApp?.enabled == true { Button("Disable changes in \(model.appName)") { model.send(["type": "disable-app", "app": model.app]) }.disabled(model.busy) }
-                    }.padding(.top, 10)
-                }.font(.callout)
-            }.padding(26)
-        }.sheet(isPresented: $showDemo, onDismiss: { model.demo = false }) {
-            VStack(spacing: 12) {
-                HStack { Text("\(model.appName) · local demo").font(.headline); Spacer(); Button("Reconstruct navigation") { model.action("preset", name: "reconstruct") }; Button("Undo") { model.action("undo") }; Button("Done") { showDemo = false } }.padding()
-                HarnessWebView(model: model, target: "\(model.app):demo")
-            }.frame(minWidth: 1000, minHeight: 700)
-        }
-    }
-}
-
-struct RunningAppPicker: View {
-    @ObservedObject var controller: SideToggleController
-    @State private var selected = ""
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Choose an open app").font(.headline)
-            Text("Open an app or game, choose its window here, then tell your agent what to change.").font(.callout).foregroundStyle(.secondary)
-            Picker("App", selection: $selected) {
-                Text("Choose an app…").tag("")
-                ForEach(controller.availableTargets, id: \.bundle) { app in Text(app.name).tag(app.bundle) }
-            }
-            HStack {
-                Button("Open bee panel") { if let app = controller.availableTargets.first(where: { $0.bundle == selected }) { controller.openTarget(app) } }
-                    .buttonStyle(.borderedProminent).tint(.yellow).foregroundStyle(.black)
-                    .disabled(!controller.availableTargets.contains { $0.bundle == selected })
-                Button("Refresh") { controller.availableTargets = RunningApps.targets() }
-            }
-            Text("Changes run in the app where its runtime permits. Protected apps can limit what is possible.").font(.caption).foregroundStyle(.secondary)
-        }.padding(16).background(Color.yellow.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
-        .onAppear { controller.availableTargets = RunningApps.targets() }
     }
 }

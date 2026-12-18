@@ -1,0 +1,40 @@
+name: Mac window
+# BeeDazzle.app's main window (desktop/MAC-WINDOW.md): builds the app on macOS and runs the Mac tests, then
+# the built app for real with a temp data folder, a free companion port and a fake Claude Code
+# (test/mac-window-e2e.mjs), and uploads screenshots of the window, light and dark. Nothing is published or deployed.
+on:
+  push:
+    branches: ['mac-window*']
+    paths-ignore: ['**/*.md']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mac-window:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.13.1'
+      - run: npm ci # test:quickstart includes the Windows release test, which needs resedit
+      - run: npm run test:quickstart
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - run: bash scripts/build-macos.sh
+      - run: bash scripts/test-desktop-geometry.sh
+      - run: bash scripts/test-desktop-attachments.sh
+      - run: bash scripts/test-mac-window.sh
+      - run: codesign --verify --deep --strict dist/BeeDazzle.app
+      - run: node scripts/stage-macos-download.mjs
+      - run: BEEDAZZLE_PACKAGE_TEST=1 node --test test/macos-release.test.mjs
+      - run: node test/mac-window-e2e.mjs dist/BeeDazzle.app dist/mac-window-shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-window-shots
+          path: dist/mac-window-shots
+          retention-days: 14
