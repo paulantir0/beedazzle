@@ -1,10 +1,10 @@
-// Example mock: Instagram's home feed in a 720px window, which is narrow enough for the site's
-// small-screen layout: a top bar with the name, search and notifications, the 470px feed in the
-// middle, and the tab bar along the bottom. The feed is scrolled to the end of a friend's post.
-// Before, a "Suggested reels" shelf of strangers' videos comes next and the tab bar has Reels.
-// After, the shelf is gone (the next friend's photo post takes its place) and so is the Reels tab,
-// so the other tabs spread out. Every account and picture is invented; the pictures and icons are
-// SVG built here once and used as CSS backgrounds.
+// Example mock: Instagram's home feed in a 720px window. Below 768px the site drops its left rail
+// for the small-screen layout: a 60px top bar with the name, search and notifications, the 470px
+// feed in the middle and a tab bar along the bottom. The feed is scrolled to the end of a friend's
+// post. Before, the next post is a suggested reel from a stranger (Follow, "Original audio", a tall
+// video with words burnt in) and the tab bar has Reels. After, the next friend's photo post takes
+// the reel's place and the Reels tab is gone, so the other five tabs spread out. Every account and
+// picture is invented; the pictures and icons are SVG built here once and used as CSS backgrounds.
 
 import type { CSSProperties } from 'react'
 import type { ExampleMeta } from '../types'
@@ -61,35 +61,44 @@ function rng(seed: number) {
 }
 const n = (v: number) => Math.round(v * 10) / 10
 
-// ---- icons: 24 x 24, 2px black strokes, like the site's own ----
+
+// ---- icons: 24 x 24, 2px strokes with round joins, like the site's own ----
 
 const line = (d: string, color = '#000') =>
   svg(24, 24, `<g fill='none' stroke='${color}' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'>${d}</g>`)
 
-const HEART = `<path d='M16.8 3.1c-2.1 0-3.8 1.1-4.8 2.8-1-1.7-2.7-2.8-4.8-2.8C4.3 3.1 2 5.5 2 8.6c0 3.4 2.8 5.7 5.9 8.4 1.2 1 2.6 2.2 4.1 3.5 1.5-1.3 2.9-2.5 4.1-3.5 3.1-2.7 5.9-5 5.9-8.4 0-3.1-2.3-5.5-5.2-5.5z'/>`
-const REELS = `<rect x='2.5' y='2.5' width='19' height='19' rx='5'/><path d='M2.5 7.9h19M8.6 2.7l2.9 5.1M14.7 2.7l2.9 5.1'/><path d='M10 11.6v6l5.1-3z' fill='COLOR' stroke-width='1.2'/>`
+const HEART = `<path d='M12 20.3c-.5-.3-2-1.6-4.3-3.6C5.1 14.4 2.9 12.6 2.9 9.5c0-2.8 2-4.9 4.6-4.9 1.9 0 3.4 1.1 4.5 2.9 1.1-1.8 2.6-2.9 4.5-2.9 2.6 0 4.6 2.1 4.6 4.9 0 3.1-2.2 4.9-4.8 7.2-2.3 2-3.8 3.3-4.3 3.6z'/>`
+const PLANE = `<path d='M4.7 3.5h14.6c1.7 0 2.6 1.8 1.8 3.2l-7.5 12.6c-1 1.7-3.5 1.3-4-.6L8 12.1 3.3 7.4C2 6.2 2.9 3.5 4.7 3.5z'/><path d='M8 12.1 15.4 7.9'/>`
 
 const ICON = {
+  // Home is the page we are on, so its icon is the filled one.
   home: svg(
     24,
     24,
-    `<path d='M22 22.6h-6a1 1 0 0 1-1-1v-5.2a3 3 0 0 0-6 0v5.2a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1V11.6a1 1 0 0 1 .3-.7l10-9.6a1 1 0 0 1 1.4 0l10 9.6a1 1 0 0 1 .3.7v10a1 1 0 0 1-1 1z'/>`,
+    `<path d='M9.4 21.5v-5.4a2.6 2.6 0 0 1 5.2 0v5.4h5.1c.9 0 1.6-.7 1.6-1.6v-9.5c0-.5-.2-1-.6-1.3l-7.5-6.6a1.9 1.9 0 0 0-2.4 0L3.3 9.1c-.4.3-.6.8-.6 1.3v9.5c0 .9.7 1.6 1.6 1.6z' fill='#000'/>`,
   ),
-  explore: line(`<circle cx='12' cy='12' r='9.8'/><path d='M14.9 9.1 13.2 13.2 9.1 14.9 10.8 10.8z' fill='#000'/>`),
-  reels: line(REELS.replace('COLOR', '#000')),
-  create: line(`<rect x='2.5' y='2.5' width='19' height='19' rx='5'/><path d='M12 7.6v8.8M7.6 12h8.8'/>`),
+  explore: line(`<circle cx='12' cy='12' r='9.9'/><path d='M15.9 8.1 13.7 13.7 8.1 15.9 10.3 10.3z'/>`),
+  reels: line(
+    `<rect x='2.6' y='2.6' width='18.8' height='18.8' rx='5'/><path d='M2.6 7.8h18.8M8.4 2.7l2.8 5M14.2 2.7l2.8 5'/><path d='M10 11.4v6.4l5.4-3.2z' fill='#000' stroke-width='1.4'/>`,
+  ),
+  create: line(`<rect x='2.6' y='2.6' width='18.8' height='18.8' rx='5'/><path d='M12 7.4v9.2M7.4 12h9.2'/>`),
   messages: line(
-    `<path d='M12 2.2c-5.6 0-9.8 4.1-9.8 9.5 0 2.8 1.1 5.3 3 7v3.2l2.9-1.6c1.2.4 2.5.6 3.9.6 5.6 0 9.8-4.1 9.8-9.4S17.6 2.2 12 2.2z'/><path d='M6.9 14.4l3.4-3.7 2.6 2.1 3.9-4.1'/>`,
+    `<path d='M12 2.3C6.5 2.3 2.3 6.3 2.3 11.6c0 2.8 1.1 5.2 3 6.9v3.4l3.1-1.7c1.1.3 2.3.5 3.6.5 5.5 0 9.7-4 9.7-9.3S17.5 2.3 12 2.3z'/><path d='m6.9 14.3 3.5-3.8 2.6 2.1 4-4.2'/>`,
   ),
   heart: line(HEART),
-  search: svg(24, 24, `<g fill='none' stroke='#8e8e8e' stroke-width='2' stroke-linecap='round'><circle cx='10.5' cy='10.5' r='7'/><path d='M16 16l5.4 5.4'/></g>`),
-  comment: line(`<path d='M20.7 16.9a9.6 9.6 0 1 0-3.6 3.6L21.8 22z'/>`),
-  share: line(`<path d='M22 3 2.5 3 9.6 10.1 12 20.1z'/><path d='M9.6 10.1 22 3'/>`),
-  save: line(`<path d='M19.5 21 12 14.5 4.5 21V3.5h15z'/>`),
-  more: svg(24, 24, `<g fill='#000'><circle cx='6' cy='12' r='1.6'/><circle cx='12' cy='12' r='1.6'/><circle cx='18' cy='12' r='1.6'/></g>`),
   liked: svg(24, 24, HEART.replace('/>', ` fill='#ff3040'/>`)),
-  reelsWhite: line(REELS.replace('COLOR', '#fff'), '#fff'),
-  play: svg(24, 24, `<path d='M6.5 4.2v15.6L19.5 12z' fill='none' stroke='#fff' stroke-width='2.4' stroke-linejoin='round'/>`),
+  comment: line(`<path d='M20.6 16.9a9.9 9.9 0 1 0-3.6 3.6l4.9 1.4z'/>`),
+  share: line(PLANE),
+  save: line(`<path d='M20 21 12 13.4 4 21V3h16z'/>`),
+  more: svg(24, 24, `<g fill='#000'><circle cx='6' cy='12' r='1.5'/><circle cx='12' cy='12' r='1.5'/><circle cx='18' cy='12' r='1.5'/></g>`),
+  search: svg(16, 16, `<g fill='none' stroke='#8e8e8e' stroke-width='2' stroke-linecap='round'><circle cx='7' cy='7' r='5.6'/><path d='m11.2 11.2 3.6 3.6'/></g>`),
+  // The reels mark the site puts on a reel: the clapper in white, with a soft shadow for any picture.
+  reelMark: svg(
+    24,
+    24,
+    `<defs><filter id='s' x='-20%' y='-20%' width='140%' height='140%'><feDropShadow dx='0' dy='0' stdDeviation='.8' flood-opacity='.45'/></filter></defs>` +
+      `<g filter='url(#s)' fill='none' stroke='#fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect x='2.6' y='2.6' width='18.8' height='18.8' rx='5'/><path d='M2.6 7.8h18.8M8.4 2.7l2.8 5M14.2 2.7l2.8 5'/><path d='M10 11.4v6.4l5.4-3.2z' fill='#fff' stroke-width='1.4'/></g>`,
+  ),
 }
 
 // ---- faces ----
@@ -202,153 +211,80 @@ const LAKE = (() => {
   )
 })()
 
-/** Words burnt into a reel: white on a black box. */
-const caption = (lines: string[], y: number) =>
-  lines
-    .map((t, i) => {
-      const w = t.length * 5.4 + 12
-      return (
-        `<rect x='${n(57.5 - w / 2)}' y='${y + i * 15}' width='${n(w)}' height='16' rx='3.5' fill='#fff'/>` +
-        `<text x='57.5' y='${y + i * 15 + 11.6}' text-anchor='middle' font-family='-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif' font-size='10.5' font-weight='600' fill='#111'>${t}</text>`
-      )
-    })
-    .join('')
 
-// The reels, 115 x 170: a beach from a drone, a street at night in the rain, pasta on a fork,
-// a mountain road at golden hour.
-const BEACH = (() => {
-  const r = rng(3)
-  let people = ''
-  for (let i = 0; i < 14; i += 1) people += `<circle cx='${n(10 + r() * 95)}' cy='${n(18 + r() * 60)}' r='.9' fill='${['#3a2a22', '#f2d1b3', '#d04a3a', '#2c5c9a'][i % 4]}'/>`
+// The suggested reel, 470 x 200 (the top of a 9:16 video; the rest is below the window): a beach
+// from a drone, the sea on top, the shore running across, umbrellas and towels on the sand, and
+// the creator's words in white boxes.
+const REEL = (() => {
+  const r = rng(5)
+  const shore = 'M-10 128C60 118 120 134 196 108S330 76 400 60 470 30 480 26'
+  let swimmers = ''
+  for (let i = 0; i < 12; i += 1) {
+    const x = 20 + r() * 430
+    const y = 118 - x * 0.19 - 8 - r() * 26
+    swimmers += `<circle cx='${n(x)}' cy='${n(y)}' r='2.1' fill='${['#3a2a22', '#f2c9a8', '#d8493a'][i % 3]}'/>`
+  }
+  let walkers = ''
+  for (let i = 0; i < 16; i += 1) {
+    const x = 10 + r() * 450
+    const y = 132 - x * 0.19 + 8 + r() * 70
+    walkers += `<circle cx='${n(x)}' cy='${n(y)}' r='2' fill='${['#2d2320', '#f0c4a0', '#2c5c9a', '#e46a5a'][i % 4]}'/>`
+  }
   const umbrella = (x: number, y: number, a: string, b: string) =>
-    `<circle cx='${x + 3}' cy='${y + 3}' r='6.6' fill='#7a6243' opacity='.35' filter='url(#b1)'/>` +
-    `<circle cx='${x}' cy='${y}' r='6.4' fill='${a}'/><path d='M${x} ${y}l0-6.4A6.4 6.4 0 0 1 ${x + 5.5} ${y - 3.2}zM${x} ${y}l5.5 3.2A6.4 6.4 0 0 1 ${x} ${y + 6.4}zM${x} ${y}l-5.5 3.2A6.4 6.4 0 0 1 ${x - 5.5} ${y - 3.2}z' fill='${b}'/>`
-  return svg(
-    115,
-    170,
-    `<defs>${lg('sd', '0 #f2e2bf, 1 #e2cc9f', `x2='1' y2='0'`)}${lg('sea', '0 #6fe0d2, .3 #28b8c0, .65 #1186a8, 1 #0a5a86', `x1='0' y1='0' x2='1' y2='.4'`)}` +
-      noise('sn', '.8', 2, 4, '.6 .5 .35', 1.3, -0.55) +
-      blur('b1', 0.8) +
-      blur('b2', 1.6) +
-      GRAIN(0.12) +
-      VIGNETTE(0.3) +
-      `</defs><rect width='115' height='170' fill='url(#sd)'/><rect width='115' height='170' filter='url(#sn)'/>` +
-      `<path d='M-4 98C20 92 44 104 66 96s40-2 53-8V174H-4z' fill='#d8c193' opacity='.8'/>` +
-      `<path d='M-4 104C20 98 44 110 66 102s40-2 53-8V174H-4z' fill='url(#sea)'/>` +
-      `<path d='M-4 104C20 98 44 110 66 102s40-2 53-8' stroke='#fff' stroke-width='3.4' fill='none' opacity='.9' filter='url(#b1)'/>` +
-      `<path d='M-4 116C24 108 46 122 70 112s34-6 49-10M-4 132c26-8 50 4 72-4s34-6 51-8' stroke='#fff' stroke-width='1.6' fill='none' opacity='.55' filter='url(#b2)'/>` +
-      `<path d='M-4 150c30-6 50 2 70-4s34-4 49-6' stroke='#bff4ef' stroke-width='1.4' fill='none' opacity='.35' filter='url(#b2)'/>` +
-      people +
-      umbrella(30, 52, '#e64d3d', '#fff') +
-      umbrella(72, 36, '#f6c344', '#fff') +
-      umbrella(88, 70, '#2d8bd0', '#fff') +
-      `<rect x='14' y='72' width='10' height='5' rx='1' fill='#f08aa0'/><rect x='52' y='78' width='10' height='5' rx='1' fill='#5cc0b4'/>` +
-      FINISH(115, 170),
-  )
-})()
-
-const NIGHT = (() => {
-  const r = rng(19)
-  let rain = ''
-  for (let i = 0; i < 70; i += 1) {
-    const x = r() * 120
-    const y = r() * 170
-    rain += `M${n(x)} ${n(y)}l-1.2 ${n(5 + r() * 5)}`
+    `<ellipse cx='${x + 9}' cy='${y + 8}' rx='15' ry='13' fill='#6e5a3c' opacity='.32' filter='url(#b2)'/>` +
+    `<circle cx='${x}' cy='${y}' r='14' fill='${a}'/>` +
+    `<path d='M${x} ${y}V${y - 14}A14 14 0 0 1 ${n(x + 12.1)} ${y - 7}zM${x} ${y}L${n(x + 12.1)} ${y + 7}A14 14 0 0 1 ${x} ${y + 14}zM${x} ${y}L${n(x - 12.1)} ${y + 7}A14 14 0 0 1 ${n(x - 12.1)} ${y - 7}z' fill='${b}'/>` +
+    `<circle cx='${x}' cy='${y}' r='1.6' fill='#fff' opacity='.8'/>`
+  const towel = (x: number, y: number, a: number, c: string) =>
+    `<rect x='${x}' y='${y}' width='22' height='11' rx='1.5' fill='${c}' transform='rotate(${a} ${x + 11} ${y + 5.5})'/>`
+  const words = (t: string, y: number) => {
+    const w = t.length * 8.6 + 22
+    return (
+      `<rect x='${n(235 - w / 2)}' y='${y}' width='${n(w)}' height='26' rx='6' fill='#fff'/>` +
+      `<text x='235' y='${y + 18.5}' text-anchor='middle' font-family='-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif' font-size='16' font-weight='700' fill='#000'>${t}</text>`
+    )
   }
   return svg(
-    115,
-    170,
-    `<defs>${lg('s', '0 #0c0f1e, 1 #1c1630')}${lg('g', '0 #1a1424, 1 #0a0910')}${lg('rf', '0 #000 0, 1 #000 1')}` +
-      blur('b1', 0.7) +
-      blur('b3', 3) +
-      blur('b6', 6) +
-      GRAIN(0.2) +
-      VIGNETTE(0.5) +
-      `</defs><rect width='115' height='170' fill='url(#s)'/>` +
-      `<path d='M0 0h34v112H0zM82 0h33v116H82z' fill='#16121f'/><path d='M34 30l14 8v68l-14 6zM82 30l-12 8v66l12 8z' fill='#100d18'/>` +
-      `<g filter='url(#b3)'><rect x='6' y='22' width='20' height='10' fill='#ff3fa4'/><rect x='88' y='14' width='20' height='16' fill='#38d7ff'/><rect x='8' y='60' width='14' height='22' fill='#ffb23f'/><rect x='92' y='56' width='16' height='10' fill='#ff3fa4'/></g>` +
-      `<g fill='#fff'><rect x='9' y='25' width='14' height='4' rx='1'/><rect x='91' y='18' width='14' height='2.4' rx='1'/><rect x='91' y='23' width='10' height='2.4' rx='1'/><rect x='11' y='64' width='8' height='14' rx='1' opacity='.9'/><rect x='95' y='59' width='10' height='4' rx='1'/></g>` +
-      `<circle cx='58' cy='70' r='16' fill='#ff9d5c' opacity='.4' filter='url(#b6)'/>` +
-      `<rect y='108' width='115' height='62' fill='url(#g)'/>` +
-      `<g filter='url(#b3)' opacity='.75'><rect x='8' y='112' width='18' height='50' fill='#ff3fa4' opacity='.55'/><rect x='88' y='116' width='18' height='54' fill='#38d7ff' opacity='.55'/><rect x='10' y='130' width='12' height='40' fill='#ffb23f' opacity='.45'/><rect x='52' y='112' width='12' height='40' fill='#ff9d5c' opacity='.35'/></g>` +
-      `<path d='M54 128v-20l-2.6-1 .8-9c.2-2 1.2-3 2.8-3s2.6 1 2.8 3l.8 9-2.6 1v20z' fill='#07060b'/><circle cx='56' cy='92' r='2.6' fill='#07060b'/>` +
-      `<path d='M45 92c2-8 20-8 22 0z' fill='#0d0c12'/><path d='M56 92v4' stroke='#0d0c12' stroke-width='.8'/><path d='M45 92c2-8 20-8 22 0' stroke='#ff7ac0' stroke-width='.6' fill='none' opacity='.6'/>` +
-      `<path d='M56 128v26' stroke='#000' stroke-width='3' opacity='.4' filter='url(#b1)'/>` +
-      `<path d='${rain}' stroke='#cfd8ff' stroke-width='.5' opacity='.35'/>` +
-      FINISH(115, 170) +
-      caption(['2am walk after', 'the rain'], 104),
+    470,
+    200,
+    `<defs>${lg('sd', '0 #efdcb5, 1 #e4cb9c', `x2='1' y2='1'`)}` +
+      lg('sea', '0 #075a8c, .35 #0f86ad, .7 #1cb3c0, 1 #63dccf', `x1='.2' y1='0' x2='0' y2='1'`) +
+      noise('sn', '.7', 2, 4, '.55 .45 .3', 1.3, -0.6) +
+      noise('ws', '.04 .12', 2, 9, '1 1 1', 1.4, -0.85) +
+      blur('b1', 1.2) +
+      blur('b2', 2.4) +
+      `<clipPath id='w'><path d='${shore}V-10H-10z'/></clipPath>` +
+      GRAIN(0.1) +
+      VIGNETTE(0.22) +
+      `</defs><rect width='470' height='200' fill='url(#sd)'/><rect width='470' height='200' filter='url(#sn)'/>` +
+      `<path d='${shore}' stroke='#cdb38a' stroke-width='16' fill='none' opacity='.7' filter='url(#b2)' transform='translate(0 9)'/>` +
+      `<g clip-path='url(#w)'><rect width='470' height='200' fill='url(#sea)'/><rect width='470' height='200' filter='url(#ws)' opacity='.35'/>` +
+      `<path d='${shore}' stroke='#9ff0e6' stroke-width='26' fill='none' opacity='.55' filter='url(#b2)'/></g>` +
+      `<path d='${shore}' stroke='#fff' stroke-width='5' fill='none' opacity='.95' filter='url(#b1)'/>` +
+      `<path d='${shore}' stroke='#fff' stroke-width='2.4' fill='none' opacity='.6' filter='url(#b2)' transform='translate(4 -15)'/>` +
+      `<path d='${shore}' stroke='#e6fbf7' stroke-width='1.8' fill='none' opacity='.4' filter='url(#b2)' transform='translate(-6 -32)'/>` +
+      swimmers +
+      towel(70, 150, -12, '#f08aa0') +
+      towel(250, 128, 8, '#5cc0b4') +
+      towel(372, 96, -20, '#f6c344') +
+      umbrella(110, 160, '#e64d3d', '#fff') +
+      umbrella(300, 132, '#f6c344', '#fff') +
+      umbrella(420, 104, '#2d8bd0', '#fff') +
+      walkers +
+      FINISH(470, 200) +
+      words('POV: the water really', 22) +
+      words('is this blue', 46),
   )
 })()
 
-const PASTA = (() => {
-  const r = rng(3)
-  // A nest of spaghetti turned on a fork: arcs around the middle, in two shades.
-  const strands = ['', '']
-  for (let i = 0; i < 40; i += 1) {
-    const rr = 3 + r() * 19
-    const a = r() * Math.PI * 2
-    const b = a + 1.1 + r() * 1.8
-    const at = (t: number) => `${n(57 + Math.cos(t) * rr)} ${n(86 + Math.sin(t) * rr * 0.92)}`
-    strands[i % 2] += `M${at(a)}A${n(rr)} ${n(rr)} 0 0 1 ${at(b)}`
-  }
-  let cheese = ''
-  for (let i = 0; i < 30; i += 1) cheese += `<rect x='${n(38 + r() * 40)}' y='${n(68 + r() * 36)}' width='${n(1 + r() * 1.4)}' height='${n(0.8 + r())}' transform='rotate(${n(r() * 90)} 57 86)'/>`
-  return svg(
-    115,
-    170,
-    `<defs>${lg('w', '0 #6b4426, .3 #8a5a33, .5 #7a4d2a, .8 #93623a, 1 #6e4527', `x2='1' y2='0'`)}` +
-      rg('p', '0 #ffffff, .64 #f9f7f3, .82 #e9e3d9, .92 #f5f2ec, 1 #cfc6b9') +
-      rg('q', '0 #f0c878, .7 #d9a24c, 1 #b8812f') +
-      rg('u', '0 #d8492c, .7 #b3301b, 1 #8c2413', `cx='.4' cy='.35' r='.7'`) +
-      lg('f', '0 #f4f6f8, .5 #b9c0c6, 1 #8a9399', `x2='1' y2='0'`) +
-      blur('b1', 0.6) +
-      blur('b4', 4) +
-      GRAIN(0.14) +
-      VIGNETTE(0.4) +
-      `</defs><rect width='115' height='170' fill='url(#w)'/>` +
-      `<path d='M26 0v170M60 0v170M92 0v170' stroke='#4a2c15' stroke-width='.8' opacity='.6'/>` +
-      `<circle cx='61' cy='91' r='46' fill='#000' opacity='.35' filter='url(#b4)'/><circle cx='57' cy='86' r='45' fill='url(#p)'/>` +
-      `<path d='${strands[0]}' fill='none' stroke='#f3d58c' stroke-width='1.6' stroke-linecap='round'/><path d='${strands[1]}' fill='none' stroke='#d8a44a' stroke-width='1.3' stroke-linecap='round'/>` +
-      `<circle cx='57' cy='86' r='24' fill='url(#q)' opacity='.25'/>` +
-      `<path d='M57 76c6 0 10 4 9.6 9-.4 5-4.4 8.4-9.6 8.2-5-.2-8.6-3.4-8.4-8.2.2-4.8 3.4-9 8.4-9z' fill='url(#u)' opacity='.9'/>` +
-      `<path d='M52 81c3-4 8-3 9 0-3 3-7 3-9 0zM57.5 88c1.4-3.4 5.4-3.8 6.6-1.4-2 2.6-5 3-6.6 1.4z' fill='#3e8b3a'/>` +
-      `<g fill='#fffbe9' opacity='.9'>${cheese}</g>` +
-      `<path d='M66 96 104 150' stroke='#000' stroke-width='5' opacity='.25' filter='url(#b1)'/><path d='M64 93 102 147' stroke='url(#f)' stroke-width='4.4' stroke-linecap='round'/>` +
-      FINISH(115, 170) +
-      caption(['5 ingredient pasta', 'in 12 minutes'], 34),
-  )
-})()
-
-const ROAD = (() => {
-  const road = 'M118 152C84 150 40 146 30 132s30-18 60-22 34-14 8-20-56-6-58-18 30-14 46-22 14-14-4-20'
-  return svg(
-    115,
-    170,
-    `<defs>${lg('s', '0 #ffcf8a, .5 #f6a65c, 1 #d97a3f')}${lg('m', '0 #6b8f4f, .5 #4f7a3c, 1 #2f5a2a', `x1='0' y1='0' x2='1' y2='1'`)}` +
-      noise('gs', '.25', 3, 8, '.13 .25 .08', 1.6, -0.6) +
-      rg('sun', '0 #fff3d0 .95, .3 #ffd58a .6, 1 #ffb35c 0', `cx='.85' cy='.05' r='.8'`) +
-      blur('b1', 0.6) +
-      blur('b3', 3) +
-      GRAIN(0.14) +
-      VIGNETTE(0.38) +
-      `</defs><rect width='115' height='170' fill='url(#s)'/>` +
-      `<path d='M0 18 30 4 58 14 84 0h31v30H0z' fill='#8e8aa0' opacity='.6' filter='url(#b1)'/>` +
-      `<rect y='14' width='115' height='156' fill='url(#m)'/><rect y='14' width='115' height='156' filter='url(#gs)'/>` +
-      `<path d='${road}' stroke='#3b3a37' stroke-width='9' fill='none' opacity='.5' filter='url(#b1)' transform='translate(1.5 2)'/>` +
-      `<path d='${road}' stroke='#55534e' stroke-width='8' fill='none'/><path d='${road}' stroke='#f3efe2' stroke-width='.7' fill='none' stroke-dasharray='3 3' opacity='.85'/>` +
-      `<path d='M70 108c1-1.6 4.6-2 6-.6l1.2 2.4-6.8 1z' fill='#d6241b'/><rect x='70' y='109' width='7.6' height='3' rx='1' fill='#b31a12'/>` +
-      `<g fill='#2a4420' opacity='.8'><circle cx='12' cy='160' r='6'/><circle cx='20' cy='164' r='5'/><circle cx='104' cy='40' r='5'/><circle cx='96' cy='126' r='4'/><circle cx='8' cy='60' r='4'/></g>` +
-      `<rect width='115' height='170' fill='url(#sun)'/>` +
-      FINISH(115, 170),
-  )
-})()
-
-const TILES = [
-  { pic: BEACH, views: '2.1M' },
-  { pic: NIGHT, views: '864K' },
-  { pic: PASTA, views: '1.3M' },
-  { pic: ROAD, views: '408K' },
-]
+// The reel's creator: the sea at sunset in a circle.
+const LAGOON = svg(
+  40,
+  40,
+  `<defs>${lg('s', '0 #ff9a5a, .55 #ffcf8a, 1 #ffe2b0')}${lg('w', '0 #2a7fb0, 1 #12507a')}</defs><rect width='40' height='40' fill='url(#s)'/>` +
+    `<circle cx='20' cy='24' r='7' fill='#fff2c8'/><rect y='24' width='40' height='16' fill='url(#w)'/>` +
+    `<path d='M8 28h9M23 31h10M12 35h7' stroke='#ffd9a0' stroke-width='1.2' stroke-linecap='round' opacity='.8'/>`,
+)
 
 const TABS: Array<[string, string]> = [
   ['home', ICON.home],
@@ -362,13 +298,18 @@ const TABS: Array<[string, string]> = [
 const bg = (i: string) => ({ backgroundImage: i }) as CSSProperties
 
 const VARS = {
-  '--reel-mark': ICON.reelsWhite,
-  '--play': ICON.play,
-  '--olu': OLU,
-  '--lake': LAKE,
+  '--reel-mark': ICON.reelMark,
+  '--search': ICON.search,
 } as CSSProperties
 
+/** The next post in the feed: a stranger's reel before, a friend's photo after. */
+const NEXT = {
+  reel: { face: LAGOON, name: 'lagoon.loops', when: '2d', sub: 'Original audio', pic: REEL },
+  photo: { face: OLU, name: 'olu_outdoors', when: '3h', sub: 'Mirror Lake Trail', pic: LAKE },
+}
+
 export default function InstagramReels({ after }: { after: boolean }) {
+  const next = after ? NEXT.photo : NEXT.reel
   return (
     <div className={`xm xm-instagram-reels ${after ? 'on' : ''}`} style={VARS}>
       <div className="xm-instagram-reels-feed">
@@ -380,55 +321,46 @@ export default function InstagramReels({ after }: { after: boolean }) {
           <i style={bg(ICON.share)} />
           <i className="xm-instagram-reels-save" style={bg(ICON.save)} />
         </div>
-        <div className="xm-instagram-reels-text">
-          <b>1,284 likes</b>
-        </div>
+        <div className="xm-instagram-reels-likes">1,284 likes</div>
         <div className="xm-instagram-reels-text">
           <b>mira.bakes</b> Third try at the rye loaf and the crumb is finally open…{' '}
           <span className="xm-instagram-reels-grey">more</span>
         </div>
         <div className="xm-instagram-reels-text xm-instagram-reels-grey">View all 41 comments</div>
-        <div className="xm-instagram-reels-rule" />
 
-        {after ? (
-          <div className="xm-instagram-reels-post">
-            <div className="xm-instagram-reels-by">
-              <span className="xm-instagram-reels-ring" />
+        <div className="xm-instagram-reels-post">
+          <div className="xm-instagram-reels-by">
+            <span className="xm-instagram-reels-ring" style={{ '--face': next.face } as CSSProperties} />
+            <div className="xm-instagram-reels-who">
               <div>
-                <b>olu_outdoors</b>
-                <span className="xm-instagram-reels-grey"> • 3h</span>
-                <div className="xm-instagram-reels-where">Mirror Lake Trail</div>
+                <b>{next.name}</b>
+                <span className="xm-instagram-reels-grey"> • {next.when}</span>
+                {!after && (
+                  <>
+                    <span className="xm-instagram-reels-grey"> • </span>
+                    <span className="xm-instagram-reels-follow">Follow</span>
+                  </>
+                )}
               </div>
-              <i className="xm-instagram-reels-more" style={bg(ICON.more)} />
+              <div className="xm-instagram-reels-sub">{next.sub}</div>
             </div>
-            <div className="xm-instagram-reels-lake" />
+            <i className="xm-instagram-reels-more" style={bg(ICON.more)} />
           </div>
-        ) : (
-          <div className="xm-instagram-reels-shelf">
-            <div className="xm-instagram-reels-head">
-              <b>Suggested reels</b>
-              <span>See all</span>
-            </div>
-            <div className="xm-instagram-reels-tiles">
-              {TILES.map((t) => (
-                <span key={t.views} className="xm-instagram-reels-tile" style={bg(t.pic)} data-views={t.views} />
-              ))}
-            </div>
-          </div>
-        )}
+          <div className={`xm-instagram-reels-media xm-instagram-reels-${after ? 'photo' : 'reel'}`} style={bg(next.pic)} />
+        </div>
       </div>
 
       <div className="xm-instagram-reels-top">
         <b className="xm-instagram-reels-logo">Instagram</b>
-        <div className="xm-instagram-reels-search" style={bg(ICON.search)}>
-          Search
-        </div>
+        <div className="xm-instagram-reels-search">Search</div>
         <i className="xm-instagram-reels-bell" style={bg(ICON.heart)} />
       </div>
 
       <div className="xm-instagram-reels-tabs">
         {TABS.filter(([k]) => !after || k !== 'reels').map(([k, i]) => (
-          <i key={k} className={`xm-instagram-reels-tab xm-instagram-reels-tab-${k}`} style={bg(i)} />
+          <span key={k} className="xm-instagram-reels-tab">
+            <i className={`xm-instagram-reels-tab-${k}`} style={bg(i)} />
+          </span>
         ))}
       </div>
     </div>

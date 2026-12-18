@@ -1,7 +1,8 @@
-/* Example mock: the YouTube home page (mocks/youtube-shorts.tsx) in a 720px window at its real
-   size: the 56px masthead, the 72px mini-guide, the sticky chip bar and a two-column feed. Before,
-   the Shorts shelf; with `.on` the next row of videos in its place. The icons and pictures are SVG
-   data URLs from the tsx. */
+/* Example mock: the YouTube home page (mocks/youtube-shorts.tsx) at its real size in a 720px
+   window: the 56px masthead, the 56px chip bar and, with no guide at this width, a grid of two
+   328px videos a row from x 24. Before, the Shorts shelf; with `.on` the next row of videos in its
+   place. Sizes and colours were measured on youtube.com at 720 x 450. The icons and pictures are
+   SVG data URLs from the tsx. */
 
 .xm-youtube-shorts {
   background: #ffffff;
@@ -9,6 +10,16 @@
   font-family: Roboto, Arial, sans-serif;
   font-size: 14px;
   line-height: 20px;
+}
+
+/* The site sets its titles and labels in Roboto Medium (500). Where that weight is missing the
+   browser falls back to Regular, so a hairline stroke brings back the medium look. */
+.xm-youtube-shorts-title,
+.xm-youtube-shorts-chips span,
+.xm-youtube-shorts-create,
+.xm-youtube-shorts-time,
+.xm-youtube-shorts-new {
+  -webkit-text-stroke: 0.2px currentColor;
 }
 
 .xm-youtube-shorts i {
@@ -34,15 +45,12 @@
   position: absolute;
 }
 
-.xm-youtube-shorts-ico {
-  width: 40px;
-  height: 40px;
-  background-size: 24px 24px;
-}
-
 .xm-youtube-shorts-menu {
   top: 8px;
   left: 16px;
+  width: 40px;
+  height: 40px;
+  background-size: 24px 24px;
 }
 
 /* The red tile and the name in plain type: a stand-in, not the real logo. */
@@ -51,43 +59,39 @@
   left: 72px;
   height: 20px;
   padding-left: 32px;
-  background: 0 0 / 30px 21px no-repeat;
-  font-size: 19.5px;
-  font-weight: 700;
-  letter-spacing: -1.1px;
-  line-height: 21px;
+  background: 0 0 / 29px 20px no-repeat;
+  white-space: nowrap;
 }
 
-.xm-youtube-shorts-logo sup {
-  position: relative;
-  top: -9px;
-  margin-left: 3px;
-  color: #606060;
-  font-size: 10px;
-  font-weight: 400;
-  letter-spacing: 0;
-  line-height: 10px;
-  vertical-align: baseline;
+.xm-youtube-shorts-logo span {
+  display: inline-block;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.9px;
+  line-height: 20px;
+  transform: scaleX(0.84);
+  transform-origin: 0 50%;
 }
 
 .xm-youtube-shorts-search {
   top: 8px;
-  left: 194px;
-  width: 207px;
+  left: 254px;
+  width: 105px;
   height: 40px;
   box-sizing: border-box;
   padding-left: 16px;
   border: 1px solid #c6c6c6;
+  border-right: 0;
   border-radius: 40px 0 0 40px;
   box-shadow: inset 0 1px 2px #eeeeee;
-  color: #888888;
+  color: #757575;
   font-size: 16px;
   line-height: 38px;
 }
 
 .xm-youtube-shorts-go {
   top: 8px;
-  left: 400px;
+  left: 359px;
   width: 64px;
   height: 40px;
   box-sizing: border-box;
@@ -99,7 +103,7 @@
 
 .xm-youtube-shorts-mic {
   top: 8px;
-  left: 476px;
+  left: 439px;
   width: 40px;
   height: 40px;
   border-radius: 50%;
@@ -109,7 +113,7 @@
 
 .xm-youtube-shorts-create {
   top: 10px;
-  right: 104px;
+  right: 112px;
   height: 36px;
   padding: 0 16px 0 42px;
   border-radius: 18px;
@@ -121,80 +125,48 @@
 
 .xm-youtube-shorts-bell {
   top: 8px;
-  left: 624px;
+  left: 616px;
+  width: 40px;
+  height: 40px;
+  background-size: 24px 24px;
 }
 
 .xm-youtube-shorts-bell b {
   position: absolute;
-  top: 5px;
-  left: 19px;
+  top: 3px;
+  left: 20px;
+  height: 16px;
   padding: 0 4px;
-  border: 1.5px solid #ffffff;
-  border-radius: 9px;
-  background: #cc0000;
+  border: 2px solid #ffffff;
+  border-radius: 10px;
+  background: #e1002d;
   color: #ffffff;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 400;
-  line-height: 13px;
+  line-height: 16px;
 }
 
-/* The account: a letter on a colour, as for anyone without a photo. */
 .xm-youtube-shorts-me {
   top: 12px;
-  left: 672px;
+  left: 664px;
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: #00897b;
-  color: #ffffff;
-  font-size: 17px;
-  font-weight: 400;
-  line-height: 32px;
-  text-align: center;
-}
-
-/* ---- the mini-guide ---- */
-
-.xm-youtube-shorts-guide {
-  position: absolute;
-  top: 56px;
-  left: 0;
-  z-index: 2;
-  width: 72px;
-  height: 394px;
-  padding: 4px;
-  box-sizing: border-box;
-  background: #ffffff;
-}
-
-.xm-youtube-shorts-entry {
-  height: 74px;
-  padding-top: 16px;
-  box-sizing: border-box;
-  font-size: 10px;
-  line-height: 14px;
-  text-align: center;
-  white-space: nowrap;
-}
-
-.xm-youtube-shorts-entry i {
-  width: 24px;
-  height: 24px;
-  margin: 0 auto 6px;
-  background-size: 24px 24px;
+  background-size: 32px 32px;
 }
 
 /* ---- the chip bar ---- */
 
+/* The chips scroll inside x 24 to 696; the arrow button sits over their end. */
 .xm-youtube-shorts-chips {
   position: absolute;
   top: 56px;
-  left: 72px;
+  left: 0;
   z-index: 2;
   display: flex;
   align-items: center;
   gap: 12px;
-  width: 648px;
+  width: 696px;
   height: 56px;
   padding-left: 24px;
   box-sizing: border-box;
@@ -215,67 +187,20 @@
 
 .xm-youtube-shorts-chips .xm-youtube-shorts-chip-on {
   background: #0f0f0f;
-  color: #ffffff;
+  color: #f1f1f1;
 }
 
-/* The scroll arrow at the end of the chips, on a white fade. */
 .xm-youtube-shorts-next {
   position: absolute;
-  z-index: 1;
-  top: 8px;
-  right: 16px;
-  width: 40px;
-  height: 40px;
+  top: 68px;
+  left: 676px;
+  z-index: 2;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
+  background-color: #ffffff;
   background-size: 24px 24px;
-}
-
-.xm-youtube-shorts-chips::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  right: 56px;
-  width: 64px;
-  height: 56px;
-  background: linear-gradient(to left, #ffffff 20%, rgba(255, 255, 255, 0));
-}
-
-.xm-youtube-shorts-chips::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  right: 0;
-  width: 56px;
-  height: 56px;
-  background: #ffffff;
-}
-
-/* ---- feed text, shared by the Shorts and the videos ---- */
-
-.xm-youtube-shorts-title {
-  display: -webkit-box;
-  max-height: 44px;
-  overflow: hidden;
-  font-size: 16px;
-  font-weight: 500;
-  line-height: 22px;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
-.xm-youtube-shorts-meta {
-  overflow: hidden;
-  color: #606060;
-  font-size: 14px;
-  line-height: 20px;
-  white-space: nowrap;
-}
-
-.xm-youtube-shorts-more {
-  width: 24px;
-  height: 24px;
-  background-image: var(--dots);
-  background-size: 24px 24px;
+  box-shadow: -6px 0 6px 2px #ffffff;
 }
 
 /* ---- the Shorts shelf (before) ---- */
@@ -283,10 +208,9 @@
 .xm-youtube-shorts-head {
   position: absolute;
   top: 124px;
-  left: 96px;
+  left: 32px;
   display: flex;
   align-items: center;
-  gap: 8px;
   font-size: 20px;
   font-weight: 700;
   line-height: 28px;
@@ -295,36 +219,39 @@
 .xm-youtube-shorts-head i {
   width: 24px;
   height: 24px;
+  margin-right: 8px;
   background-size: 24px 24px;
 }
 
-.xm-youtube-shorts-head-more {
-  position: absolute;
-  top: 126px;
-  left: 672px;
-}
-
+/* Three 2:3 cards; their titles fall below the fold at this height. */
 .xm-youtube-shorts-shelf {
   position: absolute;
-  top: 168px;
-  left: 96px;
+  top: 170px;
+  left: 24px;
   display: flex;
   gap: 16px;
 }
 
 .xm-youtube-shorts-short {
-  width: 138px;
+  position: relative;
+  width: 213.33px;
+  height: 320px;
+  border-radius: 8px;
+  background-position: center;
+  background-size: cover;
 }
 
-.xm-youtube-shorts-tall {
-  height: 245px;
-  margin-bottom: 12px;
-  border-radius: 12px;
-  background-size: 100% 100%;
-}
-
-.xm-youtube-shorts-short .xm-youtube-shorts-title {
-  margin-bottom: 2px;
+.xm-youtube-shorts-new {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.6);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
 }
 
 /* ---- the next row of videos (after) ---- */
@@ -332,19 +259,19 @@
 .xm-youtube-shorts-row {
   position: absolute;
   top: 124px;
-  left: 96px;
+  left: 24px;
   display: flex;
   gap: 16px;
 }
 
 .xm-youtube-shorts-video {
-  width: 292px;
+  width: 328px;
 }
 
 .xm-youtube-shorts-thumb {
   position: relative;
-  width: 292px;
-  height: 164px;
+  width: 328px;
+  height: 184.5px;
   overflow: hidden;
   border-radius: 12px;
   background-size: 100% 100%;
@@ -354,7 +281,7 @@
   position: absolute;
   right: 8px;
   bottom: 8px;
-  padding: 0 4px;
+  padding: 1px 4px;
   border-radius: 4px;
   background: rgba(0, 0, 0, 0.6);
   color: #ffffff;
@@ -376,29 +303,44 @@
 .xm-youtube-shorts-details {
   position: relative;
   display: flex;
-  padding: 12px 24px 0 0;
+  padding-top: 12px;
 }
 
 .xm-youtube-shorts-face {
   flex: none;
   width: 36px;
   height: 36px;
-  margin-right: 12px;
+  margin-right: 8px;
   border-radius: 50%;
   background-size: 36px 36px;
 }
 
-.xm-youtube-shorts-details .xm-youtube-shorts-title {
-  margin-bottom: 4px;
+.xm-youtube-shorts-text {
+  width: 284px;
+  padding-right: 24px;
+  box-sizing: border-box;
 }
 
-.xm-youtube-shorts-details .xm-youtube-shorts-more {
-  position: absolute;
-  top: 12px;
-  right: -4px;
+.xm-youtube-shorts-title {
+  display: -webkit-box;
+  max-height: 44px;
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 22px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
-/* The grey verified tick after the channel's name. */
+/* One row: the channel and its tick, a play mark and the views, then how long ago. */
+.xm-youtube-shorts-meta {
+  margin-top: 2px;
+  color: #606060;
+  font-size: 14px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
 .xm-youtube-shorts-by::after {
   content: '';
   display: inline-block;
@@ -409,21 +351,49 @@
   background: var(--tick) center / 14px 14px no-repeat;
 }
 
+.xm-youtube-shorts-views {
+  margin-left: 8px;
+}
+
+.xm-youtube-shorts-views::before {
+  content: '';
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 4px;
+  vertical-align: -1px;
+  background: var(--plays) center / 12px 12px no-repeat;
+}
+
+.xm-youtube-shorts-when {
+  margin-left: 8px;
+}
+
+.xm-youtube-shorts-more {
+  position: absolute;
+  top: 14px;
+  left: 306px;
+  width: 24px;
+  height: 24px;
+  background-image: var(--dots);
+  background-size: 24px 24px;
+}
+
 /* The row after that, just coming into view. */
 .xm-youtube-shorts-row3 {
-  top: 428px;
+  top: 422.5px;
 }
 
 .xm-youtube-shorts-peek-a {
   background:
-    radial-gradient(ellipse 70px 12px at 70px 18px, rgba(255, 255, 255, 0.85), transparent),
-    radial-gradient(ellipse 90px 10px at 220px 12px, rgba(255, 255, 255, 0.7), transparent),
+    radial-gradient(ellipse 80px 12px at 80px 18px, rgba(255, 255, 255, 0.85), transparent),
+    radial-gradient(ellipse 100px 10px at 240px 12px, rgba(255, 255, 255, 0.7), transparent),
     linear-gradient(#4f8fd6, #8fbde9 30px);
 }
 
 .xm-youtube-shorts-peek-b {
   background:
-    radial-gradient(ellipse 80px 30px at 210px 30px, rgba(255, 64, 160, 0.75), transparent),
-    radial-gradient(ellipse 60px 24px at 60px 36px, rgba(64, 210, 255, 0.5), transparent),
+    radial-gradient(ellipse 90px 30px at 236px 30px, rgba(255, 64, 160, 0.75), transparent),
+    radial-gradient(ellipse 70px 24px at 66px 36px, rgba(64, 210, 255, 0.5), transparent),
     linear-gradient(#170f2b, #2a1748);
 }
