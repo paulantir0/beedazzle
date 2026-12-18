@@ -1,0 +1,211 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "WhoAmI",
+      "Effect": "Allow",
+      "Action": ["sts:GetCallerIdentity"],
+      "Resource": "*"
+    },
+    {
+      "Sid": "Ec2ReadAnywhere",
+      "Effect": "Allow",
+      "Action": ["ec2:Describe*"],
+      "Resource": "*"
+    },
+    {
+      "Sid": "Ec2BuildInTheRegion",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:CreateVpc", "ec2:ModifyVpcAttribute", "ec2:CreateInternetGateway", "ec2:AttachInternetGateway",
+        "ec2:CreateSubnet", "ec2:CreateRouteTable", "ec2:CreateRoute", "ec2:ReplaceRoute", "ec2:AssociateRouteTable",
+        "ec2:CreateVpcEndpoint", "ec2:CreateSecurityGroup", "ec2:AuthorizeSecurityGroupIngress",
+        "ec2:RevokeSecurityGroupIngress", "ec2:AllocateAddress", "ec2:AssociateAddress", "ec2:CreateTags",
+        "ec2:ModifyInstanceAttribute"
+      ],
+      "Resource": "*",
+      "Condition": { "StringEquals": { "aws:RequestedRegion": "REGION" } }
+    },
+    {
+      "Sid": "OnlyTheGatewayInstanceType",
+      "Effect": "Allow",
+      "Action": "ec2:RunInstances",
+      "Resource": "arn:aws:ec2:REGION:ACCOUNT_ID:instance/*",
+      "Condition": { "StringEquals": { "ec2:InstanceType": "t4g.small" } }
+    },
+    {
+      "Sid": "RunInstancesOtherParts",
+      "Effect": "Allow",
+      "Action": "ec2:RunInstances",
+      "Resource": [
+        "arn:aws:ec2:REGION::image/*",
+        "arn:aws:ec2:REGION:ACCOUNT_ID:subnet/*",
+        "arn:aws:ec2:REGION:ACCOUNT_ID:network-interface/*",
+        "arn:aws:ec2:REGION:ACCOUNT_ID:security-group/*",
+        "arn:aws:ec2:REGION:ACCOUNT_ID:volume/*"
+      ]
+    },
+    {
+      "Sid": "TheRolesAndProfile",
+      "Effect": "Allow",
+      "Action": [
+        "iam:GetRole", "iam:CreateRole", "iam:TagRole", "iam:UpdateAssumeRolePolicy", "iam:PutRolePolicy", "iam:GetRolePolicy",
+        "iam:GetInstanceProfile", "iam:CreateInstanceProfile", "iam:TagInstanceProfile", "iam:AddRoleToInstanceProfile"
+      ],
+      "Resource": [
+        "arn:aws:iam::ACCOUNT_ID:role/bd-gateway",
+        "arn:aws:iam::ACCOUNT_ID:role/bd-servers-execution",
+        "arn:aws:iam::ACCOUNT_ID:instance-profile/bd-gateway"
+      ]
+    },
+    {
+      "Sid": "PassTheGatewayRoleToEc2",
+      "Effect": "Allow",
+      "Action": "iam:PassRole",
+      "Resource": "arn:aws:iam::ACCOUNT_ID:role/bd-gateway",
+      "Condition": { "StringEquals": { "iam:PassedToService": "ec2.amazonaws.com" } }
+    },
+    {
+      "Sid": "PassTheExecutionRoleToEcs",
+      "Effect": "Allow",
+      "Action": "iam:PassRole",
+      "Resource": "arn:aws:iam::ACCOUNT_ID:role/bd-servers-execution",
+      "Condition": { "StringEquals": { "iam:PassedToService": "ecs-tasks.amazonaws.com" } }
+    },
+    {
+      "Sid": "EcsServiceLinkedRoleOnce",
+      "Effect": "Allow",
+      "Action": "iam:CreateServiceLinkedRole",
+      "Resource": "*",
+      "Condition": { "StringEquals": { "iam:AWSServiceName": "ecs.amazonaws.com" } }
+    },
+    {
+      "Sid": "TheCluster",
+      "Effect": "Allow",
+      "Action": ["ecs:CreateCluster", "ecs:DescribeClusters", "ecs:PutClusterCapacityProviders", "ecs:TagResource"],
+      "Resource": "arn:aws:ecs:REGION:ACCOUNT_ID:cluster/bd-servers"
+    },
+    {
+      "Sid": "TheTaskDefinition",
+      "Effect": "Allow",
+      "Action": ["ecs:RegisterTaskDefinition", "ecs:DeregisterTaskDefinition", "ecs:DescribeTaskDefinition", "ecs:ListTaskDefinitions", "ecs:TagResource"],
+      "Resource": "*",
+      "Condition": { "StringEquals": { "aws:RequestedRegion": "REGION" } }
+    },
+    {
+      "Sid": "KillSwitchAndChecks",
+      "Effect": "Allow",
+      "Action": ["ecs:ListTasks", "ecs:DescribeTasks", "ecs:StopTask"],
+      "Resource": "*",
+      "Condition": { "ArnEquals": { "ecs:cluster": "arn:aws:ecs:REGION:ACCOUNT_ID:cluster/bd-servers" } }
+    },
+    {
+      "Sid": "TheImageRepository",
+      "Effect": "Allow",
+      "Action": [
+        "ecr:CreateRepository", "ecr:DescribeRepositories", "ecr:PutLifecyclePolicy", "ecr:PutImageScanningConfiguration",
+        "ecr:TagResource", "ecr:DescribeImages", "ecr:DescribeImageScanFindings", "ecr:BatchCheckLayerAvailability",
+        "ecr:InitiateLayerUpload", "ecr:UploadLayerPart", "ecr:CompleteLayerUpload", "ecr:PutImage", "ecr:BatchGetImage",
+        "ecr:GetDownloadUrlForLayer"
+      ],
+      "Resource": "arn:aws:ecr:REGION:ACCOUNT_ID:repository/beedazzle-server"
+    },
+    {
+      "Sid": "EcrSignInAndList",
+      "Effect": "Allow",
+      "Action": ["ecr:GetAuthorizationToken"],
+      "Resource": "*"
+    },
+    {
+      "Sid": "TheFilesBucket",
+      "Effect": "Allow",
+      "Action": [
+        "s3:CreateBucket", "s3:ListBucket", "s3:PutBucketPublicAccessBlock", "s3:PutEncryptionConfiguration",
+        "s3:PutBucketOwnershipControls", "s3:PutLifecycleConfiguration", "s3:PutBucketPolicy", "s3:PutBucketTagging",
+        "s3:GetBucketLocation"
+      ],
+      "Resource": "arn:aws:s3:::bd-servers-files-ACCOUNT_ID-REGION"
+    },
+    {
+      "Sid": "GatewayBundles",
+      "Effect": "Allow",
+      "Action": ["s3:PutObject", "s3:GetObject"],
+      "Resource": "arn:aws:s3:::bd-servers-files-ACCOUNT_ID-REGION/gateway/*"
+    },
+    {
+      "Sid": "FindBuckets",
+      "Effect": "Allow",
+      "Action": "s3:ListAllMyBuckets",
+      "Resource": "*"
+    },
+    {
+      "Sid": "TheLogGroup",
+      "Effect": "Allow",
+      "Action": ["logs:CreateLogGroup", "logs:PutRetentionPolicy", "logs:TagResource", "logs:TagLogGroup"],
+      "Resource": "arn:aws:logs:REGION:ACCOUNT_ID:log-group:/beedazzle/servers*"
+    },
+    {
+      "Sid": "ReadLogGroupsAndLogs",
+      "Effect": "Allow",
+      "Action": ["logs:DescribeLogGroups", "logs:FilterLogEvents", "logs:GetLogEvents"],
+      "Resource": "*"
+    },
+    {
+      "Sid": "TheRunnerSecretAndTheAmi",
+      "Effect": "Allow",
+      "Action": ["ssm:GetParameter", "ssm:PutParameter", "ssm:AddTagsToResource"],
+      "Resource": [
+        "arn:aws:ssm:REGION:ACCOUNT_ID:parameter/beedazzle/servers/*",
+        "arn:aws:ssm:REGION::parameter/aws/service/canonical/ubuntu/server/24.04/*"
+      ]
+    },
+    {
+      "Sid": "DeployAndAdminTheGateway",
+      "Effect": "Allow",
+      "Action": ["ssm:SendCommand", "ssm:StartSession"],
+      "Resource": [
+        "arn:aws:ec2:REGION:ACCOUNT_ID:instance/*",
+        "arn:aws:ssm:REGION::document/AWS-RunShellScript",
+        "arn:aws:ssm:REGION:ACCOUNT_ID:document/SSM-SessionManagerRunShell",
+        "arn:aws:ssm:REGION::document/AWS-StartInteractiveCommand"
+      ],
+      "Condition": { "StringEqualsIfExists": { "aws:ResourceTag/Name": "bd-gateway" } }
+    },
+    {
+      "Sid": "DeployResults",
+      "Effect": "Allow",
+      "Action": ["ssm:GetCommandInvocation", "ssm:ListCommandInvocations", "ssm:DescribeInstanceInformation", "ssm:TerminateSession", "ssm:ResumeSession"],
+      "Resource": "*"
+    },
+    {
+      "Sid": "TheRunZone",
+      "Effect": "Allow",
+      "Action": ["route53:CreateHostedZone", "route53:ListHostedZonesByName", "route53:GetHostedZone", "route53:ChangeResourceRecordSets", "route53:ListResourceRecordSets", "route53:GetChange", "route53:ChangeTagsForResource"],
+      "Resource": "*"
+    },
+    {
+      "Sid": "TheBudget",
+      "Effect": "Allow",
+      "Action": ["budgets:ViewBudget", "budgets:ModifyBudget"],
+      "Resource": "arn:aws:budgets::ACCOUNT_ID:budget/bd-servers"
+    },
+    {
+      "Sid": "TheAlarms",
+      "Effect": "Allow",
+      "Action": ["cloudwatch:PutMetricAlarm", "cloudwatch:DescribeAlarms"],
+      "Resource": "arn:aws:cloudwatch:REGION:ACCOUNT_ID:alarm:bd-servers-*"
+    },
+    {
+      "Sid": "TheAlarmTopic",
+      "Effect": "Allow",
+      "Action": ["sns:CreateTopic", "sns:Subscribe", "sns:ListSubscriptionsByTopic", "sns:TagResource"],
+      "Resource": "arn:aws:sns:REGION:ACCOUNT_ID:bd-servers-alarms"
+    },
+    {
+      "Sid": "FargateQuotas",
+      "Effect": "Allow",
+      "Action": ["servicequotas:GetServiceQuota", "servicequotas:RequestServiceQuotaIncrease"],
+      "Resource": "*"
+    }
+  ]
+}

@@ -1,0 +1,70 @@
+# /etc/caddy/Caddyfile on the agent-server gateway (ops/servers/README.md). This Caddy is built with the
+# caddy-dns/route53 module: certificates come by DNS-01 in the Route 53 zone run.beedazzle.app, with the
+# instance role (AWS_REGION from caddy.service.d/beedazzle.conf), so no DNS keys live on the machine.
+{
+	email support@beedazzle.app
+	servers {
+		protocols h1 h2
+		max_header_size 64KB
+		timeouts {
+			read_header 15s
+			idle 2m
+		}
+	}
+}
+
+(route53) {
+	tls {
+		dns route53
+	}
+}
+
+(logged) {
+	log {
+		output file /var/log/caddy/access.log {
+			roll_size 20MiB
+			roll_keep 5
+		}
+	}
+}
+
+# The runner API, for the BeeDazzle API alone: the security group and nftables let only its address
+# reach 7443, and the gateway checks every request's signature (server/src/servers-runner.js).
+gw.run.beedazzle.app:7443 {
+	import route53
+	import logged
+	request_body {
+		max_size 48MB
+	}
+	reverse_proxy 127.0.0.1:7070 {
+		transport http {
+			# A start answers once Fargate runs the task: up to about two and a half minutes.
+			response_header_timeout 180s
+		}
+	}
+}
+
+# People's servers, https://<name>-<handle>.run.beedazzle.app: every name goes to the ingress
+# (server/src/servers-edge.mjs), which wakes a stopped server. Caddy keeps the Host header. Only headers
+# that can't break an app: HSTS (these names are HTTPS only), a referrer policy unless the app sets one,
+# and no Server or Via.
+*.run.beedazzle.app {
+	import route53
+	import logged
+	request_body {
+		max_size 100MB
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		?Referrer-Policy strict-origin-when-cross-origin
+		-Server
+		-Via
+	}
+	reverse_proxy 127.0.0.1:8080 {
+		transport http {
+			dial_timeout 5s
+			# A stopped server wakes before its first answer.
+			response_header_timeout 180s
+		}
+	}
+}
