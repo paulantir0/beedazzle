@@ -159,7 +159,7 @@ test('an update downloads, checks the SHA-256, and starts the bundled installer 
     assert.ok(t.states.some(s => s.status === 'downloading'));
     assert.equal(t.updater.state.status, 'installing');
     const marker = JSON.parse(await fs.readFile(path.join(t.data, 'update.json'), 'utf8'));
-    assert.deepEqual([marker.from, marker.to, marker.tmp, marker.background], ['0.17.0', '0.17.1', tmp, true]);
+    assert.deepEqual([marker.from, marker.to, marker.tmp, marker.background, marker.by], ['0.17.0', '0.17.1', tmp, true, 'button']);
     // The installer refuses before it asks BeeDazzle to quit: the window says why, from its log.
     await fs.writeFile(path.join(t.data, 'update.log'), 'Asking nothing yet\nThe download checksum is wrong. Your installed app was not changed.\n');
     t.spawned[0].child.emit('exit', 1);
@@ -224,6 +224,7 @@ test('an update waits for the agent working now, and installs by itself only whe
     t.host.busy = () => false;
     t.updater.tick(); await t.updater.running;
     assert.equal(t.spawned.length, 1, 'the agent is done: it goes ahead');
+    assert.equal(JSON.parse(await fs.readFile(path.join(t.data, 'update.json'), 'utf8')).by, 'button', 'still the button’s update');
   } finally { await t.cleanup(); }
   // By itself: idle for the test's few milliseconds, not focused, nothing typed.
   const a = await setup({ env: { BEEDAZZLE_UPDATE_IDLE_MS: '0' } });
@@ -237,6 +238,7 @@ test('an update waits for the agent working now, and installs by itself only whe
     a.updater.setAuto(true); await a.updater.running;
     assert.equal(a.spawned.length, 1);
     assert.ok(!a.spawned[0].args.includes('--background'), 'the window was open: it opens again');
+    assert.equal(JSON.parse(await fs.readFile(path.join(a.data, 'update.json'), 'utf8')).by, 'automatic');
   } finally { await a.cleanup(); }
   const typed = await setup({ env: { BEEDAZZLE_UPDATE_IDLE_MS: '600000' } });
   try {
@@ -255,11 +257,13 @@ test('a source checkout explains instead of updating', async () => {
 });
 
 test('the new copy says what it updated to once and keeps one backup; a copy whose update didn’t finish says why', async () => {
-  const t = await setup({ marker: { from: '0.16.9', to: '0.17.0', at: Date.now(), tmp: '/nope/beedazzle-update-x' } });
+  const t = await setup({ marker: { from: '0.16.9', to: '0.17.0', at: Date.now(), tmp: '/nope/beedazzle-update-x', by: 'automatic' } });
+  const updated = []; t.updater.onUpdated = u => updated.push(u);
   try {
     for (const name of ['BeeDazzle-backup-20261201-000000-1', 'BeeDazzle-backup-20261217-000000-2']) for (const f of ['VERSION', 'desktop/companion.mjs']) { await fs.mkdir(path.dirname(path.join(t.dir, 'opt', name, f)), { recursive: true }); await fs.writeFile(path.join(t.dir, 'opt', name, f), 'x'); }
     await t.updater.settle();
     assert.equal(t.updater.state.updated, '0.17.0');
+    assert.deepEqual(updated, [{ from: '0.16.9', to: '0.17.0', by: 'automatic' }], 'for usage analytics');
     assert.deepEqual((await fs.readdir(path.join(t.dir, 'opt'))).sort(), ['BeeDazzle', 'BeeDazzle-backup-20261217-000000-2']);
     await assert.rejects(fs.readFile(path.join(t.data, 'update.json')), 'the marker is used up');
     t.updater.seen();

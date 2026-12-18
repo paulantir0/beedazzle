@@ -125,7 +125,7 @@ test('the side bee follows a real X window, opens its box on a click and shows a
   // BeeDazzle, with no window of its own (--no-window prints the window's one-time link).
   const port = await freePort(), devtools = await freePort();
   const env = { PATH: `${bin}:/usr/bin:/bin`, HOME: home, ...xenv, XDG_DATA_HOME: share, XDG_DATA_DIRS: path.join(tmp, 'system'), XDG_CONFIG_HOME: path.join(tmp, 'config'),
-    XDG_CURRENT_DESKTOP: 'Test', BEEDAZZLE_DATA_DIR: data, BEEDAZZLE_PORT: String(port), BEEDAZZLE_NO_DETACH: '1', DBUS_SESSION_BUS_ADDRESS: 'disabled:', FAKE_AGENT_HOLD: hold,
+    XDG_CURRENT_DESKTOP: 'Test', BEEDAZZLE_DATA_DIR: data, BEEDAZZLE_PORT: String(port), BEEDAZZLE_NO_DETACH: '1', BEEDAZZLE_NO_ANALYTICS: '1', DBUS_SESSION_BUS_ADDRESS: 'disabled:', FAKE_AGENT_HOLD: hold,
   };
   // BEEDAZZLE_THEME=dark: as on a desktop set to dark (Electron reads that from the desktop portal over
   // D-Bus, which this test leaves out, so Chromium is told directly).

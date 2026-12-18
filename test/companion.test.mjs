@@ -375,6 +375,10 @@ process.stdin.on('end', () => { fs.appendFileSync(process.env.FAKE_AGENT_LOG, JS
     await wait((m) => m.type === 'status' && messages.indexOf(m) >= from && m.runs.length === 0 && !m.busy);
     await poll();
     assert.deepEqual(commands.filter((c) => c.kind === 'reply' && c.chat).map((c) => [c.chat, c.error]).slice(-2).sort(), [['chat-a', true], ['chat-b', false]]);
+    // Each reply says what its request took, for the extension's usage analytics (docs/ANALYTICS.md).
+    const stats = Object.fromEntries(commands.filter((c) => c.kind === 'reply' && c.chat).map((c) => [c.chat, c.stats]));
+    assert.deepEqual([stats['chat-a'].stopped, stats['chat-b'].stopped], [true, false]);
+    assert(Object.values(stats).every((s) => Number.isInteger(s.seconds) && s.steps === 0 && Object.keys(s).every((k) => ['seconds', 'steps', 'tokens', 'cost_usd', 'stopped'].includes(k))));
     launch = await chat(11, { chat: 'chat-a' });
     assert.match(recent(launch.input).at(-1).reply, /Stopped by the user/);
 

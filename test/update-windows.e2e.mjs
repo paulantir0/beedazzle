@@ -108,7 +108,7 @@ test('Windows: “Update to …” installs the next version in place, and the o
   const probeExe = await compileProbe(work), probe = makeProbe(probeExe), guard = await compileRegistryGuard(work);
   const medium = ['High', 'System'].includes((await probe('elevation')).integrity);
   const pathKey = Object.keys(process.env).find(k => k.toLowerCase() === 'path') || 'Path';
-  var baseEnv = { ...process.env, [pathKey]: `${guard};${process.env[pathKey] || ''}`, BEEDAZZLE_DATA_DIR: data, BEEDAZZLE_PORT: String(port), BEEDAZZLE_UPDATE_BASE: `http://127.0.0.1:${server.address().port}/download/`, BEEDAZZLE_DEVTOOLS_PORT: '0',
+  var baseEnv = { ...process.env, [pathKey]: `${guard};${process.env[pathKey] || ''}`, BEEDAZZLE_DATA_DIR: data, BEEDAZZLE_PORT: String(port), BEEDAZZLE_UPDATE_BASE: `http://127.0.0.1:${server.address().port}/download/`, BEEDAZZLE_DEVTOOLS_PORT: '0', BEEDAZZLE_NO_ANALYTICS: '1',
     BEEDAZZLE_UPDATE_FIRST_MS: '300', BEEDAZZLE_UPDATE_EVERY_MS: '2000', BEEDAZZLE_UPDATE_POLL_MS: '300', BEEDAZZLE_UPDATE_IDLE_MS: '3000' };
   delete baseEnv.ELECTRON_RUN_AS_NODE;
 

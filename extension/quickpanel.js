@@ -6,6 +6,7 @@ import { companionFetch, pairWithApp } from './companion.js';
 import { userScriptsOn, openChat, forgetChat } from './shared.js';
 import { Dictation } from './dictate.js';
 import { renderMarkdown } from './markdown.js';
+import { track, analyticsOn, setAnalytics } from './analytics.js';
 
 const $ = (id) => document.getElementById(id);
 const DEFAULT_API = 'https://api.beedazzle.app';
@@ -421,6 +422,7 @@ function renderAgents(force = false) {
 // Shown at once; the app keeps the choice (and settles the level for the new model).
 async function choose(name, pick) {
   showError('');
+  track('setting_changed', { setting: 'effort' in pick ? 'thinking' : 'model' in pick ? 'model' : 'agent' });
   const apply = (patch) => {
     status = { ...status, agent: name, agents: (status.agents || []).map((x) => (x.name === name ? { ...x, ...patch } : x)) };
     renderDock();
@@ -548,6 +550,7 @@ $('connect').addEventListener('click', async () => {
     await pairWithApp((code) => { ui.pairCode = code; renderDock(); });
   } catch (e) {
     showError(e instanceof TypeError ? 'Open the BeeDazzle app first, then click Connect.' : e);
+    track('error', { type: 'pairing', message: e instanceof TypeError ? 'app not running' : e?.message });
   } finally {
     ui.connecting = false;
     ui.pairCode = null;
@@ -631,6 +634,7 @@ async function toggleMic() {
   }
   const { accountToken, cloudApi } = await chrome.storage.local.get(['accountToken', 'cloudApi']);
   const before = $('prompt').value.replace(/\s+$/, '');
+  let listening = 0;
   const dictation = (ui.dictation = new Dictation({
     onText: (words) => {
       $('prompt').value = before + (before && words ? ' ' : '') + words;
@@ -640,6 +644,8 @@ async function toggleMic() {
     onLevel: setLevel,
     onError: showError,
     onState: (state) => {
+      if (state === 'listening') listening = Date.now();
+      if (state === 'idle' && listening) { track('dictation_used', { seconds: (Date.now() - listening) / 1000, language: 'multi' }); listening = 0; }
       $('mic').dataset.state = state;
       $('mic').title = state === 'idle' ? 'Dictate' : 'Stop dictating';
       if (state === 'idle' && ui.dictation === dictation) {
@@ -651,6 +657,7 @@ async function toggleMic() {
   try {
     await dictation.start((cloudApi || DEFAULT_API).replace(/\/$/, ''), accountToken);
   } catch (e) {
+    track('error', { type: 'dictation', message: e.code || 'failed to start' });
     if (e.code === 'unauthorized') await chrome.runtime.sendMessage({ type: 'beedazzle-account-signout' });
     throw e;
   }
@@ -659,7 +666,8 @@ $('mic').addEventListener('click', () => toggleMic().catch(showError));
 
 // ---------- wiring ----------
 
-chrome.storage.onChanged.addListener(() => refresh().catch(showError));
+// The analytics queue (analytics.js) changes often and shows nothing here.
+chrome.storage.onChanged.addListener((changes) => { if (Object.keys(changes).some((k) => !k.startsWith('analytics'))) refresh().catch(showError); });
 chrome.tabs.onActivated.addListener(() => refresh().catch(showError));
 chrome.tabs.onUpdated.addListener((id, info) => { if (id === current?.id && (info.url || info.status === 'complete' || info.favIconUrl)) refresh().catch(showError); });
 chrome.runtime.sendMessage({ type: 'beedazzle-kick' }).catch(() => {});
@@ -669,3 +677,6 @@ chrome.runtime.sendMessage({ type: 'beedazzle-kick' }).catch(() => {});
   try { chrome.runtime.connect({ name: 'panel' }).onDisconnect.addListener(() => setTimeout(present, 1000)); } catch {}
 })();
 refresh().then(() => { $('thread').scrollTop = $('thread').scrollHeight; $('prompt').focus(); }).catch(showError);
+analyticsOn().then((on) => { $('analytics').checked = on; });
+$('analytics').addEventListener('change', () => setAnalytics($('analytics').checked).catch(showError));
+track('panel_opened', { view: 'chat' });

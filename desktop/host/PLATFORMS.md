@@ -436,6 +436,26 @@ A copy whose update didn't finish (the old one came back) says why.
 - Test timers: `BEEDAZZLE_UPDATE_FIRST_MS`, `_EVERY_MS`, `_POLL_MS`, `_IDLE_MS`, `_THROTTLE_MS`.
   `BEEDAZZLE_DEVTOOLS_PORT` (tests only) opens DevTools on 127.0.0.1, also in the copy an update starts.
 
+## Usage analytics
+
+`desktop/analytics.mjs`, under the contract in `docs/ANALYTICS.md`. The companion counts `app_opened`,
+requests and changes (for every shell, the Mac's too); the shell (`shell.mjs`, `host.mjs`) counts
+`window_opened`, `side_bee_opened`, `update_installed`, `dictation_used`, `setting_changed` and its own
+errors. Both keep `analytics.json` in the data folder (`installId`, `enabled`, `accountId`) and read it
+again before each send.
+- The shell tells the companion who asked: `ask` and `ask-browser` carry `from: 'window' | 'side bee'`
+  (the box's page sends `from` with its `ask` command). A message without it (the Mac app) counts as `mac`.
+- A request from the extension's panel (`/ext/chat`) is the extension's to count: its reply command
+  in `/ext/poll` carries `stats: { seconds, steps, tokens?, cost_usd?, stopped }` instead.
+- Settings has **Share usage analytics** (on by default): the window command `analytics { on }`, and
+  the state stream's `analytics: { on, sends }` (`sends` is false where this copy never sends: a source
+  checkout, a test run, CI, `BEEDAZZLE_NO_ANALYTICS=1`). The switch itself sends nothing.
+- Signed in, the shell asks `GET /v1/me` at each start and sign-in for `{ user_id, share_analytics }` and
+  identifies with the id (once per account); `share_analytics: false` (turned off on the website) turns
+  the switch off here instead. Signing out goes back to the install id. A server without `/v1/me` (404)
+  or no connection leaves it for the next start or sign-in.
+- An update's `update.json` records `by: 'button' | 'automatic'`, so the new copy can say how it came.
+
 ## Ports and files
 
 - Companion: `127.0.0.1:8798` (fixed; the Chrome extension and agent configs use it).

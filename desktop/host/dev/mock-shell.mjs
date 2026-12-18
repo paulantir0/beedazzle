@@ -84,7 +84,7 @@ export class MockShell {
       connections: empty ? [] : [{ id: 'k1', name: 'Claude Code in my terminal' }], connectionExport: null, externalActivity: '',
       autostart: true, version: '0.18.1',
       account: { signedIn: !empty, linking: null, message: '' }, focus: null,
-      sideBee: true, show: null,
+      sideBee: true, show: null, analytics: { on: true, sends: true },
       update: { version: '0.18.1', status: update === 'updated' ? 'current' : update, latest: update === 'current' || update === 'updated' ? null : '0.17.1', progress: 42, auto: true, installable: true, checkedAt: now,
         error: update === 'failed' ? 'Couldn’t update: the download’s checksum is wrong. Nothing was changed.' : '', updated: update === 'updated' ? '0.18.1' : null },
       bee: { on: true, available: true, mode: bee === 'docked' ? 'docked' : 'follow', app: bee === 'docked' ? null : bee, docked: bee === 'docked', open: true, opened: 1, ...(bee === 'docked' ? { running: ['discord', 'slack', 'code'] } : {}) },
@@ -321,6 +321,7 @@ export class MockShell {
       }
       case 'approve-pair': case 'deny-pair': this.change({ pairing: null, browserConnected: body.type === 'approve-pair' || s.browserConnected }); return;
       case 'autostart': this.change({ autostart: !!body.on }); return;
+      case 'analytics': this.change({ analytics: { ...s.analytics, on: body.on === true } }); return;
       case 'create-connection': this.change({ connections: [...s.connections, { id: randomUUID(), name: String(body.name || 'My agent') }], connectionExport: { config: '{ "mcpServers": { "beedazzle": { "command": "…" } } }', url: 'http://127.0.0.1:8798/agent/mcp', token: 'demo-token', setup: 'demo setup' } }); return;
       case 'export-connection': this.change({ connectionExport: { config: '{}', url: 'http://127.0.0.1:8798/agent/mcp', token: 'demo-token', setup: 'demo setup' } }); return;
       case 'revoke-connection': this.change({ connections: s.connections.filter(c => c.id !== body.id) }); return;

@@ -108,9 +108,10 @@ const START_HIDDEN = '$ProgressPreference = \'SilentlyContinue\'; Start-Process 
 export class Updater {
   // system: 'linux' | 'windows'. bundleDir: the folder this copy runs from. host: what the app says
   // about itself: busy() (an agent working), windowOpen(), windowFocused(), boxOpen(), quit().
+  // onUpdated({ from, to, by }): this copy is the one an update installed (usage analytics).
   constructor({ system, version, bundleDir, dataDir, packaged = false, auto = true, env = process.env, fetch = globalThis.fetch, fs = fsp, spawn = spawnChild,
-    now = Date.now, timers = { setTimeout, clearTimeout, setInterval, clearInterval }, tmp = os.tmpdir(), host = {}, onChange = () => {}, log = () => {}, exists = existsSync }) {
-    Object.assign(this, { system, version, bundleDir, dataDir, env, fetch, fs, spawn, now, timers, tmp, host, onChange, log });
+    now = Date.now, timers = { setTimeout, clearTimeout, setInterval, clearInterval }, tmp = os.tmpdir(), host = {}, onChange = () => {}, onUpdated = () => {}, log = () => {}, exists = existsSync }) {
+    Object.assign(this, { system, version, bundleDir, dataDir, env, fetch, fs, spawn, now, timers, tmp, host, onChange, onUpdated, log });
     this.copy = installedCopy(bundleDir, { system, packaged, exists });
     this.marker = path.join(dataDir, 'update.json');
     this.logFile = path.join(dataDir, 'update.log');
@@ -145,6 +146,7 @@ export class Updater {
     if (marker?.tmp && typeof marker.tmp === 'string' && path.basename(marker.tmp).startsWith('beedazzle-update-')) await this.fs.rm(marker.tmp, { recursive: true, force: true }).catch(() => {});
     if (marker?.to === this.version) {
       this.set({ updated: this.version });
+      try { this.onUpdated({ from: String(marker.from || ''), to: this.version, by: marker.by === 'automatic' ? 'automatic' : 'button' }); } catch {}
       if (this.copy) {
         const { removed } = await pruneBackups(this.copy.parent, { fs: this.fs });
         if (removed.length) this.log(`update: removed older copies kept by earlier updates: ${removed.join(', ')}`);
@@ -207,27 +209,27 @@ export class Updater {
   tick() {
     if (this.running) return;
     const busy = !!this.host.busy?.();
-    if (this.waiting && !busy) { const { background } = this.waiting; this.waiting = null; this.install({ background }).catch(() => {}); return; }
+    if (this.waiting && !busy) { const { background, by } = this.waiting; this.waiting = null; this.install({ background, by }).catch(() => {}); return; }
     if (!this.state.auto || this.state.status !== 'available' || !this.copy) return;
     if (!isIdle({ busy, lastInput: this.lastInput, now: this.now(), idleMs: this.idleMs, windowFocused: !!this.host.windowFocused?.(), boxOpen: !!this.host.boxOpen?.() })) return;
     this.log(`update: installing ${this.state.latest} by itself while BeeDazzle is idle`);
-    this.install({ background: !this.host.windowOpen?.() }).catch(() => {});
+    this.install({ background: !this.host.windowOpen?.(), by: 'automatic' }).catch(() => {});
   }
   cancel() { if (this.waiting) { this.waiting = null; this.set({ status: this.state.latest ? 'available' : 'current' }); } }
 
   // Updates now (the button, the tray), or as soon as the agent working now is done.
-  // background: start the new copy without its window, as at login.
-  async install({ background = false } = {}) {
+  // background: start the new copy without its window, as at login. by: 'button' or 'automatic' (tick).
+  async install({ background = false, by = 'button' } = {}) {
     if (!this.copy) throw fail('This copy of BeeDazzle runs from its source folder, so it can’t update itself. Pull the latest code, or install BeeDazzle from beedazzle.app.');
     if (this.running) return this.running;
-    if (this.host.busy?.()) { this.waiting = { background }; this.set({ status: 'waiting', error: '' }); return; }
-    this.running = this.run({ background }).catch(e => {
+    if (this.host.busy?.()) { this.waiting = { background, by }; this.set({ status: 'waiting', error: '' }); return; }
+    this.running = this.run({ background, by }).catch(e => {
       this.set({ status: 'failed', progress: 0, error: `Couldn’t update: ${e.expected ? e.message : e.message || 'something went wrong.'}` });
       this.log(`update: ${e.message}`);
     }).finally(() => { this.running = null; });
     return this.running;
   }
-  async run({ background }) {
+  async run({ background, by }) {
     this.set({ status: 'downloading', progress: 0, error: '' });
     const { manifest, text } = await this.fetchManifest();
     if (compareVersions(manifest.version, this.version) <= 0) { this.set({ status: 'current', latest: null, progress: 0 }); return; }
@@ -240,7 +242,7 @@ export class Updater {
     const installer = path.join(tmp, path.basename(this.copy.installer));
     await this.fs.copyFile(this.copy.installer, installer);
     await this.fs.chmod(installer, 0o700).catch(() => {});
-    await this.fs.writeFile(this.marker, JSON.stringify({ from: this.version, to: manifest.version, at: this.now(), tmp, background }), { mode: 0o600 });
+    await this.fs.writeFile(this.marker, JSON.stringify({ from: this.version, to: manifest.version, at: this.now(), tmp, background, by }), { mode: 0o600 });
     this.set({ status: 'installing', progress: 100 });
     this.launch({ installer, archive, manifestFile, background, tmp });
   }

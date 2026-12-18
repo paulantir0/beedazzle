@@ -40,12 +40,25 @@ const linked = await (await fetch(`${BASE}/v1/device/poll`, { method: 'POST', he
 assert.equal(linked.status, 'approved');
 step('signed in, created an agent token, linked a browser');
 
+// ---------- a stand-in for PostHog (beedazzle.app/ph), so usage analytics can be checked ----------
+const { createServer } = await import('node:http');
+const posthog = { bodies: [], events: () => posthog.bodies.flatMap((b) => b.batch) };
+const capture = createServer((req, res) => {
+  let data = '';
+  req.on('data', (d) => (data += d));
+  req.on('end', () => {
+    if (req.url === '/ph/batch/' && req.method === 'POST') posthog.bodies.push({ raw: data, ...JSON.parse(data) });
+    res.writeHead(200, { 'content-type': 'application/json' }).end('{"status":1}');
+  });
+});
+await new Promise((r) => capture.listen(0, '127.0.0.1', r));
+
 // ---------- a fake chrome ----------
 const event = () => {
   const fns = [];
   return { addListener: (f) => fns.push(f), removeListener: (f) => fns.splice(fns.indexOf(f), 1), fns };
 };
-const store = { local: { brain: 'cloud', cloudToken: linked.token, cloudApi: BASE, mods: {} }, session: {} };
+const store = { local: { brain: 'cloud', cloudToken: linked.token, cloudApi: BASE, mods: {}, analyticsEndpoint: `http://127.0.0.1:${capture.address().port}/ph` }, session: {} };
 const onChanged = event();
 const area = (name) => ({
   async get(keys) {
@@ -349,6 +362,71 @@ try {
     }
     step('the panel keeps api.beedazzle.app\'s bd_desktop_ token, and says so plainly when a server links a browser instead');
   }
+
+  // Usage analytics: what the run above sent to PostHog, and what it never sent.
+  {
+    const flush = async (until) => {
+      for (let i = 0; i < 60 && !until(); i++) { chrome.alarms.onAlarm.fns.forEach((f) => f({ name: 'beedazzle-keepalive' })); await wait(100); }
+    };
+    const named = (name) => posthog.events().filter((e) => e.event === name);
+    await flush(() => named('mod_deleted').length && named('request_finished').length);
+    const id = store.local.analyticsId;
+    assert.match(id, /^[0-9a-f-]{36}$/, 'an anonymous install id');
+    assert.ok(posthog.bodies.every((b) => b.api_key === 'phc_AVpS3qKN2wW4hbGZG6dvrNxhbPszsH6sme4VkZBpZec3'));
+    for (const e of posthog.events()) {
+      assert.equal(e.distinct_id, id);
+      assert.ok(e.uuid && e.timestamp);
+      assert.deepEqual([e.properties.surface, e.properties.version, e.properties.$lib], ['extension', '0.4.0', 'beedazzle-extension']);
+    }
+    assert.deepEqual(named('mod_saved').map((e) => [e.properties.domain, e.properties.kind, e.properties.new]), [['example.com', 'css', true]]);
+    assert.deepEqual(named('mod_toggled').map((e) => [e.properties.domain, e.properties.on]), [['example.com', false]]);
+    assert.equal(named('mod_deleted')[0].properties.domain, 'example.com');
+    assert.deepEqual(named('request_sent').map((e) => [e.properties.via, e.properties.from]), [['cloud', 'panel'], ['cloud', 'panel']]);
+    const finished = named('request_finished').at(-1).properties;
+    assert.equal(finished.via, 'cloud');
+    assert.equal(finished.ok, true);
+    assert.ok(finished.seconds >= 0 && finished.steps >= 0, JSON.stringify(finished));
+    const raw = posthog.bodies.map((b) => b.raw).join('\n');
+    for (const secret of ['make it dark', 'what does this page say', 'https://example.com/page', 'Example Domain', 'Calm headings', 'owner@example.com', linked.token, agentSecret, '"Example"'])
+      assert.ok(!raw.includes(secret), `analytics never carries ${secret}`);
+    step('analytics: changes by domain, requests by mode and timing, from an anonymous id, and no prompt, page, name, email or token');
+
+    // A sign-in names the account (GET /v1/me), and its events join the website's person.
+    const me = createServer((req, res) => {
+      const ok = req.url === '/v1/me' && req.headers.authorization === `Bearer bd_desktop_${'c'.repeat(40)}`;
+      res.writeHead(ok ? 200 : 401, { 'content-type': 'application/json' }).end(JSON.stringify(ok ? { user_id: 'usr_ExampleUser12345', share_analytics: true } : { code: 'unauthorized' }));
+    });
+    await new Promise((r) => me.listen(0, '127.0.0.1', r));
+    try {
+      await chrome.storage.local.set({ cloudApi: `http://127.0.0.1:${me.address().port}`, accountToken: `bd_desktop_${'c'.repeat(40)}` });
+      await flush(() => named('$identify').length);
+      const [identified] = named('$identify');
+      assert.equal(identified.distinct_id, 'usr_ExampleUser12345');
+      assert.equal(identified.properties.$anon_distinct_id, id);
+      assert.equal(store.local.analyticsUser, 'usr_ExampleUser12345');
+      runtimeMessage.fns[0]({ type: 'beedazzle-track', event: 'panel_opened', props: { view: 'chat', url: 'https://example.com/secret' } }, { id: 'test' }, () => {});
+      await flush(() => named('panel_opened').length);
+      assert.equal(named('panel_opened')[0].distinct_id, 'usr_ExampleUser12345');
+      assert.deepEqual(Object.keys(named('panel_opened')[0].properties).filter((k) => !['surface', 'version', 'os', 'browser', '$lib', '$lib_version'].includes(k)), ['view']);
+      await chrome.storage.local.remove('accountToken');
+      await chrome.storage.local.remove('cloudToken');
+      await wait(100);
+      assert.equal(store.local.analyticsUser, undefined, 'signed out: back to the install id');
+    } finally {
+      me.close();
+      await chrome.storage.local.set({ cloudApi: BASE, cloudToken: linked.token });
+    }
+    step('analytics: a sign-in identifies the account, so web and extension events meet in one person');
+
+    // "Share usage analytics" off: nothing queued, nothing sent.
+    await chrome.storage.local.set({ analytics: false });
+    const before = posthog.events().length;
+    runtimeMessage.fns[0]({ type: 'beedazzle-track', event: 'palette_opened' }, { id: 'test' }, () => {});
+    await flush(() => false);
+    assert.equal(posthog.events().length, before);
+    assert.equal(store.local.analyticsQueue?.length ?? 0, 0);
+    step('analytics: switched off, nothing is sent');
+  }
   console.log('all passed');
 } catch (e) {
   failed = true;
@@ -356,6 +434,7 @@ try {
 } finally {
   await client.close().catch(() => {});
   app.server.close();
+  capture.close();
 }
 process.exit(failed ? 1 : 0);
 

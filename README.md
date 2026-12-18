@@ -137,6 +137,10 @@ The app adds its own tools for installed apps (`list_apps`, `screenshot_app`, `u
 `mods`, `code`, `network`, `sensitive`) decide which tools an agent sees. See
 [docs/SECURITY.md](docs/SECURITY.md) for the security model and [docs/API.md](docs/API.md) for the API.
 
+The extension and the app send anonymous usage counts (which features are used, how requests went;
+never prompts, pages, files or keys) unless you turn off **Share usage analytics** in their settings.
+[docs/ANALYTICS.md](docs/ANALYTICS.md) lists every event.
+
 ## Repository
 
 | | |

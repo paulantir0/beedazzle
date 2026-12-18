@@ -186,7 +186,7 @@ async function startSideBee() {
   // X11 one scale applies to every screen.
   const toDip = process.platform === 'win32' ? r => screen.screenToDipRect(null, r)
     : r => { const k = screen.getPrimaryDisplay().scaleFactor || 1; return { x: r.x / k, y: r.y / k, width: r.width / k, height: r.height / k }; };
-  sideBee = new SideBee({ adapter, shell, view: beeWindows, toDip, on: shell.prefs.sideBee !== false, own: pid => pid === process.pid,
+  sideBee = new SideBee({ adapter, shell, view: beeWindows, toDip, on: shell.prefs.sideBee !== false, own: pid => pid === process.pid, onOpen: () => shell.analytics.track('side_bee_opened'),
     displays: () => screen.getAllDisplays().map(d => ({ bounds: d.bounds, workArea: d.workArea, primary: d.id === screen.getPrimaryDisplay().id })),
     log: line => process.stderr.write(`BeeDazzle ${line}\n`) });
   shell.onBee = body => sideBee.handle(body);
@@ -204,7 +204,11 @@ async function startUpdater() {
   updater = new Updater({ system: process.platform === 'win32' ? 'windows' : 'linux', version: shell.state.version, bundleDir, dataDir, packaged: !!electron && !process.defaultApp,
     auto: shell.prefs.autoUpdate !== false, env: childEnv,
     host: { busy: () => shell.busy(), windowOpen: () => !!appWindow?.isOpen?.(), windowFocused: () => !!appWindow?.isFocused?.(), boxOpen: () => !!sideBee?.open },
-    onChange: state => { shell.setUpdate(state); appWindow?.setUpdate?.(state); }, log: line => process.stderr.write(`BeeDazzle ${line}\n`) });
+    onChange: state => {
+      if (state.status === 'failed' && shell.update?.status !== 'failed') shell.analytics.track('error', { type: 'update', message: 'the update failed' });
+      shell.setUpdate(state); appWindow?.setUpdate?.(state);
+    },
+    onUpdated: update => shell.analytics.track('update_installed', update), log: line => process.stderr.write(`BeeDazzle ${line}\n`) });
   // Updating from the window or the tray: the new copy starts as this one runs (with its window, or without).
   shell.onUpdate = ({ op, on }) => op === 'check' ? updater.check() : op === 'install' ? updater.install({ background: !appWindow?.isOpen?.() })
     : op === 'cancel' ? updater.cancel() : op === 'seen' ? updater.seen() : op === 'auto' ? updater.setAuto(on) : undefined;
@@ -235,7 +239,7 @@ if (electron) {
     appWindow = createAppWindow(electron, { link: () => ui.link(), origin: () => `http://127.0.0.1:${ui.port}`, icon: windowIcon, dataDir, quit: () => shell.quit(), tray: !flag('--no-window'),
       bee: { change: () => sideBee?.openCurrent(), undo: () => sideBee?.undoCurrent().catch(e => shell.change({ error: e.message })) }, onFocus: () => sideBee?.decide(),
       update: { install: () => updater?.install({ background: !appWindow.isOpen() }).catch(e => shell.change({ error: e.message })) },
-      onOpen: () => updater?.windowOpened(), onInput: () => updater?.noteInput() });
+      onOpen: () => { shell.analytics.track('window_opened'); updater?.windowOpened(); }, onInput: () => updater?.noteInput() });
     shell.openWindow = async () => appWindow.open();
     fromSecond = argv => {
       if (argv.includes('--quit')) shell.quit();
@@ -248,7 +252,7 @@ if (electron) {
     await startSideBee().catch(e => process.stderr.write(`BeeDazzle side bee: ${e.message}\n`));
   }).catch(e => die(`BeeDazzle couldn’t start: ${e.message}`));
 } else {
-  shell.openWindow = () => adapter.openWindow(ui.link());
+  shell.openWindow = () => { shell.analytics.track('window_opened'); return adapter.openWindow(ui.link()); };
   await run();
   await startUpdater().catch(e => process.stderr.write(`BeeDazzle update: ${e.message}\n`));
 }

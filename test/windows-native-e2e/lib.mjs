@@ -172,7 +172,7 @@ export const freePort = () => new Promise((resolve, reject) => {
 // run when this test itself is elevated.
 export async function startBeeDazzle({ app, dataDir, port, probeExe, medium, guardDir }) {
   const exe = path.join(app, 'BeeDazzle.exe');
-  const env = { ...process.env, BEEDAZZLE_DATA_DIR: dataDir, BEEDAZZLE_PORT: String(port), BEEDAZZLE_NO_DETACH: '1' };
+  const env = { ...process.env, BEEDAZZLE_DATA_DIR: dataDir, BEEDAZZLE_PORT: String(port), BEEDAZZLE_NO_DETACH: '1', BEEDAZZLE_NO_ANALYTICS: '1' };
   // guardDir (compileRegistryGuard) goes first on its PATH, so its reg.exe answers instead of Windows'.
   if (guardDir) {
     const current = Object.keys(env).filter((k) => k.toLowerCase() === 'path').map((k) => env[k]).find(Boolean) || '';

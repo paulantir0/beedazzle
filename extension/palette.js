@@ -313,6 +313,7 @@
       glow(waiting ? WORKING : LANDING);
       refresh();
       setTimeout(() => input.focus(), 0);
+      send({ type: 'beedazzle-track', event: 'palette_opened' }); // usage analytics: that it opened, nothing more
     } else {
       host.remove();
       document.removeEventListener('mousedown', outside, true);
