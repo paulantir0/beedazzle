@@ -19,6 +19,7 @@ const ICON = {
   check: '<svg viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7"/></svg>',
   cross: '<svg viewBox="0 0 16 16"><path d="m4.5 4.5 7 7m0-7-7 7"/></svg>',
   chev: '<svg class="chev" viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></svg>',
+  share: '<svg viewBox="0 0 16 16"><path d="M8 10V2.5M5 5.5l3-3 3 3"/><path d="M3 9v4h10V9"/></svg>',
 };
 
 let current = null; // the active tab
@@ -116,13 +117,42 @@ function renderLink() {
   $('open-app').disabled = ui.opening;
 }
 
+// Mods from the hub (hub.js) say where they came from, and what the hub last said about them. The
+// list asks the background for a fresh check at most every 5 minutes.
+let hubAsked = 0;
+function hubLine(source, st) {
+  const line = el('div', 'hub');
+  const link = (text, url) => {
+    const a = el('a', '', text);
+    if (/^https?:/.test(url || '')) Object.assign(a, { href: url, target: '_blank', rel: 'noopener' });
+    return a;
+  };
+  line.append(link(`From @${source.handle} · version ${source.version}${source.edited ? ', changed here' : ''}`, source.url));
+  if (source.removed) {
+    const why = typeof source.removed === 'string' ? `: ${source.removed.replace(/[.\s]+$/, '')}` : '';
+    line.append(el('p', 'bad', `BeeDazzle took this mod down${why}. It’s turned off.`));
+  } else if (st?.head > source.version) {
+    const note = el('p', 'new', `Version ${st.head} is out · `);
+    note.append(link('See what changed', `${st.url || source.url}/history`));
+    line.append(note);
+  }
+  return line;
+}
+
 async function renderMods() {
   const rows = [];
-  for (const mod of editable(current) ? await modsFor(current) : []) {
+  const mods = editable(current) ? await modsFor(current) : [];
+  const { hubStatus = {} } = await chrome.storage.local.get('hubStatus');
+  if (mods.some((m) => m.source) && Date.now() - hubAsked > 5 * 60e3) {
+    hubAsked = Date.now();
+    chrome.runtime.sendMessage({ type: 'beedazzle-hub-check' }).catch(() => {});
+  }
+  for (const mod of mods) {
     const row = el('div', 'mod');
     const toggle = el('input', 'switch');
     toggle.type = 'checkbox';
     toggle.checked = mod.enabled !== false;
+    toggle.disabled = !!mod.source?.removed;
     toggle.setAttribute('aria-label', `Turn “${mod.name}” on or off`);
     toggle.addEventListener('change', () => setEnabled(mod.id, toggle.checked, current).then(refresh).catch(showError));
     const remove = el('button', 'remove');
@@ -131,8 +161,26 @@ async function renderMods() {
     remove.setAttribute('aria-label', `Remove “${mod.name}”`);
     remove.innerHTML = ICON.cross;
     remove.addEventListener('click', () => deleteMod(mod.id).then(refresh).catch(showError));
-    row.append(toggle, el('span', 'name', mod.name), remove);
+    row.append(toggle, el('span', 'name', mod.name));
+    // Your own changes can go on the hub: a draft opens on beedazzle.app to review and publish.
+    if (!mod.source) {
+      const share = el('button', 'share');
+      share.type = 'button';
+      share.title = 'Share publicly';
+      share.setAttribute('aria-label', `Share “${mod.name}” publicly`);
+      share.innerHTML = ICON.share;
+      share.addEventListener('click', async () => {
+        share.disabled = true;
+        showError('');
+        const r = await chrome.runtime.sendMessage({ type: 'beedazzle-hub-share', id: mod.id }).catch((e) => ({ error: e.message }));
+        if (!r?.ok) showError(r?.error || 'Couldn’t share it.');
+        share.disabled = false;
+      });
+      row.append(share);
+    }
+    row.append(remove);
     rows.push(row);
+    if (mod.source) rows.push(hubLine(mod.source, hubStatus[mod.source.repo_id]));
   }
   if (!rows.length) rows.push(el('p', 'none', 'No changes yet.'));
   $('mods').replaceChildren(...rows);

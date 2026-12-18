@@ -277,6 +277,157 @@ export const MIGRATIONS = [
     PRIMARY KEY (user_id, provider)
   );
   `,
+  // 6: the mod hub (hub.js). Public handles; repos whose versions are full snapshots of their files
+  // (JSON path -> text), like commits; suggestions (pull requests) with comments; stars, installs,
+  // reports, screenshots, drafts handed over from the extension or the app, and installs the website
+  // queued for the BeeDazzle app. Credit is kept as handle snapshots so history reads the same later.
+  `
+  ALTER TABLE users ADD COLUMN handle TEXT;
+  ALTER TABLE users ADD COLUMN handle_changed_at INTEGER;
+  CREATE UNIQUE INDEX users_handle ON users(handle);
+
+  CREATE TABLE hub_repos (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    slug TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('site', 'app')),
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    summary TEXT NOT NULL DEFAULT '',
+    license TEXT NOT NULL DEFAULT 'MIT',
+    visibility TEXT NOT NULL DEFAULT 'public' CHECK (visibility IN ('public', 'private')),
+    matches TEXT NOT NULL DEFAULT '[]',
+    sites TEXT NOT NULL DEFAULT '[]',
+    app TEXT,
+    app_name TEXT,
+    runs_code INTEGER NOT NULL DEFAULT 0,
+    head INTEGER NOT NULL DEFAULT 0,
+    head_sha TEXT NOT NULL DEFAULT '',
+    stars INTEGER NOT NULL DEFAULT 0,
+    installs INTEGER NOT NULL DEFAULT 0,
+    remixes INTEGER NOT NULL DEFAULT 0,
+    open_suggestions INTEGER NOT NULL DEFAULT 0,
+    remixed_from TEXT,
+    remixed_label TEXT,
+    source_id TEXT,
+    screenshot TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    removed_at INTEGER,
+    removed_reason TEXT,
+    UNIQUE (user_id, slug)
+  );
+  CREATE INDEX hub_repos_list ON hub_repos(visibility, kind, updated_at);
+
+  CREATE TABLE hub_versions (
+    repo_id TEXT NOT NULL REFERENCES hub_repos(id) ON DELETE CASCADE,
+    n INTEGER NOT NULL,
+    message TEXT NOT NULL,
+    files TEXT NOT NULL,
+    sha TEXT NOT NULL,
+    commit_sha TEXT NOT NULL,
+    author_id TEXT,
+    author_handle TEXT NOT NULL,
+    committer_handle TEXT NOT NULL,
+    suggestion INTEGER,
+    changed TEXT NOT NULL DEFAULT '[]',
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (repo_id, n)
+  );
+
+  CREATE TABLE hub_suggestions (
+    repo_id TEXT NOT NULL REFERENCES hub_repos(id) ON DELETE CASCADE,
+    n INTEGER NOT NULL,
+    user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+    author_handle TEXT NOT NULL,
+    title TEXT NOT NULL,
+    body TEXT NOT NULL DEFAULT '',
+    base INTEGER NOT NULL,
+    files TEXT NOT NULL,
+    changed TEXT NOT NULL DEFAULT '[]',
+    status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'accepted', 'closed')),
+    accepted_version INTEGER,
+    comments INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (repo_id, n)
+  );
+
+  CREATE TABLE hub_comments (
+    id TEXT PRIMARY KEY,
+    repo_id TEXT NOT NULL REFERENCES hub_repos(id) ON DELETE CASCADE,
+    suggestion INTEGER NOT NULL,
+    user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+    author_handle TEXT NOT NULL,
+    body TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX hub_comments_suggestion ON hub_comments(repo_id, suggestion, created_at);
+
+  CREATE TABLE hub_stars (
+    repo_id TEXT NOT NULL REFERENCES hub_repos(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (repo_id, user_id)
+  );
+
+  CREATE TABLE hub_installs (
+    repo_id TEXT NOT NULL REFERENCES hub_repos(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    version INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (repo_id, user_id)
+  );
+
+  CREATE TABLE hub_media (
+    sha TEXT PRIMARY KEY,
+    repo_id TEXT NOT NULL REFERENCES hub_repos(id) ON DELETE CASCADE,
+    mime TEXT NOT NULL,
+    data BLOB NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+
+  CREATE TABLE hub_reports (
+    id TEXT PRIMARY KEY,
+    repo_id TEXT NOT NULL REFERENCES hub_repos(id) ON DELETE CASCADE,
+    user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+    reporter_handle TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    details TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    resolved_at INTEGER,
+    resolution TEXT
+  );
+
+  CREATE TABLE hub_drafts (
+    id TEXT PRIMARY KEY,
+    user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+    data TEXT NOT NULL,
+    ip TEXT,
+    status TEXT NOT NULL DEFAULT 'open',
+    repo_id TEXT,
+    version INTEGER,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL
+  );
+
+  CREATE TABLE hub_queue (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    repo_id TEXT NOT NULL REFERENCES hub_repos(id) ON DELETE CASCADE,
+    version INTEGER NOT NULL,
+    sha TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    done_at INTEGER,
+    installed INTEGER
+  );
+  CREATE INDEX hub_queue_user ON hub_queue(user_id, created_at);
+
+  -- Where a synced mod came from, when it was installed from the hub: { repo_id, handle, slug, version }.
+  ALTER TABLE mods ADD COLUMN source TEXT;
+  `,
 ];
 
 export function openDb(file = path.join(config.dataDir, 'beedazzle.db')) {

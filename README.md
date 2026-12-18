@@ -13,6 +13,9 @@ you see, in your own signed-in browser and apps, with every change saved and und
   that app, every time until you turn it off. **Undo** steps back.
 - **Your agent, your subscription.** The BeeDazzle app runs your signed-in Claude Code or Codex
   CLI. No API key, and no BeeDazzle account unless you want dictation.
+- **Share them.** [beedazzle.app/mods](https://beedazzle.app/mods) is a public hub of mods for sites and
+  apps. Each one is a small repo: its code, its history of versions with diffs, suggested changes the
+  author can accept, remixes, and `git clone`. Install in one click, after seeing the code.
 - **Real control, for debugging too.** Agents can read pages, click and type with real input
   events, take screenshots, read network requests and console errors, and send DevTools commands.
 - **Locked down.** Local pairing codes and per-connection tokens. The hosted mode adds email sign-in,
@@ -111,6 +114,11 @@ with OAuth.
 - **Usage analytics:** the site, the dashboard and the server send usage events to PostHog through
   beedazzle.app/ph, with what you type and anything secret masked; **Share usage analytics** in
   Settings turns it off ([what is sent](docs/SECURITY.md#usage-analytics-posthog)).
+- **The mod hub** (`server/src/hub.js`, pages in `web/src/hub/`): "Share publicly" on a mod (dashboard Sites,
+  or the side panel's list of changes) publishes it as a repo at `beedazzle.app/mods/<handle>/<slug>`. Others
+  read the code and history, suggest changes, remix it or install it: the extension shows the code and the
+  sites it runs on in its own window before anything is saved, and offers later versions without applying
+  them. App mods install through the BeeDazzle app the same way. The API is in docs/API.md, "Mod hub".
 - The extension's settings also offer **your own API key** (Anthropic, OpenAI, Google Gemini or
   OpenRouter, called straight from the panel) and a **local bridge** for offline development.
 

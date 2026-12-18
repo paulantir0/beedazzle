@@ -98,6 +98,18 @@
 		}
 	}
 
+	# Read-only `git clone https://beedazzle.app/mods/<handle>/<slug>.git` (server/src/hub-git.js, dumb HTTP).
+	# Everything else under /mods/ is the website.
+	@git path_regexp ^/mods/[a-z0-9-]+/[a-z0-9-]+(\.git(/.*)?|/info/refs|/HEAD|/objects/.*)$
+	handle @git {
+		request_body {
+			max_size 1KB
+		}
+		reverse_proxy 127.0.0.1:8787 {
+			header_up X-Real-IP {remote_host}
+		}
+	}
+
 	handle {
 		root * /opt/beedazzle/web
 		@hashed path /assets/* /fonts/*

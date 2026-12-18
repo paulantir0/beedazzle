@@ -16,6 +16,14 @@ export function modDomain(matches) {
   return m ? m[2].replace(/^\*$/, 'all sites') : 'unknown';
 }
 
+// A mod installed from the mod hub says where it came from; only these fields, in these shapes, are kept.
+export function hubSource(src) {
+  if (!src || typeof src !== 'object' || !/^rep_[A-Za-z0-9]{16}$/.test(String(src.repo_id ?? ''))) return null;
+  const word = (v) => (/^[a-z0-9][a-z0-9-]{0,79}$/.test(String(v ?? '')) ? String(v) : null);
+  const version = Number(src.version);
+  return JSON.stringify({ repo_id: src.repo_id, handle: word(src.handle), slug: word(src.slug), version: Number.isInteger(version) && version > 0 ? version : null });
+}
+
 export function createRelay({ h, sec, tokens, limit }) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 32 * 1024 * 1024 });
   const conns = new Map(); // browserId -> connection
@@ -167,14 +175,14 @@ export function createRelay({ h, sec, tokens, limit }) {
         const old = h.get('SELECT updated_at, browser_id FROM mods WHERE user_id = ? AND id = ?', conn.userId, id);
         const updated = Number(m.updatedAt ?? m.updated_at ?? t);
         if (old && old.updated_at === updated && old.browser_id === conn.browserId) continue;
-        h.run(`INSERT INTO mods (user_id, id, browser_id, domain, name, description, matches, css, js, enabled, created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        h.run(`INSERT INTO mods (user_id, id, browser_id, domain, name, description, matches, css, js, enabled, created_at, updated_at, source)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                ON CONFLICT (user_id, id) DO UPDATE SET browser_id = excluded.browser_id, domain = excluded.domain, name = excluded.name,
                  description = excluded.description, matches = excluded.matches, css = excluded.css, js = excluded.js,
-                 enabled = excluded.enabled, updated_at = excluded.updated_at`,
+                 enabled = excluded.enabled, updated_at = excluded.updated_at, source = excluded.source`,
           conn.userId, id, conn.browserId, modDomain(m.matches), clip(String(m.name ?? 'Untitled'), 120), clip(String(m.description ?? ''), 500),
           JSON.stringify(m.matches.slice(0, 20).map((x) => clip(String(x), 300))), clip(String(m.css ?? ''), 200_000), clip(String(m.js ?? ''), 200_000),
-          m.enabled === false ? 0 : 1, Number(m.createdAt ?? m.created_at ?? t), updated);
+          m.enabled === false ? 0 : 1, Number(m.createdAt ?? m.created_at ?? t), updated, hubSource(m.source));
         sec.record(conn.userId, { action: 'mod_saved', ip: conn.ip, actor: { type: 'browser', id: conn.browserId, name: conn.name }, target: modDomain(m.matches), detail: { id, name: clip(String(m.name ?? ''), 120), enabled: m.enabled !== false } });
         capture(conn.userId, 'mod_saved', { domain: modDomain(m.matches) });
       }

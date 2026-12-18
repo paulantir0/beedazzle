@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router'
 import { api, type Mod, type ModDetail, type Site } from '../api'
 import { Ago } from '../components/Ago'
 import { CopyButton } from '../components/CopyButton'
@@ -178,6 +179,21 @@ function ModCode({ id, panelId }: { id: string; panelId: string }) {
                   <dd>{mod.browser.name}</dd>
                 </div>
               ) : null}
+              <div>
+                <dt>Public</dt>
+                <dd>
+                  {mod.source?.handle && mod.source.slug ? (
+                    <Link to={`/mods/${encodeURIComponent(mod.source.handle)}/${encodeURIComponent(mod.source.slug)}`}>
+                      Installed from @{mod.source.handle}/{mod.source.slug}
+                      {mod.source.version ? ` · version ${mod.source.version}` : ''}
+                    </Link>
+                  ) : mod.source ? (
+                    <span className="muted">Installed from a mod that isn’t public anymore</span>
+                  ) : (
+                    <Link to={`/mods/new?mod=${encodeURIComponent(mod.id)}`}>Share publicly</Link>
+                  )}
+                </dd>
+              </div>
             </dl>
             {mod.css ? <CodeBlock title="CSS" code={mod.css} /> : null}
             {mod.js ? <CodeBlock title="JavaScript" code={mod.js} /> : null}

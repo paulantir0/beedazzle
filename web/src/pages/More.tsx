@@ -89,7 +89,7 @@ export function More() {
         <nav className="nav-bar" aria-label="Main navigation">
           <button className="mobile-menu" aria-expanded={menuOpen} aria-controls="nav-links" onClick={() => setMenuOpen(!menuOpen)}>Explore <span aria-hidden="true">{menuOpen ? '−' : '＋'}</span></button>
           <div className={`nav-links ${menuOpen ? 'open' : ''}`} id="nav-links">
-            <Link to="/">Home</Link><a href="#use-cases">Use cases</a><a href="#agents">Agents</a><a href="#docs">Setup</a>
+            <Link to="/">Home</Link><a href="#use-cases">Use cases</a><a href="#agents">Agents</a><a href="#docs">Setup</a><Link to="/mods">Mods</Link>
             <a href={REPO} target="_blank" rel="noreferrer">GitHub</a>
             <ThemeToggle className="nav-theme nav-theme-menu" />
           </div>

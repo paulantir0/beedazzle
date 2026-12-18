@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BeeDazzle hub install window (demo)</title>
+<!-- The real install window (extension/hub-install.*) on demo data. Serve the repo root and open
+     /test/visual/hub-install.html at 520x720. ?state= picks what it shows:
+       update (default): an update from version 2 to 3 of a mod with CSS and JavaScript, Allow User
+         Scripts off
+       new: a first install of a CSS-only mod on a site and its subdomains
+       wide: a mod with JavaScript on every website
+       expired: the request is gone -->
+<base href="../../extension/">
+<link rel="stylesheet" href="hub-install.css">
+</head>
+<body>
+<script type="module">
+  const ev = () => ({ addListener() {}, removeListener() {} });
+  const state = new URLSearchParams(location.search).get('state') || 'update';
+  const css = `/* Calm YouTube: no Shorts, no endless sidebar */
+ytd-rich-section-renderer,
+ytd-reel-shelf-renderer,
+#related { display: none !important; }
+
+ytd-watch-flexy[flexy] #primary {
+  max-width: 1100px !important;
+  margin: 0 auto !important;
+}
+
+ytd-thumbnail-overlay-time-status-renderer { opacity: .85; }`;
+  const js = `// Pause autoplay of the next video, and hide view counts.
+const stop = () => {
+  const toggle = document.querySelector('.ytp-autonav-toggle-button[aria-checked="true"]');
+  if (toggle) toggle.click();
+  for (const el of document.querySelectorAll('#metadata-line span:first-child')) el.style.visibility = 'hidden';
+};
+stop();
+const watch = new MutationObserver(stop);
+watch.observe(document.body, { childList: true, subtree: true });
+onCleanup(() => watch.disconnect());`;
+  const base = { id: 'demo', repo_id: 'rep_demo', handle: 'maya', slug: 'calm-youtube', url: 'https://beedazzle.app/mods/maya/calm-youtube', license: 'MIT', head: 3, sha: 'x', expires_at: Date.now() + 6e5 };
+  const requests = {
+    update: { ...base, name: 'Calm YouTube', summary: 'Hides Shorts and the sidebar, centres the video and stops autoplay.', version: 3, previous: 2, matches: ['https://www.youtube.com/*'], css, js },
+    new: { ...base, name: 'Readable docs', summary: 'Bigger code blocks and a wider column.', version: 1, previous: null, matches: ['*://*.example.com/*', 'https://example.org/docs/*'], css: 'pre, code { font-size: 15px !important; }\nmain { max-width: 960px !important; }\n', js: '' },
+    wide: { ...base, name: 'Tab titles', summary: 'Shows the site name first in every tab title.', version: 1, previous: null, matches: ['<all_urls>'], css: '', js: 'document.title = location.hostname + ' + "' · '" + ' + document.title;\n' },
+  };
+  const request = requests[state];
+  window.harness = { sent: [] };
+  window.chrome = {
+    runtime: {
+      id: 'demo', getURL: (p) => new URL(p, document.baseURI).href, onMessage: ev(),
+      sendMessage: async (m) => {
+        window.harness.sent.push(m);
+        if (m.type === 'beedazzle-hub-request') return request ? { ok: true, request, user_scripts: state !== 'update' } : { ok: false, error: 'This install request has expired. Start again from beedazzle.app.' };
+        return { ok: true, installed: true };
+      },
+    },
+    tabs: { getCurrent: async () => null, remove: async () => {}, create: async (o) => { window.harness.opened = o.url; } },
+  };
+  const html = await (await fetch('hub-install.html')).text();
+  document.body.innerHTML = new DOMParser().parseFromString(html, 'text/html').body.innerHTML;
+  await import(new URL('hub-install.js', document.baseURI).href);
+</script>
+</body>
+</html>

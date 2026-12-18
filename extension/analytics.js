@@ -12,7 +12,7 @@ const MAX_QUEUE = 200;
 const BATCH = 50;
 const inWorker = typeof document === 'undefined';
 const ALLOWED = new Set(['reason', 'previous_version', 'view', 'via', 'from', 'agent', 'model', 'effort', 'attachments', 'app', 'interrupted',
-  'ok', 'stopped', 'seconds', 'steps', 'tokens', 'cost_usd', 'domain', 'kind', 'new', 'on', 'language', 'setting', 'type', 'message', 'provider']);
+  'ok', 'stopped', 'seconds', 'steps', 'tokens', 'cost_usd', 'domain', 'kind', 'new', 'on', 'language', 'setting', 'type', 'message', 'provider', 'update']);
 const USER_ID = /^usr_[A-Za-z0-9_-]{4,80}$/;
 
 // Our own words only, and even then nothing that looks like an address, an email or a key.

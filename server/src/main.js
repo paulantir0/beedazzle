@@ -14,6 +14,7 @@ import { createDevice } from './device.js';
 import { createDictation } from './dictation.js';
 import { createGoogle } from './google.js';
 import { HttpError, limiter, readParams, router, sendJson } from './http.js';
+import { createHub } from './hub.js';
 import { createMcp } from './mcp.js';
 import { authorizationServerMetadata, createOAuth, protectedResourceMetadata } from './oauth.js';
 import { createRelay } from './relay.js';
@@ -38,11 +39,13 @@ export function createApp({ dbFile, analytics } = {}) {
   const dictation = createDictation({ h, sec, tokens, limit });
   const mcp = createMcp({ h, sec, tokens, relay, limit });
   const ai = createAi({ h, sec, tokens, limit });
+  const hub = createHub({ h, sec, tokens, limit });
 
   const site = router();
   registerDashboard(site, { h, sec, auth, google, tokens, relay, dictation, device, oauth, limit });
   registerStats(site, { h });
   ai.register(site);
+  hub.register(site);
 
   const OPEN_CORS = {
     'access-control-allow-origin': '*',
@@ -59,6 +62,8 @@ export function createApp({ dbFile, analytics } = {}) {
     const ua = userAgent(req);
 
     if (p === '/healthz') return sendJson(res, 200, { ok: true });
+    // Read-only git for the mod hub: beedazzle.app/mods/<handle>/<slug>.git (Caddy routes it here).
+    if (hub.isGit(p)) return hub.git(req, res, p, ip);
 
     // ---- the website API ----
     if (p.startsWith('/api/')) {
@@ -83,6 +88,7 @@ export function createApp({ dbFile, analytics } = {}) {
     for (const [k, v] of Object.entries(OPEN_CORS)) res.setHeader(k, v);
 
     if (p === '/mcp' || p === '/mcp/') return mcp.handle(req, res, ip, ua);
+    if (p.startsWith('/v1/hub/')) return hub.handleApi(req, res, url, ip, ua);
     if (p.startsWith('/.well-known/oauth-protected-resource')) return sendJson(res, 200, protectedResourceMetadata(), { 'cache-control': 'public, max-age=3600' });
     if (p.startsWith('/.well-known/oauth-authorization-server') || p.startsWith('/.well-known/openid-configuration')) {
       return sendJson(res, 200, authorizationServerMetadata(), { 'cache-control': 'public, max-age=3600' });

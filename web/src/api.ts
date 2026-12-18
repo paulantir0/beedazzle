@@ -59,6 +59,8 @@ export interface Mod {
   browser: BrowserRef | null
   created_at: number
   updated_at: number
+  /** Set when it was installed from the mod hub (someone's public mod). */
+  source?: { repo_id: string; handle: string | null; slug: string | null; version: number | null } | null
 }
 
 export interface ModDetail extends Mod {

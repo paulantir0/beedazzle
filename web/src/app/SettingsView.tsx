@@ -4,6 +4,7 @@ import { api } from '../api'
 import { analyticsSignedOut } from '../lib/analytics'
 import { rememberSignedIn } from '../lib/session'
 import { fullDate, shortDate } from '../lib/time'
+import { PublicProfileCard } from '../hub/PublicProfileCard'
 import { useShell } from './context'
 import { TLink } from './motion'
 import { ViewHeader } from './ViewHeader'
@@ -16,6 +17,7 @@ export function SettingsView() {
     <div className="view">
       <ViewHeader title="Settings" />
       <div className="page">
+        <PublicProfileCard />
         <AnalyticsSetting />
 
         <section aria-labelledby="account-title" className="connect-step">

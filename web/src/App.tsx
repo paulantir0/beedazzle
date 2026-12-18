@@ -27,6 +27,11 @@ const LinkBrowser = page(() => import('./pages/LinkBrowser'), 'LinkBrowser')
 const Consent = page(() => import('./pages/Consent'), 'Consent')
 const ExamplesLab = page(() => import('./pages/ExamplesLab'), 'ExamplesLab')
 const NotFound = page(() => import('./pages/NotFound'), 'NotFound')
+const HubPage = page(() => import('./hub/HubPage'), 'HubPage')
+const RepoPage = page(() => import('./hub/repo/RepoPage'), 'RepoPage')
+const ProfilePage = page(() => import('./hub/ProfilePage'), 'ProfilePage')
+const PublishPage = page(() => import('./hub/PublishPage'), 'PublishPage')
+const ReportsView = page(() => import('./hub/ReportsView'), 'ReportsView')
 
 export function App() {
   return (
@@ -39,12 +44,17 @@ export function App() {
           <Route path="/signin" element={<SignIn />} />
           <Route path="/privacy" element={<Privacy />} />
           <Route path="/docs" element={<Docs />} />
+          <Route path="/mods" element={<HubPage />} />
+          <Route path="/mods/new" element={<PublishPage />} />
+          <Route path="/mods/:handle/:slug/*" element={<RepoPage />} />
+          <Route path="/u/:handle" element={<ProfilePage />} />
           <Route path="/link" element={<LinkBrowser />} />
           <Route path="/oauth/consent" element={<Consent />} />
           <Route path="/dashboard" element={<Shell />}>
             <Route index element={<DashboardHome />} />
             <Route path="setup" element={<SetupView />} />
             <Route path="traffic" element={<TrafficView />} />
+            <Route path="hub-reports" element={<ReportsView />} />
             <Route path="sites" element={<SitesView />} />
             <Route path="activity" element={<ActivityView />} />
             <Route path="ips" element={<IpsView />} />

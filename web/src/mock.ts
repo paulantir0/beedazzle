@@ -284,6 +284,22 @@ const mods: (ModDetail & { domain: string })[] = [
     js: '',
   },
   {
+    // Installed from the mod hub (mock-hub.ts: @maya/calm-youtube, one version behind).
+    id: 'mod_cy3calm',
+    domain: 'www.youtube.com',
+    name: 'Calm YouTube',
+    description: 'A quieter YouTube: no Shorts, no end-screen cards.',
+    matches: ['https://www.youtube.com/*'],
+    enabled: true,
+    kinds: ['css'],
+    browser: macRef,
+    created_at: ago(2 * DAY + 6 * HOUR),
+    updated_at: ago(2 * DAY + 6 * HOUR),
+    css: `${YT_CSS}\n${YT_END_CSS}`,
+    js: '',
+    source: { repo_id: 'rep_cy7Kq2', handle: 'maya', slug: 'calm-youtube', version: 3 },
+  },
+  {
     id: 'mod_wp3wide',
     domain: 'en.wikipedia.org',
     name: 'Wider reading column, larger text',
@@ -1152,6 +1168,7 @@ const routes: Route[] = [
 export async function mockFetch(method: string, path: string, body: unknown): Promise<Response> {
   const url = new URL(path, window.location.origin)
   await wait(140 + Math.random() * 220)
+  if (url.pathname.startsWith('/api/hub/')) return (await import('./mock-hub')).hubFetch(method, url, body, signedIn())
   for (const [m, pattern, handler, open] of routes) {
     if (m !== method) continue
     const match = url.pathname.match(pattern)

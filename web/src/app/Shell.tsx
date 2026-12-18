@@ -22,6 +22,7 @@ const NAV: { to: string; icon: IconName; label: string; private?: boolean; end?:
   { to: '/dashboard/security', icon: 'shield', label: 'Security' },
   { to: '/dashboard/connect', icon: 'plug', label: 'Connect' },
   { to: '/dashboard/traffic', icon: 'chart', label: 'Site traffic', private: true },
+  { to: '/dashboard/hub-reports', icon: 'flag', label: 'Mod reports', private: true },
   { to: '/dashboard/settings', icon: 'settings', label: 'Settings' },
   { to: '/dashboard/usage', icon: 'gauge', label: 'Usage' },
 ]

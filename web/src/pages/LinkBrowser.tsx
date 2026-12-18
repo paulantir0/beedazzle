@@ -241,7 +241,7 @@ export function LinkBrowser() {
           </div>
         </dl>
         <p className="solo-meta">
-          Once approved, it can only use dictation: it sends what you say to BeeDazzle to turn into text. It can't see or control your browsers, changes or agents.
+          Once approved, it can use dictation (it sends what you say to BeeDazzle to turn into text) and install mods you pick on beedazzle.app/mods. It can't see or control your browsers or agents, and it can't publish anything.
         </p>
         <div className="solo-actions">
           <button className="btn btn-primary" onClick={() => void act('approve', req)} disabled={Boolean(busy)}>

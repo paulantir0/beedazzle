@@ -86,6 +86,11 @@ stopped }` to the reply it hands the extension); a request from the app's window
 | `mod_toggled` | both | `domain` or `app`, `on` |
 | `mod_deleted` | both | `domain` or `app` |
 | `mod_undone` | both | `domain` or `app` |
+| `mod_install_offered` | extension | `domain`, `kind`, `update` (a newer version of one already installed): the confirm window for a mod from the hub opened |
+| `mod_installed` | extension | the same, once the person clicked Install (the server also sends `mod_installed`, without `surface`, when the website counts it) |
+| `mod_install_cancelled` | extension | the same, when the window was cancelled or closed |
+| `mod_share_started` | extension | `domain`, `kind`: "Share publicly" handed a change to beedazzle.app as a draft |
+| `mod_taken_down` | extension | `domain`: an installed hub mod BeeDazzle took down, switched off |
 | `update_installed` | app (Linux/Windows) | `from`, `to`, `by` (`button` or `automatic`) |
 | `dictation_used` | both | `seconds`, `language` |
 | `setting_changed` | both | `setting` (its name only, never its value) |
@@ -99,6 +104,11 @@ BeeDazzle AI's requests, grants, refusals and own keys are counted on the server
 `ai_credits_granted`, `ai_out_of_credits`, `ai_key_added`, `ai_key_removed`; docs/API.md); the
 extension's `request_sent` / `request_finished` with `agent: "beedazzle"` count the same requests from
 the panel's side.
+
+The mod hub's server events (server/src/hub.js) use the same words: `mod_published`, `mod_version_published`,
+`suggestion_opened`, `suggestion_accepted`, `mod_remixed`, `mod_starred`, `mod_installed`, `mod_reported`,
+`mod_share_started`, `handle_changed`, with `target` (`site` or `app`) and never a mod's name, author or code
+(docs/API.md lists their properties).
 
 The server sends some of the same names from its side (`mod_saved` when a linked browser syncs its
 mods to BeeDazzle Cloud, `dictation_used` when a dictation stream ends), without `surface`; count one
