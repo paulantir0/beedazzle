@@ -10,6 +10,7 @@
 //   beedazzle.app, where the person reviews and publishes it.
 import { getMods, putMods, registerAll, userScriptsOn } from './shared.js';
 import { takeOff } from './actions.js';
+import { track } from './analytics.js';
 
 const DEFAULT_API = 'https://api.beedazzle.app';
 const SITE = 'https://beedazzle.app';
@@ -138,6 +139,7 @@ async function install(msg) {
     const answer = new Promise((resolve) => (slot.resolve = resolve));
     const win = await chrome.windows.create({ type: 'popup', width: 520, height: 720, focused: true, url: `hub-install.html?req=${slot.id}` });
     slot.windowId = win?.id ?? null;
+    track('mod_install_offered', facts(slot.request));
     slot.timer = setTimeout(() => {
       if (slot.windowId != null) chrome.windows.remove(slot.windowId).catch(() => {});
       finish(slot, fail('cancelled', 'Nobody answered within 10 minutes, so nothing was installed.'));
@@ -151,8 +153,12 @@ async function install(msg) {
 
 const dropRequest = async () => chrome.storage.session.remove('hubRequest');
 
+// Usage analytics (docs/ANALYTICS.md): the site's domain, CSS or JS, and whether it was an update.
+const facts = (request) => ({ domain: request.matches?.[0], kind: [request.css?.trim() && 'css', request.js?.trim() && 'js'].filter(Boolean).join('+'), update: request.previous != null });
+
 function finish(slot, result) {
   if (pending !== slot) return;
+  if (slot.request) track(result.ok ? 'mod_installed' : result.code === 'cancelled' ? 'mod_install_cancelled' : 'error', result.ok || result.code === 'cancelled' ? facts(slot.request) : { type: 'hub_install', message: result.error });
   pending = null;
   clearTimeout(slot.timer);
   dropRequest().catch(() => {});
@@ -173,7 +179,10 @@ async function decide(req, yes) {
   const slot = pending?.id === req ? pending : null;
   if (!yes) {
     if (slot) finish(slot, fail('cancelled', 'You cancelled, so nothing was installed.'));
-    else await dropRequest();
+    else {
+      track('mod_install_cancelled', facts(request));
+      await dropRequest();
+    }
     return { ok: true };
   }
   let result;
@@ -184,7 +193,10 @@ async function decide(req, yes) {
     result = fail('failed', String(e?.message || e));
   }
   if (slot) finish(slot, result);
-  else await dropRequest();
+  else {
+    track(result.ok ? 'mod_installed' : 'error', result.ok ? facts(request) : { type: 'hub_install', message: result.error });
+    await dropRequest();
+  }
   return result;
 }
 
@@ -265,6 +277,7 @@ async function applyTakeDowns(status) {
       if (!st) continue;
       if (st.status === 'removed' && (mod.enabled !== false || !s.removed)) {
         if (mod.enabled !== false) off.push(mod);
+        if (!s.removed) track('mod_taken_down', { domain: mod.matches?.[0] });
         mods[mod.id] = { ...mod, enabled: false, updatedAt: Date.now(), source: { ...s, removed: st.reason || true } };
         changed = true;
       } else if (st.status === 'public' && s.removed) {
@@ -297,6 +310,7 @@ async function share(id) {
     const url = webUrl(d.url);
     if (!url) return { ok: false, error: 'BeeDazzle didn’t say where to finish sharing.' };
     await chrome.tabs.create({ url });
+    track('mod_share_started', { domain: mod.matches?.[0], kind: Object.keys(files).map((f) => (f === 'style.css' ? 'css' : 'js')).join('+') });
     return { ok: true, url };
   } catch (e) {
     return { ok: false, error: e.status === 429 ? 'You’ve shared a lot in the last hour. Try again later.' : `Couldn’t share it: ${e.message}` };
