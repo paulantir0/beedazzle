@@ -1,7 +1,7 @@
 import AppKit
 import WebKit
 
-// The window's page and the side bee's box are pages of the Node shell's server on 127.0.0.1:<port>, opened with
+// The window's page and the floating bee's box are pages of the Node shell's server on 127.0.0.1:<port>, opened with
 // a one-time code. Nothing else loads in their web views; https links open in the default browser.
 struct LocalPage {
     // One store for both, so the page's choices (the microphone) are shared; nothing outlives BeeDazzle.
@@ -27,7 +27,7 @@ struct LocalPage {
 // the Node shell (desktop/host/mac-host.mjs) with a one-time code, shown here in a WKWebView. See
 // desktop/MAC-WINDOW.md. Only that page loads in it; https links open in the default browser. The page may
 // use the microphone (dictation) and choose files; nothing else. Closing the window keeps it (and the
-// page's drafts) for the next time; the shell and the side bee keep running.
+// page's drafts) for the next time; the shell and the floating bee keep running.
 @MainActor
 final class MainWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
     // Asks the shell for a fresh one-time link to the page; load(_:) gets it.

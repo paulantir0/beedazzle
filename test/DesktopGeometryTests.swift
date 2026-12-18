@@ -8,10 +8,42 @@ struct GeometryTests {
         let quartz = CGRect(x: -1800, y: 50, width: 1300, height: 800)
         let window = DesktopGeometry.screenRect(quartz, primaryHeight: primary.height)
         precondition(window == CGRect(x: -1800, y: 50, width: 1300, height: 800))
-        let toggle = DesktopGeometry.toggle(window: window, screen: secondary)
-        precondition(secondary.contains(toggle) && toggle.maxX < 0)
-        let composer = DesktopGeometry.composer(toggle: toggle, window: window, screen: secondary)
-        precondition(secondary.contains(composer) && window.contains(composer))
+        // The floating bee: at the right edge of the main screen, centred, until it is put somewhere else.
+        let screens = [primary, secondary]
+        let start = DesktopGeometry.bee(saved: nil, screens: screens)
+        precondition(start.size == DesktopGeometry.beeSize && start.maxX == primary.maxX - 6 && start.midY == primary.midY)
+        // Put on a screen, it stays exactly there; off every screen, it comes back 6 pt inside the nearest one.
+        precondition(DesktopGeometry.bee(saved: CGPoint(x: -1500, y: 300), screens: screens).origin == CGPoint(x: -1500, y: 300))
+        precondition(DesktopGeometry.bee(saved: CGPoint(x: 5000, y: 450), screens: screens) == CGRect(x: primary.maxX - 70, y: 450, width: 64, height: 64))
+        precondition(DesktopGeometry.bee(saved: CGPoint(x: -2600, y: -900), screens: screens).origin == CGPoint(x: secondary.minX + 6, y: secondary.minY + 6))
+        let edge = DesktopGeometry.bee(saved: CGPoint(x: -20, y: 400), screens: screens)
+        precondition(primary.insetBy(dx: 6, dy: 6).contains(edge) && edge.minX == 6, "a bee mostly on the main screen stays on it")
+        // Its box: to the left when there is room, else to the right; centred on the bee; inside the bee's screen.
+        let composer = DesktopGeometry.box(bee: start, screen: primary)
+        precondition(primary.insetBy(dx: 8, dy: 8).contains(composer) && composer.size == DesktopGeometry.boxSize)
+        precondition(composer.maxX <= start.minX + DesktopGeometry.beeMargin && composer.midY == start.midY)
+        let leftBee = DesktopGeometry.bee(saved: CGPoint(x: 20, y: 300), screens: screens)
+        let rightBox = DesktopGeometry.box(bee: leftBee, screen: primary)
+        precondition(rightBox.minX >= leftBee.maxX - DesktopGeometry.beeMargin && primary.contains(rightBox) && rightBox.midY == leftBee.midY)
+        let lowBee = DesktopGeometry.bee(saved: CGPoint(x: -900, y: -95), screens: screens)
+        let lowBox = DesktopGeometry.box(bee: lowBee, screen: DesktopGeometry.nearest(lowBee, screens: screens))
+        precondition(secondary.insetBy(dx: 8, dy: 8).contains(lowBox) && lowBox.maxX <= lowBee.minX + DesktopGeometry.beeMargin, "near the bottom it slides up, still beside the bee")
+        precondition(DesktopGeometry.nearest(CGRect(x: 3000, y: 100, width: 64, height: 64), screens: screens) == primary)
+        // The spot is kept per screen setup, whatever order macOS lists the screens in.
+        let spotSuite = "app.beedazzle.test.spots." + UUID().uuidString
+        let spotPrefs = UserDefaults(suiteName: spotSuite)!
+        defer { spotPrefs.removePersistentDomain(forName: spotSuite) }
+        let spots = BeeSpots(defaults: spotPrefs)
+        precondition(spots.spot(screens) == nil)
+        spots.save(CGPoint(x: -1500, y: 300.5), screens)
+        spots.save(CGPoint(x: 100, y: 200), [primary])
+        precondition(spots.spot([secondary, primary]) == CGPoint(x: -1500, y: 300.5) && spots.spot([primary]) == CGPoint(x: 100, y: 200))
+        precondition(BeeSpots(defaults: UserDefaults(suiteName: spotSuite)!).spot(screens) == CGPoint(x: -1500, y: 300.5))
+        spots.save(CGPoint(x: 120, y: 220), [primary])
+        precondition(spots.spot([primary]) == CGPoint(x: 120, y: 220) && spots.spot(screens) == CGPoint(x: -1500, y: 300.5), "a spot moved again replaces its setup's")
+        for i in 1...BeeSpots.kept { spots.save(CGPoint(x: i, y: i), [CGRect(x: 0, y: 0, width: 1000 + i, height: 800)]) }
+        precondition(spots.spot(screens) == nil && spots.spot([CGRect(x: 0, y: 0, width: 1001, height: 800)]) == CGPoint(x: 1, y: 1), "only the newest setups are kept")
+        print("Floating bee passed: its first spot, a spot kept, brought back onto a screen, its box beside it, spots per screen setup.")
         // A raised GLFW full-screen window must remain a target, and its prompt
         // must be stacked above it and remain on the same display.
         let gameLevel = NSWindow.Level.mainMenu.rawValue + 1
@@ -40,8 +72,8 @@ struct GeometryTests {
         precondition(!RunningApps.isTargetWindow(windowInfo(primary, layer: gameLevel, alpha: 0), screens: [primary]))
         precondition(!RunningApps.isTargetWindow(windowInfo(primary, layer: -1), screens: [primary]))
         precondition(!RunningApps.isTargetWindow(windowInfo(primary, layer: NSWindow.Level.popUpMenu.rawValue), screens: [primary]))
-        let fullScreenToggle = DesktopGeometry.toggle(window: secondary, screen: secondary)
-        precondition(secondary.contains(DesktopGeometry.composer(toggle: fullScreenToggle, window: secondary, screen: secondary)))
+        // The Dock and the rest of macOS's own screen furniture are never in the box's list.
+        if let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first { precondition(RunningApps.target(dock) == nil) }
         for placement in ["top-left", "top-right", "bottom-left", "bottom-right"] {
             let panel = DesktopGeometry.panel(window: window, screen: secondary, size: CGSize(width: 340, height: 300), placement: placement)
             precondition(secondary.contains(panel))
@@ -50,7 +82,6 @@ struct GeometryTests {
         let clamped = DesktopGeometry.clamp(CGRect(x: -900, y: 1000, width: 600, height: 700), to: tiny)
         precondition(clamped == tiny)
         let offscreen = CGRect(x: 2000, y: -300, width: 1600, height: 900)
-        precondition(primary.contains(DesktopGeometry.toggle(window: offscreen, screen: primary)))
         let surface = DesktopGeometry.surface(region: window, window: window, screen: secondary)!
         precondition(surface.maxY == window.maxY - 32 && surface.minX == window.minX)
         precondition(DesktopGeometry.surface(region: offscreen, window: window, screen: secondary) == nil)
@@ -83,9 +114,9 @@ struct GeometryTests {
         let safariApp = SideTarget(bundle: "com.apple.Safari", name: "Safari", pid: 33)
         let chromeApp = SideTarget(bundle: "com.google.Chrome", name: "Google Chrome", pid: 34)
         let otherApp = SideTarget(bundle: "com.apple.Notes", name: "Notes", pid: 35)
-        let bee = DesktopGeometry.toggle(window: primary, screen: primary)
+        let bee = DesktopGeometry.bee(saved: nil, screens: [primary])
         func show(_ app: SideTarget, _ time: TimeInterval) {
-            guide.update(app, toggle: bee, screen: primary, now: time)
+            guide.update(app, bee: bee, screen: primary, now: time)
         }
         show(safariApp, 0)
         show(otherApp, 0.3)
@@ -109,14 +140,14 @@ struct GeometryTests {
         precondition(guide.panel == nil)
         let restarted = BrowserSetupPrompt(defaults: UserDefaults(suiteName: suite)!)
         for app in [safariApp, chromeApp] {
-            restarted.update(app, toggle: bee, screen: primary, now: 12)
-            restarted.update(app, toggle: bee, screen: primary, now: 14)
+            restarted.update(app, bee: bee, screen: primary, now: 12)
+            restarted.update(app, bee: bee, screen: primary, now: 14)
             precondition(restarted.panel == nil)
         }
         let preview = SideTarget(bundle: "com.apple.SafariTechnologyPreview", name: "Safari Technology Preview", pid: 36)
         restarted.didShow(preview)
-        restarted.update(preview, toggle: bee, screen: primary, now: 15)
-        restarted.update(preview, toggle: bee, screen: primary, now: 17)
+        restarted.update(preview, bee: bee, screen: primary, now: 15)
+        restarted.update(preview, bee: bee, screen: primary, now: 17)
         precondition(restarted.panel == nil)
         print("Browser setup passed: no focus change, transient switches, one guide per browser, dismissal, relaunch and manual help.")
         precondition(BrowserSupport.kind("com.apple.Safari") == "safari")

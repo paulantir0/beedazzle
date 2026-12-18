@@ -1,19 +1,17 @@
 import AppKit
 import WebKit
 
-// The side bee's box for apps (SideToggle.swift shows it in its 370×480 panel): BeeDazzle's window page in its
-// compact view, /box, the same box Linux and Windows show, with the app's live steps, the agent's screenshots,
-// the cost, dictation, and the Mac's own lines (desktop/host/ui/mac.js). The page follows the app the bee is at
-// through the shell's state (HarnessModel.sideBeeChanged → mac.mjs). It loads when the shell is ready, so it
-// opens at once. Safari and Chrome keep the SwiftUI box (SideComposer). See MAC-WINDOW.md.
+// The floating bee's box for apps (SideToggle.swift shows it in its 370×480 panel beside the bee): BeeDazzle's
+// window page in its compact view, /box, the same box Linux and Windows show, with the app's live steps, the agent's
+// screenshots, the cost, dictation, and the Mac's own parts (desktop/host/ui/mac.js), among them its list of open apps.
+// The page follows the box's app through the shell's state (HarnessModel.sideBeeChanged → mac.mjs). It loads when the
+// shell is ready, so it opens at once. Safari and Chrome keep the SwiftUI box (SideComposer). See MAC-WINDOW.md.
 @MainActor
 final class SideBox: NSObject, WKNavigationDelegate, WKUIDelegate {
     // Asks the shell for a fresh one-time link to /box; load(_:) gets it.
     var requestLink: () -> Void = {}
-    // The file chooser is open (the side toggle steps its panels aside meanwhile).
+    // The file chooser is open (the bee and the box step aside meanwhile).
     var picking: (Bool) -> Void = { _ in }
-    // The box's panel number when it first shows (the Mac window test's screenshots).
-    var presented: ((Int) -> Void)?
     let view: NSView
     let web: WKWebView
     private var page = LocalPage()
@@ -46,7 +44,6 @@ final class SideBox: NSObject, WKNavigationDelegate, WKUIDelegate {
     func shown(in panel: NSPanel) {
         if !loaded { requestLink() }
         panel.invalidateShadow()
-        if let presented { self.presented = nil; presented(panel.windowNumber) }
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {

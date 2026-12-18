@@ -66,7 +66,7 @@ function hubOffer(kind, apps) {
 }
 
 export class MockShell {
-  // bee: the side bee's box at /box is for this app ('docked': it asks which app, as on Wayland).
+  // bee: the floating bee's box at /box is for this app ('list' or 'docked': it asks which app, as on Wayland).
   // update: the version badge's state ('current', 'available', 'waiting', 'downloading', 'installing', 'failed', 'updated').
   // hub: a mod waiting in the window ('install', 'update' or 'problem'; '' for none).
   constructor({ pairing = false, empty = false, bee = 'discord', update = 'current', hub = '' } = {}) {
@@ -101,7 +101,7 @@ export class MockShell {
       sideBee: true, show: null, analytics: { on: true, sends: true },
       update: { version: '0.19.2', status: update === 'updated' ? 'current' : update, latest: update === 'current' || update === 'updated' ? null : '0.17.1', progress: 42, auto: true, installable: true, checkedAt: now,
         error: update === 'failed' ? 'Couldn’t update: the download’s checksum is wrong. Nothing was changed.' : '', updated: update === 'updated' ? '0.19.2' : null },
-      bee: { on: true, available: true, mode: bee === 'docked' ? 'docked' : 'follow', app: bee === 'docked' ? null : bee, docked: bee === 'docked', open: true, opened: 1, ...(bee === 'docked' ? { running: ['discord', 'slack', 'code'] } : {}) },
+      bee: { on: true, available: true, mode: bee === 'docked' ? 'ask' : 'float', app: ['docked', 'list'].includes(bee) ? null : bee, open: true, opened: 1, ...(['docked', 'list'].includes(bee) ? { running: ['discord', 'slack', 'code'] } : {}) },
     };
     this.dictations = new Map();
     // Chats per app, like the real shell: { id, at, updated, messages }; the window gets the list and

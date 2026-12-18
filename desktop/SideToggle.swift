@@ -3,6 +3,18 @@ import WebKit
 import AppKit
 import ApplicationServices
 
+// The bee's own settings: "Show the bee" (`sideToggleEnabled`, the key it always had, so people's choice carries over)
+// and where it was put (BeeSpots). The Mac window test (--window-test) gets a throwaway suite, emptied at start, so
+// running it never changes the bee of the Mac it runs on.
+enum BeeSettings {
+    static let testing = CommandLine.arguments.contains("--window-test")
+    static let suite = "app.beedazzle.window-test"
+    static let defaults: UserDefaults = {
+        guard testing, let defaults = UserDefaults(suiteName: suite) else { return .standard }
+        defaults.removePersistentDomain(forName: suite)
+        return defaults
+    }()
+}
 
 final class FloatingPanel: NSPanel {
     var onCancel: (() -> Void)?
@@ -16,27 +28,44 @@ final class FloatingPanel: NSPanel {
     }
 }
 
+// The floating bee (FloatingBee.swift) and its box. The bee floats where it was put, above every app, and never follows,
+// docks on or shows beside an app's window. Clicking it opens the box next to it for the last app in front that isn't
+// BeeDazzle (`target`): the shared box (SideBox.swift) for Discord, Notion and Mac apps, or with no app yet its list of
+// open apps; Safari's and Chrome's own box (SideComposer). The shell hears when the app or the box changes, and the
+// box's page follows (HarnessModel.sideBeeChanged, MAC-WINDOW.md).
 @MainActor
 final class SideToggleController: NSObject, ObservableObject, WKNavigationDelegate, WKScriptMessageHandlerWithReply, NSWindowDelegate {
     weak var model: HarnessModel?
-    @Published var target: SideTarget?
-    @Published var availableTargets: [SideTarget] = []
-    private var inventoryUpdated = Date.distantPast
-    // The shell hears when the box opens or closes (its page follows the bee: SideBox.swift, MAC-WINDOW.md).
-    @Published var expanded = false { didSet { if expanded != oldValue { model?.sideBeeChanged() } } }
+    @Published var target: SideTarget? {
+        didSet {
+            guard target != oldValue else { return }
+            surfaceEpoch += 1; surfaceWindow = nil; featurePanel?.orderOut(nil)
+            beeView?.toolTip = target.map { "Change \($0.name) with BeeDazzle" } ?? "BeeDazzle"
+            choosing = false
+            if expanded { showBox() }
+            model?.sideBeeChanged()
+        }
+    }
+    @Published var expanded = false { didSet { if expanded != oldValue { beeView?.look.open = expanded; model?.sideBeeChanged() } } }
+    // The box shows its list of open apps (the menu bar's Choose an open app…) until an app is chosen or it closes.
+    private(set) var choosing = false
     @Published var drafts: [String: String] = [:]
     @Published var agent = "builtin:codex"
     @Published var accessibility = AccessibilityAccess.granted
     @Published var draftFiles: [String: [RequestFile]] = [:]
     @Published var submitting = false
+    // The Mac window test: the bee and the box as they show or move (a nil window: the bee hid).
+    var placed: ((String, NSWindow?) -> Void)?
     private var pickingFiles = false
     private var explicitComposerTarget: SideTarget?
-    private var lastTargetWindow: CGRect?
     private var observers: [NSObjectProtocol] = []
-    private var timer: Timer?
-    let browserSetup = BrowserSetupPrompt()
-    private var lastRestore = Date.distantPast
-    private var togglePanel: FloatingPanel?, promptPanel: FloatingPanel?, featurePanel: FloatingPanel?
+    let browserSetup = BrowserSetupPrompt(defaults: BeeSettings.defaults)
+    private var restoreTimer: Timer?
+    private var beePanel: BeePanel?, beeView: FloatingBeeView?
+    private var beeFrame = CGRect.zero
+    private var beeShown = false
+    private let spots = BeeSpots(defaults: BeeSettings.defaults)
+    private var promptPanel: FloatingPanel?, featurePanel: FloatingPanel?
     private var documents: [String: [String: Any]] = [:]
     private var webViews: [String: WKWebView] = [:]
     private var revisions: [String: String] = [:]
@@ -44,7 +73,6 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
     private let ax = MacAccessibility()
     private var enabledApps = Set<String>()
     private var suspended = false
-    private var previousApp: String?
     private var featureMode = "panel"
     private var surfaceEpoch = 0
     private var surfaceResolving = false
@@ -58,13 +86,23 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
         self.model = model
         super.init()
         let center = NSWorkspace.shared.notificationCenter
-        for name in [NSWorkspace.didActivateApplicationNotification, NSWorkspace.didTerminateApplicationNotification, NSWorkspace.activeSpaceDidChangeNotification] {
-            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in Task { @MainActor in self?.update() } })
-        }
-        observers.append(center.addObserver(forName: NSWorkspace.sessionDidResignActiveNotification, object: nil, queue: .main) { [weak self] _ in Task { @MainActor in self?.suspended = true; self?.hide() } })
-        observers.append(center.addObserver(forName: NSWorkspace.sessionDidBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in Task { @MainActor in self?.suspended = false; self?.update() } })
-        timer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in Task { @MainActor in self?.update() } }
-        update()
+        // The app in front is only watched to know the last one that isn't BeeDazzle; the bee doesn't move.
+        observers.append(center.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            Task { @MainActor in self?.activated(app) }
+        })
+        observers.append(center.addObserver(forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main) { [weak self] note in
+            let pid = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.processIdentifier
+            Task { @MainActor in self?.terminated(pid) }
+        })
+        // Full-screen apps and Space changes: the bee and an open box stay on top (canJoinAllSpaces), never moved.
+        observers.append(center.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in Task { @MainActor in self?.raise() } })
+        observers.append(center.addObserver(forName: NSWorkspace.sessionDidResignActiveNotification, object: nil, queue: .main) { [weak self] _ in Task { @MainActor in self?.suspend(true) } })
+        observers.append(center.addObserver(forName: NSWorkspace.sessionDidBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in Task { @MainActor in self?.suspend(false) } })
+        observers.append(NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in Task { @MainActor in self?.screensChanged() } })
+        beeFrame = DesktopGeometry.bee(saved: spots.spot(screenFrames), screens: screens)
+        activated(NSWorkspace.shared.frontmostApplication)
+        refresh()
     }
     var targetKey: String? {
         guard let target else { return nil }
@@ -76,84 +114,201 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
         if let app = target.frontendApp { return model?.installedApps.first { $0.app == app }?.status == "ready" }
         return enabledApps.contains(target.macID)
     }
-    func hide() { browserSetup.dismiss(); surfaceEpoch += 1; togglePanel?.orderOut(nil); promptPanel?.orderOut(nil); featurePanel?.orderOut(nil); expanded = false; explicitComposerTarget = nil }
-    func update() {
-        if pickingFiles { return }
-        guard let model, model.sideToggleEnabled, !suspended else { hide(); return }
-        accessibility = AccessibilityAccess.granted
-        if Date().timeIntervalSince(inventoryUpdated) > 1 {
-            let available = RunningApps.targets(); if availableTargets != available { availableTargets = available }; inventoryUpdated = Date()
-        }
-        // Accessory apps (including Java games) may refuse activation. A target
-        // explicitly chosen in the picker must not silently become another app
-        // while activation/Spaces/focus changes settle. Closing releases the pin.
-        if expanded, let selected = explicitComposerTarget {
-            guard RunningApps.resolve(selected.bundle)?.processIdentifier == selected.pid else { hide(); return }
-            present(selected); return
-        }
-        guard let app = NSWorkspace.shared.frontmostApplication else { hide(); return }
-        if app.processIdentifier == ProcessInfo.processInfo.processIdentifier && expanded {
-            if let target { present(target) }; return
-        }
-        guard let next = RunningApps.target(app) else { hide(); return }
-        if next.isBrowser, model.restoreSites, Date().timeIntervalSince(lastRestore) >= 1.5 {
-            lastRestore = Date()
-            model.send(["type": "restore-browser", "browser": next.macID, "browserPID": Int(next.pid)])
-        }
-        present(next, foreground: true)
+    // The screens' visible frames and frames, the main screen (with the menu bar) first.
+    private var screens: [CGRect] { NSScreen.screens.isEmpty ? [CGRect(x: 0, y: 0, width: 1440, height: 900)] : NSScreen.screens.map { $0.visibleFrame } }
+    private var screenFrames: [CGRect] { NSScreen.screens.map { $0.frame } }
+
+    // ---- the bee ----
+    // Shown while "Show the bee" is on and the session is active; out of the way while a file chooser is open.
+    func refresh() {
+        guard !pickingFiles else { return }
+        if model?.sideToggleEnabled == true && !suspended { showBee() } else { hideBee() }
     }
-    private func present(_ next: SideTarget, foreground: Bool = false) {
-        let bundle = next.bundle
-        if target != next {
-            surfaceEpoch += 1; surfaceWindow = nil
-            lastTargetWindow = nil
-            promptPanel?.orderOut(nil); expanded = false
-            target = next
-            if previousApp != bundle { featurePanel?.orderOut(nil); previousApp = bundle }
-        }
-        if togglePanel == nil {
-            togglePanel = makePanel(size: CGSize(width: 42, height: 56))
-            togglePanel?.contentView = NSHostingView(rootView: SideToggleButton(controller: self))
-        }
-        let (window, screen) = geometry(next)
-        let frame = DesktopGeometry.toggle(window: window, screen: screen)
-        togglePanel?.setFrame(frame, display: true); togglePanel?.orderFrontRegardless()
-        if foreground && next.isBrowser && !expanded {
-            browserSetup.update(next, toggle: frame, screen: screen)
-        } else {
+    // "Show the bee" changed (the menu bar, Settings, the bee's own Hide, the Dock icon): hidden, its box closes too.
+    func settingChanged() {
+        if model?.sideToggleEnabled != true { closeBox(); browserSetup.dismiss() }
+        refresh()
+    }
+    private func suspend(_ on: Bool) {
+        suspended = on
+        if on { closeBox(); browserSetup.dismiss(); surfaceEpoch += 1; featurePanel?.orderOut(nil) }
+        refresh()
+    }
+    private func showBee() {
+        let panel = beePanel ?? makeBee()
+        if panel.frame != beeFrame { panel.setFrame(beeFrame, display: true) }
+        if !panel.isVisible || !beeShown { panel.orderFrontRegardless(); beeShown = true; placed?("BEE", panel) }
+    }
+    private func hideBee() {
+        beePanel?.orderOut(nil); beeView?.look.hover = false
+        if beeShown { beeShown = false; placed?("BEE", nil) }
+    }
+    private func raise() {
+        if beeShown { beePanel?.orderFrontRegardless() }
+        if expanded && !pickingFiles { promptPanel?.orderFrontRegardless() }
+    }
+    private func makeBee() -> BeePanel {
+        let panel = BeePanel(contentRect: beeFrame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        DesktopGeometry.configureRequestPanel(panel)
+        panel.isOpaque = false; panel.backgroundColor = .clear; panel.hasShadow = false
+        panel.isReleasedWhenClosed = false; panel.isMovable = false
+        panel.title = "BeeDazzle bee"
+        let view = FloatingBeeView(frame: CGRect(origin: .zero, size: DesktopGeometry.beeSize))
+        view.look.open = expanded
+        view.toolTip = target.map { "Change \($0.name) with BeeDazzle" } ?? "BeeDazzle"
+        view.clicked = { [weak self] in self?.toggle() }
+        view.hide = { [weak self] in self?.model?.sideToggleEnabled = false }
+        view.openBeeDazzle = { [weak self] in guard let model = self?.model else { return }; model.mainWindow.show(model.frontmostChat) }
+        view.dragged = { [weak self] origin in self?.moveBee(to: origin, save: false) }
+        view.dropped = { [weak self] in guard let self else { return }; self.moveBee(to: self.beeFrame.origin, save: true) }
+        panel.contentView = view
+        beePanel = panel; beeView = view
+        return panel
+    }
+    // The bee moved (dragged, or the window test's `bee move`): kept on a screen, with the box beside it. Dropped, it
+    // stays exactly there, also after a restart with the same screens.
+    func moveBee(to origin: CGPoint, save: Bool) {
+        let frame = DesktopGeometry.bee(saved: origin, screens: screens)
+        if frame != beeFrame {
+            beeFrame = frame
+            beePanel?.setFrame(frame, display: true)
+            if beeShown, let beePanel { placed?("BEE", beePanel) }
+            if expanded { placeBox() }
             browserSetup.dismiss()
         }
-        if expanded {
-            promptPanel?.setFrame(DesktopGeometry.composer(toggle: frame, window: window, screen: screen), display: true)
-            // Restore visibility after game/full-screen transitions without
-            // stealing keyboard focus back from the game on each tracking tick.
-            promptPanel?.orderFrontRegardless()
-        }
-        // Saved auxiliary windows from older releases must never reopen as app edits.
-        featurePanel?.orderOut(nil)
+        if save { spots.save(frame.origin, screenFrames) }
     }
+    // Another screen setup: the bee's spot for it, else where it is while that is still on a screen, else the nearest
+    // screen. A setup seen for the first time keeps that spot.
+    private func screensChanged() {
+        let saved = spots.spot(screenFrames)
+        moveBee(to: saved ?? beeFrame.origin, save: saved == nil)
+        if expanded { placeBox() }
+    }
+    // The window test's `bee where`.
+    func report() { placed?("BEE", beeShown ? beePanel : nil) }
+
+    // ---- the app the box is for ----
+    // Another app came to the front. The bee stays where it is; the box is for the last app in front that isn't
+    // BeeDazzle and has a window.
+    private func activated(_ app: NSRunningApplication?) {
+        guard let app else { return }
+        if app.processIdentifier == ProcessInfo.processInfo.processIdentifier { browserSetup.dismiss(); stopRestoring(); return }
+        if pickingFiles { return }
+        guard let next = RunningApps.target(app) else {
+            browserSetup.dismiss(); stopRestoring()
+            // An app that is just opening may have no window yet: looked at again shortly, while it is still in front.
+            for delay in [0.5, 1.5] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                    guard let self, NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier,
+                          self.target?.pid != app.processIdentifier, let next = RunningApps.target(app) else { return }
+                    self.follow(next)
+                }
+            }
+            return
+        }
+        follow(next)
+    }
+    private func follow(_ next: SideTarget) {
+        // An app chosen from a list stays the box's app while the box is open: some (accessory apps, Java games) won't
+        // come to the front, and activation and Spaces settle late.
+        if !(expanded && explicitComposerTarget != nil) { target = next }
+        if next.isBrowser { restoreSites(next); guide(next) } else { browserSetup.dismiss(); stopRestoring() }
+        raise()
+    }
+    // The box's app quit. Its box stays open for an app that restarts (Restart in the box) and follows the new copy
+    // when it comes to the front; Safari's and Chrome's box closes.
+    private func terminated(_ pid: pid_t?) {
+        guard let pid, let target, target.pid == pid else { return }
+        if expanded && !target.isBrowser { return }
+        closeBox()
+        self.target = nil
+    }
+    // Restore website styles on return: the site in front is checked when a browser comes forward and every 1.5 s
+    // while it stays there, as long as the bee shows.
+    private func restoreSites(_ browser: SideTarget) {
+        stopRestoring()
+        guard model?.restoreSites == true, beeShown else { return }
+        restore(browser)
+        restoreTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in Task { @MainActor in
+            guard let self, let model = self.model, model.restoreSites, self.beeShown, let target = self.target, target.isBrowser,
+                  NSWorkspace.shared.frontmostApplication?.processIdentifier == target.pid else { self?.stopRestoring(); return }
+            self.restore(target)
+        } }
+    }
+    private func restore(_ browser: SideTarget) { model?.send(["type": "restore-browser", "browser": browser.macID, "browserPID": Int(browser.pid)]) }
+    private func stopRestoring() { restoreTimer?.invalidate(); restoreTimer = nil }
+    // Safari's or Chrome's setup guide, once per browser, beside the bee: it waits a moment, so cycling through apps
+    // doesn't use it up (BrowserSetupPrompt).
+    private func guide(_ browser: SideTarget) {
+        guard beeShown, !expanded else { browserSetup.dismiss(); return }
+        let screen = DesktopGeometry.nearest(beeFrame, screens: screens)
+        browserSetup.update(browser, bee: beeFrame, screen: screen)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak self] in
+            guard let self, self.beeShown, !self.expanded, self.target == browser,
+                  NSWorkspace.shared.frontmostApplication?.processIdentifier == browser.pid else { return }
+            self.browserSetup.update(browser, bee: self.beeFrame, screen: DesktopGeometry.nearest(self.beeFrame, screens: self.screens))
+        }
+    }
+    // The legacy native surface only (showSurface): the bee and its box never look at an app's windows.
     private func windowFrame(_ target: SideTarget) -> CGRect? {
         let windows = RunningApps.windows(onScreenOnly: false).filter { ($0[kCGWindowOwnerPID as String] as? Int) == Int(target.pid) }
         let window = windows.first { $0[kCGWindowIsOnscreen as String] as? Bool == true } ?? windows.first
         guard let bounds = window?[kCGWindowBounds as String] as? NSDictionary, let rect = CGRect(dictionaryRepresentation: bounds) else { return nil }
         return DesktopGeometry.screenRect(rect, primaryHeight: NSScreen.screens.first?.frame.height ?? 900)
     }
-    private func geometry(_ target: SideTarget) -> (CGRect, CGRect) {
-        let main = NSScreen.screens.first?.frame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
-        if let observed = windowFrame(target) { lastTargetWindow = observed }
-        let frame = lastTargetWindow ?? NSScreen.main?.visibleFrame ?? main
-        let screen = NSScreen.screens.max { $0.frame.intersection(frame).area < $1.frame.intersection(frame).area }?.visibleFrame ?? main
-        return (frame, screen)
-    }
+
+    // ---- the box ----
     private func makePanel(size: CGSize, acceptsTyping: Bool = false) -> FloatingPanel {
         // The request composer must activate BeeDazzle to receive physical keys.
-        // Passive side tabs can remain nonactivating over the selected app.
+        // Passive panels can remain nonactivating over the selected app.
         let style: NSWindow.StyleMask = acceptsTyping ? [.borderless] : [.borderless, .nonactivatingPanel]
         let panel = FloatingPanel(contentRect: CGRect(origin: .zero, size: size), styleMask: style, backing: .buffered, defer: false)
         DesktopGeometry.configureRequestPanel(panel)
         panel.isOpaque = false; panel.backgroundColor = .clear; panel.hasShadow = true
         panel.isReleasedWhenClosed = false
         return panel
+    }
+    func toggle() { if expanded { closeBox() } else { openBox() } }
+    // Opens the box beside the bee for the box's app (the menu bar's Change the current app…, the bee clicked), or
+    // with `choosing` its list of open apps (Choose an open app…).
+    func openBox(choosing: Bool = false) {
+        // The app quit since (or restarted): its new copy if there is one, else the list.
+        if let target, NSRunningApplication(processIdentifier: target.pid)?.isTerminated != false {
+            self.target = RunningApps.resolve(target.bundle).flatMap { RunningApps.target($0) }
+        }
+        self.choosing = choosing
+        if let ready = model?.agents.first(where: { $0.ready }), !((model?.agents.contains { "builtin:" + $0.name == agent && $0.ready }) ?? false), !((model?.connections.contains { "external:" + $0.id == agent }) ?? false) { agent = "builtin:" + ready.name }
+        if promptPanel == nil {
+            promptPanel = makePanel(size: DesktopGeometry.boxSize, acceptsTyping: true)
+            promptPanel?.onCancel = { [weak self] in self?.closeBox() }
+        }
+        if let target { hiddenPanels.remove(target.macID) }
+        browserSetup.dismiss()
+        if expanded { showBox(); model?.sideBeeChanged() } else { expanded = true; showBox() }
+        focusComposer()
+    }
+    // The menu bar's Choose an open app…: the box with its list of open apps.
+    func choose() { explicitComposerTarget = nil; openBox(choosing: true) }
+    // The box's content for its app, beside the bee. Apps (and the list of open apps) get the window's own box
+    // (SideBox.swift: live steps, screenshots, cost, dictation); Safari and Chrome keep the SwiftUI box, which styles
+    // the site in front over Apple Events.
+    private func showBox() {
+        guard expanded, !pickingFiles, let panel = promptPanel, let model else { return }
+        let shared = choosing || target?.isBrowser != true
+        if shared { if panel.contentView !== model.sideBox.view { panel.contentView = model.sideBox.view } }
+        else if !(panel.contentView is NSHostingView<SideComposer>) { panel.contentView = NSHostingView(rootView: SideComposer(controller: self, model: model)) }
+        placeBox(shown: !panel.isVisible)
+        panel.orderFrontRegardless()
+        if shared { model.sideBox.shown(in: panel) }
+    }
+    // Next to the bee: to its left when there is room, else to its right, on the bee's screen. It moves with the bee.
+    private func placeBox(shown: Bool = false) {
+        guard let panel = promptPanel else { return }
+        let frame = DesktopGeometry.box(bee: beeFrame, screen: DesktopGeometry.nearest(beeFrame, screens: screens))
+        let moved = panel.frame != frame
+        if moved { panel.setFrame(frame, display: true) }
+        if moved || shown { placed?("BOX", panel) }
     }
     private func focusComposer() {
         guard expanded, let panel = promptPanel else { return }
@@ -164,7 +319,7 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
         panel.makeKeyAndOrderFront(nil)
         focusContent(panel)
         // Hosting may install its AppKit editor on the next main-loop turn.
-        // Do this only on explicit open/return, never in the tracking timer.
+        // Do this only on explicit open/return.
         DispatchQueue.main.async { [weak self, weak panel] in
             guard let self, self.expanded, !self.pickingFiles, let panel, panel.isKeyWindow else { return }
             self.focusContent(panel)
@@ -176,37 +331,20 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
         if let box = model?.sideBox, panel.contentView === box.view { panel.makeFirstResponder(box.web) }
         else { RequestComposer.focus(in: panel) }
     }
-    // Closes the box: its X, Escape, the page's close, the bee clicked again.
+    // Closes the box: its X, Escape, the page's close, the bee clicked again, the bee hidden.
     func closeBox() {
+        choosing = false
         guard expanded else { return }
         expanded = false; explicitComposerTarget = nil; promptPanel?.orderOut(nil)
     }
+    // An app chosen from a list (the box's, Settings', the window test's): it comes to the front and the box opens for
+    // it, and stays with it while open.
     func openTarget(_ selected: SideTarget) {
-        guard let running = RunningApps.resolve(selected.bundle) else { model?.error = "This app closed. Refresh the app list."; return }
-        model?.sideToggleEnabled = true
+        guard let running = RunningApps.resolve(selected.bundle) else { model?.error = "This app closed. Choose it again."; return }
         model?.error = ""
-        // Space changes and app activation are asynchronous. Bind the composer to
-        // the user's explicit selection now; window tracking adjusts its geometry
-        // when the selected app becomes frontmost.
-        explicitComposerTarget = selected; present(selected)
+        explicitComposerTarget = selected; target = selected
         running.activate(options: [.activateAllWindows, .activateIgnoringOtherApps])
-        if !expanded { toggle() }
-    }
-    func toggle() {
-        guard let target else { return }
-        if expanded { closeBox(); return }
-        if let ready = model?.agents.first(where: { $0.ready }), !((model?.agents.contains { "builtin:" + $0.name == agent && $0.ready }) ?? false), !((model?.connections.contains { "external:" + $0.id == agent }) ?? false) { agent = "builtin:" + ready.name }
-        if promptPanel == nil {
-            promptPanel = makePanel(size: CGSize(width: 370, height: 480), acceptsTyping: true)
-            promptPanel?.onCancel = { [weak self] in self?.expanded = false; self?.explicitComposerTarget = nil }
-        }
-        // Apps get the window's own box (SideBox.swift: live steps, screenshots, cost, dictation). Safari and Chrome
-        // keep this SwiftUI box, which styles the site in front over Apple Events.
-        if let box = model?.sideBox, !target.isBrowser { if promptPanel?.contentView !== box.view { promptPanel?.contentView = box.view } }
-        else if !(promptPanel?.contentView is NSHostingView<SideComposer>) { promptPanel?.contentView = NSHostingView(rootView: SideComposer(controller: self, model: model!)) }
-        hiddenPanels.remove(target.macID)
-        expanded = true; present(target); focusComposer()
-        if let panel = promptPanel, !target.isBrowser { model?.sideBox.shown(in: panel) }
+        openBox()
     }
     func enable() {
         guard let target, let model else { return }
@@ -216,13 +354,15 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
         else if target.electron { model.send(["type": "enable-engine", "app": target.macID, "name": target.name]) }
         else { model.send(["type": "enable-mac-app", "app": target.macID, "name": target.name]) }
     }
+    // The file chooser covers neither the bee nor the box: both step aside while it is open.
     func filePickerChanged(_ active: Bool) {
         if active {
-            pickingFiles = true; promptPanel?.orderOut(nil); togglePanel?.orderOut(nil); return
+            pickingFiles = true; promptPanel?.orderOut(nil); beePanel?.orderOut(nil); return
         }
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 150_000_000)
-            pickingFiles = false; expanded = true; update(); focusComposer()
+            pickingFiles = false; beeShown = false; refresh()
+            if expanded { showBox(); focusComposer() }
         }
     }
     func ask() {
@@ -271,7 +411,7 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
             surfaceLoaded.remove(app)
             view.configuration.userContentController.removeAllScriptMessageHandlers(); view.stopLoading(); webViews.removeValue(forKey: app); revisions.removeValue(forKey: app); hiddenPanels.remove(app)
         }
-        objectWillChange.send(); update()
+        objectWillChange.send(); refresh()
     }
     private func showFeature(_ target: SideTarget, window: CGRect, screen: CGRect) {
         guard !target.isBrowser, enabledApps.contains(target.macID), let source = documents[target.macID], !hiddenPanels.contains(target.macID) else { featurePanel?.orderOut(nil); return }
@@ -329,7 +469,7 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
                 }
                 surfaceWindow = window; surfaceInfo = ["anchor": anchor["key"] ?? "", "frame": ["x": rect.minX, "y": rect.minY, "width": rect.width, "height": rect.height], "status": "attached"]
                 featurePanel?.setFrame(rect, display: true); featurePanel?.orderFrontRegardless()
-                togglePanel?.orderFrontRegardless(); if expanded { promptPanel?.orderFrontRegardless() }
+                raise()
             } catch {
                 guard epoch == surfaceEpoch, target == selected else { return }
                 featurePanel?.orderOut(nil); surfaceInfo = ["status": "original_visible", "reason": error.localizedDescription]
@@ -396,7 +536,7 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
         UserDefaults.standard.set(encoded, forKey: name); return ["ok": true]
     }
     func call(_ operation: String, input: [String: Any]) async throws -> [String: Any] {
-        guard let app = input["app"] as? String, enabledApps.contains(app), app.hasPrefix("mac:") else { throw InstalledAppHost.failure("Enable this app using its side toggle first.") }
+        guard let app = input["app"] as? String, enabledApps.contains(app), app.hasPrefix("mac:") else { throw InstalledAppHost.failure("Turn on BeeDazzle for this app with the bee first.") }
         let bundle = String(app.dropFirst(4))
         guard let running = RunningApps.resolve(bundle) else { throw InstalledAppHost.failure("Open the target app first.") }
         if operation == "focus_app" { running.activate(options: [.activateIgnoringOtherApps]); return ["ok": true] }
@@ -409,23 +549,6 @@ final class SideToggleController: NSObject, ObservableObject, WKNavigationDelega
             return result
         }
         return try await ax.call(operation, bundle: bundle, pid: running.processIdentifier, input: input)
-    }
-}
-
-private extension CGRect { var area: CGFloat { isNull ? 0 : width * height } }
-
-struct SideToggleButton: View {
-    @ObservedObject var controller: SideToggleController
-    var body: some View {
-        Button { controller.toggle() } label: {
-            Group {
-                if controller.expanded {
-                    Image(systemName: "xmark").font(.system(size: 18, weight: .medium)).foregroundStyle(.black)
-                } else {
-                    BeeDazzleLogo(size: 40)
-                }
-            }.frame(width: 42, height: 56).background(Color(red: 1, green: 0.92, blue: 0.68), in: RoundedRectangle(cornerRadius: 16))
-        }.buttonStyle(.plain).help("Change \(controller.target?.name ?? "this app") with BeeDazzle").accessibilityLabel("BeeDazzle: change this app")
     }
 }
 

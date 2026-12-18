@@ -1,17 +1,33 @@
-/* Diana's tab (SideToggleButton in desktop/SideToggle.swift): 42x56, pale honey, 16px corners, the
-   cat-bee, and a black X while its box is open. The same in light and dark. */
-html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
-button {
-  display: grid; place-items: center; width: 42px; height: 56px; padding: 0; border: 0; border-radius: 16px;
-  background: #ffebad; color: #0a0a0a; cursor: pointer; -webkit-user-select: none; user-select: none;
-  transition: background-color 150ms cubic-bezier(.23, 1, .32, 1);
+/* The floating bee (Diana's tile from desktop/SideToggle.swift): 48x48, pale honey, 16px corners, the
+   cat-bee, and a black X while its box is open. The same in light and dark. The window is 64x64: the 8px
+   around the tile holds its shadow and, when you point at it, the button that hides it. */
+html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; -webkit-user-select: none; user-select: none; }
+button { position: absolute; display: grid; place-items: center; padding: 0; border: 0; font: inherit; }
+#bee {
+  left: 8px; top: 8px; width: 48px; height: 48px; border-radius: 16px;
+  background: #ffebad; color: #0a0a0a; cursor: grab; touch-action: none;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / .08), 0 2px 6px rgb(0 0 0 / .24);
+  transition: background-color 150ms cubic-bezier(.23, 1, .32, 1), transform 150ms cubic-bezier(.23, 1, .32, 1);
 }
-button:hover { background: #ffe38a; }
-button:active img { transform: scale(.94); }
-img { width: 40px; height: 40px; pointer-events: none; transition: transform 150ms cubic-bezier(.23, 1, .32, 1); }
-svg { display: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
-.open img { display: none; }
-.open svg { display: block; }
-/* No compositor (no see-through windows): the window itself is the tab. */
-.solid button { border-radius: 0; }
-@media (prefers-reduced-motion: reduce) { button, img { transition: none; } }
+#bee:hover { background: #ffe38a; }
+#bee:active img { transform: scale(.94); }
+.dragging #bee { cursor: grabbing; transform: scale(1.04); }
+#bee img { width: 40px; height: 40px; pointer-events: none; transition: transform 150ms cubic-bezier(.23, 1, .32, 1); }
+#bee svg { display: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.open #bee img { display: none; }
+.open #bee svg { display: block; }
+/* Hide the bee: a small dark button on the tile's corner while the pointer is on the bee. */
+#hide {
+  right: 0; top: 0; width: 20px; height: 20px; border-radius: 50%; background: #1f2124; color: #fff;
+  box-shadow: 0 0 0 1.5px #fff, 0 1px 3px rgb(0 0 0 / .3); cursor: pointer;
+  opacity: 0; pointer-events: none; transition: opacity 120ms ease-out;
+}
+#hide svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+html:hover #hide { opacity: 1; pointer-events: auto; }
+.dragging #hide { opacity: 0; pointer-events: none; }
+/* While the box is open the bee itself is its close button: no second X. */
+.open #hide { display: none; }
+/* No compositor (no see-through windows): the window itself is the tile. */
+.solid #bee { left: 0; top: 0; width: 100%; height: 100%; border-radius: 0; box-shadow: none; }
+.solid #hide { right: 3px; top: 3px; }
+@media (prefers-reduced-motion: reduce) { #bee, #bee img, #hide { transition: none; } }

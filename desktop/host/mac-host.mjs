@@ -58,6 +58,6 @@ readline.createInterface({ input: process.stdin })
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => shell.quit());
 
 // The window can open while the companion starts: the page shows it starting.
-// The side bee's box (/box) loads beforehand too, so it opens at once.
+// The bee's box (/box) loads beforehand too, so it opens at once.
 toSwift({ type: 'shell-ready', port: ui.port, link: ui.link(), box: ui.link('/box'), ...(args.includes('--print-link') ? { print: ui.link() } : {}) });
 await shell.start().catch(e => shell.change({ companion: 'stopped', error: `BeeDazzle couldn’t start: ${e.message}` }));

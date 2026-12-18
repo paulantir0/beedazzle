@@ -4,12 +4,12 @@
 //
 //   BeeDazzle.app (Swift) ──lines──▶ mac-host.mjs (MacShell, ui-server) ──lines──▶ companion.mjs
 //
-// - Every host request the companion makes (inventory, launching apps, Accessibility, the side bee's
-//   mac-* calls, Apple Events to Safari and Chrome, attachment previews) goes to Swift unchanged, and
-//   Swift's answers go back. Only account-share is answered here (dictation's account lives in Shell).
-// - Everything Swift sends the companion today (the side bee's requests, Undo, enable-mac-app…) passes
-//   through, and everything the companion says reaches Swift too, so the menu bar and the side bee work
-//   as before.
+// - Every host request the companion makes (inventory, launching apps, Accessibility, the bee's mac-*
+//   calls, Apple Events to Safari and Chrome, attachment previews) goes to Swift unchanged, and Swift's
+//   answers go back. Only account-share is answered here (dictation's account lives in Shell).
+// - Everything Swift sends the companion today (the bee's requests, Undo, enable-mac-app…) passes
+//   through, and everything the companion says reaches Swift too, so the menu bar and the floating bee
+//   work as before.
 // - The shell's own lines with Swift start with `shell-` (see MacShell.fromSwift and MAC-WINDOW.md), and
 //   its own calls to Swift are host requests whose ids start with `shell-`.
 // Importing this module does no I/O.
@@ -28,14 +28,14 @@ const fail = text => Object.assign(new Error(text), { expected: true });
 const ANOTHER = '__another';
 // Host requests only this shell may make; one from the companion is refused, never passed to Swift.
 const SHELL_ONLY = new Set(['window-login-item', 'window-mac', 'window-bee']);
-// A running app the side bee can open beside: a bundle id, or process.<pid>.<start> for an app without one.
+// A running app the bee's box can open for: a bundle id, or process.<pid>.<start> for an app without one.
 const RUNNING_ID = /^[A-Za-z0-9][A-Za-z0-9.-]{0,240}$/;
 const text = (v, max) => typeof v === 'string' ? v.replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, max) : '';
 // An app's icon from Swift: a small PNG for the sidebar.
 const ICON = /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/;
 const iconFor = id => id === 'discord' || id === 'notion' || isMacApp(id);
-// What the side bee says of the app it is at: an app with a web frontend (Discord, Notion, an Electron Mac app),
-// one changed through its own controls (Accessibility), or a Java app.
+// What the bee says of its box's app: an app with a web frontend (Discord, Notion, an Electron Mac app), one
+// changed through its own controls (Accessibility), or a Java app.
 const KINDS = new Set(['electron', 'native', 'java']);
 
 // The Mac part of the platform adapter (PLATFORMS.md). What only Swift can do goes to it as a host request
@@ -92,12 +92,15 @@ export class MacShell extends Shell {
     this.toSwift = toSwift;
     this.calls = new Map(); this.early = [];
     this.mac = cleanMac({}); this.macApps = [];
-    // The side bee is Swift's (SideToggle.swift). Its box is the shared /box page, which follows the state's bee;
-    // the box's X and Escape close it in Swift. `available: false`: Settings' Mac section has the bee's switch.
-    this.beeOpened = 0;
+    // The floating bee is Swift's (SideToggle.swift, FloatingBee.swift). Its box is the shared /box page, which
+    // follows the state's bee; the box's X and Escape close it in Swift. `available: false`: Settings' Mac section
+    // has the bee's switch. The box's switch button (`choose`) shows its list of open apps (mac.js) without asking
+    // Swift, until Swift next says which app the box is for.
+    this.beeOpened = 0; this.beeSaid = null; this.picking = false;
     this.onBee = async ({ op, on }) => {
       if (op === 'close') await this.swift('window-bee', { op: 'close' });
       else if (op === 'setting') await this.swift('window-mac', { op: 'side-bee', on: !!on });
+      else if (op === 'choose') { this.picking = true; this.publishBee(); }
     };
   }
 
@@ -106,7 +109,8 @@ export class MacShell extends Shell {
   //   host-result with a shell- id   the answer to one of this shell's calls (swift())
   //   shell-mac { state }            what Settings' Mac sections show (cleanMac)
   //   shell-link { view? }           asks for a fresh one-time link to the window page, or its box (/box)
-  //   shell-bee { app, name, kind, icon?, open }   the side bee: the app it is at, and whether its box is open
+  //   shell-bee { app?, name, kind, icon?, open, picking? }   the bee's box: its app, whether it is open, and
+  //                                  whether it shows its list of open apps
   //   anything else                  for the companion, unchanged
   fromSwift(m) {
     if (!m || typeof m.type !== 'string') return;
@@ -116,7 +120,7 @@ export class MacShell extends Shell {
       if (m.error) call.reject(fail(String(m.error))); else call.resolve(m.result ?? {});
       return;
     }
-    if (m.type === 'shell-mac') { this.mac = cleanMac(m.state); this.publish(); return; }
+    if (m.type === 'shell-mac') { this.mac = cleanMac(m.state); if (this.beeSaid) this.publishBee(); else this.publish(); return; }
     if (m.type === 'shell-link') { if (this.link) this.toSwift({ type: 'shell-link', ...(m.view === '/box' ? { view: '/box' } : {}), link: this.link(m.view === '/box' ? '/box' : '/') }); return; }
     if (m.type === 'shell-bee') return this.beeFromSwift(m);
     if (m.type.startsWith('shell-')) return;
@@ -132,13 +136,25 @@ export class MacShell extends Shell {
     }
     if (this.early.length < 200) this.early.push(m);
   }
-  // The side bee in Swift is at an app (Discord, Notion, a Mac app), with its box open or not.
+  // The floating bee in Swift: its box's app (Discord, Notion, a Mac app), or none (its list of open apps), and
+  // whether the box is open. Any word from Swift ends the list the box's switch button asked for.
   beeFromSwift(m) {
-    const app = m.app === 'discord' || m.app === 'notion' || isMacApp(m.app) ? m.app : null, open = m.open === true && !!app;
+    const app = m.app === 'discord' || m.app === 'notion' || isMacApp(m.app) ? m.app : null;
+    // An app the box can't show keeps it closed; no app at all is the list of open apps.
+    const open = m.open === true && (m.app == null || !!app);
     if (open && !this.bee?.open) this.beeOpened++;
-    this.setBee({ on: this.mac.sideBee, available: false, mode: 'follow', app, docked: false, open, opened: this.beeOpened,
-      mac: { name: text(m.name, 120), kind: KINDS.has(m.kind) ? m.kind : '', ...(typeof m.icon === 'string' && m.icon.length <= 60000 && ICON.test(m.icon) ? { icon: m.icon } : {}) } });
+    this.picking = open && (m.picking === true || !app);
+    this.beeSaid = { app, open, mac: app ? { name: text(m.name, 120), kind: KINDS.has(m.kind) ? m.kind : '', ...(typeof m.icon === 'string' && m.icon.length <= 60000 && ICON.test(m.icon) ? { icon: m.icon } : {}) } : {} };
+    this.publishBee();
   }
+  // The state's bee, for the box's page: { on, available: false, mode: 'float', app, open, opened, picking, mac }.
+  publishBee() {
+    const said = this.beeSaid || { app: null, open: false, mac: {} }, app = this.picking ? null : said.app;
+    this.setBee({ on: this.mac.sideBee, available: false, mode: 'float', app, open: said.open, opened: this.beeOpened, picking: this.picking, mac: app ? said.mac : {} });
+  }
+  // `/api/open?bee=1` (a second launch on Linux and Windows) also shows the bee; on a Mac the Dock icon does that in
+  // Swift (applicationShouldHandleReopen), and this keeps the two the same.
+  async showBee() { await this.swift('window-mac', { op: 'side-bee', on: true }); }
   // A call to Swift, as a host request: window-login-item, window-mac, window-bee, focus-installed.
   swift(name, input = {}, timeout = 25000) {
     const id = `shell-${randomUUID()}`;
@@ -151,7 +167,7 @@ export class MacShell extends Shell {
   }
   async startCompanion() {
     await super.startCompanion();
-    // The side bee learns the Mac apps it may change from mac-sync, which the companion sends when asked.
+    // The bee learns the Mac apps it may change from mac-sync, which the companion sends when asked.
     try { this.send({ type: 'mac-apps' }); for (const m of this.early.splice(0)) this.send(m); } catch {}
   }
 
@@ -161,9 +177,9 @@ export class MacShell extends Shell {
       if (SHELL_ONLY.has(m.name)) { try { this.send({ type: 'host-result', id: m.id, error: 'Unknown app operation.' }); } catch {} return; }
       return this.toSwift(m);
     }
-    // Swift's own requests (the side bee's) get their answers; the shell's are its own.
+    // Swift's own requests (the bee's) get their answers; the shell's are its own.
     if (m.type === 'request-result' && !this.pending.has(m.id)) return this.toSwift(m);
-    // The local WebKit demo and the side bee's panels are Swift's alone.
+    // The local WebKit demo and the bee's panels are Swift's alone.
     if (m.type === 'native' || m.type === 'panel-result') return this.toSwift(m);
     if (m.type === 'mac-apps') {
       this.macApps = (Array.isArray(m.apps) ? m.apps : []).filter(a => isMacApp(a?.app)).slice(0, 200).map(a => ({ app: a.app, name: text(a.name, 120) || a.app.slice(4) }));
@@ -172,7 +188,7 @@ export class MacShell extends Shell {
     if (m.type !== 'host') this.toSwift(m);
     return super.receive(m);
   }
-  // ---- Mac apps: mac:<bundle id>, turned on with the side bee ----
+  // ---- Mac apps: mac:<bundle id>, turned on with the bee ----
   // They are listed under "Apps you can change" with their chats like the others. One connected through its web
   // frontend (enable-engine) has installed-status like Discord, with its changes and their switches; one changed
   // through its own controls (Accessibility, a Java runtime) is ready while it runs.
@@ -196,7 +212,7 @@ export class MacShell extends Shell {
     return [...ready, ...rows.filter(r => r.group === 'web'), ...rows.filter(r => r.group !== 'ready' && r.group !== 'web')];
   }
   ideas() { return { ...super.ideas(), ...Object.fromEntries(this.macApps.filter(a => this.installed.has(a.app)).map(a => [a.app, IDEAS_ANY])) }; }
-  // The side bee's requests to Safari, and to Mac apps that aren't turned on, stay in its own box.
+  // The bee's requests to Safari, and to Mac apps that aren't turned on, stay in its own box.
   runsFrom(list) {
     const shown = r => r?.kind === 'browser' ? 'tabId' in r || r.target === CHROME_APP : !isMacApp(r?.target) || !!this.macApp(r.target);
     return super.runsFrom((Array.isArray(list) ? list : []).filter(shown));
@@ -209,7 +225,7 @@ export class MacShell extends Shell {
   // ---- the window ----
   view() { return { ...super.view(), mac: { ...this.mac, apps: this.macApps } }; }
   async command(body) {
-    // A Mac app's Undo and Turn off are the side bee's: its web frontend's undo or its runtime's, and turning it off.
+    // A Mac app's Undo and Turn off are the bee's: its web frontend's undo or its runtime's, and turning it off.
     if ((body?.type === 'undo' || body?.type === 'disable-app') && isMacApp(body.app)) {
       if (!this.macApp(body.app)) throw fail('Choose an app from the list.');
       if (body.type === 'disable-app') { this.send({ type: 'disable-mac-app', app: body.app }); return; }
@@ -221,7 +237,8 @@ export class MacShell extends Shell {
       case 'side-bee': case 'restore-sites':
         if (typeof body.on !== 'boolean') throw fail('Choose on or off.');
         await this.swift('window-mac', { op: body.op, on: body.on }); return;
-      // enable-bee: the box's Turn on (or Restart) for the app the bee is at.
+      // enable-bee: the box's Turn on (or Restart) for its app. open-bee: the box for a running app (its list of open
+      // apps, Settings' Change an app that won't come to the front); Swift brings the app forward.
       case 'accessibility': case 'accessibility-check': case 'reveal-app': case 'demo': case 'running': case 'enable-bee':
         await this.swift('window-mac', { op: body.op }); return;
       case 'open-bee': {
@@ -235,15 +252,15 @@ export class MacShell extends Shell {
       default: throw fail('Unknown Mac setting.');
     }
   }
-  // Another app, on a Mac: any app is changed from the bee beside it, so a name BeeDazzle doesn't list
-  // gets that answer instead of Linux's "couldn't find that app".
+  // Another app, on a Mac: any app is changed with the floating bee, so a name BeeDazzle doesn't list gets
+  // that answer instead of Linux's "couldn't find that app".
   async ask(appId, text, uploads = [], chatId = null, page = null) {
     if (appId !== ANOTHER || typeof text !== 'string' || !text.trim() || text.length > 8000 || this.findApp(text)) return super.ask(appId, text, uploads, chatId, page);
     const chat = chatId == null ? this.chatFor(ANOTHER) : this.chatIn(ANOTHER, chatId);
     await this.releaseIds(Array.isArray(uploads) ? uploads : []);
     if (!chat) throw fail('This chat was deleted. Start a new one.');
     this.look(ANOTHER, chat.id, page);
-    this.push(ANOTHER, chat.id, { role: 'you', text: text.trim() }, { role: 'bee', text: 'On a Mac, change any other app from the bee beside it: open the app, click the honey tab at the right edge of its window and say what should change. Turn the bee on in Settings, under The bee beside your apps.' });
+    this.push(ANOTHER, chat.id, { role: 'you', text: text.trim() }, { role: 'bee', text: 'On a Mac, change any other app with the floating bee: open the app, click the floating bee and say what should change. Show the bee in Settings, under The floating bee.' });
     return { app: ANOTHER, chat: chat.id };
   }
 }

@@ -68,7 +68,7 @@ every few seconds; a failed send is tried again later, and a queue never holds m
 
 Requests are counted once, where the person asked: a request sent from the extension's panel or menu
 is the extension's, also when the app runs it (the app adds `stats: { seconds, steps, tokens, cost_usd,
-stopped }` to the reply it hands the extension); a request from the app's window, its side bee or the Mac side toggle is the app's.
+stopped }` to the reply it hands the extension); a request from the app's window or its floating bee (on a Mac, its bee) is the app's.
 
 | Event | Sent by | Properties |
 |---|---|---|

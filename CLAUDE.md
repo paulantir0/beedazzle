@@ -106,8 +106,9 @@ docs/API.md is the contract between the parts; docs/SECURITY.md is the security 
   page as Linux and Windows: `desktop/host/mac-host.mjs` runs `Shell` between the Swift app and the companion (desktop/MAC-WINDOW.md). On Linux and
   Windows the shell is `desktop/host/host.mjs` (Node: starts the companion, answers its host requests through
   `linux.mjs`/`windows.mjs`, and serves its window as a local page in `host/ui/`, opened as a Chrome/Edge app window).
-  host/PLATFORMS.md is the adapter contract. Linux and Windows also have the side bee (host/sidebee.mjs places it from
-  the adapter's `watchForeground`, sidebee-electron.mjs draws the tab and the box, which is the window's page at `/box`)
+  host/PLATFORMS.md is the adapter contract. Linux and Windows also have the floating bee (host/sidebee.mjs: one bee above
+  other windows wherever it is dragged, its spot remembered per screen setup in bee.json, its box for the last app in front
+  from the adapter's `watchForeground`; sidebee-electron.mjs draws the bee and the box, which is the window's page at `/box`)
   and update themselves (host/updater.mjs checks /download/<os>-release.json, downloads and checks the SHA-256, then
   runs the installer the bundle carries in installer/, which quits the app, keeps one backup and restarts it).
   test/update-linux.e2e.mjs and .github/workflows/update-windows.yml update a real installed copy twice. Native Windows apps (not Electron) are changed while they run by

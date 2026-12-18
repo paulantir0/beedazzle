@@ -50,8 +50,11 @@ enum RunningApps {
             return target(app, windows: visible)
         }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
+    // macOS's own screen furniture owns windows too: never an app to change, nor one in the box's list.
+    static let systemUI: Set<String> = ["com.apple.dock", "com.apple.WindowManager", "com.apple.controlcenter", "com.apple.notificationcenterui",
+                                        "com.apple.Spotlight", "com.apple.systemuiserver", "com.apple.loginwindow", "com.apple.wallpaper.agent"]
     static func target(_ app: NSRunningApplication, windows: [[String: Any]]? = nil) -> SideTarget? {
-        guard !app.isTerminated, app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return nil }
+        guard !app.isTerminated, app.processIdentifier != ProcessInfo.processInfo.processIdentifier, !systemUI.contains(app.bundleIdentifier ?? "") else { return nil }
         let window = (windows ?? self.windows()).first { ($0[kCGWindowOwnerPID as String] as? Int) == Int(app.processIdentifier) }
         guard window != nil else { return nil }
         let id = identifier(app)

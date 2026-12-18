@@ -99,7 +99,7 @@ export function uploadName(name) {
 }
 
 // The companion's targets for an app the window names, and back.
-// [mac] mac:<bundle id> apps (turned on with the Mac's side bee) are their own targets; only the Mac shell accepts them (mac.mjs).
+// [mac] mac:<bundle id> apps (turned on with the Mac's bee) are their own targets; only the Mac shell accepts them (mac.mjs).
 export const targetOf = app => APPS.includes(app) ? `${app}:installed` : app?.startsWith('app:') || app?.startsWith('mac:') ? app : app === WEB ? CHROME_APP : null;
 export const appOf = target => target === CHROME_APP ? WEB : typeof target === 'string' && target.endsWith(':installed') ? target.slice(0, -10) : target;
 
@@ -115,7 +115,7 @@ export class Shell {
   constructor({ adapter, desktopDir, bundleDir, dataDir, node = process.execPath, spawn = spawnChild, env = process.env, launcher, onQuit = () => {}, onActivity = () => {}, onWindow = null, onBee = null, onUpdate = null, api = env.BEEDAZZLE_API || API, fetch = globalThis.fetch, connect, analytics }) {
     // onActivity({ busy }) when work starts or stops, ({ done }) when a request is answered: the
     // app window shows them on the taskbar and as a notification. onWindow(op): the window's own
-    // minimise, maximise and close buttons (a frameless app window only). onBee({ op, … }): the side
+    // minimise, maximise and close buttons (a frameless app window only). onBee({ op, … }): the floating
     // bee (sidebee.mjs): its box's buttons and the setting. onUpdate({ op, … }): in-app updates (updater.mjs).
     Object.assign(this, { adapter, desktopDir, bundleDir, dataDir, node, spawn, env, launcher, onQuit, onActivity, onWindow, onBee, onUpdate });
     this.uploadsDir = path.join(dataDir, 'uploads');
@@ -128,7 +128,7 @@ export class Shell {
     this.subscribers = new Set(); this.pending = new Map(); this.uploads = new Map(); this.sending = new Set();
     this.child = null; this.stopping = false; this.restarts = []; this.stderr = '';
     this.listed = []; this.installed = new Map(); this.chats = {}; this.prefs = { models: {}, efforts: {}, sideBee: true, autoUpdate: true };
-    // The side bee's state for its box (sidebee.mjs publishes it), and a chat a window should open ("Open in BeeDazzle").
+    // The floating bee's state for its box (sidebee.mjs publishes it), and a chat a window should open ("Open in BeeDazzle").
     this.bee = null; this.show = null; this.appsLoaded = false;
     // In-app updates (updater.mjs): where this copy stands, for the window's version badge.
     this.update = null;
@@ -138,7 +138,7 @@ export class Shell {
     // The chat each window page shows (page id -> { app, chat }), and per app the one last opened or
     // asked in, where answers nobody asked for (an undo's, a change saved from elsewhere) go.
     this.viewing = new Map(); this.focusChat = new Map();
-    // Usage analytics (../analytics.mjs): the window's, the side bee's and updates' events; the companion
+    // Usage analytics (../analytics.mjs): the window's, the floating bee's and updates' events; the companion
     // counts requests and changes. Both share analytics.json, so the window's switch stops both. This
     // process's own environment counts too (a test run, CI), not only what the companion is given.
     this.analytics = analytics || new Analytics({ dataDir, env: { ...process.env, ...env } });
@@ -403,7 +403,7 @@ export class Shell {
     if (!this.adapter.listApps) { this.appsLoaded = true; return; }
     try { this.listed = (await this.adapter.listApps({ refresh })).filter(a => a && typeof a.id === 'string'); this.appsLoaded = true; this.publish(); this.hub.appsChanged().catch(() => {}); }
     catch (e) { this.appsLoaded = true; this.change({ error: `BeeDazzle couldn’t list your apps: ${e.message}` }); }
-    // The side bee looks again at the app in front with the new list.
+    // The floating bee looks again at which apps it can change with the new list.
     try { await this.onBee?.({ op: 'apps' }); } catch {}
   }
   async startCompanion() {
@@ -657,7 +657,8 @@ export class Shell {
         if (!['minimize', 'maximize', 'close'].includes(body.op)) throw fail('Unknown window action.');
         if (this.onWindow) this.onWindow(body.op); return;
       }
-      // "Show the side bee in my apps", kept with the window's other choices.
+      // "Show the floating bee", kept with the window's other choices (also the bee's own hide, the tray and a
+      // second launch: host.mjs).
       case 'side-bee': {
         this.prefs = { ...this.prefs, sideBee: body.on === true };
         await this.writeJson(this.prefsFile, this.prefs).catch(() => {});
@@ -665,12 +666,12 @@ export class Shell {
         this.publish();
         await this.onBee?.({ op: 'setting', on: body.on === true }); return;
       }
-      // The side bee's box: its tab (toggle), its X and Escape (close), an app chosen in it (pick), its
-      // "Another app" where the bee can't see which app is in front (choose).
+      // The floating bee's box: the bee clicked (toggle), its X and Escape (close), an app or websites chosen in
+      // it (pick), and its app's name, which goes back to the list to choose from (choose).
       case 'bee': {
-        if (!this.onBee) throw fail('The side bee isn’t available here.');
-        if (!['toggle', 'close', 'pick', 'choose'].includes(body.op)) throw fail('Unknown side bee action.');
-        await this.onBee({ op: body.op, ...(body.op === 'pick' ? { app: app() } : {}) }); return;
+        if (!this.onBee) throw fail('The bee isn’t available here.');
+        if (!['toggle', 'close', 'pick', 'choose'].includes(body.op)) throw fail('Unknown bee action.');
+        await this.onBee({ op: body.op, ...(body.op === 'pick' ? { app: appOrWeb() } : {}) }); return;
       }
       // In-app updates: check now, update now (or once the agent working is done), stop waiting for it,
       // "Update BeeDazzle by itself" (kept with the window's other choices), and "Updated to …" seen.
@@ -770,7 +771,7 @@ export class Shell {
     return candidates.find(a => [a.name, ...(aliases[a.id] || [])].some(n => { const w = n.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(); return w && words.includes(` ${w} `); }));
   }
   // The request goes to the chat the window has open (chatId), or the app's newest one. Answers
-  // { app, chat } so a window that had none open follows the one it started. from: the side bee's box
+  // { app, chat } so a window that had none open follows the one it started. from: 'side bee' (the floating bee's box)
   // or the window, for usage analytics.
   async ask(appId, text, uploads = [], chatId = null, page = null, from = 'window') {
     const ids = Array.isArray(uploads) ? [...new Set(uploads.slice(0, UPLOAD_SLOTS).filter(u => typeof u === 'string' && this.uploads.has(u) && !this.sending.has(u)))] : [];

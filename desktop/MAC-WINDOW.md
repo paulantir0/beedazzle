@@ -1,4 +1,4 @@
-# The Mac window and the Mac bee's box
+# The Mac window, the floating bee and its box
 
 For Diana, who owns the Mac side. Nothing here merges until you (or Paul) say yes.
 
@@ -21,11 +21,35 @@ has its changes, their switches, Undo and Restore original look, like Discord; o
 (Accessibility) or a Java runtime shows as ready while it runs, and its Undo is the runtime's, as in your box. Turn off
 is your `disable-mac-app`.
 
-**Your bee's box** is the window's own page in its compact view (`/box`, the box Linux and Windows show), so the Mac bee
-gets live steps, screenshots, cost and dictation. The tab, where it sits (`DesktopGeometry`), when it shows, and the
-panel are yours and unchanged; only what fills the panel changed, for Discord, Notion and Mac apps. The Mac's own parts
-stay in the box (from `desktop/host/ui/mac.js`):
+**The floating bee.** Your honey tab no longer sits at the edge of every app's window. There is one small bee, your
+pale honey tile with the cat-bee (`FloatingBee.swift`), that floats above every app and on every Space, where you put it:
 
+- It starts at the right edge of the main screen, centred. Drag it anywhere; it stays exactly where you drop it. Its
+  spot is kept for each screen setup (`BeeSpots`, keyed by the screens' frames), across restarts. When the screens
+  change it goes to the spot kept for the new setup, else stays where it is while that is still on a screen, else comes
+  back onto the nearest one (`DesktopGeometry.bee`).
+- It never follows, docks on or shows beside an app's window, and never moves or shows by itself when you switch apps.
+  BeeDazzle only watches which app comes to the front (`didActivateApplicationNotification`, no timer) to know the last
+  one that isn't BeeDazzle: that is the app the box is for. It stays while BeeDazzle's own window is in front, and hides
+  while the session is inactive.
+- Click it: the box opens next to it, to its left when there is room, else to its right, level with it and kept on its
+  screen (`DesktopGeometry.box`). Click it again, or the box's X or Escape, to close the box. Dragged while the box is
+  open, the box moves with it. With no app yet, the box opens on its list of open apps.
+- On hover a small dark badge on its corner hides it; so does **Hide the bee** in its right-click menu (which also has
+  **Open BeeDazzle**), the menu bar's **Show the bee** and Settings' switch. Hidden stays hidden across restarts (the
+  `sideToggleEnabled` setting it always had, so people's choice carries over). The menu bar's **Show the bee**, the
+  switch, or opening BeeDazzle again from the Dock or Finder brings it back.
+- Safari and Chrome still restore website styles on return (checked when the browser comes forward and every 1.5 s while
+  it stays there), and still show their setup guide once, beside the bee.
+
+**Your bee's box** is the window's own page in its compact view (`/box`, the box Linux and Windows show), so the bee
+gets live steps, screenshots, cost and dictation for Discord, Notion and Mac apps. The Mac's own parts stay in the box
+(from `desktop/host/ui/mac.js`):
+
+- **Your open apps** when the box has no app: the app's name in its head (the switch), the menu bar's *Choose an open
+  app…*, or nothing in front yet. It lists the running apps (with their icons where BeeDazzle has them); choosing one
+  brings it forward and opens the box for it. Safari and Chrome there open their own box, which is how websites are
+  changed on a Mac.
 - **Turn on for** an app you haven't turned on yet (or **Restart** for one BeeDazzle reaches through its web frontend),
   with the app's own icon;
 - the **Accessibility** line for an app changed through its own controls ("Accessibility is off for BeeDazzle ·
@@ -43,8 +67,8 @@ Nothing the Mac did is lost:
 
 | Before (`HarnessView`) | Now |
 | --- | --- |
-| Show the side toggle, Enabled Mac apps (Disable) | Settings → **The bee beside your apps**: the switch, and **Apps you turned on** with Turn off. The apps are also in the sidebar. |
-| Choose an open app → Open bee panel (`RunningAppPicker`) | Same section: **Open the bee beside an app** (also the menu bar's *Choose an open app…*) |
+| Show the side toggle, Enabled Mac apps (Disable) | Settings → **The floating bee**: **Show the bee**, and **Apps you turned on** with Turn off. The apps are also in the sidebar. |
+| Choose an open app → Open bee panel (`RunningAppPicker`) | The box's list of open apps (its switch button, the menu bar's *Choose an open app…*), and in the same section **Change an app that won't come to the front** |
 | Accessibility (in the side composer) | Settings → **Accessibility**, and the box's Accessibility line |
 | Safari, Chrome & testing: Apple Events steps, Restore styles | Settings → **Safari and Chrome**, with the same switch. Safari's and Chrome's box is unchanged. |
 | Open local reconstruction demo | Its own window, from **open the local demo** in the bee section |
@@ -68,11 +92,12 @@ BeeDazzle.app (Swift) ──lines──▶ node desktop/host/mac-host.mjs ──
   relay, the account link, the model catalog: about 800 lines), and keeping two copies in step from then on.
 - **(b)** reuses all of it. The new Swift is the two web views (`MainWindow.swift`, `MainWindowChrome.swift`,
   `SideBox.swift`) and a few message cases in `BeeDazzle.swift`; the box needed a few lines in `SideToggle.swift`.
+  The floating bee came later (`FloatingBee.swift`, and the bee's half of `SideToggle.swift`).
 
 Swift is still the companion's host. `mac.mjs` passes every host request from the companion to Swift unchanged
-(inventory, launching apps, Accessibility, the side bee's `mac-*` calls, Apple Events, attachment previews) and passes
-everything Swift sends the companion (the side bee's requests, Undo, enable-mac-app…) through. The only host request the
-shell answers itself is `account-share` (dictation's account lives in the shell). So `handleHost`, the side bee and
+(inventory, launching apps, Accessibility, the bee's `mac-*` calls, Apple Events, attachment previews) and passes
+everything Swift sends the companion (the bee's requests, Undo, enable-mac-app…) through. The only host request the
+shell answers itself is `account-share` (dictation's account lives in the shell). So `handleHost`, the bee and
 `InstalledApps.swift` work as before.
 
 The lines between Swift and the shell are the companion's own, plus these:
@@ -82,8 +107,8 @@ The lines between Swift and the shell are the companion's own, plus these:
 | shell | `shell-ready { port, link, box, print? }` | the window server is up (again, after a crash): load `link` if the window is open or wanted, and `box` in the box |
 | Swift | `shell-link { view? }` → shell `shell-link { view?, link }` | a fresh one-time link to the page, or to `/box` |
 | shell | `shell-open` | `/api/open` (or the box's Open in BeeDazzle) asked to show the window |
-| Swift | `shell-mac { state }` | what the Mac sections show: side bee, restore styles, Accessibility, running apps, app icons (every 2 s when it changes) |
-| Swift | `shell-bee { app, name, kind, icon?, open }` | your bee: the app it is at (`discord`, `notion`, `mac:…`) and whether its box is open; the box page follows it |
+| Swift | `shell-mac { state }` | what the Mac sections show: Show the bee, restore styles, Accessibility, running apps, app icons (every 2 s when it changes) |
+| Swift | `shell-bee { app?, name, kind, icon?, open, picking? }` | the bee's box: its app (`discord`, `notion`, `mac:…`), or none with `picking` (its list of open apps), and whether it is open; the box page follows it |
 | shell | `host { id: "shell-…", name: "window-mac" \| "window-login-item" \| "window-bee" }` | the Mac settings, Open at login, the box's close; Swift answers with `host-result` |
 | shell | `shell-activity { busy?, done? }` | an answer landed while BeeDazzle was in the background: the Dock icon asks for attention |
 | shell | `shell-quit`, then exit 0 | Quit from the window. Any other exit is a crash, restarted up to three times a minute |
@@ -107,7 +132,10 @@ companion.
   (`mac.js` asks Swift through the `beedazzleWindow` message handler, which accepts only those two words from the page).
 - **Settings' Mac sections** and the box's Mac parts come from `desktop/host/ui/mac.js`; they show only when the state
   has `mac`, which only the Mac shell sends.
-- **Another app** answers with the bee: on a Mac any other app is changed from the bee beside it.
+- **Another app** answers with the bee: on a Mac any other app is changed with the floating bee.
+- **The box's list of open apps** is `mac.js`'s: on a Mac `app.js` leaves `#box-picker` to it. The state's bee is
+  `{ on, available: false, mode: 'float', app, open, opened, picking, mac }`; the box's switch button (`bee { op:
+  'choose' }`) shows the list without asking Swift, until Swift next says which app the box is for.
 - **The bee and the window share chats.** A request from the box is in that app's chat in the window, and the box shows
   the app's newest chat from its last request on. "Open in BeeDazzle" in the box opens that chat in the window.
 
@@ -144,11 +172,17 @@ node test/mac-window-e2e.mjs     # the built app, a fake Claude Code, screenshot
 
 `test/mac-window-e2e.mjs` starts `dist/BeeDazzle.app/Contents/MacOS/BeeDazzle --window-test` with a temp data folder
 (`BEEDAZZLE_DATA_DIR`), a free companion port (`BEEDAZZLE_PORT`) and `BEEDAZZLE_APPEARANCE=light|dark`. `--window-test`
-makes the app print a session link and the window's and the box's numbers, and take `show <place>`, `bee <bundle id>`,
-`bee close` and `probe` lines on stdin. With Calculator turned on and running, it asks for changes in Discord and in
-Calculator through the window's API, opens your bee's box beside Calculator, watches the steps arrive, and takes the
-screenshots: the window (home, chats, Settings, Calculator's chat) and the box (idle, working, answered), light and
-dark. Your own BeeDazzle and its data are never touched.
+makes the app print a session link, the main screen (`BEEDAZZLE_SCREEN`), the window's number, and the bee's and the
+box's numbers and frames each time they show or move (`BEEDAZZLE_BEE`, `BEEDAZZLE_BOX`), and take `show <place>`,
+`probe` and `bee <bundle id> | close | choose | show | hide | move <x> <y> | where` lines on stdin. Under `--window-test` the bee's
+spot and Show the bee live in a throwaway defaults suite, emptied at start, so the test never changes the bee of the Mac
+it runs on. With Calculator turned on and running, it asks for changes in Discord and in Calculator through the window's
+API, checks the floating bee (its first spot, Calculator and Finder coming to the front without moving it, a spot it is
+moved to with the box opening next to it on the screen, the box's list of open apps, hidden and shown again at the
+same spot), opens the bee's box
+for Calculator, watches the steps arrive, and takes the screenshots: the window (home, chats, Settings, Calculator's
+chat), the floating bee (`floating-bee-*`, `floating-bee-box-*`, `floating-bee-list-*`, `floating-bee-screen-*`) and the box (idle, working,
+answered), light and dark. Your own BeeDazzle and its data are never touched.
 
 To look at the pages without building: `node desktop/host/dev/mac-preview.mjs`, then open
 `http://127.0.0.1:8796/start?frame=mac` (the window) or `http://127.0.0.1:8796/start?box` (the box; `--bee paint` for an
@@ -163,13 +197,16 @@ light, and the More menu opens.
 
 ## What to look at when reviewing
 
-1. `BeeDazzle.swift`: the app delegate owns the model; `startWorker` starts `mac-host.mjs`; `receive` has the `shell-*`
-   cases; `handleHost` has `window-login-item`, `window-mac` and `window-bee`; `windowSetting` is what the Mac sections
-   and the box's Turn on do; `sideBeeChanged` tells the shell where your bee is; `icon` makes the sidebar's icons.
-   `HarnessView` and `RunningAppPicker` are gone, with the model members only they used.
-2. `SideToggle.swift`: `expanded` tells the shell when the box opens or closes; `toggle` puts the shared box in the
-   panel for apps and your `SideComposer` for Safari and Chrome; `closeBox` is the one way it closes; the focus goes to
-   the web view. Nothing else in it changed.
+1. `BeeDazzle.swift`: the app delegate owns the model (and the Dock icon shows the bee again); `startWorker` starts
+   `mac-host.mjs`; `receive` has the `shell-*` cases; `handleHost` has `window-login-item`, `window-mac` and
+   `window-bee`; `windowSetting` is what the Mac sections and the box's Turn on do; `sideBeeChanged` tells the shell
+   which app the box is for; `icon` makes the sidebar's icons. `HarnessView` and `RunningAppPicker` are gone, with the
+   model members only they used.
+2. `FloatingBee.swift`: the bee's panel and its AppKit view (click, drag, hover, right-click) with your look in SwiftUI.
+   `SideToggle.swift`: where the bee is and when it shows, the app the box is for (`activated`, `follow`), and the box
+   beside the bee: `openBox` puts the shared box in the panel for apps and your `SideComposer` for Safari and Chrome;
+   `closeBox` is the one way it closes; the focus goes to the web view. `DesktopGeometry.swift`: `bee`, `box` and
+   `BeeSpots`.
 3. `SideBox.swift` (the box's web view), `MainWindow.swift` (the window's, and `LocalPage`), `MainWindowChrome.swift`.
 4. `DemoWindow.swift`: your demo sheet, now a window.
 5. `scripts/build-macos.sh` and `app.entitlements.plist`: a microphone usage text and the audio-input entitlement
@@ -177,8 +214,10 @@ light, and the More menu opens.
 6. The page's Mac pieces, `desktop/host/ui/mac.js` and `mac.css`.
 
 Still to check on a real Mac (CI has no person or microphone): dragging and double-clicking the title bar, the
-microphone prompt and a dictation, typing in the box over a full-screen game, attaching a file from the box, the box
-following the app as you switch, Quit from the window and from the menu bar, and Open at login.
+microphone prompt and a dictation, typing in the box over a full-screen game, attaching a file from the box, dragging
+the bee (and the box moving with it), its hover badge and right-click menu, the bee over a full-screen app and on
+another Space, plugging in a screen, the Dock icon showing a hidden bee, Quit from the window and from the menu bar,
+and Open at login.
 
 ## Not done yet
 

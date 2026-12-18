@@ -3,8 +3,11 @@
 // a fake Claude Code (test/mac-window-agent.mjs) and nothing installed. It asks the window's API for a change in
 // Discord (turned on earlier, not installed), watches the steps arrive, and takes screenshots of the main window
 // in light and dark: the home page, a chat while the agent works and after, and Settings' Mac sections.
-// Then the side bee's box beside Calculator (a native Mac app, turned on with the bee): idle, while the agent works,
-// and answered; and the main window on Calculator's chat, with Calculator in the sidebar.
+// Then the floating bee: at its first spot (the right edge of the main screen), not moved by other apps coming to
+// the front, put somewhere else with its box opening next to it on the screen, hidden and shown again at the same
+// spot, and its box's list of open apps. Then its box for Calculator (a native Mac app, turned on with the bee): idle, while the agent works, and
+// answered; and the main window on Calculator's chat, with Calculator in the sidebar. The bee's spot and its Show the
+// bee setting live in a throwaway defaults suite under --window-test, never the Mac's own.
 // macOS only (GitHub's macos runners: .github/workflows/mac-window.yml).
 //   node test/mac-window-e2e.mjs [dist/BeeDazzle.app] [out-dir]
 import assert from 'node:assert/strict';
@@ -27,7 +30,7 @@ const log = text => console.log(`[mac-window] ${text}`);
 if (process.platform !== 'darwin') { console.log('The Mac window test runs on macOS only.'); process.exit(0); }
 
 const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bd-mac-window-'));
-// Calculator runs throughout, for the side bee (opening it twice just brings it forward).
+// Calculator runs throughout, for the bee's box (opening it twice just brings it forward).
 await exec('open', ['-a', 'Calculator']);
 const bin = path.join(dir, 'bin'), data = path.join(dir, 'data'), hold = path.join(dir, 'hold');
 await fs.mkdir(bin); await fs.mkdir(data); await fs.mkdir(out, { recursive: true });
@@ -35,7 +38,7 @@ await fs.writeFile(path.join(bin, 'claude'), `#!/bin/sh\nexec '${process.execPat
 // Discord turned on earlier but not installed here: the agent's tools answer for it without the app.
 // Two changes saved earlier, one off, for the home page and its switches.
 const hour = 3600e3;
-// Calculator, turned on with the side bee earlier: a Mac app changed through its own controls.
+// Calculator, turned on with the bee earlier: a Mac app changed through its own controls.
 const CALC = 'com.apple.calculator', CALC_APP = `mac:${CALC}`;
 await fs.writeFile(path.join(data, 'state.json'), JSON.stringify({ macApps: { [CALC_APP]: { name: 'Calculator', enabled: true } }, installed: { discord: { enabled: true } }, mods: { 'discord:installed': [
   { id: 'quiet-members', name: 'Hide the member list', description: 'More room for messages', css: '[class*="membersWrap"] { display: none !important; }', js: '', enabled: true, updatedAt: Date.now() - 2 * hour },
@@ -52,14 +55,19 @@ async function launch(look) {
   children.push(child);
   const logFile = await fs.open(path.join(out, `app-${look}.log`), 'w');
   child.stderr.on('data', d => logFile.write(d));
-  const said = {}, waiters = [];
+  // The latest of each kind of line, and how many came: BEE and BOX come each time the bee or its box shows or moves.
+  const said = {}, counts = {}, waiters = [];
   readline.createInterface({ input: child.stdout }).on('line', line => {
     logFile.write(line + '\n');
-    const m = /^BEEDAZZLE_(LINK|WINDOW|PROBE|BOX) (.+)$/.exec(line);
-    if (m) { said[m[1]] = m[2]; for (const w of waiters.splice(0)) w(); }
+    const m = /^BEEDAZZLE_(LINK|WINDOW|PROBE|BOX|BEE|SCREEN) (.+)$/.exec(line);
+    if (m) { said[m[1]] = m[2]; counts[m[1]] = (counts[m[1]] || 0) + 1; for (const w of waiters.splice(0)) w(); }
   });
   const exited = new Promise(resolve => child.once('exit', (code, signal) => resolve({ code, signal })));
-  const heard = async (key, ms = 60000) => { for (const until = Date.now() + ms; !said[key]; ) { if (Date.now() > until) throw new Error(`BeeDazzle never printed ${key}.`); await Promise.race([new Promise(r => waiters.push(r)), sleep(500)]); } return said[key]; };
+  const count = key => counts[key] || 0;
+  // The first line of a kind, or with `after`, the first one after that many.
+  const heard = async (key, ms = 60000, after = 0) => { for (const until = Date.now() + ms; !said[key] || count(key) <= after; ) { if (Date.now() > until) throw new Error(`BeeDazzle never printed ${key}.`); await Promise.race([new Promise(r => waiters.push(r)), sleep(500)]); } return said[key]; };
+  // A line asked for: the next one of that kind after `line` is told.
+  const answer = (key, line, ms = 20000) => { const after = count(key); tell(line); return heard(key, ms, after); };
   const link = new URL(await heard('LINK'));
   const base = link.origin;
   const { session } = await (await fetch(`${base}/api/session`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: link.hash.slice(1) }) })).json();
@@ -72,10 +80,19 @@ async function launch(look) {
   };
   const command = async body => { const r = await fetch(`${base}/api/command`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-beedazzle-session': session }, body: JSON.stringify(body) }); const d = await r.json(); if (!r.ok) throw new Error(d.error); return d.value; };
   const window = await heard('WINDOW');
-  const tell = line => child.stdin.write(line + '\n');
+  function tell(line) { child.stdin.write(line + '\n'); }
   const shot = async (name, of = window) => { await sleep(1500); await exec('screencapture', ['-x', '-o', `-l${of}`, path.join(out, `${name}.png`)]); log(`screenshot ${name}.png`); };
-  // The side bee's box beside Calculator: its panel's number, once it has shown.
-  const box = async () => { tell(`bee ${CALC}`); return heard('BOX', 20000); };
+  // The main screen (SCREEN: its frame, then its visible frame) and a part of it to capture, in AppKit's coordinates
+  // (from its bottom left); without one, the whole main screen.
+  const numbers = (await heard('SCREEN')).split(' '), full = frame(numbers.slice(0, 4).join(' '), true), screen = frame(numbers.slice(4).join(' '), true);
+  const area = async (name, r) => {
+    await sleep(1500);
+    const x = Math.max(full.x, r?.x), y = Math.max(full.y, r?.y), w = Math.min(full.x + full.w, r?.x + r?.w) - x, h = Math.min(full.y + full.h, r?.y + r?.h) - y;
+    await exec('screencapture', ['-x', ...(r ? [`-R${Math.round(x)},${Math.round(full.h - y - h)},${Math.round(w)},${Math.round(h)}`] : ['-m']), path.join(out, `${name}.png`)]);
+    log(`screenshot ${name}.png`);
+  };
+  // The bee's box for Calculator: its panel's number, once it has shown.
+  const box = async () => frame(await answer('BOX', `bee ${CALC}`)).number;
   const probe = async () => { delete said.PROBE; tell('probe'); return JSON.parse(await heard('PROBE', 15000)); };
   // The window's own page is up: its frame class is set and its state has arrived.
   const shown = async () => {
@@ -93,15 +110,70 @@ async function launch(look) {
     await assert.rejects(fs.access(path.join(data, 'ui.json')), 'ui.json is removed on quit');
     await logFile.close();
   };
-  return { child, view, command, tell, shot, probe, shown, quit, page, box };
+  return { child, view, command, tell, shot, area, screen, answer, count, probe, shown, quit, page, box };
+}
+// A BEE or BOX line's window: { number, x, y, w, h }, or null for `hidden`. SCREEN's visible frame has no number.
+function frame(text, bare = false) {
+  if (text === 'hidden') return null;
+  const n = text.split(' ').map(Number), [number, x, y, w, h] = bare ? [0, ...n] : n;
+  assert.ok([x, y, w, h].every(Number.isFinite), `a frame: ${text}`);
+  return { number, x, y, w, h };
+}
+const around = (r, pad) => ({ x: r.x - pad, y: r.y - pad, w: r.w + 2 * pad, h: r.h + 2 * pad });
+const union = (a, b) => { const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y); return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y }; };
+const inside = (r, s, inset) => r.x >= s.x + inset - 0.5 && r.y >= s.y + inset - 0.5 && r.x + r.w <= s.x + s.w - inset + 0.5 && r.y + r.h <= s.y + s.h - inset + 0.5;
+const near = (a, b) => Math.abs(a - b) <= 1;
+
+// The floating bee on its own: its first spot, other apps coming to the front, a spot it is put at with its box
+// beside it, and hiding and showing it again.
+async function beeFlow(run, look) {
+  const visible = run.screen, where = async () => frame(await run.answer('BEE', 'bee where'));
+  let bee = await where();
+  assert.ok(bee, 'the bee shows at launch');
+  assert.deepEqual([bee.w, bee.h], [64, 64]);
+  assert.ok(near(bee.x + bee.w, visible.x + visible.w - 6) && near(bee.y + bee.h / 2, visible.y + visible.h / 2), `the bee starts at the right edge of the main screen, centred: ${JSON.stringify({ bee, visible })}`);
+  await run.area(`floating-bee-${look}`, around(bee, 100));
+  await run.area(`floating-bee-screen-${look}`);
+  // Other apps coming to the front never move or hide it.
+  const lines = run.count('BEE');
+  for (const app of ['Calculator', 'Finder', 'Calculator']) { await exec('open', ['-a', app]); await sleep(1500); }
+  assert.equal(run.count('BEE'), lines, 'the bee neither moved nor hid as other apps came to the front');
+  assert.deepEqual(await where(), bee, 'the bee is where it was');
+  await run.view(v => !v.bee?.open, 'the box still closed');
+  // Put somewhere else (as a drop puts it): exactly there; its box opens next to it, inside the screen.
+  const spot = { x: Math.round(visible.x + 200), y: Math.round(visible.y + 300) };
+  bee = frame(await run.answer('BEE', `bee move ${spot.x} ${spot.y}`));
+  assert.deepEqual([bee.x, bee.y], [spot.x, spot.y], 'the bee stays exactly where it was put');
+  const box = frame(await run.answer('BOX', `bee ${CALC}`));
+  await run.view(v => v.bee?.open && v.bee.app === CALC_APP, 'the bee’s box open for Calculator');
+  assert.ok(inside(box, visible, 8), `the box is on the screen: ${JSON.stringify({ box, visible })}`);
+  assert.ok(box.x >= bee.x + bee.w - 8 - 0.5 || box.x + box.w <= bee.x + 8 + 0.5, `the box is beside the bee: ${JSON.stringify({ box, bee })}`);
+  assert.ok(box.y <= bee.y + bee.h / 2 && bee.y + bee.h / 2 <= box.y + box.h, 'the box is level with the bee');
+  await run.area(`floating-bee-box-${look}`, around(union(bee, box), 24));
+  // The app's name in the box's head goes back to its list of open apps (mac.js), without Swift.
+  await run.command({ type: 'bee', op: 'choose' });
+  await run.view(v => v.bee?.open && v.bee.picking && !v.bee.app && v.mac.running.some(a => a.id === CALC), 'the box’s list of open apps');
+  await run.shot(`floating-bee-list-${look}`, box.number);
+  run.tell('bee close');
+  await run.view(v => !v.bee?.open, 'the box closed');
+  // The menu bar's Choose an open app…: the box opens on the list.
+  run.tell('bee choose');
+  await run.view(v => v.bee?.open && v.bee.picking && !v.bee.app, 'the box opened on its list');
+  run.tell('bee close');
+  await run.view(v => !v.bee?.open, 'the box closed again');
+  // Hidden, then shown again at the same spot; Settings' switch follows.
+  assert.equal(await run.answer('BEE', 'bee hide'), 'hidden');
+  await run.view(v => v.mac.sideBee === false, 'Show the bee off');
+  assert.deepEqual(frame(await run.answer('BEE', 'bee show')), bee, 'the bee is back where it was');
+  await run.view(v => v.mac.sideBee === true, 'Show the bee on');
 }
 
-// The box beside Calculator: idle, while the agent works (held), and answered; then Calculator's chat in the window.
+// The bee's box for Calculator: idle, while the agent works (held), and answered; then Calculator's chat in the window.
 async function boxFlow(run, look) {
   // Each look starts the box with no chat about Calculator.
   for (const chat of (await run.view(v => v.apps.some(a => a.id === CALC_APP && a.state === 'ready'), 'Calculator in the sidebar, open')).chats[CALC_APP] || []) await run.command({ type: 'delete-chat', app: CALC_APP, chat: chat.id });
   const panel = await run.box();
-  await run.view(v => v.bee?.open && v.bee.app === CALC_APP, 'the bee’s box open at Calculator');
+  await run.view(v => v.bee?.open && v.bee.app === CALC_APP, 'the bee’s box open for Calculator');
   await run.shot(`box-idle-${look}`, panel);
   await fs.writeFile(hold, '');
   const asked = await run.command({ type: 'ask', app: CALC_APP, text: 'Make the display bigger', page: run.page });
@@ -148,9 +220,10 @@ try {
   await light.shot('settings-light');
   light.tell('show home');
   await light.shot('home-cost-light');
+  await beeFlow(light, 'light');
   await boxFlow(light, 'light');
   await light.quit();
-  log('light: request, steps, answer, cost, the bee’s box and quit all right');
+  log('light: request, steps, answer, cost, the floating bee, its box and quit all right');
 
   // ---- dark: the same chats after a restart ----
   const dark = await launch('dark');
@@ -162,6 +235,7 @@ try {
   await dark.shot('chat-dark');
   dark.tell('show mac');
   await dark.shot('settings-dark');
+  await beeFlow(dark, 'dark');
   await boxFlow(dark, 'dark');
   await dark.quit();
   log('dark: chats kept across a restart; quit all right');
@@ -169,6 +243,7 @@ try {
   failed = true;
   console.error(`[mac-window] FAILED: ${e.stack || e.message}`);
   await current?.shot('failure').catch(() => {});
+  await current?.area('failure-screen').catch(() => {});
 } finally {
   // A copy that didn't quit is asked to (SIGTERM; never a force-quit).
   for (const child of children) if (child.exitCode === null && child.signalCode === null) { child.kill('SIGTERM'); await Promise.race([new Promise(r => child.once('exit', r)), sleep(10000)]); }

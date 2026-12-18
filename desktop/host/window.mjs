@@ -2,7 +2,7 @@
 // window on the page ui-server.mjs serves on 127.0.0.1 (the same one-time code and session header
 // as any other client of that page), and an icon in the tray. Only BeeDazzle's own page loads in
 // it; web links open in the default browser. The page may use the microphone (dictation) and
-// write to the clipboard (the Copy buttons); every other permission is refused. The side bee's box
+// write to the clipboard (the Copy buttons); every other permission is refused. The floating bee's box
 // (sidebee-electron.mjs) is another view of the same page and follows the same rules (guard).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,10 +13,9 @@ const MIN = { width: 720, height: 500 };
 const OVERLAY = { height: 48, light: { color: '#ffffff', symbolColor: '#1f2124' }, dark: { color: '#232427', symbolColor: '#f2f3f4' } };
 const SIZE = { width: 1120, height: 760 };
 
-// origin(): the page's address (http://127.0.0.1:<port>). bee: the tray's side bee items, { change(), undo() }.
-// onFocus(): the window came to the front.
+// origin(): the page's address (http://127.0.0.1:<port>). bee: the tray's floating bee items, { change(), undo(), show(on) }.
 // update: the tray's "Update to …" ({ install() }). onOpen(): the window opened. onInput(): a key was pressed in it.
-export function createAppWindow(electron, { link, origin: originOf = null, icon, trayIcon = icon, dataDir, quit, tray: withTray = true, bee = null, update = null, onFocus = () => {}, onOpen = () => {}, onInput = () => {} }) {
+export function createAppWindow(electron, { link, origin: originOf = null, icon, trayIcon = icon, dataDir, quit, tray: withTray = true, bee = null, update = null, onOpen = () => {}, onInput = () => {} }) {
   const { BrowserWindow, Menu, Tray, Notification, nativeImage, nativeTheme, screen, shell, session, clipboard } = electron;
   const boundsFile = path.join(dataDir, 'window-bounds.json');
   let win = null, origin = originOf?.() || '', tray = null, beeTray = null, updateTray = null;
@@ -118,7 +117,7 @@ export function createAppWindow(electron, { link, origin: originOf = null, icon,
       contents.setZoomLevel(zoom === null ? 0 : Math.min(3, Math.max(-3, contents.getZoomLevel() + zoom)));
     });
     win.once('ready-to-show', () => { win?.show(); win?.focus(); if (working) win?.setProgressBar(2, { mode: 'indeterminate' }); });
-    win.on('focus', () => { if (process.platform === 'win32') win?.flashFrame(false); onFocus(); });
+    win.on('focus', () => { if (process.platform === 'win32') win?.flashFrame(false); });
     // Shown anyway if the page is slow, so a click on the app icon never seems to do nothing.
     const fallback = setTimeout(() => { if (win && !win.isDestroyed() && !win.isVisible()) win.show(); }, 4000);
     win.on('close', remember);
@@ -136,15 +135,17 @@ export function createAppWindow(electron, { link, origin: originOf = null, icon,
     } catch { tray = null; } // no tray on this desktop: the app menu entry opens the window again
   }
 
-  // The tray's menu. With the side bee: change, or undo in, the app last in front (sidebee.mjs says which).
+  // The tray's menu. With the floating bee: show or hide it, and change, or undo in, the app last in front
+  // (sidebee.mjs says which).
   function trayMenu() {
     if (!tray) return;
     tray.setContextMenu(Menu.buildFromTemplate([
       { label: 'Open BeeDazzle', click: () => open() },
       ...(update && updateTray ? [{ type: 'separator' }, { label: `Update to ${updateTray}`, click: () => update.install() }] : []),
       ...(bee && beeTray?.available ? [{ type: 'separator' },
-        { label: 'Change the current app…', enabled: beeTray?.on !== false, click: () => bee.change() },
-        { label: 'Undo in the current app', enabled: !!beeTray?.app, click: () => bee.undo() }] : []),
+        { label: 'Show the bee', type: 'checkbox', checked: beeTray.on !== false, click: item => bee.show(item.checked) },
+        { label: 'Change the current app…', enabled: beeTray.on !== false, click: () => bee.change() },
+        { label: 'Undo in the current app', enabled: !!beeTray.app, click: () => bee.undo() }] : []),
       { type: 'separator' },
       { label: 'Quit BeeDazzle', click: () => quit() },
     ]));
@@ -186,7 +187,7 @@ export function createAppWindow(electron, { link, origin: originOf = null, icon,
     isOpen: () => !!win && !win.isDestroyed() && win.isVisible() && !win.isMinimized(),
     // The tray's "Update to …", while an update is waiting to be installed.
     setUpdate(state) { const next = state?.status === 'available' && state.installable && state.latest ? state.latest : null; if (next !== updateTray) { updateTray = next; trayMenu(); } },
-    // The side bee's tray items: { on, available, app, name } (app: the app they act on, or none yet).
+    // The floating bee's tray items: { on, available, app, name } (app: the app they act on, or none yet).
     setBee(state) { const next = state ? { on: state.on !== false, available: state.available === true, app: state.app || null } : null; if (JSON.stringify(next) !== JSON.stringify(beeTray)) { beeTray = next; trayMenu(); } },
     close() {
       remember();

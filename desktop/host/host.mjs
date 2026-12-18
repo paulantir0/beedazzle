@@ -6,7 +6,7 @@
 // opens in BeeDazzle's own window (window.mjs). Run with plain Node, for development and tests, the
 // page opens as a Chrome app window instead.
 //
-//   BeeDazzle                                start, or open the window of the running copy
+//   BeeDazzle                                start, or open the window of the running copy and show its bee
 //   BeeDazzle --background                   start without opening a window (login item)
 //   BeeDazzle --quit                         stop the running copy
 //   BeeDazzle beedazzle://install?…          open the window and hand it the link (what the system runs for a link)
@@ -70,7 +70,7 @@ const dataDir = defaultDataDir();
 mkdirSync(dataDir, { recursive: true, mode: 0o700 });
 
 // One copy per data folder. Electron's own lock hands a second launch's arguments to the running
-// copy, which opens its window or quits; the ui.json check below still finds a copy that started
+// copy, which opens its window (and shows the bee) or quits; the ui.json check below still finds a copy that started
 // without Electron (development) or before the update. Both Electron calls must come before its
 // ready event, so nothing above them waits.
 const AUMID = 'app.beedazzle.BeeDazzle';
@@ -83,20 +83,21 @@ if (electron) {
   if (!app.requestSingleInstanceLock({ args })) process.exit(0);
   app.on('second-instance', (event, argv, cwd, data) => fromSecond(Array.isArray(data?.args) ? data.args : argv));
   app.on('window-all-closed', () => {}); // closing the window leaves BeeDazzle running; Quit is in the tray and Settings
+  // Electron's own quit (SIGTERM, SIGINT or SIGHUP, which it takes before Node does, and the session ending) goes
+  // through the shell's, which saves, closes the companion's app connections and exits. Without this the box,
+  // which only hides when closed, would stop it.
+  app.on('before-quit', event => { event.preventDefault(); try { shell.quit(); } catch { process.exit(0); } });
   // Windows groups taskbar buttons, pins and notifications by this id; the Start menu shortcut
   // gets the same one below, so a pinned BeeDazzle and its running window share one button.
   if (process.platform === 'win32') app.setAppUserModelId(AUMID);
-  // On Wayland no app may place its own windows or keep them on top, so with the side bee on (the
-  // default, window.json) BeeDazzle runs through XWayland, where it can: the bee then follows apps that
-  // run through XWayland too, and waits at the right edge of the screen otherwise (linux.mjs).
+  // On Wayland no app may place its own windows or keep them on top, so BeeDazzle runs through XWayland,
+  // where it can: the floating bee stays where you put it and above other windows, knows the app you were
+  // using when that app runs through XWayland too, and asks otherwise (linux.mjs). Any time, since the bee
+  // can be shown again from the tray or a second launch.
   // Tests only: DevTools for BeeDazzle's own pages on 127.0.0.1, also in the copy an update starts
   // (0: a free port, written to DevToolsActivePort in the window's profile folder).
   if (/^(0|\d{4,5})$/.test(process.env.BEEDAZZLE_DEVTOOLS_PORT || '')) app.commandLine.appendSwitch('remote-debugging-port', process.env.BEEDAZZLE_DEVTOOLS_PORT);
-  if (process.platform === 'linux' && (process.env.WAYLAND_DISPLAY || process.env.XDG_SESSION_TYPE === 'wayland') && process.env.DISPLAY) {
-    let on = true;
-    try { on = JSON.parse(readFileSync(path.join(dataDir, 'window.json'), 'utf8')).sideBee !== false; } catch {}
-    if (on) app.commandLine.appendSwitch('ozone-platform', 'x11');
-  }
+  if (process.platform === 'linux' && (process.env.WAYLAND_DISPLAY || process.env.XDG_SESSION_TYPE === 'wayland') && process.env.DISPLAY) app.commandLine.appendSwitch('ozone-platform', 'x11');
 }
 
 // Electron points CHROME_DESKTOP at BeeDazzle's menu entry; the apps BeeDazzle starts (Chrome among
@@ -116,11 +117,11 @@ async function running() {
     return (await call('/api/ping')).ok ? { ...ui, call } : null;
   } catch { return null; }
 }
-// The running copy opens its window, with the link if there is one. A copy from before links (no
-// /api/link), or one that refused the link, still opens its window.
+// The running copy opens its window, with the link if there is one, and shows its bee if it was hidden (not for
+// a link). A copy from before links (no /api/link), or one that refused the link, still opens its window.
 async function tell(other) {
   if (link && (await other.call('/api/link', { url: link }).catch(() => null))?.ok) return;
-  await other.call('/api/open');
+  await other.call(link ? '/api/open' : '/api/open?bee=1');
 }
 const alive = pid => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 async function lock() {
@@ -187,26 +188,36 @@ await ui.listen();
 await fs.writeFile(uiFile + '.tmp', JSON.stringify({ port: ui.port, master: ui.master, pid: process.pid }), { mode: 0o600 });
 await fs.rename(uiFile + '.tmp', uiFile);
 
-// The side bee (sidebee.mjs): only in the app (it draws Electron windows), and only where the adapter can
-// say which window is in front. Without that the window has no switch for it and nothing else changes.
+// The floating bee (sidebee.mjs): only in the app (it draws Electron windows), and only where BeeDazzle can
+// place a small window and keep it above the others: Windows, and X11 (XWayland on a Wayland desktop). Without
+// that the window has no switch for it and nothing else changes. Where it is, for each screen setup, is kept
+// in bee.json in the data folder.
 async function startSideBee() {
-  if (typeof adapter.watchForeground !== 'function' && typeof adapter.foreground !== 'function') return;
+  if (process.platform === 'linux' && !childEnv.DISPLAY) return;
   const { SideBee } = await import('./sidebee.mjs');
   const { createSideBeeWindows } = await import('./sidebee-electron.mjs');
   const { screen, nativeTheme } = electron;
   // See-through windows need a compositor; X11 desktops without one get plain rectangles.
   const transparent = process.platform !== 'linux' || await import('./linux-x11.mjs').then(m => m.compositing({ env: childEnv })).catch(() => false);
   beeWindows = createSideBeeWindows(electron, { origin: () => `http://127.0.0.1:${ui.port}`, boxLink: () => ui.link('/box'), guard: appWindow.guard, transparent,
-    onToggle: () => sideBee?.toggle(), mainFocused: () => appWindow.isFocused(), tray: state => appWindow.setBee(state), dark: () => nativeTheme.shouldUseDarkColors, onInput: () => updater?.noteInput() });
+    onToggle: () => sideBee?.toggle(), onMove: (rect, done) => sideBee?.moved(rect, done), onHide: () => sideBee?.setShown(false).catch(e => shell.change({ error: e.message })),
+    openWindow: () => shell.openWindow().catch(e => shell.change({ error: e.message })),
+    tray: state => appWindow.setBee(state), dark: () => nativeTheme.shouldUseDarkColors, onInput: () => updater?.noteInput() });
   // Adapters report physical pixels; Electron places windows in DIPs. Windows converts per monitor; on
   // X11 one scale applies to every screen.
   const toDip = process.platform === 'win32' ? r => screen.screenToDipRect(null, r)
     : r => { const k = screen.getPrimaryDisplay().scaleFactor || 1; return { x: r.x / k, y: r.y / k, width: r.width / k, height: r.height / k }; };
-  sideBee = new SideBee({ adapter, shell, view: beeWindows, toDip, on: shell.prefs.sideBee !== false, own: pid => pid === process.pid, onOpen: () => shell.analytics.track('side_bee_opened'),
-    displays: () => screen.getAllDisplays().map(d => ({ bounds: d.bounds, workArea: d.workArea, primary: d.id === screen.getPrimaryDisplay().id })),
+  const beeFile = path.join(dataDir, 'bee.json');
+  const store = {
+    load: () => JSON.parse(readFileSync(beeFile, 'utf8')),
+    save: value => fs.writeFile(beeFile + '.tmp', JSON.stringify(value), { mode: 0o600 }).then(() => fs.rename(beeFile + '.tmp', beeFile)).catch(e => process.stderr.write(`BeeDazzle floating bee: its place wasn’t saved: ${e.message}\n`)),
+  };
+  sideBee = new SideBee({ adapter, shell, view: beeWindows, toDip, on: shell.prefs.sideBee !== false, own: pid => pid === process.pid, onOpen: () => shell.analytics.track('side_bee_opened'), store,
+    displays: () => screen.getAllDisplays().map(d => ({ bounds: d.bounds, workArea: d.workArea, scaleFactor: d.scaleFactor, primary: d.id === screen.getPrimaryDisplay().id })),
     log: line => process.stderr.write(`BeeDazzle ${line}\n`) });
   shell.onBee = body => sideBee.handle(body);
-  for (const event of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(event, () => sideBee.decide());
+  shell.showBee = () => sideBee.setShown(true);
+  for (const event of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(event, () => sideBee.screens());
   if (sideBee.on) beeWindows.prepare();
   await sideBee.start();
 }
@@ -260,15 +271,19 @@ if (electron) {
   electron.app.whenReady().then(async () => {
     const { createAppWindow } = await import('./window.mjs');
     appWindow = createAppWindow(electron, { link: () => ui.link(), origin: () => `http://127.0.0.1:${ui.port}`, icon: windowIcon, dataDir, quit: () => shell.quit(), tray: !flag('--no-window'),
-      bee: { change: () => sideBee?.openCurrent(), undo: () => sideBee?.undoCurrent().catch(e => shell.change({ error: e.message })) }, onFocus: () => sideBee?.decide(),
+      bee: { change: () => sideBee?.openCurrent(), undo: () => sideBee?.undoCurrent().catch(e => shell.change({ error: e.message })), show: on => sideBee?.setShown(on).catch(e => shell.change({ error: e.message })) },
       update: { install: () => updater?.install({ background: !appWindow.isOpen() }).catch(e => shell.change({ error: e.message })) },
       onOpen: () => { shell.analytics.track('window_opened'); updater?.windowOpened(); }, onInput: () => updater?.noteInput() });
     shell.openWindow = async () => appWindow.open();
+    // A second launch (the menu entry, the Start menu, the desktop icon): the window, and the bee if it was hidden.
     fromSecond = argv => {
       const url = linkIn(argv);
       if (argv.includes('--quit')) shell.quit();
       else if (url) openLink(url);
-      else if (!argv.includes('--background') && !argv.includes('--no-window')) shell.openWindow().catch(e => shell.change({ error: e.message }));
+      else if (!argv.includes('--background') && !argv.includes('--no-window')) {
+        shell.openWindow().catch(e => shell.change({ error: e.message }));
+        shell.showBee?.().catch(e => shell.change({ error: e.message }));
+      }
     };
     for (const argv of early.splice(0)) fromSecond(argv);
     if (process.platform === 'win32' && !process.defaultApp) {

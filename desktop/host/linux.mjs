@@ -308,7 +308,7 @@ export function createAdapter({
     },
   };
 
-  // ---- the window in front, for the side bee (PLATFORMS.md, "The foreground") ----
+  // ---- the window in front, for the floating bee (PLATFORMS.md, "The foreground") ----
   // Whose window a process's is: the listed app whose main process it is, or whose child it is (its
   // parents are walked up as inventory would find the app), BeeDazzle itself, or nobody.
   async function ownerOf(pid) {
@@ -332,23 +332,23 @@ export function createAdapter({
     return null;
   }
   const wayland = () => !!env.WAYLAND_DISPLAY || env.XDG_SESSION_TYPE === 'wayland';
-  async function watchForeground(onChange, { toDip } = {}) {
+  async function watchForeground(onChange, { toDip, moves = true } = {}) {
     const desktop = (env.XDG_CURRENT_DESKTOP || '').split(':').filter(Boolean).pop() || 'this desktop';
     let x;
     try {
       if (!env.DISPLAY) throw new Error(wayland() ? 'this Wayland session has no XWayland (DISPLAY is not set)' : 'DISPLAY is not set');
       x = await x11({ env, home });
     } catch (e) {
-      log(`side bee: off, no X display to follow windows on: ${e.message}.`);
+      log(`floating bee: no X display to see the window in front on: ${e.message}.`);
       try { onChange(null, 'unavailable'); } catch {}
       return () => {};
     }
     // On Wayland only XWayland's windows can be read (BeeDazzle itself runs through XWayland so that its
-    // bee can be placed at all): those are followed, and with anything else in front the bee docks.
+    // bee can be placed at all): their apps are named, and with anything else in front the watch says docked.
     log(wayland()
-      ? `side bee: ${desktop} on Wayland: where a window can't be read, the bee waits at the right edge of the screen and asks which app; apps that run through XWayland are followed.`
-      : `side bee: X11 (${desktop}): following the window in front.`);
-    return followForeground(x, { appOf: ownerOf, onChange, toDip, docked: wayland(), log });
+      ? `floating bee: ${desktop} on Wayland: the bee knows apps that run through XWayland, and asks which app for the others.`
+      : `floating bee: X11 (${desktop}): watching which app is in front.`);
+    return followForeground(x, { appOf: ownerOf, onChange, toDip, docked: wayland(), moves, log });
   }
 
   async function chrome() { for (const c of CHROMES) { const p = await which(c); if (p) return p; } return null; }

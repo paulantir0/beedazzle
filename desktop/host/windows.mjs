@@ -614,8 +614,9 @@ export function createAdapter(options = {}) {
 
   // Follows the window in front with windows-foreground.cs, one helper for the whole watch. onChange
   // gets (target, why) only when either changed; see PLATFORMS.md. toDip: Electron's
-  // screen.screenToDipRect(null, rect), since the helper reports physical pixels.
-  function watchForeground(onChange, { toDip } = {}) {
+  // screen.screenToDipRect(null, rect), since the helper reports physical pixels. moves: false leaves out
+  // moves, resizes and title changes (the floating bee only needs which app is in front).
+  function watchForeground(onChange, { toDip, moves = true } = {}) {
     let stopped = false, child = null, self = null, problem = '', last = null, seq = 0, failures = [];
     const owners = new Map();
     const emit = (target, why) => {
@@ -628,7 +629,7 @@ export function createAdapter(options = {}) {
       if (stopped) return;
       emit(null, 'unavailable');
       stopped = true;
-      logError(`BeeDazzle: the side bee can’t follow the window in front: ${message || 'its helper stopped'}`);
+      logError(`BeeDazzle: the floating bee can’t see the window in front: ${message || 'its helper stopped'}`);
     };
     async function handle(row) {
       if (row.type === 'ready') { self = row; return; }
@@ -667,7 +668,7 @@ export function createAdapter(options = {}) {
       catch (e) { unavailable(e.message); return; }
       if (stopped) return;
       let mine;
-      try { mine = spawn(powershell(), psArgs(script), { env: psEnv({ BEEDAZZLE_SOURCE: source }), stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true }); }
+      try { mine = spawn(powershell(), psArgs(script), { env: psEnv({ BEEDAZZLE_SOURCE: source, ...(moves ? {} : { BEEDAZZLE_FOREGROUND_MOVES: '0' }) }), stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true }); }
       catch (e) { unavailable(e.message); return; }
       child = mine;
       let out = '', err = '';
