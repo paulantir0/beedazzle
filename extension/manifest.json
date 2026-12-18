@@ -28,6 +28,11 @@
     "service_worker": "background.js",
     "type": "module"
   },
+  "externally_connectable": {
+    "matches": [
+      "https://beedazzle.app/*"
+    ]
+  },
   "side_panel": {
     "default_path": "quickpanel.html"
   },

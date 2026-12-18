@@ -24,7 +24,9 @@ docs/API.md is the contract between the parts; docs/SECURITY.md is the security 
   credits.js (the credits left, from GET /v1/ai/balance, for the panel and Advanced settings), shared.js (mod storage and
   user-script registration), analytics.js (usage analytics, docs/ANALYTICS.md: a fetch batcher to beedazzle.app/ph that pages hand
   their events to the background through; "Share usage analytics" in the panel's bee menu and Advanced settings; a
-  development copy never sends). The panel offers "Use BeeDazzle AI" while the app isn't ready.
+  development copy never sends). The panel offers "Use BeeDazzle AI" while the app isn't ready. The mod hub is hub.js + hub-install.*: beedazzle.app asks to install a mod through
+  `externally_connectable`, the extension fetches that exact version, checks its sha and asks in its own window; hourly
+  update checks offer new versions and turn off mods BeeDazzle took down; "Share publicly" hands a draft to the website.
   The panel and the menu wear the site's look (white, black type, honey yellow #FFD739, a serif for headings)
   and follow the system light/dark setting; the menu's glow is honey. store/art.html (the Chrome Web Store images,
   `bash store/render.sh`, which also screenshots the extension via store/capture.mjs) follows the same look.
@@ -35,7 +37,11 @@ docs/API.md is the contract between the parts; docs/SECURITY.md is the security 
   and tool list), dashboard.js (website API), stats.js (`GET /api/stats`, "What you've done" on the dashboard's Home,
   counted from mods and events), security.js (audit log, IP tracking, alert emails), analytics.js
   (PostHog: `capture(userId, event, props)` from any file, batched in the background, off without POSTHOG_KEY,
-  under tests and for accounts that turned off "Share usage analytics").
+  under tests and for accounts that turned off "Share usage analytics"), hub.js (the mod
+  hub: public handles, repos whose versions are full file snapshots, suggestions, stars, remixes, installs, reports
+  and takedowns, drafts from the extension/app, the app's install queue; mounted at /api/hub and /v1/hub) and
+  hub-git.js (read-only `git clone` of a hub repo over git's dumb HTTP protocol, objects built in memory; Caddy
+  routes beedazzle.app/mods/*/*.git there).
   ai.js is BeeDazzle AI: Claude and GPT for signed-in people on BeeDazzle's AWS account through Amazon Bedrock
   (ai-bedrock.js: SigV4 and the event stream, no AWS SDK), behind an Anthropic-Messages and an OpenAI-Chat-Completions
   endpoint (ai-anthropic.js, ai-openai.js: Converse translation), with a ledger that holds each request's worst case
@@ -70,7 +76,11 @@ docs/API.md is the contract between the parts; docs/SECURITY.md is the security 
   each file in web/src/components/examples/mocks is one before/after card of a site (the contract is in
   examples/README.md; /lab/examples in the demo build shows every mock at full size); the rows draw their mocks only
   near the screen, pause off screen, move only by transforms, and can be dragged. /docs (web/src/pages/Docs.tsx) is
-  the public setup guide. The bee-cat is the only mascot: small ones are components/BeeCat.tsx (web/public/brand/cat-bee.png),
+  the public setup guide. The mod hub's pages are in web/src/hub/ (api.ts is its client; HubLayout the public frame):
+  /mods (Sites | Apps), /mods/<handle>/<slug> (repo/RepoPage.tsx: code, history and diffs, suggestions, install),
+  /mods/new (publish, from ?mod=<dashboard mod> or ?draft=<id>), /u/<handle>; the demo data is web/src/mock-hub.ts.
+  Everything people write there renders as text (hub/Markdown.tsx builds React elements, never HTML); hub/extension.ts
+  asks the extension to install (it confirms in its own window). The bee-cat is the only mascot: small ones are components/BeeCat.tsx (web/public/brand/cat-bee.png),
   extension/icons/cat-bee.png (panel, palette, setup pages, the app window's working sign) and the extension icons; the
   old bee crew sprites are gone. Preserve the archived square bee and its attribution in web/src/assets/beedazzle/BEE-MODEL.md.
   scripts/bees/make_bee.py generates the earlier rounded mascot, not the archived square model.

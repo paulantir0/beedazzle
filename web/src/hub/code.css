@@ -1,0 +1,430 @@
+/* The hub's code and text: syntax colours (highlight.tsx), the code viewer and diffs (CodeView.tsx)
+   and Markdown (Markdown.tsx). Imported by those components, so any page using them gets it.
+   Syntax colours are kept here, beside the only things that use them: ink tones that read on the
+   light and the dark code surface and on the diff's green and red rows. Honey is never a text colour. */
+
+:root {
+  --syn-comment: light-dark(#6b6b66, #8f8f8a);
+  --syn-string: light-dark(#1b6b3a, #a6dbb0);
+  --syn-number: light-dark(#a0400c, #f2b38a);
+  --syn-keyword: light-dark(#7a2a8c, #d9a7ea);
+  --syn-selector: light-dark(#9b1c4a, #f4a3bf);
+  --syn-property: light-dark(#135f8a, #8fcbea);
+  --syn-func: light-dark(#2c4fb0, #a9bdf5);
+  --syn-punct: light-dark(#5a5a53, #a8a8a2);
+
+  /* Diff rows: opaque so the line numbers can stay in place while the code scrolls under them. */
+  --diff-add: light-dark(#e8f7ec, #1c281e);
+  --diff-add-gutter: light-dark(#d3efdb, #1e3421);
+  --diff-add-ink: var(--color-success);
+  --diff-del: light-dark(#fcebeb, #331a1a);
+  --diff-del-gutter: light-dark(#f7d4d4, #45191b);
+  --diff-del-ink: var(--color-danger);
+}
+
+.tk-comment {
+  color: var(--syn-comment);
+  font-style: italic;
+}
+.tk-string,
+.tk-code {
+  color: var(--syn-string);
+}
+.tk-number,
+.tk-literal {
+  color: var(--syn-number);
+}
+.tk-keyword,
+.tk-atrule {
+  color: var(--syn-keyword);
+}
+.tk-selector {
+  color: var(--syn-selector);
+}
+.tk-property {
+  color: var(--syn-property);
+}
+.tk-func,
+.tk-link {
+  color: var(--syn-func);
+}
+.tk-punct {
+  color: var(--syn-punct);
+}
+.tk-heading {
+  color: var(--color-ink);
+  font-weight: 600;
+}
+.tk-emph {
+  color: var(--color-ink-secondary);
+  font-style: italic;
+}
+
+/* ---------------------------------------------------------------- one file */
+
+.cv,
+.df-file {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-code-surface);
+}
+
+.cv-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 40px;
+  padding: 6px var(--space-2) 6px var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface-raised);
+}
+
+.cv-head:last-child {
+  border-bottom: 0;
+}
+
+.cv-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: 100%;
+  margin-left: -4px;
+  padding: 4px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--color-ink);
+  cursor: pointer;
+  text-align: left;
+}
+
+.cv-toggle:hover {
+  background: var(--color-hover);
+}
+
+.cv-toggle > svg {
+  flex: none;
+  color: var(--color-ink-muted);
+}
+
+.cv-path {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.cv-meta {
+  color: var(--color-ink-muted);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.cv-spacer {
+  flex: 1;
+}
+
+.cv-actions {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.cv-scroll {
+  overflow: auto;
+  overscroll-behavior-x: contain;
+}
+
+.cv-scroll:focus-visible {
+  outline-offset: -2px;
+}
+
+.cv-pre,
+.df-pre {
+  --cv-gutter: calc(var(--cv-digits, 2) * 1ch + 28px);
+  width: max-content;
+  min-width: 100%;
+  margin: 0;
+  padding: 6px 0;
+  color: var(--color-ink);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 20px;
+  tab-size: 2;
+}
+
+.cv-row,
+.df-row {
+  display: flex;
+}
+
+.cv-n,
+.df-n {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  flex: none;
+  width: var(--cv-gutter);
+  padding: 0 14px 0 var(--space-3);
+  background: var(--color-code-surface);
+  color: var(--color-ink-muted);
+  text-align: right;
+  user-select: none;
+}
+
+.cv-n::before,
+.df-n::before {
+  content: attr(data-n);
+}
+
+.cv-code,
+.df-code {
+  flex: 1;
+  padding-right: var(--space-4);
+  white-space: pre;
+}
+
+.cv-empty,
+.df-none {
+  padding: var(--space-4);
+  color: var(--color-ink-muted);
+  font-size: var(--text-sm);
+}
+
+.df-none {
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-lg);
+}
+
+/* ---------------------------------------------------------------- diffs */
+
+.df-list {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.df-pre {
+  padding: 0;
+}
+
+.df-n {
+  padding-right: var(--space-2);
+}
+
+.df-n + .df-n {
+  left: var(--cv-gutter);
+  border-right: 1px solid var(--color-border);
+}
+
+.df-sign {
+  flex: none;
+  width: 2.2ch;
+  padding-left: 0.6ch;
+  user-select: none;
+}
+
+.df-add {
+  background: var(--diff-add);
+}
+
+.df-add .df-n {
+  background: var(--diff-add-gutter);
+}
+
+.df-add .df-sign {
+  color: var(--diff-add-ink);
+}
+
+.df-del {
+  background: var(--diff-del);
+}
+
+.df-del .df-n {
+  background: var(--diff-del-gutter);
+}
+
+.df-del .df-sign {
+  color: var(--diff-del-ink);
+}
+
+.df-gap {
+  padding: 4px var(--space-3);
+  border-block: 1px solid var(--color-border);
+  background: var(--color-surface-recessed);
+  color: var(--color-ink-muted);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+}
+
+.df-gap:first-child {
+  border-top: 0;
+}
+
+.df-gap:last-child {
+  border-bottom: 0;
+}
+
+.df-gap-text {
+  position: sticky;
+  left: var(--space-3);
+}
+
+.df-counts {
+  display: inline-flex;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.df-plus {
+  color: var(--color-success);
+}
+
+.df-minus {
+  color: var(--color-danger-text);
+}
+
+.df-status {
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--color-tint);
+  color: var(--color-ink-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.df-status-added {
+  background: var(--color-success-surface);
+  color: var(--color-success);
+}
+
+.df-status-removed {
+  background: var(--color-danger-surface);
+  color: var(--color-danger-text);
+}
+
+/* ---------------------------------------------------------------- Markdown */
+
+.md {
+  min-width: 0;
+  color: var(--color-ink);
+  font-size: 15px;
+  line-height: 1.6;
+  overflow-wrap: break-word;
+}
+
+.md > :first-child {
+  margin-top: 0;
+}
+
+.md > :last-child {
+  margin-bottom: 0;
+}
+
+.md :where(p, ul, ol, blockquote, pre, hr) {
+  margin: 0 0 var(--space-4);
+}
+
+.md .md-h {
+  margin: 1.5em 0 0.5em;
+  font-family: var(--font-serif);
+  font-optical-sizing: auto;
+  font-variation-settings: var(--serif-text);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+
+.md .md-h1 {
+  font-size: 1.6em;
+}
+
+.md .md-h2 {
+  font-size: 1.35em;
+}
+
+.md .md-h3 {
+  font-size: 1.15em;
+}
+
+.md :where(.md-h4, .md-h5, .md-h6) {
+  font-family: var(--font-sans);
+  font-size: 1em;
+  letter-spacing: 0;
+}
+
+.md a {
+  text-decoration: underline;
+  text-decoration-color: var(--color-border-strong);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.md a:hover {
+  text-decoration-color: currentColor;
+}
+
+.md :where(ul, ol) {
+  padding-left: 1.5em;
+}
+
+.md li + li {
+  margin-top: 0.25em;
+}
+
+.md li > :where(ul, ol, p, pre, blockquote) {
+  margin: 0.35em 0;
+}
+
+.md blockquote {
+  padding: 0 0 0 1em;
+  border-left: 3px solid var(--color-border-strong);
+  color: var(--color-ink-secondary);
+}
+
+.md hr {
+  height: 1px;
+  border: 0;
+  background: var(--color-border);
+}
+
+.md :not(pre) > code {
+  padding: 0.1em 0.35em;
+  border-radius: var(--radius-xs);
+  background: var(--color-code-surface);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+  font-size: 0.86em;
+}
+
+.md .md-code {
+  overflow-x: auto;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-code-surface);
+  font-size: 12.5px;
+  line-height: 20px;
+  tab-size: 2;
+}
+
+.md-compact {
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.md-compact :where(p, ul, ol, blockquote, pre, hr) {
+  margin-bottom: var(--space-2);
+}
+
+.md-compact .md-h {
+  margin: 0.8em 0 0.3em;
+}

@@ -48,7 +48,7 @@ accounts get 404 and an unavailable report returns 503. See [deployment](WEBSITE
 - The Home also shows "AI used" from `GET /api/ai/balance` (server/src/ai.js) when that answers with `requests > 0`; a 404 (a server without it) hides the tile.
 
 ### Sites (mods synced from the extension)
-- `GET /api/sites` → `{ sites: [ { domain, mods: [ { id, name, description, matches: string[], enabled, kinds: ("css"|"js")[], browser: { id, name } | null, created_at, updated_at } ], updated_at } ] }`, sites sorted by most recently changed.
+- `GET /api/sites` → `{ sites: [ { domain, mods: [ { id, name, description, matches: string[], enabled, kinds: ("css"|"js")[], browser: { id, name } | null, source: { repo_id, handle, slug, version } | null, created_at, updated_at } ], updated_at } ] }`, sites sorted by most recently changed. `source` is set on mods installed from the mod hub (the extension sends it with each mod: `{ type: "mods", mods: [ { …, source } ] }`).
 - `GET /api/mods/:id` → `{ mod: { …above, css, js } }` (the code, for viewing).
 
 ### Activity and IP addresses (the IP addresses are a section of Security in the dashboard: `/dashboard/security#ips`; the old `/dashboard/ips` redirects there)
@@ -85,6 +85,58 @@ Money is in US dollars (numbers, to the micro-dollar); prices are per million to
 ### OAuth consent (for Claude.ai / ChatGPT connectors)
 - `GET /api/oauth/request/:id` → `{ id, client: { id, name, redirect_host }, scopes: string[] }`
 - `POST /api/oauth/approve` `{ id }` → `{ redirect: "https://client/callback?code=…&state=…" }`. `POST /api/oauth/deny` `{ id }` → `{ redirect }`.
+
+## Mod hub (server/src/hub.js)
+Public mods as GitHub-style repos at `beedazzle.app/mods`. The same handlers answer on two mounts: the website at
+`https://beedazzle.app/api/hub/*` (session cookie, Origin check on writes) and the extension and the BeeDazzle app at
+`https://api.beedazzle.app/v1/hub/*` (open CORS, no cookies, an optional `Authorization: Bearer bd_desktop_…` or
+`bd_browser_…`). Reads are public on both; the website alone publishes, edits, suggests, stars, remixes and reports.
+The server stores and serves mod code as text and never runs it.
+
+Shapes:
+- **Repo** `{ id: "rep_…", handle, slug, url: "https://beedazzle.app/mods/<handle>/<slug>", clone_url: "<url>.git", kind: "site"|"app", name, summary (plain text, ≤160), description (markdown source; only on a full repo), sites: ["youtube.com"], matches: ["https://www.youtube.com/*"] (site mods, from the head version's mod.json), app: "spotify"|null, app_name: "Spotify"|null, license, runs_code: bool (has a non-empty .js file), head: n, sha (the head version's), stars, installs, remixes, open_suggestions, screenshot: url|null, visibility: "public"|"private", remixed_from: { handle, slug, name }|null, removed?: { at, reason }|null (owner and admin only), created_at, updated_at }`. Lists leave out `description`.
+- **Version** `{ n, message, sha, commit (the git commit id), author: { handle }, accepted_by: { handle }|null, suggestion: n|null, changed: [paths], created_at, files?: { path: text } }`. A version is a full snapshot of the files; `sha` is the sha256 hex of `JSON.stringify(Object.keys(files).sort().map((p) => [p, files[p]]))`, which installs pin to and clients recompute.
+- **Files**: `mod.json` is required: `{ "kind": "site", "name", "matches": [patterns], "license" }` or `{ "kind": "app", "name", "app": "<key>", "app_name", "license" }`. Site mods may add only `style.css`, `script.js` and `README.md`; app mods any text files (path segments `[A-Za-z0-9._-]`, up to two folders). An emptied file is a removed file. App keys: `discord`, `notion`, or the app's display name as a slug (`^[a-z0-9][a-z0-9-]{0,79}$`). Match patterns: `<all_urls>`, or `*|http|https://` + `*`, `*.domain` or `domain` + a path.
+- **Suggestion** `{ n, title, body (markdown), author: { handle }, status: "open"|"accepted"|"closed", base (the version it was made from), accepted_version, changed, comments, created_at, updated_at, files?, base_files? }`; **Comment** `{ id, author: { handle }, body, created_at }`.
+- Limits: 200 KB a file, 1 MB a version, 30 files, 1000 versions a mod, 200 mods an account, 5 open suggestions per person per mod, screenshots up to 512 KB (PNG, JPEG or WebP, checked by their first bytes). Rate limits (per account, per hour): 10 new mods (remixes count), 60 versions, 20 suggestions, 60 comments, 120 stars, 10 reports, 5 name changes a day; 30 drafts per address.
+
+Reads (both mounts; private and taken-down repos answer 404 except to their owner and the admin on the website):
+- `GET mods?kind=site|app&app=<key>&site=<domain>&q=<words>&sort=popular|new|stars&cursor=<c>` → `{ mods: [Repo], next: c|null }` (24 a page; `site` also matches subdomains).
+- `GET mods/:handle/:slug` → `{ repo, version (head, with files), viewer: { signed_in, owner, starred, handle, admin } }`
+- `GET mods/:handle/:slug/versions` → `{ versions: [Version without files] }` (newest first); `GET …/versions/:n` → `{ version }` with files.
+- `GET mods/:handle/:slug/raw/:n/:path` → the file as `text/plain` with `Content-Security-Policy: sandbox` (`path` URL-encoded).
+- `GET mods/:handle/:slug/suggestions?status=open|closed|accepted|all` → `{ suggestions }`; `GET …/suggestions/:n` → `{ suggestion (with files and base_files), comments }`.
+- `GET users/:handle` → `{ user: { handle, joined_at }, mods }` (404 until the account has a public mod).
+- `GET media/:name` → a screenshot (`image/*`, sandboxed, cached for a year).
+- `GET check?ids=rep_a,rep_b` (up to 200) → `{ mods: { rep_a: { handle, slug, url, head, sha, status: "public" } | { status: "unavailable" } | { handle, slug, status: "removed", reason } } }`: update checks for installed mods, by id since handles change. `removed` means BeeDazzle took it down: turn it off.
+
+Website only (cookie; 401 `signed_out` when signed out):
+- `GET me` → `{ handle, mods }` (every account gets a handle the first time: its email's local part made unique; the email is never shown). `PATCH me { handle }` → `{ handle }` (`^[a-z0-9](?:[a-z0-9-]{1,30}[a-z0-9])$`; 409 `handle_taken`). `GET me/source/:id` → `{ repo|null }`: your repo published from that dashboard or extension mod id.
+- `POST mods { kind, name, description?, license? (MIT, Apache-2.0, GPL-3.0, CC0-1.0, All rights reserved), matches (site) | app, app_name (app), files, message?, screenshot? (data: URL), source_id?, draft? }` → `{ repo }` with version 1. The server writes mod.json from these fields.
+- `PATCH mods/:handle/:slug { name?, description?, license?, screenshot? (data: URL, or null to remove), visibility? }` (owner) → `{ repo }`. `DELETE mods/:handle/:slug { confirm: "<slug>" }` (owner).
+- `POST mods/:handle/:slug/versions { files, message, base: <head>, source_id?, draft? }` (owner) → `{ version, repo }`; 409 `stale` when `base` isn't the head, 400 `no_changes`.
+- `POST …/suggestions { title, body?, files, base }` (not the owner) → `{ suggestion }`. `POST …/suggestions/:n/comments { body }` → `{ comment }`. `POST …/suggestions/:n/accept` (owner) → `{ version, suggestion }`: a new version credited to the suggester; when the mod changed since `base`, each file comes from whichever side changed it, and 409 `conflict` names files both changed. `POST …/suggestions/:n/close` (owner or suggester).
+- `POST …/star { on }` → `{ stars, starred }`. `POST …/remix` → `{ repo }`: a private copy in your account, `remixed_from` set. `POST …/report { reason: malicious|steals_data|spam|copied|other, details? }` → `{ ok }` (emails the admin).
+- `POST …/installs { version }` → `{ installs }`: counted once per account per mod; the website calls it after the extension confirms an install.
+- `POST …/queue { version }` (app mods) → `{ ok, id: "inq_…" }`: an install waiting for the person's BeeDazzle app for 24 hours. The website then opens `beedazzle://install?mod=<handle>/<slug>&version=<n>&sha=<sha>&queue=<id>`.
+- `GET drafts/:id` → `{ draft: { id, kind, name, description, matches, app, app_name, files, repo|null (your repo it would update), source_id, expires_at, status } }`.
+- Admin (the account `BD_HUB_ADMIN_SHA256`, else the traffic reader `BD_TRAFFIC_READER_SHA256`, names; 404 for everyone else): `GET admin/reports` → `{ reports: [{ id, repo, reason, details, reporter, created_at }], removed: [Repo] }`; `POST admin/takedown { repo_id, reason }` (emails the author), `POST admin/restore { repo_id }`, `POST admin/dismiss { report_id }`.
+
+Extension and app only (`/v1/hub`):
+- `POST drafts { kind, name?, description?, matches?, app?, app_name?, files, repo_id?, source_id? }`, token optional → `{ draft: "dft_…", url: "https://beedazzle.app/mods/new?draft=…", expires_at }` (1 hour). "Share publicly" opens `url`; the person reviews and publishes on the website, so tokens never publish. With a token the draft opens only for that account.
+- `GET drafts/:id` (the token that made it) → `{ draft: { id, status: "open"|"published"|"expired", source_id, repo|null, version|null } }`.
+- `POST mods/:handle/:slug/installs { version }` (desktop or browser token) → `{ installs }`.
+- `GET queue` (desktop token) → `{ queue: [{ id, repo, version, sha, requested_at }] }`; `POST queue/:id/done { installed }` (counts the install when true). The app shows the code and what it changes, and asks, before installing; it fetches the version itself and checks `sha`.
+
+The website talks to the extension directly: the manifest's `externally_connectable` lets `https://beedazzle.app/*` pages call
+`chrome.runtime.sendMessage("<extension id>", msg)`. `{ type: "beedazzle-hub-hello" }` → `{ ok, version, user_scripts, installed: { [repo_id]: { version, sha, enabled } } }`;
+`{ type: "beedazzle-hub-install", handle, slug, version, sha }` → the extension fetches that version from `/v1/hub`, checks it has that sha, opens its own confirm
+window with the code and the sites, and answers when the person decides: `{ ok: true, installed: true, version, sha, repo_id }` or
+`{ ok: false, code: "cancelled"|"not_found"|"sha_mismatch"|"not_site"|"busy"|"failed", error }`. Installed mods are `hub-<repo id>` in the
+extension's mods, with `source: { repo_id, handle, slug, version, sha, url }`.
+
+Git: `git clone https://beedazzle.app/mods/<handle>/<slug>.git` (or without `.git`), read-only over git's dumb HTTP protocol: `info/refs`,
+`HEAD` and loose objects, one commit per version on `main` with the same ids as `commit`. Authors are `<handle> <<handle>@users.beedazzle.app>`.
 
 ## Extension and desktop-app endpoints (api.beedazzle.app)
 - `POST /v1/device/start`

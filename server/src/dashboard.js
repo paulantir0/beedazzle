@@ -93,6 +93,7 @@ export function registerDashboard(r, { h, sec, auth, google, tokens, relay, dict
         id: m.id, name: m.name, description: m.description, matches: JSON.parse(m.matches), enabled: !!m.enabled,
         kinds: [m.css.trim() && 'css', m.js.trim() && 'js'].filter(Boolean),
         browser: m.browser_id ? { id: m.browser_id, name: names.get(m.browser_id) ?? 'Removed browser' } : null,
+        source: m.source ? JSON.parse(m.source) : null,
         created_at: m.created_at, updated_at: m.updated_at,
       });
       sites.set(m.domain, site);
@@ -102,7 +103,7 @@ export function registerDashboard(r, { h, sec, auth, google, tokens, relay, dict
   r.route('GET', '/api/mods/:id', (ctx) => {
     const { user } = need(ctx);
     const m = h.get('SELECT * FROM mods WHERE user_id = ? AND id = ?', user.id, ctx.params.id) ?? fail(404, 'not_found', 'No such mod.');
-    return { mod: { id: m.id, domain: m.domain, name: m.name, description: m.description, matches: JSON.parse(m.matches), enabled: !!m.enabled, css: m.css, js: m.js, created_at: m.created_at, updated_at: m.updated_at } };
+    return { mod: { id: m.id, domain: m.domain, name: m.name, description: m.description, matches: JSON.parse(m.matches), enabled: !!m.enabled, css: m.css, js: m.js, source: m.source ? JSON.parse(m.source) : null, created_at: m.created_at, updated_at: m.updated_at } };
   });
 
   // ---- activity and addresses ----

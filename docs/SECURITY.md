@@ -42,13 +42,15 @@ connection immediately, and the extension forgets the token.
 The BeeDazzle app on Linux and Windows, and the extension's side panel ("Sign in", for dictation), sign
 in with the same device flow as `client: "desktop"`. The approval page says it is a sign-in for
 dictation, not a browser link, shows its name ("BeeDazzle on Linux", "BeeDazzle in Chrome on Linux")
-and the address it asked from, and says what it gets: dictation only. The poll hands out a desktop
+and the address it asked from, and says what it gets: dictation, and installing mods picked on beedazzle.app/mods. The poll hands out a desktop
 token once, the owner gets an email like for a browser, and it then shows under Security, Dictation,
 with an Unlink button. The panel's desktop token is separate from the extension's browser token.
 - A desktop token's permission is `dictation`, plus BeeDazzle AI (below), which takes browser and
   desktop tokens. The MCP endpoint, the browser relay and the website API all refuse it, and the
   dictation endpoint refuses every other kind of token, before the WebSocket upgrade. Besides those
-  it can only ask `/v1/me` for its account's id and analytics choice (usage analytics, below).
+  it can only ask `/v1/me` for its account's id and analytics choice (usage analytics, below). The mod hub's app endpoints (below) also take it, for three things that
+  can't publish or change anything public: handing over a draft, counting an install, and reading
+  and closing the installs its account queued on beedazzle.app.
 - The Deepgram key lives only on the server, as `DEEPGRAM_API_KEY` in /etc/beedazzle/env. Clients
   stream audio to BeeDazzle, which opens Deepgram with the key and relays; clients never see it.
   Without a key the endpoint answers 503.
@@ -201,6 +203,44 @@ same in plain words.
   public, write-only project token (the website carries the same one).
 - SQLite in WAL mode with daily `VACUUM INTO` snapshots kept for 14 days, plus daily server snapshots.
 - SSH is key-only and open only to the operator's address; unattended security updates are on.
+
+## The mod hub (public mods)
+People share mods at beedazzle.app/mods, and other people install them: someone else's code then runs in
+your browser on the sites it names, or in your desktop app. Everything here is about keeping that a
+choice made with the code in front of you.
+
+What can go wrong, and what stops it:
+- **A malicious mod** (steals what you type, sends pages elsewhere). Nothing installs without a confirm
+  that shows the exact code and where it runs. For site mods that confirm is the extension's own window,
+  not the website: the website can only ask the extension to offer a mod (by handle, slug and version), the
+  extension fetches that version from the API itself, checks its sha256 against the one the website showed
+  and shows it. A page on beedazzle.app (even one with an XSS bug) can't install anything silently, and
+  no other site can talk to the extension at all (`externally_connectable` lists only https://beedazzle.app).
+  Mods with JavaScript say in plain words that they run code on those sites; `<all_urls>` is spelled out
+  as "every website". The app does the same for app mods, with its own confirm.
+- **A mod that turns malicious later.** Installs are pinned to a version and its sha; updates are offered
+  ("version 4 is out"), never applied. Taking a mod down (below) turns installed copies off: the extension
+  and the app check installed mods by id about once an hour, and a `removed` answer disables the mod
+  and says why.
+- **Abuse of the hub itself.** Report button on every mod (signed in, rate limited) emails the admin;
+  the admin (one account, picked by the hash of its id like the private traffic view) takes mods down
+  or restores them from the dashboard, and the author is emailed. Authors can make a mod private or delete it.
+- **Script injection through mod content.** Names, descriptions, suggestions and comments are stored as
+  written and rendered as text; descriptions are markdown turned into React elements (no raw HTML, links
+  only http(s) and mailto, with `rel="nofollow ugc noopener"`). Code is shown with a highlighter that
+  builds text nodes. Raw files and screenshots are served with `Content-Security-Policy: sandbox` and
+  `nosniff`; screenshots must be PNG, JPEG or WebP and are checked by their first bytes (no SVG). The
+  server never runs, evaluates or bundles mod code.
+- **Floods.** Per-file (200 KB), per-version (1 MB), per-repo and per-account limits, and rate limits on
+  publishing, versions, suggestions, comments, stars, reports, drafts and reads (numbers in docs/API.md).
+- **Privacy.** People appear by a handle only. It defaults to the email's local part made unique and can
+  be changed in Settings; the email is never shown. A profile page exists for others only once the account
+  has something public. Git commits use `<handle>@users.beedazzle.app`, never a real address.
+- **Publishing from the extension or the app.** Tokens never publish. "Share publicly" makes a draft (an
+  unguessable id, one hour, bound to the account when a token made it) and opens beedazzle.app, where the
+  signed-in person reviews and publishes it.
+- **Git.** `git clone` is served read-only from stored versions (dumb HTTP: refs, HEAD, loose objects);
+  pushes get 405 and nothing a git client sends is written anywhere.
 
 ## In the browser
 - Mods run as Chrome user scripts in an isolated world unless an agent asks for the page's world.

@@ -277,6 +277,14 @@ try {
   assert.equal((await web('GET', '/api/sites')).body.sites.length, 0);
   step('toggle_mod and delete_mod sync to the dashboard');
 
+  const hubSource = { repo_id: 'rep_AAAAAAAAAAAAAAAA', handle: 'maya', slug: 'calm-example', version: 2 };
+  await chrome.storage.local.set({ mods: { 'hub-rep_AAAAAAAAAAAAAAAA': { id: 'hub-rep_AAAAAAAAAAAAAAAA', name: 'Calm Example', description: '', matches: ['https://example.com/*'], css: 'a{}', js: '', enabled: true, createdAt: 1, updatedAt: 1, source: { ...hubSource, sha: 'f'.repeat(64), url: 'https://beedazzle.app/mods/maya/calm-example' } } } });
+  await wait(700);
+  assert.deepEqual((await web('GET', '/api/sites')).body.sites[0]?.mods[0]?.source, hubSource);
+  await chrome.storage.local.set({ mods: {} });
+  await wait(700);
+  step('a mod installed from the hub syncs with where it came from');
+
   const acts = (await web('GET', '/api/activity?kind=agents&limit=200')).body.events;
   assert.ok(acts.some((e) => e.action === 'tool_call' && e.detail.tool === 'act' && e.detail.tab_domain === 'example.com'));
   step('every tool call is in the activity log with its site');

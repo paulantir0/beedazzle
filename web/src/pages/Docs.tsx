@@ -73,6 +73,9 @@ export function Docs() {
             <Wordmark />
           </Link>
           <nav className="docs-nav-links" aria-label="Site">
+            <Link className="docs-nav-link" to="/mods">
+              Mods
+            </Link>
             <ThemeToggle />
             <DashboardButton />
           </nav>

@@ -9,6 +9,7 @@ import { loadBalance } from './credits.js';
 import Anthropic from './lib/anthropic.mjs';
 import { companionLoop, companionChat, companionFetch, startApp, appRunning, shareAccount } from './companion.js';
 import { track, flushAnalytics, refreshAccount, identify } from './analytics.js';
+import { startHub } from './hub.js';
 
 const VERSION = chrome.runtime.getManifest().version;
 const LOCAL_BRIDGE = 'http://127.0.0.1:8799';
@@ -202,7 +203,9 @@ function sendMods() {
   clearTimeout(modsTimer);
   modsTimer = setTimeout(async () => {
     if (!ws || ws.readyState !== 1) return;
-    const mods = Object.values(await getMods()).map((m) => ({ ...modSummary(m), createdAt: m.createdAt, updatedAt: m.updatedAt ?? m.createdAt }));
+    // Mods installed from the hub say where from, so the dashboard can show it.
+    const source = (s) => (s ? { source: { repo_id: s.repo_id, handle: s.handle, slug: s.slug, version: s.version } } : {});
+    const mods = Object.values(await getMods()).map((m) => ({ ...modSummary(m), createdAt: m.createdAt, updatedAt: m.updatedAt ?? m.createdAt, ...source(m.source) }));
     ws.send(JSON.stringify({ type: 'mods', mods }));
   }, 400);
 }
@@ -630,5 +633,8 @@ chrome.runtime.onInstalled.addListener(async ({ reason, previousVersion }) => {
   track('extension_installed', { reason });
   chrome.tabs.create({ url: chrome.runtime.getURL('welcome.html') });
 });
+// The mod hub (hub.js): installs asked for by beedazzle.app, update checks, "Share publicly". Started
+// last, so its message listener comes after the one above.
+startHub();
 start();
 

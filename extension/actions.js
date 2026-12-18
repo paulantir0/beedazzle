@@ -102,7 +102,10 @@ async function saveModLocked(input, tab) {
     enabled: true,
     createdAt: existing?.createdAt ?? now,
     updatedAt: now,
+    // A mod from the hub (hub.js) stays someone else's, now changed here.
+    ...(existing?.source ? { source: { ...existing.source, edited: true } } : {}),
   };
+  if (existing?.source?.removed) return { content: 'BeeDazzle took this mod down from the hub, so it stays off. Remove it, or save your change as a new mod (leave out id).', isError: true };
   if (!mod.css.trim() && !mod.js.trim()) return { content: 'Give css, js, or both.', isError: true };
   let here;
   try {
@@ -173,6 +176,7 @@ export async function setEnabled(id, enabled, tab) {
   return navigator.locks.request('beedazzle-mod-edit', async () => {
     const mods = await getMods(), before = mods[id];
     if (!before) return null;
+    if (enabled && before.source?.removed) throw new Error('BeeDazzle took this mod down from the hub, so it stays off. You can remove it.');
     if (enabled && before.js?.trim() && !userScriptsOn()) throw new Error('Enable Allow User Scripts before enabling this JavaScript change.');
     const mod = { ...before, enabled, updatedAt: Date.now() };
     mods[id] = mod; await putMods(mods);

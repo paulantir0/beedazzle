@@ -1,0 +1,79 @@
+/* The install window for hub mods, in the side panel's look: white (near-black in dark mode), black
+   type, a serif heading, hairlines, and honey yellow only as the fill of Install. */
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#ffffff, #151513);
+  --card: light-dark(#fafaf7, #1b1b18);
+  --ink: light-dark(#1c1c17, #f3f1e8);
+  --ink-2: light-dark(#4b4b44, #cfcdc2);
+  --muted: light-dark(#78786e, #a2a296);
+  --faint: light-dark(#a9a99f, #6f6f66);
+  --line: light-dark(#e9e8e1, #2e2e29);
+  --line-strong: light-dark(#d9d8cf, #4a4a42);
+  --hover: light-dark(#efefe8, #2a2a25);
+  --honey: #ffd739;
+  --honey-hover: #f3ca27;
+  --honey-soft: light-dark(#fff8d6, #2c2613);
+  --honey-edge: light-dark(#ecc534, #6b5a1c);
+  --honey-ink: #1c1c12;
+  --bad: light-dark(#b4382a, #f0907f);
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "URW Palladio L", P052, Georgia, serif;
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0; display: flex; flex-direction: column; background: var(--bg); color: var(--ink);
+  font: 14px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Inter, Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+[hidden] { display: none !important; }
+a { color: inherit; text-underline-offset: 3px; }
+button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; padding: 0; }
+button:disabled { cursor: default; }
+:focus-visible { outline: 2px solid #c79a00; outline-offset: 2px; border-radius: 6px; }
+
+main { flex: 1; min-height: 0; overflow-y: auto; padding: 26px 26px 20px; }
+.head { display: flex; align-items: flex-start; gap: 14px; margin-bottom: 18px; }
+.mark { flex: none; width: 48px; height: 48px; object-fit: contain; }
+.titles { min-width: 0; }
+h1 { margin: 2px 0 4px; font: 500 25px/1.15 var(--serif); letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.by { margin: 0; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+h2 { margin: 22px 0 8px; font-size: 12px; font-weight: 600; color: var(--muted); }
+p { margin: 0 0 10px; }
+.summary { color: var(--ink-2); overflow-wrap: anywhere; }
+.update { display: inline-block; padding: 3px 9px; border-radius: 7px; background: var(--honey-soft); color: var(--ink); font-size: 13px; }
+
+.sites { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.sites li { display: flex; flex-direction: column; gap: 1px; padding-left: 12px; border-left: 2px solid var(--line-strong); }
+.sites li.wide { border-left-color: var(--bad); }
+.sites li.wide strong { color: var(--bad); }
+.pattern { font: 11.5px/1.5 var(--mono); color: var(--faint); overflow-wrap: anywhere; }
+
+.warn {
+  margin: 18px 0 0; padding: 11px 13px 11px 14px; border-radius: 10px; border: 1px solid var(--honey-edge);
+  background: var(--honey-soft); color: var(--ink); font-weight: 500;
+}
+.note { margin: 12px 0 0; padding: 10px 13px; border-radius: 10px; background: var(--card); border: 1px solid var(--line); color: var(--ink-2); font-size: 13px; }
+.link { font-weight: 600; color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
+
+.file { margin: 0 0 12px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--card); }
+.file figcaption { display: flex; justify-content: space-between; gap: 10px; padding: 6px 12px; border-bottom: 1px solid var(--line); font-size: 12px; }
+.file .path { font: 600 12px/1.6 var(--mono); }
+.file .count { color: var(--faint); }
+.code { display: flex; max-height: 240px; overflow: auto; font: 12px/1.6 var(--mono); }
+.code:focus-visible { outline-offset: -2px; border-radius: 0 0 10px 10px; }
+.code pre { margin: 0; padding: 8px 0; font: inherit; tab-size: 2; }
+.code .n { position: sticky; left: 0; flex: none; padding: 8px 10px 8px 12px; min-width: 40px; text-align: right; color: var(--faint); background: var(--card); border-right: 1px solid var(--line); user-select: none; }
+.code .t { flex: 1; padding: 8px 14px 8px 12px; white-space: pre; color: var(--ink); }
+.meta { margin: 6px 0 0; color: var(--muted); font-size: 12.5px; }
+
+.bar { flex: none; display: flex; align-items: center; gap: 8px; padding: 12px 26px 14px; border-top: 1px solid var(--line); background: var(--bg); }
+.status { flex: 1; min-width: 0; margin: 0; color: var(--muted); font-size: 13px; }
+.status.bad { color: var(--bad); }
+.bar button { height: 36px; padding: 0 16px; border-radius: 9px; font-weight: 600; }
+.quiet { box-shadow: inset 0 0 0 1px var(--line-strong); }
+.quiet:hover:not(:disabled) { background: var(--hover); }
+.go { background: var(--honey); color: var(--honey-ink); }
+.go:hover:not(:disabled) { background: var(--honey-hover); }
+.go:disabled { opacity: .55; }

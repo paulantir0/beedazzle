@@ -1,0 +1,34 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Install a mod · BeeDazzle</title><link rel="stylesheet" href="hub-install.css"><script type="module" src="hub-install.js"></script></head>
+<body>
+<!-- Asks before a mod from the BeeDazzle hub is installed: beedazzle.app asked for it, the extension
+     fetched and checked it (hub.js), and this window shows where it runs and its code. -->
+<main id="main" aria-busy="true">
+  <header class="head">
+    <img class="mark" src="icons/cat-bee.png" alt="" width="48" height="48">
+    <div class="titles">
+      <h1 id="title">Getting the mod…</h1>
+      <p class="by" id="by"></p>
+    </div>
+  </header>
+  <div id="details" hidden>
+    <p class="summary" id="summary" hidden></p>
+    <p class="update" id="update" hidden></p>
+    <section>
+      <h2>Runs on</h2>
+      <ul class="sites" id="sites"></ul>
+    </section>
+    <p class="warn" id="warn" hidden></p>
+    <p class="note" id="scripts-off" hidden>Allow User Scripts is off in Chrome, so this mod’s JavaScript won’t run until you turn it on. Its CSS works right away. <button type="button" class="link" id="scripts">Turn it on</button></p>
+    <section>
+      <h2>The code</h2>
+      <div id="files"></div>
+    </section>
+    <p class="meta" id="meta"></p>
+  </div>
+</main>
+<footer class="bar">
+  <p class="status" id="status" role="status"></p>
+  <button type="button" class="quiet" id="cancel">Cancel</button>
+  <button type="button" class="go" id="install" disabled>Install</button>
+</footer>
+</body></html>

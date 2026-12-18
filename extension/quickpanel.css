@@ -276,3 +276,16 @@ button.step:hover span { color: var(--ink); }
 .send.busy .stop { display: block; }
 .send.busy { background: var(--ink); color: var(--bg); }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* ---------- the mod hub (hub.js): sharing a change, and where an installed one came from ---------- */
+.mod .share { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; color: var(--faint); opacity: 0; }
+.mod:hover .share, .mod .share:focus-visible { opacity: 1; }
+.mod .share:hover:not(:disabled) { color: var(--ink); background: var(--soft); }
+.mod .share:disabled { opacity: .4; }
+.mod .share svg { width: 13px; height: 13px; }
+.mod .switch:disabled { opacity: .45; cursor: default; }
+.hub { margin: -6px 0 4px; padding: 0 8px 4px 44px; font-size: 11.5px; line-height: 1.45; color: var(--muted); }
+.hub a { color: inherit; text-underline-offset: 2px; }
+.hub p { margin: 2px 0 0; }
+.hub .new a { color: var(--ink); font-weight: 600; }
+.hub .bad { color: var(--bad); }
