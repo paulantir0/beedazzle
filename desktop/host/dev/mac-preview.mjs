@@ -30,7 +30,7 @@ class MacMock extends MockShell {
     // A Mac app turned on with the bee, listed with the others (mac.mjs).
     this.state.apps = [...this.state.apps.slice(0, 1), { id: 'mac:com.example.notes', name: 'Example Notes', group: 'ready', state: 'ready', changes: 0, note: 'Changed through its own controls', mac: true }, ...this.state.apps.slice(1)];
     const bee = BEES[options.bee] || BEES.notes;
-    this.state.bee = { on: true, available: false, mode: 'follow', app: bee.app, docked: false, open: true, opened: 1, mac: { name: bee.name, kind: bee.kind } };
+    this.state.bee = { on: true, available: false, mode: 'float', app: bee.app, open: true, opened: 1, mac: { name: bee.name, kind: bee.kind } };
     this.mac = {
       sideBee: true, restoreSites: false, accessibility: { granted: false, path: '/Applications/BeeDazzle.app' },
       running: [{ id: 'com.example.notes', name: 'Example Notes' }, { id: 'com.example.game', name: 'Example Game' }],

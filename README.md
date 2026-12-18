@@ -56,7 +56,7 @@ approve in the app). For JavaScript changes, also turn on **Allow User Scripts**
 | The installed Discord app | ✓ | ✓ (deb, tar and snap; Flatpak not yet tested) | ✓ |
 | The installed Notion app | ✓ | Notion has no Linux app | ✓ |
 | Other apps built on Electron, Chromium or CEF (Slack, VS Code, Obsidian, Spotify…) | ✓ | ✓ | ✓ |
-| The side bee: a tab at the right edge of the app you're in, with a box to ask for a change there (live steps, cost, dictation) | ✓ (the box for websites styles Safari and Chrome over Apple Events) | ✓ (X11; on Wayland it waits at the screen's edge and asks which app) | ✓ |
+| The floating bee: one small bee above your windows, wherever you drag it, with a box to ask for a change to the app you were using (live steps, cost, dictation); hide it and show it again from the tray or by opening BeeDazzle | ✓ (the box for websites styles Safari and Chrome over Apple Events) | ✓ (X11, and Wayland through XWayland, where it asks which app) | ✓ |
 | Native apps: Accessibility mappings, Java runtime injection | ✓ | – | – |
 | Native apps changed while they run, no restart (Win32, WinForms and WPF, .NET Framework, Qt, WinUI and Store apps such as Calculator, Notepad and Paint) | – | – | ✓ |
 | Connect any MCP agent to the app (stdio or HTTP) | ✓ | ✓ | ✓ |
@@ -82,7 +82,7 @@ come back whenever the app reopens while BeeDazzle is running, and the app on di
 The **companion** (`desktop/companion.mjs` and its modules) and the **window** (`desktop/host/`: a
 local page and the Node shell that serves it) are the same on every OS. On macOS the Swift app
 (`desktop/*.swift`) shows that page in its main window and answers the companion's requests for the
-Mac (apps, Accessibility, the side bee, Safari and Chrome); on Linux and Windows a small Electron shell
+Mac (apps, Accessibility, the floating bee, Safari and Chrome); on Linux and Windows a small Electron shell
 does. See [desktop/README.md](desktop/README.md) and [desktop/MAC-WINDOW.md](desktop/MAC-WINDOW.md) for
 the Mac app and [desktop/host/PLATFORMS.md](desktop/host/PLATFORMS.md) for Linux and Windows.
 

@@ -99,7 +99,7 @@ export function uploadName(name) {
 }
 
 // The companion's targets for an app the window names, and back.
-// [mac] mac:<bundle id> apps (turned on with the Mac's side bee) are their own targets; only the Mac shell accepts them (mac.mjs).
+// [mac] mac:<bundle id> apps (turned on with the Mac's bee) are their own targets; only the Mac shell accepts them (mac.mjs).
 export const targetOf = app => APPS.includes(app) ? `${app}:installed` : app?.startsWith('app:') || app?.startsWith('mac:') ? app : app === WEB ? CHROME_APP : null;
 export const appOf = target => target === CHROME_APP ? WEB : typeof target === 'string' && target.endsWith(':installed') ? target.slice(0, -10) : target;
 
@@ -138,7 +138,7 @@ export class Shell {
     // The chat each window page shows (page id -> { app, chat }), and per app the one last opened or
     // asked in, where answers nobody asked for (an undo's, a change saved from elsewhere) go.
     this.viewing = new Map(); this.focusChat = new Map();
-    // Usage analytics (../analytics.mjs): the window's, the side bee's and updates' events; the companion
+    // Usage analytics (../analytics.mjs): the window's, the floating bee's and updates' events; the companion
     // counts requests and changes. Both share analytics.json, so the window's switch stops both. This
     // process's own environment counts too (a test run, CI), not only what the companion is given.
     this.analytics = analytics || new Analytics({ dataDir, env: { ...process.env, ...env } });
@@ -403,7 +403,7 @@ export class Shell {
     if (!this.adapter.listApps) { this.appsLoaded = true; return; }
     try { this.listed = (await this.adapter.listApps({ refresh })).filter(a => a && typeof a.id === 'string'); this.appsLoaded = true; this.publish(); this.hub.appsChanged().catch(() => {}); }
     catch (e) { this.appsLoaded = true; this.change({ error: `BeeDazzle couldn’t list your apps: ${e.message}` }); }
-    // The side bee looks again at the app in front with the new list.
+    // The floating bee looks again at which apps it can change with the new list.
     try { await this.onBee?.({ op: 'apps' }); } catch {}
   }
   async startCompanion() {
@@ -771,7 +771,7 @@ export class Shell {
     return candidates.find(a => [a.name, ...(aliases[a.id] || [])].some(n => { const w = n.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(); return w && words.includes(` ${w} `); }));
   }
   // The request goes to the chat the window has open (chatId), or the app's newest one. Answers
-  // { app, chat } so a window that had none open follows the one it started. from: the side bee's box
+  // { app, chat } so a window that had none open follows the one it started. from: 'side bee' (the floating bee's box)
   // or the window, for usage analytics.
   async ask(appId, text, uploads = [], chatId = null, page = null, from = 'window') {
     const ids = Array.isArray(uploads) ? [...new Set(uploads.slice(0, UPLOAD_SLOTS).filter(u => typeof u === 'string' && this.uploads.has(u) && !this.sending.has(u)))] : [];
