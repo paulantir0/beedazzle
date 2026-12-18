@@ -1,11 +1,12 @@
 // Example mock: step two of an invented state DMV's online registration renewal, drawn the way New
-// York's DMV transaction pages (transact3.dmv.ny.gov) look in a 720px window, scrolled down so the
-// form is in view: the blue agency band, the grey band with the transaction's name, a rounded box
-// above the form, a heading with a blue rule, two text boxes in Chrome's own style and two square
-// blue buttons. In Chrome (before) the page's browser check has put a red "Unsupported Browser" error
-// where the note goes, the text boxes are disabled and Continue is the site's dead white button.
-// With the mod on the page passes the check: the usual note is back, the boxes are filled in and
-// Continue is blue. The state, the text and every value are invented.
+// York's DMV transaction pages (transact3.dmv.ny.gov) look in a 720px window scrolled down 110px:
+// the blue agency band, the grey band with the transaction's name, the rounded note box, the
+// heading over its blue rule, the red required-fields line, the first field's label and help line,
+// and the top of its text box at the bottom edge. In Chrome (before) the page's browser check has
+// put its red "Unsupported Browser" error box where the note goes and disabled the form, so the text
+// box is Chrome's grey disabled one. With the mod on the page passes the check: the usual note is
+// back and the text box is live and filled in. The state, the note, the help line and the plate
+// number are invented.
 
 import type { ExampleMeta } from '../types'
 import './dmv-form.css'
@@ -24,55 +25,34 @@ const c = 'xm-dmv-form'
 export default function DmvForm({ after }: { after: boolean }) {
   return (
     <div className={`xm ${c} ${after ? 'on' : ''}`}>
-      <div className={`${c}-agency`}>
-        <div className={`${c}-name`}>
-          Department of
-          <br />
-          Motor Vehicles
-        </div>
-      </div>
-      <div className={`${c}-grey`}>
-        <span>Registration Renewal</span>
-      </div>
+      <div className={`${c}-agency`}>{'Department of\nMotor Vehicles'}</div>
+      <div className={`${c}-grey`}>Renew Registration</div>
 
       {after ? (
-        <div className={`${c}-box ${c}-note`}>
+        <div className={`${c}-box`}>
           <b>Please Note:</b>
           <div className={`${c}-li`}>
-            Your plate number is printed on your <u>renewal notice</u>.
+            If you have moved, you can also <u>change your address </u> online.
           </div>
         </div>
       ) : (
         <div className={`${c}-box ${c}-error`}>
-          <i />
           <b>Unsupported Browser:</b>
-          <div className={`${c}-li`}>
-            This transaction requires <u>Internet Explorer</u> 11.
+          <div className={`${c}-ol`}>
+            This transaction requires <u>Internet Explorer 11</u>.
           </div>
+          <div className={`${c}-ol`}>Please switch browsers to continue.</div>
         </div>
       )}
 
-      <div className={`${c}-h3`}>Enter Vehicle Information</div>
-
-      <div className={`${c}-label`} style={{ left: 159 }}>
-        Plate Number <i>*</i>
+      <div className={`${c}-h3`}>Enter Vehicle / Trailer Information</div>
+      <div className={`${c}-req`}>Required fields are marked with an asterisk (*).</div>
+      <div className={`${c}-label`}>Plate Number</div>
+      <div className={`${c}-help`}>
+        Your plate number and registration class are on your{' '}
+        <u>registration card and your renewal notice. </u>
       </div>
-      <div className={`${c}-input`} style={{ left: 159 }}>
-        {after ? 'KXR4172' : ''}
-      </div>
-      <div className={`${c}-label`} style={{ left: 390 }}>
-        Last Name <i>*</i>
-      </div>
-      <div className={`${c}-input`} style={{ left: 390 }}>
-        {after ? 'Halvorsen' : ''}
-      </div>
-
-      <div className={`${c}-btn`} style={{ left: 133 }}>
-        Previous
-      </div>
-      <div className={`${c}-btn ${c}-go`} style={{ left: 373 }}>
-        Continue
-      </div>
+      <div className={`${c}-input`}>{after ? 'KXR4172' : ''}</div>
     </div>
   )
 }

@@ -1,134 +1,67 @@
-/* Example mock (cats-everywhere.tsx): the New York Times home page at 720 x 450, measured on the
-   real site at that width: a 48px masthead, the #f7f7f7 date bar to 106px, the live row over a 2px
-   rule at 164px, then an ad band (#f8f8f8 between #dfdfdf rules, a 31px label, a 720 x 270 slot)
-   from 178px. Franklin for the paper's own type falls back to Helvetica and Arial, as on the site. */
+/* Example mock (cats-everywhere.tsx): nytimes.com at 720 x 450, scrolled down to its first ad slot. Every
+   top is its y on the real page minus the scroll (--s), measured there: the package box (1px #121212 sides
+   at x 10 and 709, foot at 1612) with its last headline (Cheltenham, 22px bold) at 1478, the comment count
+   at 1507, the 2px rule at 1564 and the log-in line; then the ad band from 1653 (#f8f8f8 between #dfdfdf
+   rules, a 31px label, a 720 x 270 ad in a 1px #ccc frame, 16px under it), which runs past the window.
+   Franklin falls back to Helvetica and Arial and Cheltenham to Georgia, as on the site. */
 
 .xm-cats-everywhere {
+  --s: 1470px;
   --franklin: nyt-franklin, helvetica, arial, sans-serif;
   background: #ffffff;
   color: #121212;
   font: 16px/1 var(--franklin);
 }
 
-/* ---- the masthead ---- */
+/* ---- the end of the top story package, in its box ---- */
 
-.xm-cats-everywhere-mast {
+.xm-cats-everywhere-box {
   position: absolute;
-  left: 0;
-  top: 0;
-  width: 720px;
-  height: 47px;
-  border-bottom: 1px solid #e2e2e2;
-}
-
-.xm-cats-everywhere-menu {
-  position: absolute;
-  left: 20px;
-  top: 19px;
-  width: 14px;
-  height: 10px;
-  background:
-    linear-gradient(#000000, #000000) 0 0 / 14px 2px no-repeat,
-    linear-gradient(#000000, #000000) 0 4px / 14px 2px no-repeat,
-    linear-gradient(#000000, #000000) 0 8px / 14px 2px no-repeat;
-}
-
-/* The paper's name as plain serif text where the logo sits (189 x 26, centered). */
-.xm-cats-everywhere-name {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 12px;
-  color: #000000;
-  font: 700 24px/28px Georgia, 'Times New Roman', Times, serif;
-  letter-spacing: -0.4px;
-  text-align: center;
-}
-
-.xm-cats-everywhere-user {
-  position: absolute;
-  left: 686px;
-  top: 15px;
-  width: 18px;
-  height: 18px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Ccircle cx='9' cy='5' r='4.2' fill='%23121212'/%3E%3Cpath d='M0.6 18v-2.2c0-3.4 3.8-5.6 8.4-5.6s8.4 2.2 8.4 5.6V18z' fill='%23121212'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat;
-}
-
-/* ---- the date bar ---- */
-
-.xm-cats-everywhere-date {
-  position: absolute;
-  left: 0;
-  top: 48px;
-  width: 720px;
-  height: 57px;
-  border-bottom: 1px solid #e2e2e2;
-  background: #f7f7f7;
-}
-
-.xm-cats-everywhere-date b {
-  position: absolute;
-  left: 20px;
-  top: 22px;
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 13px;
-  letter-spacing: 0.1px;
-}
-
-.xm-cats-everywhere-sub {
-  position: absolute;
-  right: 20px;
-  top: 13px;
-  padding: 6px 12px;
+  left: 10px;
+  top: calc(1440px - var(--s));
+  width: 700px;
+  height: 173px;
+  box-sizing: border-box;
   border: 1px solid #121212;
-  border-radius: 3px;
-  background: #ffffff;
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 18px;
-  letter-spacing: 0.1px;
+  border-top: 0;
   white-space: nowrap;
 }
 
-/* ---- the live row and its rule ---- */
-
-.xm-cats-everywhere-live {
+.xm-cats-everywhere-box > * {
   position: absolute;
-  left: 20px;
-  top: 106px;
-  width: 680px;
-  height: 58px;
-  border-bottom: 2px solid #121212;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 22px;
-  white-space: nowrap;
+  left: 16px;
 }
 
-.xm-cats-everywhere-live b {
-  color: #d0021b;
+.xm-cats-everywhere-head {
+  top: 32px;
+  font: 700 22px/26.4px nyt-cheltenham, cheltenham-fallback-georgia, georgia, 'times new roman', times, serif;
+}
+
+/* The comment count after its speech bubble. */
+.xm-cats-everywhere-count {
+  left: 17px;
+  top: 66px;
+  padding: 0 0 4px 23px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 16'%3E%3Cpath d='M2 1.5H17V11.5H9.5L6 15.5V11.5H2Z' fill='none' stroke='%23727272'/%3E%3C/svg%3E") 0 0 / 18px 16px no-repeat;
+  color: #727272;
   font-size: 11px;
-  font-weight: 800;
-  line-height: 14px;
-  letter-spacing: 1.1px;
-  text-transform: uppercase;
+  line-height: 12px;
 }
 
-.xm-cats-everywhere-live span {
-  font-size: 15px;
+.xm-cats-everywhere-more {
+  top: 124px;
+  width: 666px;
+  padding-top: 12px;
+  border-top: 2px solid #121212;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 18.2px;
+}
+
+.xm-cats-everywhere-more b {
   font-weight: 700;
-  line-height: 20px;
-  letter-spacing: -0.1px;
-}
-
-.xm-cats-everywhere-live time {
-  margin-left: 4px;
-  color: #d0021b;
-  font-size: 11px;
-  font-weight: 400;
-  letter-spacing: 0;
+  text-decoration: underline;
+  text-underline-offset: 1px;
 }
 
 /* ---- the ad band ---- */
@@ -136,10 +69,12 @@
 .xm-cats-everywhere-band {
   position: absolute;
   left: 0;
-  top: 178px;
+  top: calc(1653px - var(--s));
   width: 720px;
-  height: 320px;
+  height: 319px;
+  box-sizing: border-box;
   border-top: 1px solid #dfdfdf;
+  border-bottom: 1px solid #dfdfdf;
   background: #f8f8f8;
 }
 
@@ -157,7 +92,10 @@
   position: relative;
   width: 720px;
   height: 270px;
+  box-sizing: border-box;
+  border: 1px solid #cccccc;
   background: #fefdfa 0 0 / 100% 100% no-repeat;
+  color: #222222;
   white-space: nowrap;
 }
 
@@ -166,80 +104,62 @@
   font-style: normal;
 }
 
-/* The ad's photo: the wing of a plane over the clouds at sunset. */
+/* The ad's photo: travelers at the gate's window, a plane on the apron. */
 .xm-cats-everywhere-photo {
   left: 0;
   top: 0;
-  width: 348px;
-  height: 270px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 348 270' preserveAspectRatio='xMidYMid slice'%3E%3Cdefs%3E%3ClinearGradient id='s' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%231f3a6b'/%3E%3Cstop offset='.38' stop-color='%236c76a8'/%3E%3Cstop offset='.6' stop-color='%23ec9f7c'/%3E%3Cstop offset='.7' stop-color='%23ffc98c'/%3E%3C/linearGradient%3E%3CradialGradient id='g' cx='250' cy='150' r='150' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0' stop-color='%23fffbe8'/%3E%3Cstop offset='.12' stop-color='%23ffe3a6' stop-opacity='.9'/%3E%3Cstop offset='1' stop-color='%23ffb070' stop-opacity='0'/%3E%3C/radialGradient%3E%3ClinearGradient id='c' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23f7c9b2'/%3E%3Cstop offset='.5' stop-color='%23b996ad'/%3E%3Cstop offset='1' stop-color='%236f6690'/%3E%3C/linearGradient%3E%3ClinearGradient id='w' x1='0' y1='0' x2='.15' y2='1'%3E%3Cstop offset='0' stop-color='%23f4f1ee'/%3E%3Cstop offset='.5' stop-color='%23c3c3c9'/%3E%3Cstop offset='1' stop-color='%237b8090'/%3E%3C/linearGradient%3E%3ClinearGradient id='e' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23d9dbe0'/%3E%3Cstop offset='1' stop-color='%23596070'/%3E%3C/linearGradient%3E%3Cfilter id='b'%3E%3CfeGaussianBlur stdDeviation='4'/%3E%3C/filter%3E%3C/defs%3E%3Crect width='348' height='270' fill='url(%23s)'/%3E%3Crect width='348' height='270' fill='url(%23g)'/%3E%3Cpath d='M0 166H348V270H0Z' fill='url(%23c)'/%3E%3Cg filter='url(%23b)'%3E%3Cellipse cx='40' cy='176' rx='90' ry='9' fill='%23ffd9bd' opacity='.8'/%3E%3Cellipse cx='250' cy='172' rx='120' ry='8' fill='%23fff0d2' opacity='.9'/%3E%3Cellipse cx='120' cy='198' rx='140' ry='14' fill='%23e7b5ae' opacity='.8'/%3E%3Cellipse cx='300' cy='214' rx='110' ry='16' fill='%23c7a1b4' opacity='.8'/%3E%3Cellipse cx='80' cy='244' rx='160' ry='20' fill='%239c86a6' opacity='.8'/%3E%3C/g%3E%3Cpath d='M-6 214L318 128L324 131L-6 252Z' fill='url(%23w)'/%3E%3Cpath d='M-6 214L318 128L319 132L-6 220Z' fill='%23fff6e8' opacity='.9'/%3E%3Cpath d='M-6 252L324 131L326 134L-6 260Z' fill='%234b5262'/%3E%3Cpath d='M314 130L330 74L338 76L325 133Z' fill='%23dfe0e6'/%3E%3Cpath d='M330 74L338 76L337 82L329 80Z' fill='%23e2573b'/%3E%3Cpath d='M40 228C40 220 62 214 92 214C110 214 116 222 116 230C116 240 96 246 70 246C50 246 40 238 40 228Z' fill='url(%23e)'/%3E%3Cellipse cx='45' cy='232' rx='7' ry='12' fill='%232d323c'/%3E%3Ccircle cx='292' cy='142' r='1.8' fill='%23ff5a4a'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat;
+  width: 347px;
+  height: 268px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 347 268' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='s' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23bcd0d6'/%3E%3Cstop offset='.5' stop-color='%23a4c2d4'/%3E%3Cstop offset='1' stop-color='%23aab8c2'/%3E%3C/linearGradient%3E%3ClinearGradient id='f' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23a6a3a5'/%3E%3Cstop offset='1' stop-color='%239d9391'/%3E%3C/linearGradient%3E%3ClinearGradient id='b' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23f4f6f7'/%3E%3Cstop offset='1' stop-color='%23b9c1c8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='347' height='268' fill='url(%23s)'/%3E%3Cpath d='M0 176H347V268H0Z' fill='url(%23f)'/%3E%3Cpath d='M98 0h6v176h-6zM228 0h6v176h-6zM0 60h347v4H0z' fill='%23848f96' opacity='.75'/%3E%3Cpath d='M128 150c0-12 16-22 44-22h140c14 0 26 6 32 14l3 6v14H150c-14 0-22-5-22-12z' fill='url(%23b)'/%3E%3Cpath d='M300 128l22-44h16l-8 50z' fill='%23e9eef1'/%3E%3Cpath d='M312 112l18-28h8l-4 28z' fill='%232b6f86'/%3E%3Cpath d='M200 160l70 26h18l-40-28z' fill='%23cfd6db'/%3E%3Cpath d='M150 142h150' stroke='%235f6a72' stroke-width='3' stroke-dasharray='6 8'/%3E%3Ccircle cx='258' cy='134' r='12' fill='%233a3b43'/%3E%3Cpath d='M234 268v-96c0-14 10-24 24-24s24 10 24 24v96z' fill='%233a3b43'/%3E%3Cpath d='M286 214h22v46h-22z' fill='%2355585f'/%3E%3Ccircle cx='36' cy='74' r='24' fill='%231d1a29'/%3E%3Cpath d='M0 268V128c0-14 10-24 24-26 8 4 18 4 26 0 16 4 28 18 28 36v130z' fill='%231d1a29'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat;
 }
 
-/* The ad network's corner badge. */
-.xm-cats-everywhere-badge {
-  right: 0;
-  top: 0;
-  width: 30px;
-  height: 15px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 15'%3E%3Cpath d='M0 0h30v15H4a4 4 0 0 1-4-4z' fill='%23fff' fill-opacity='.94'/%3E%3Ccircle cx='8' cy='7.5' r='4.6' fill='none' stroke='%2300aecd' stroke-width='1.1'/%3E%3Cpath d='M8 6.6v3.6M8 4.6v.9' stroke='%2300aecd' stroke-width='1.3'/%3E%3Cpath d='M19.4 4.4l5.2 6.2M24.6 4.4l-5.2 6.2' stroke='%2300aecd' stroke-width='1.3' stroke-linecap='round'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat;
+/* The airline's mark: a tail fin with a stripe. */
+.xm-cats-everywhere-mark {
+  left: 371px;
+  top: 19px;
+  width: 20px;
+  height: 27px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 27'%3E%3Cpath d='M0 27L9 0h11L12 27z' fill='%23009ca6'/%3E%3Cpath d='M4 19l15-7-1 4L3 22z' fill='%23fefdfa'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat;
 }
 
 .xm-cats-everywhere-brand {
-  left: 372px;
-  top: 22px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: #1d6f86;
-  font-size: 21px;
-  font-weight: 400;
-  line-height: 26px;
-  letter-spacing: -0.2px;
-}
-
-/* The airline's mark: a swept wing in a ring. */
-.xm-cats-everywhere-brand i {
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background:
-    linear-gradient(-28deg, transparent 46%, #1d6f86 47%, #1d6f86 60%, transparent 61%) 0 0 / 100% 100% no-repeat,
-    #ffffff;
-  box-shadow: inset 0 0 0 2px #1d6f86;
+  left: 397px;
+  top: 25px;
+  color: #009ca6;
+  font: 20px/24px var(--franklin);
 }
 
 .xm-cats-everywhere-pitch {
-  left: 372px;
-  top: 64px;
-  width: 300px;
-  font-family: 'Arial Narrow', 'Helvetica Neue Condensed', 'Roboto Condensed', 'Liberation Sans Narrow', 'Nimbus Sans Narrow', Arial, sans-serif;
+  left: 371px;
+  top: 87px;
+  font-family: 'Arial Narrow', 'Liberation Sans Narrow', 'Nimbus Sans Narrow', var(--franklin);
   font-size: 28px;
   font-stretch: condensed;
   font-weight: 700;
-  line-height: 29px;
-  letter-spacing: -0.4px;
-  white-space: normal;
+  line-height: 27px;
+  letter-spacing: -0.2px;
 }
 
 .xm-cats-everywhere-fare {
-  left: 372px;
-  top: 130px;
-  width: 300px;
-  color: #222222;
-  font: 17px/22px Georgia, 'Times New Roman', Times, serif;
-  white-space: normal;
+  left: 371px;
+  top: 151px;
+  font: 19px/22px georgia, 'times new roman', times, serif;
 }
 
 .xm-cats-everywhere-cta {
-  left: 372px;
-  top: 188px;
-  padding: 0 26px;
-  border: 1.5px solid #222222;
-  border-radius: 20px;
-  font-size: 13px;
+  left: 371px;
+  top: 208px;
+  width: 149px;
+  height: 36px;
+  box-sizing: border-box;
+  border: 1px solid #222222;
+  border-radius: 18px;
+  font-size: 14px;
   font-weight: 700;
-  line-height: 33px;
+  line-height: 34px;
+  padding-top: 1px;
   letter-spacing: 1px;
+  text-align: center;
   text-transform: uppercase;
 }
 
