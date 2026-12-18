@@ -30,7 +30,6 @@ const D = {
     'M14 4a8 8 0 1 1-6.9 12H3.5a1 1 0 1 1 0-2h2.9a8 8 0 0 1-.3-2H2a1 1 0 1 1 0-2h4.3a8 8 0 0 1 .8-2H5a1 1 0 0 1 0-2h3.6A8 8 0 0 1 14 4zM14 7.6a4.4 4.4 0 1 0 0 8.8 4.4 4.4 0 0 0 0-8.8z',
   shop: 'M4 4.5h16l1 4.5a3 3 0 0 1-5.5 1.6A3 3 0 0 1 12 12a3 3 0 0 1-3.5-1.4A3 3 0 0 1 3 9zM4.5 13.2a4.5 4.5 0 0 0 4-1A4.6 4.6 0 0 0 12 13.6a4.6 4.6 0 0 0 3.5-1.4 4.5 4.5 0 0 0 4 1V19a1.5 1.5 0 0 1-1.5 1.5h-4v-4h-4v4H6A1.5 1.5 0 0 1 4.5 19z',
   add: 'M12 5v14M5 12h14',
-  down: 'M7 10l5 5 5-5',
   inbox:
     'M3 13.5 5.3 5.6A2.2 2.2 0 0 1 7.4 4h9.2c1 0 1.8.6 2.1 1.6l2.3 7.9V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3.2 13.5h4.9l1.4 2.5h5l1.4-2.5h4.9',
   help: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.6 9.4a2.5 2.5 0 1 1 3.4 2.4c-.6.3-1 .9-1 1.6v.4M12 17.2v.1',
@@ -51,11 +50,10 @@ const D = {
   gear: 'M19.2 9.3 21.9 9.6 21.9 14.4 19.2 14.7 19 15.2 20.7 17.3 17.3 20.7 15.2 19 14.7 19.2 14.4 21.9 9.6 21.9 9.3 19.2 8.8 19 6.7 20.7 3.3 17.3 5 15.2 4.8 14.7 2.1 14.4 2.1 9.6 4.8 9.3 5 8.8 3.3 6.7 6.7 3.3 8.8 5 9.3 4.8 9.6 2.1 14.4 2.1 14.7 4.8 15.2 5 17.3 3.3 20.7 6.7 19 8.8zM12 15.3a3.3 3.3 0 1 1 0-6.6 3.3 3.3 0 0 1 0 6.6z',
   sprout: 'M11 20h2v-7h-2zM11 13H8v-1H6V9h1V8h3v1h1zM13 12h3v-1h2V7h-1V6h-3v1h-1z',
   reply: 'M10 7 5 12l5 5M5.5 12H14a5 5 0 0 1 5 5v1',
-  bin: 'M9 3.5h6M4.5 6.5h15M6.5 6.5l.9 12.6A1.5 1.5 0 0 0 8.9 20.5h6.2a1.5 1.5 0 0 0 1.5-1.4l.9-12.6M10 10.5v6M14 10.5v6',
 }
 
 type Icon = keyof typeof D
-const STROKED: Icon[] = ['add', 'down', 'inbox', 'help', 'search', 'reply', 'bin']
+const STROKED: Icon[] = ['add', 'inbox', 'help', 'search', 'reply']
 
 function I({ n, c = '' }: { n: Icon; c?: string }) {
   return (
@@ -153,10 +151,7 @@ export default function DiscordLogger({ after }: { after: boolean }) {
             <I n="call" />
             <I n="video" />
             <I n="profile" />
-            <span className={`${P}search`}>
-              Search
-              <I n="search" />
-            </span>
+            <I n="search" />
           </div>
 
           <div className={`${P}log`}>
@@ -239,15 +234,9 @@ export default function DiscordLogger({ after }: { after: boolean }) {
           mothlight
           <small>Online</small>
         </span>
-        <span className={`${P}split`}>
-          <I n="mic" />
-          <I n="down" />
-        </span>
-        <span className={`${P}split`}>
-          <I n="phones" />
-          <I n="down" />
-        </span>
-        <I n="gear" c={`${P}me-gear`} />
+        <I n="mic" />
+        <I n="phones" />
+        <I n="gear" />
       </div>
     </div>
   )

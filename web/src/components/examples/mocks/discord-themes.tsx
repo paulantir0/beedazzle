@@ -87,7 +87,7 @@ const LOG: Msg[] = [
     who: 'moth',
     name: 'mothlight',
     time: 'Today at 9:23 AM',
-    lines: ['yes! three pothos and a fern', 'and the big monstera if i can lift it'],
+    lines: ['yes! three pothos and a fern', 'and the monstera if i can lift it'],
   },
 ]
 
@@ -182,10 +182,7 @@ export default function DiscordThemes({ after }: { after: boolean }) {
             <I n="bell" />
             <I n="pin" />
             <I n="people" />
-            <span className={`${P}search`}>
-              Search
-              <I n="search" />
-            </span>
+            <I n="search" />
           </div>
 
           <div className={`${P}log`}>
@@ -233,15 +230,9 @@ export default function DiscordThemes({ after }: { after: boolean }) {
           mothlight
           <small>Online</small>
         </span>
-        <span className={`${P}split`}>
-          <I n="mic" />
-          <I n="down" />
-        </span>
-        <span className={`${P}split`}>
-          <I n="phones" />
-          <I n="down" />
-        </span>
-        <I n="gear" c={`${P}me-gear`} />
+        <I n="mic" />
+        <I n="phones" />
+        <I n="gear" />
       </div>
     </div>
   )
