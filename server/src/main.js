@@ -102,6 +102,17 @@ export function createApp({ dbFile, analytics } = {}) {
       const out = dictation.ticket(req, await readParams(req), ip, ua);
       return sendJson(res, out.status, out.body, out.headers);
     }
+    // Usage analytics (docs/ANALYTICS.md): the account a linked browser or the app's sign-in belongs to,
+    // and whether it shares usage analytics, so the extension's and app's events join the website's.
+    if (p === '/v1/me' && req.method === 'GET') {
+      if (!limit(`me:${ip}`, 60, 60_000)) return sendJson(res, 429, { error: 'Slow down.', code: 'rate_limited' });
+      const header = String(req.headers.authorization ?? '');
+      const secret = /^bearer\s+/i.test(header) ? header.replace(/^bearer\s+/i, '').trim() : '';
+      const who = /^bd_(browser|desktop)_/.test(secret) ? tokens.resolve(secret, ip, ua, 'me') : null;
+      if (!who) return sendJson(res, 401, { error: 'Sign in again.', code: 'unauthorized' });
+      const u = h.get('SELECT share_analytics FROM users WHERE id = ?', who.userId);
+      return sendJson(res, 200, { user_id: who.userId, share_analytics: !!u?.share_analytics });
+    }
     if (p === '/v1/dictation') return sendJson(res, 426, { error: 'Open /v1/dictation as a WebSocket.', code: 'upgrade_required' }, { upgrade: 'websocket' });
     if (p === '/' && req.method === 'GET') {
       return sendJson(res, 200, { name: 'BeeDazzle API', mcp: `${config.apiUrl}/mcp`, docs: `${config.webUrl}/dashboard/connect` });
