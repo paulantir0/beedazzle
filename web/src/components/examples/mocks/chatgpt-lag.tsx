@@ -3,9 +3,8 @@
 // thread on the #fcfcfc page, which fades out under them; the end of the answer before with its grey
 // actions, the blue bubble of what the person wrote, a plain-text answer with a heading and lists,
 // the round "scroll to bottom" button and the pill composer. A frame-rate readout sits in the top
-// right under the header. Before: 9 fps with all 912 messages on the page, and the scroll moves in
-// jerks. After: 60 fps with only the 14 messages near the screen drawn, and the same scroll is
-// smooth. The person and the conversation are invented.
+// right under the header. Before: 9 fps with all 912 messages on the page. After: 60 fps with only
+// the 14 messages near the screen drawn. The person and the conversation are invented.
 
 import { Fragment, type CSSProperties } from 'react'
 import type { ExampleMeta } from '../types'

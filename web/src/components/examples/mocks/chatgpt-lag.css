@@ -1,8 +1,8 @@
 /* Example mock: ChatGPT (mocks/chatgpt-lag.tsx), light theme, in a 720px window at real size. At
    this width there is no sidebar: the header is two round buttons floating over the page, whose
    color fades in toward the top, the thread is 640px wide (x 40 to 680) and the pill composer sits
-   12px from each side near the bottom. The thread scrolls down and back on a loop: in uneven jerks
-   at about 9 fps before, smoothly with `.on`. The readout in the top right turns from red to green.
+   12px from each side near the bottom. Nothing moves, so before and after line up exactly under
+   the card's wipe: with `.on` only the readout in the top right changes, from red to green.
    The icons are SVG data URLs from the tsx, so they cost no elements. */
 
 .xm-chatgpt-lag {
@@ -31,11 +31,6 @@
   left: 40px;
   width: 640px;
   line-height: 26px;
-  animation: xm-chatgpt-lag-jerk 9s step-end infinite;
-}
-
-.xm-chatgpt-lag.on .xm-chatgpt-lag-thread {
-  animation: xm-chatgpt-lag-glide 9s cubic-bezier(0.45, 0, 0.55, 1) infinite;
 }
 
 /* The answer's heading. */
@@ -259,140 +254,4 @@
 
 .xm-chatgpt-lag-count {
   white-space: nowrap;
-}
-
-/* ---- the scroll: the same trip down the thread and back ---- */
-
-/* At about 9 fps, with hitches: the eased path below, sampled at uneven frames and held between. */
-@keyframes xm-chatgpt-lag-jerk {
-  0% {
-    transform: translateY(0);
-  }
-  21.24% {
-    transform: translateY(-1px);
-  }
-  22.7% {
-    transform: translateY(-4px);
-  }
-  23.84% {
-    transform: translateY(-8px);
-  }
-  26.53% {
-    transform: translateY(-24px);
-  }
-  27.78% {
-    transform: translateY(-35px);
-  }
-  29.13% {
-    transform: translateY(-49px);
-  }
-  30.27% {
-    transform: translateY(-63px);
-  }
-  33.59% {
-    transform: translateY(-111px);
-  }
-  34.83% {
-    transform: translateY(-130px);
-  }
-  36.28% {
-    transform: translateY(-151px);
-  }
-  37.53% {
-    transform: translateY(-168px);
-  }
-  39.81% {
-    transform: translateY(-195px);
-  }
-  40.95% {
-    transform: translateY(-205px);
-  }
-  42.3% {
-    transform: translateY(-216px);
-  }
-  45.3% {
-    transform: translateY(-230px);
-  }
-  46.55% {
-    transform: translateY(-233px);
-  }
-  48% {
-    transform: translateY(-234px);
-  }
-  61.35% {
-    transform: translateY(-233px);
-  }
-  62.49% {
-    transform: translateY(-231px);
-  }
-  65.39% {
-    transform: translateY(-218px);
-  }
-  66.64% {
-    transform: translateY(-209px);
-  }
-  67.99% {
-    transform: translateY(-197px);
-  }
-  69.23% {
-    transform: translateY(-183px);
-  }
-  70.68% {
-    transform: translateY(-165px);
-  }
-  73.27% {
-    transform: translateY(-128px);
-  }
-  74.41% {
-    transform: translateY(-111px);
-  }
-  75.66% {
-    transform: translateY(-92px);
-  }
-  77.01% {
-    transform: translateY(-73px);
-  }
-  80.22% {
-    transform: translateY(-35px);
-  }
-  81.47% {
-    transform: translateY(-24px);
-  }
-  82.92% {
-    transform: translateY(-14px);
-  }
-  84.06% {
-    transform: translateY(-8px);
-  }
-  86.55% {
-    transform: translateY(-1px);
-  }
-  88% {
-    transform: translateY(0);
-  }
-  100% {
-    transform: translateY(0);
-  }
-}
-
-@keyframes xm-chatgpt-lag-glide {
-  0%,
-  20% {
-    transform: translateY(0);
-  }
-  48%,
-  60% {
-    transform: translateY(-234px);
-  }
-  88%,
-  100% {
-    transform: translateY(0);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .xm-chatgpt-lag .xm-chatgpt-lag-thread,
-  .xm-chatgpt-lag.on .xm-chatgpt-lag-thread {
-    animation: none;
-  }
 }
