@@ -119,7 +119,7 @@ test('a new Google account signs up, lands on next, and starts setup like an ema
   assert.ok(p.get('state').length >= 40 && p.get('nonce').length >= 30);
   const state = b.jar.get('bd_google');
   assert.equal(state.value, p.get('state'));
-  assert.equal(state.path, '/api/auth/google');
+  assert.equal(state.path, '/');
 
   const back = await b.go(pick(g, { email: 'New.Person@Example.com' }));
   assert.equal(back.status, 302);

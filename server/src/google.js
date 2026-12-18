@@ -12,8 +12,8 @@ import { config, LIMITS } from './config.js';
 import { cookie, parseCookies, sendRedirect } from './http.js';
 import { now, randomString, safeEqual, sha256 } from './util.js';
 
-const STATE_COOKIE = 'bd_google';
-const COOKIE_PATH = '/api/auth/google';
+// __Host- (which needs the path /), for the same reason as auth.js's SESSION_COOKIE.
+const STATE_COOKIE = config.cookieSecure ? '__Host-bd_google' : 'bd_google';
 const ISSUERS = new Set(['https://accounts.google.com', 'accounts.google.com']);
 
 export const googleEnabled = () => Boolean(config.google.clientId && config.google.clientSecret);
@@ -50,7 +50,7 @@ function claimsOf(idToken, nonce) {
 }
 
 export function createGoogle({ h, auth, limit }) {
-  const stateCookie = (value, maxAge) => cookie(STATE_COOKIE, value, { maxAge, secure: config.cookieSecure, path: COOKIE_PATH });
+  const stateCookie = (value, maxAge) => cookie(STATE_COOKIE, value, { maxAge, secure: config.cookieSecure });
 
   function toSignin(res, reason, next, setCookie) {
     const q = new URLSearchParams({ google: reason });

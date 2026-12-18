@@ -4,7 +4,7 @@ One Node server (`server/`) behind Caddy serves three audiences:
 
 | Who | Where | Auth |
 |---|---|---|
-| The website and dashboard | `https://beedazzle.app/api/*` (Caddy proxies `/api/*` to the server, so cookies are first-party) | `bd_session` cookie, plus an `Origin` check on every non-GET |
+| The website and dashboard | `https://beedazzle.app/api/*` (Caddy proxies `/api/*` to the server, so cookies are first-party) | `__Host-bd_session` cookie (`bd_session` in development, over plain HTTP), plus an `Origin` check on every non-GET |
 | The Chrome extension | `wss://api.beedazzle.app/v1/browser`, `https://api.beedazzle.app/v1/device/*` | browser token `bd_browser_…` sent in the first WebSocket message |
 | The Chrome extension's dictation (the panel's "Sign in") | `https://api.beedazzle.app/v1/device/*`, `https://api.beedazzle.app/v1/dictation/ticket`, then `wss://api.beedazzle.app/v1/dictation?ticket=…` | its own desktop token `bd_desktop_…` (device flow with `client: "desktop"`) in `Authorization: Bearer` on the ticket request |
 | The BeeDazzle app (Linux/Windows) | `wss://api.beedazzle.app/v1/dictation`, `https://api.beedazzle.app/v1/device/*` | desktop token `bd_desktop_…` in `Authorization: Bearer` on the upgrade request |
@@ -24,13 +24,13 @@ accounts get 404 and an unavailable report returns 503. See [deployment](WEBSITE
 
 ### Sign in (email code or magic link, via Resend)
 - `POST /api/auth/start` `{ email }` → `{ ok: true }` always (no account enumeration). Sends an email with a 6-digit code and a link `https://beedazzle.app/signin?token=…`. Codes and links expire after 15 minutes. 429 `{ code: "rate_limited" }` when throttled.
-- `POST /api/auth/verify` `{ email, code }` or `{ token }` → `{ user }` and sets `bd_session` (HttpOnly, Secure, SameSite=Lax, 30 days). 400 `{ code: "invalid_code" | "expired" }`. Five wrong codes burn the code.
+- `POST /api/auth/verify` `{ email, code }` or `{ token }` → `{ user }` and sets `__Host-bd_session` (HttpOnly, Secure, SameSite=Lax, 30 days). 400 `{ code: "invalid_code" | "expired" }`. Five wrong codes burn the code.
 - `POST /api/auth/signout` → `{ ok: true }` (this session only).
 
 ### Continue with Google (server/src/google.js)
 - `GET /api/auth/providers` → `{ google: bool }`: true once `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set on the server. The sign-in page shows the button only then.
-- `GET /api/auth/google?next=/path` (a full-page link, not fetch) → 302 to Google's account picker (`scope=openid email`, PKCE S256, nonce, `prompt=select_account`). Sets `bd_google` (HttpOnly, SameSite=Lax, Path=/api/auth/google, 10 minutes) holding the state; the verifier, nonce and `next` stay on the server.
-- `GET /api/auth/google/callback?state&code` (Google's redirect URI: `https://beedazzle.app/api/auth/google/callback`, and `http://localhost:5197/…` for development) → the state must match this browser's `bd_google`; the code is traded for an ID token whose issuer, audience, expiry and nonce are checked. A verified email signs in to that account, or creates it while sign-ups are open (the same as an email code), sets `bd_session` and redirects to `next`. Otherwise → `/signin?google=cancelled|failed|unverified|closed|rate_limited` (with `next`). The audit event is `signin` with `detail: { via: "google" }`.
+- `GET /api/auth/google?next=/path` (a full-page link, not fetch) → 302 to Google's account picker (`scope=openid email`, PKCE S256, nonce, `prompt=select_account`). Sets `__Host-bd_google` (HttpOnly, Secure, SameSite=Lax, 10 minutes) holding the state; the verifier, nonce and `next` stay on the server.
+- `GET /api/auth/google/callback?state&code` (Google's redirect URI: `https://beedazzle.app/api/auth/google/callback`, and `http://localhost:5197/…` for development) → the state must match this browser's `__Host-bd_google`; the code is traded for an ID token whose issuer, audience, expiry and nonce are checked. A verified email signs in to that account, or creates it while sign-ups are open (the same as an email code), sets `__Host-bd_session` and redirects to `next`. Otherwise → `/signin?google=cancelled|failed|unverified|closed|rate_limited` (with `next`). The audit event is `signin` with `detail: { via: "google" }`.
 - `GET /api/me` → `{ can_read_traffic: bool, user: { id, email, created_at }, settings: { alert_new_ip: bool, alert_new_browser: bool, share_analytics: bool } }` or 401 `{ code: "signed_out" }`.
 - `PATCH /api/settings` `{ alert_new_ip?, alert_new_browser?, share_analytics? }` → `{ settings }`. `share_analytics` is "Share usage analytics" (on by default); see [Usage analytics](#usage-analytics-posthog).
 
