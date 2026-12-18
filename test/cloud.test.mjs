@@ -11,6 +11,8 @@ process.env.API_URL = BASE;
 process.env.WEB_URL = 'http://localhost:5197';
 
 const { createApp } = await import('../server/src/main.js');
+const { config: serverConfig } = await import('../server/src/config.js');
+const { startFakeAi } = await import('../server/test/fake-ai.js');
 const { sentForTests } = await import('../server/src/email.js');
 const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
 const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
@@ -429,6 +431,60 @@ try {
     assert.equal(posthog.events().length, before);
     assert.equal(store.local.analyticsQueue?.length ?? 0, 0);
     step('analytics: switched off, nothing is sent');
+  }
+
+  // BeeDazzle AI from the panel: signed in (the panel's token), API mode with no provider picked and no
+  // key of its own, so BeeDazzle's AI answers, through the real server and a fake Bedrock.
+  {
+    const bedrock = await startFakeAi({ accessKeyId: 'AKIDCLOUDTEST', secretAccessKey: 'cloud-test-secret' });
+    Object.assign(serverConfig.ai, { accessKeyId: 'AKIDCLOUDTEST', secretAccessKey: 'cloud-test-secret', region: 'us-east-1', bedrockUrl: bedrock.url });
+    const ask = (msg) => new Promise((resolve) => runtimeMessage.fns[0](msg, {}, resolve));
+    const until = async (pred, ms) => {
+      for (let i = 0; i < ms / 50 && !pred(); i++) await wait(50);
+      return pred();
+    };
+    const logged = () => (store.local.chats ?? []).flatMap((c) => c.log ?? []);
+    try {
+      assert.ok((await ask({ type: 'beedazzle-account-link' })).ok);
+      assert.equal((await web('POST', '/api/device/approve', { user_code: store.session.account?.linking?.code })).status, 200);
+      assert.ok(await until(() => store.local.accountToken, 8000), 'signed in');
+      await chrome.storage.local.set({ brain: 'api' });
+      assert.ok(await until(() => store.session.bridgeStatus?.provider === 'BeeDazzle' && store.session.bridgeStatus?.connected, 5000), `BeeDazzle answers (${JSON.stringify(store.session.bridgeStatus)})`);
+
+      bedrock.claudeQueue.push(
+        { text: '', tool: { name: 'save_mod', input: { name: 'Hide heading', description: 'Hides the heading.', matches: ['https://example.com/*'], css: 'h1{display:none!important}' } } },
+        { text: 'Done: the heading is hidden.', tool: null },
+      );
+      assert.ok((await ask({ type: 'beedazzle-chat', text: 'Hide the heading' })).ok);
+      assert.ok(await until(() => logged().some((e) => e.type === 'reply' && /heading is hidden/.test(e.text)), 10000), `Claude's answer lands in the chat (${JSON.stringify(logged().slice(-3))})`);
+      assert.ok(Object.values(store.local.mods).some((m) => m.name === 'Hide heading'), 'its save_mod ran in the browser');
+      const turns = bedrock.requests.filter((r) => r.path === '/model/us.anthropic.claude-opus-5-5/invoke-with-response-stream');
+      assert.equal(turns.length, 2, 'the tool call, then the answer after it');
+      assert.ok(turns.every((t) => t.body.fallbacks === undefined && t.body.anthropic_version === 'bedrock-2023-05-31'));
+      assert.ok(JSON.stringify(turns[1].body.messages).includes('tool_result'), 'the tool\'s result went back to Claude');
+      const owner = app.h.get("SELECT id FROM users WHERE email = 'owner@example.com'").id;
+      const rows = app.h.all('SELECT * FROM ai_usage WHERE user_id = ?', owner);
+      assert.deepEqual(rows.map((r) => [r.model, r.via, r.ok]), [['claude-opus-5-5', 'credits', 1], ['claude-opus-5-5', 'credits', 1]]);
+      assert.ok(await until(() => store.session.aiBalance?.balance?.credits?.granted && store.session.aiBalance.balance.requests === 2, 5000), 'the panel knows the credits left');
+      step('BeeDazzle AI answers in the panel with Claude: the free credits pay through Bedrock, and the change is saved');
+
+      await chrome.storage.local.set({ models: { beedazzle: 'gpt-6.2-sol' } });
+      bedrock.gptQueue.push({ text: '', tool: { name: 'query_page', input: { selector: 'h1' } } }, { text: 'GPT checked the heading.', tool: null });
+      assert.ok((await ask({ type: 'beedazzle-chat', text: 'Is the heading there?' })).ok);
+      assert.ok(await until(() => logged().some((e) => e.type === 'reply' && /GPT checked/.test(e.text)), 10000), `GPT's answer lands in the chat (${JSON.stringify(logged().slice(-3))})`);
+      assert.equal(bedrock.requests.filter((r) => r.path === '/model/us.openai.gpt-6.2-sol/converse-stream').length, 2);
+      step('and with GPT, through the Chat Completions endpoint and Bedrock\'s Converse');
+
+      app.h.run('UPDATE ai_grants SET used_micros = micros WHERE user_id = ?', owner);
+      const calls = bedrock.requests.length;
+      assert.ok((await ask({ type: 'beedazzle-chat', text: 'One more?' })).ok);
+      assert.ok(await until(() => logged().some((e) => e.action === 'add-key' && /used up/.test(e.text)), 10000), `out of credits says so, with Add your own key (${JSON.stringify(logged().slice(-2))})`);
+      assert.equal(bedrock.requests.length, calls, 'nothing reached Bedrock');
+      step('with the credits used up the panel says so and offers "Add your own key"');
+    } finally {
+      await bedrock.close();
+      await ask({ type: 'beedazzle-account-signout' });
+    }
   }
   console.log('all passed');
 } catch (e) {

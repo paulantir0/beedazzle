@@ -11,8 +11,8 @@ keep that control in the owner's hands, make every use of it visible, and make i
 | Agent token | `bd_agent_` + 40 random characters | SHA-256 hash, shown once | Call the MCP tools its permissions allow |
 | OAuth access token | `bd_oauth_…`, 1 hour | SHA-256 hash | Same, for connectors (Claude.ai, ChatGPT…) |
 | OAuth refresh token | `bd_refresh_…`, 30 days, single use | SHA-256 hash | Get a new access token; reusing an old one revokes the whole grant and emails the owner |
-| Browser token | `bd_browser_…` | SHA-256 hash | Connect one linked extension to the relay, and read its account's id (`/v1/me`, for usage analytics); can't call tools |
-| Desktop token | `bd_desktop_…` | SHA-256 hash, shown once | Open dictation streams, for the BeeDazzle app on one computer or one extension's side panel, and read its account's id (`/v1/me`); nothing else |
+| Browser token | `bd_browser_…` | SHA-256 hash | Connect one linked extension to the relay, use BeeDazzle AI, and read its account's id (`/v1/me`, for usage analytics); can't call tools |
+| Desktop token | `bd_desktop_…` | SHA-256 hash, shown once | Open dictation streams and use BeeDazzle AI, for the BeeDazzle app on one computer or one extension's side panel, and read its account's id (`/v1/me`); nothing else |
 
 Tokens are 40 base62 characters from the OS random generator (rejection-sampled, so unbiased).
 Agent tokens carry permissions: `read`, `act`, `mods`, `code` (run JavaScript, raw DevTools
@@ -45,10 +45,10 @@ dictation, not a browser link, shows its name ("BeeDazzle on Linux", "BeeDazzle 
 and the address it asked from, and says what it gets: dictation only. The poll hands out a desktop
 token once, the owner gets an email like for a browser, and it then shows under Security, Dictation,
 with an Unlink button. The panel's desktop token is separate from the extension's browser token.
-- A desktop token's only permission is `dictation`. The MCP endpoint, the browser relay and the
-  website API all refuse it, and the dictation endpoint refuses every other kind of token, before
-  the WebSocket upgrade. Besides dictation it can only ask `/v1/me` for its account's id and analytics
-  choice (usage analytics, below).
+- A desktop token's permission is `dictation`, plus BeeDazzle AI (below), which takes browser and
+  desktop tokens. The MCP endpoint, the browser relay and the website API all refuse it, and the
+  dictation endpoint refuses every other kind of token, before the WebSocket upgrade. Besides those
+  it can only ask `/v1/me` for its account's id and analytics choice (usage analytics, below).
 - The Deepgram key lives only on the server, as `DEEPGRAM_API_KEY` in /etc/beedazzle/env. Clients
   stream audio to BeeDazzle, which opens Deepgram with the key and relays; clients never see it.
   Without a key the endpoint answers 503.
@@ -66,6 +66,59 @@ with an Unlink button. The panel's desktop token is separate from the extension'
   random (40 base62 characters), opens one stream, expires after 60 seconds, is replaced by the
   token's next ticket, lives only in memory and is dropped when its sign-in is unlinked. So the URL
   that proxies may log never holds the token itself.
+
+## BeeDazzle AI (paid models, credits and own keys)
+Signed-in people can use Claude and OpenAI models without a key of their own. BeeDazzle pays for
+them through Amazon Bedrock with its own AWS account, never anyone's personal Anthropic or OpenAI
+account. server/src/ai.js; the contract is in docs/API.md.
+- Who can spend: the endpoints (`/v1/ai/*`) take only browser and desktop tokens, the extension and
+  the app that the owner linked or signed in themselves. Agent and OAuth tokens are refused (403), so
+  a leaked agent token can't spend credits. Unlinking, or "Disconnect everything", stops it at once.
+- The AWS keys (an IAM user allowed only `bedrock:InvokeModel` and `bedrock:InvokeModelWithResponseStream`
+  on the offered models: ops/ai/iam-policy.json) live only in /etc/beedazzle/env and sign each request
+  with SigV4 on the server; clients never see them.
+- Spending is bounded four ways: each account's grant (`FREE_CREDIT_USD`, $10) for the first
+  `FREE_CREDIT_ACCOUNTS` (100) accounts, counted exactly in one SQLite transaction and never handed
+  out twice to the same email (a grant outlives its account as a SHA-256 hash of the email, so
+  deleting and recreating an account can't refill it); a hold on the worst-case cost of every
+  request before it starts, so requests running at once can't overspend; a ceiling on all accounts'
+  free-credit spending per UTC day (`AI_DAILY_LIMIT_USD`, $150); and per account, 30 requests a
+  minute and 3 at once. Only the account's own tools are allowed (no server tools such as web search,
+  whose cost the token counts wouldn't show), one answer per request, and fields that change price
+  (fast mode, server-side fallbacks, compaction) are dropped.
+- Abuse: the grant is tied to an account, and an account needs a verified email (or Google); new
+  sign-ups can be closed with `SIGNUPS=closed`, and `FREE_CREDIT_ACCOUNTS` caps the total given away
+  at $1,000 by default. To stop the free AI at once, set `AI_DAILY_LIMIT_USD=0` (or remove the AWS
+  keys) and restart: requests with people's own keys keep working.
+- Prompts and answers pass through memory only. They are never logged or stored: the ledger
+  (`ai_usage`) keeps the model, token counts, cost, time and whether it finished, for 400 days, and
+  Bedrock's error messages are logged as a status and a type only. Bedrock doesn't store prompts or
+  answers or use them for training; keep its model invocation logging off in the AWS account.
+
+### Own keys
+- Someone can add an Anthropic and/or OpenAI key on the dashboard (Usage). It is checked with a free
+  call to the provider (its model list) before it is kept, and then that provider's models go to the
+  provider's own API with the key, billed to them, instead of the credits.
+- Keys are sealed with AES-256-GCM under `AI_KEYS_SECRET` (32 random bytes, base64, only in
+  /etc/beedazzle/env), with a fresh random IV each time and the account id and provider as
+  additional authenticated data, so a sealed key can't be moved to another account or provider. The
+  database alone (or a backup) doesn't reveal them. They are never sent back: the dashboard and the
+  extension see the provider, the last four characters and the date. Adding and removing a key are
+  in the activity log (`ai_key_added`, `ai_key_removed`, with the last four characters); the key
+  itself is never logged. Removing it deletes the sealed copy; deleting the account deletes them all.
+- Rotating `AI_KEYS_SECRET` makes stored keys unreadable: requests then say to add the key again.
+
+Deploy (ops/ai/README.md has the IAM policy and a smoke test): add to /etc/beedazzle/env, then restart
+beedazzle.service:
+```
+AWS_ACCESS_KEY_ID=AKIA…
+AWS_SECRET_ACCESS_KEY=…
+AWS_REGION=us-east-1
+AI_KEYS_SECRET=…            # openssl rand -base64 32
+FREE_CREDIT_USD=10
+FREE_CREDIT_ACCOUNTS=100
+AI_DAILY_LIMIT_USD=150
+```
 
 ## OAuth for connectors
 OAuth 2.1 with dynamic client registration and PKCE (S256 only). Every client is public; redirect
@@ -141,8 +194,9 @@ same in plain words.
   its data, no new privileges, no capabilities, memory and task limits) and listens on 127.0.0.1.
 - Cookie requests that change state must come from the website's origin; agent, extension and
   desktop-app endpoints never use cookies.
-- Third-party keys (Resend, Deepgram, Google) live only in /etc/beedazzle/env on the server. `POSTHOG_KEY` is
-  there too, though it is PostHog's public, write-only project token (the website carries the same one).
+- Third-party keys (Resend, Deepgram, Google, AWS for Bedrock) and the secret that seals people's own AI
+  keys live only in /etc/beedazzle/env on the server. `POSTHOG_KEY` is there too, though it is PostHog's
+  public, write-only project token (the website carries the same one).
 - SQLite in WAL mode with daily `VACUUM INTO` snapshots kept for 14 days, plus daily server snapshots.
 - SSH is key-only and open only to the operator's address; unattended security updates are on.
 

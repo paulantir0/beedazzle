@@ -20,6 +20,7 @@ const IpsView = page(dashboard, 'IpsView')
 const SecurityView = page(dashboard, 'SecurityView')
 const ConnectView = page(dashboard, 'ConnectView')
 const SettingsView = page(dashboard, 'SettingsView')
+const UsageView = page(dashboard, 'UsageView')
 const DashboardNotFound = page(dashboard, 'DashboardNotFound')
 const SignIn = page(() => import('./pages/SignIn'), 'SignIn')
 const LinkBrowser = page(() => import('./pages/LinkBrowser'), 'LinkBrowser')
@@ -50,6 +51,7 @@ export function App() {
             <Route path="security" element={<SecurityView />} />
             <Route path="connect" element={<ConnectView />} />
             <Route path="settings" element={<SettingsView />} />
+            <Route path="usage" element={<UsageView />} />
             <Route path="*" element={<DashboardNotFound />} />
           </Route>
           <Route path="*" element={<NotFound />} />

@@ -233,6 +233,50 @@ export const MIGRATIONS = [
   `
   ALTER TABLE users ADD COLUMN share_analytics INTEGER NOT NULL DEFAULT 1;
   `,
+  // 5: BeeDazzle AI (ai.js). The ledger has one row per request: held (reserved_micros, settled_at
+  // NULL) while it runs, then settled with its token counts and cost. Free-credit grants are numbered
+  // and outlive their account (user_id goes NULL, the email's hash stays), so the first N grants stay
+  // N and deleting an account doesn't hand its email a second grant. Own keys are sealed (ai-keys.js).
+  `
+  CREATE TABLE ai_usage (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    at INTEGER NOT NULL,
+    model TEXT NOT NULL,
+    via TEXT NOT NULL CHECK (via IN ('credits', 'own_key')),
+    input_tokens INTEGER NOT NULL DEFAULT 0,
+    output_tokens INTEGER NOT NULL DEFAULT 0,
+    cache_read_tokens INTEGER NOT NULL DEFAULT 0,
+    cache_write_tokens INTEGER NOT NULL DEFAULT 0,
+    cost_micros INTEGER NOT NULL DEFAULT 0,
+    reserved_micros INTEGER NOT NULL DEFAULT 0,
+    settled_at INTEGER,
+    ok INTEGER NOT NULL DEFAULT 0,
+    ms INTEGER,
+    error TEXT
+  );
+  CREATE INDEX ai_usage_user_at ON ai_usage(user_id, at DESC);
+  CREATE INDEX ai_usage_at ON ai_usage(at);
+
+  CREATE TABLE ai_grants (
+    id TEXT PRIMARY KEY,
+    n INTEGER NOT NULL UNIQUE,
+    user_id TEXT UNIQUE REFERENCES users(id) ON DELETE SET NULL,
+    email_hash TEXT NOT NULL UNIQUE,
+    micros INTEGER NOT NULL,
+    used_micros INTEGER NOT NULL DEFAULT 0,
+    granted_at INTEGER NOT NULL
+  );
+
+  CREATE TABLE ai_keys (
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    provider TEXT NOT NULL CHECK (provider IN ('anthropic', 'openai')),
+    sealed TEXT NOT NULL,
+    last4 TEXT NOT NULL,
+    added_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, provider)
+  );
+  `,
 ];
 
 export function openDb(file = path.join(config.dataDir, 'beedazzle.db')) {

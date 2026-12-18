@@ -102,7 +102,7 @@ export function validateToolInput(name, input) {
   }
 }
 
-function requestParams(model, messages) {
+function requestParams(model, messages, fallbacks = true) {
   const params = {
     model,
     max_tokens: 32000,
@@ -114,8 +114,9 @@ function requestParams(model, messages) {
     messages,
   };
   // If a safety classifier declines, the API retries on a fallback model in the same call.
-  // Claude Haiku 5.5 has no server-side fallback.
-  if (model !== 'claude-haiku-5-5') {
+  // Claude Haiku 5.5 has no server-side fallback, and neither has Amazon Bedrock, which runs
+  // BeeDazzle's own AI (its callers pass `fallbacks: false`).
+  if (fallbacks && model !== 'claude-haiku-5-5') {
     params.betas = ['server-side-fallback-2026-07-01'];
     params.fallbacks = 'default';
   }
@@ -126,10 +127,10 @@ function requestParams(model, messages) {
 // assistant turns and tool results are appended to it in place.
 //   execTool(name, input) -> Promise<{ content: string, isError?: boolean }>
 //   onEvent({ type: 'text', delta } | { type: 'tool', name, input } | { type: 'tool_result', name, content, isError } | { type: 'notice', text } | { type: 'usage', tokens })
-export async function runTurn({ Anthropic, client, model, messages, execTool, onEvent, signal, maxSteps = 15 }) {
+export async function runTurn({ Anthropic, client, model, messages, execTool, onEvent, signal, maxSteps = 15, fallbacks = true }) {
   let jsonRetries = 0;
   for (let step = 0; step < maxSteps; step++) {
-    const stream = client.beta.messages.stream(requestParams(model, messages), { signal });
+    const stream = client.beta.messages.stream(requestParams(model, messages, fallbacks), { signal });
     stream.on('text', (delta) => onEvent({ type: 'text', delta }));
 
     let message;

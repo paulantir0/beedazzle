@@ -7,7 +7,7 @@
 // with ZZZZ are expired, link codes starting with DESK are a sign-in for dictation (the BeeDazzle app or
 // the extension's side panel), and OAuth requests whose id contains "chatgpt" come from ChatGPT.
 
-import type { ActivityEvent, Actor, CreatedToken, EventKind, IpEntry, LinkedBrowser, LinkedDesktop, Me, ModDetail, Scope, Session, SetupState, Site, Stats, Token } from './api'
+import type { ActivityEvent, Actor, AiBalance, AiKeys, AiModel, AiProvider, AiRequest, AiUsage, CreatedToken, EventKind, IpEntry, LinkedBrowser, LinkedDesktop, Me, ModDetail, Scope, Session, SetupState, Site, Stats, Token } from './api'
 import { MCP_URL, SCOPES } from './api'
 
 const NOW = Date.now()
@@ -619,6 +619,146 @@ function stats(): Stats {
   }
 }
 
+// BeeDazzle AI (/dashboard/usage): $10 of free credits with about $2.58 used, and no keys of
+// their own. ?credits=new hasn't used it yet (37 free grants left), ?credits=out used all $10,
+// ?credits=gone came after the last free grant, ?credits=off is a server without BeeDazzle AI, and
+// ?credits=busy has $0.80 held for requests running now. Keys are checked like the server does
+// (sk-ant-… / sk-… and 20 more characters); a key containing "bad" is refused by the provider.
+const CREDITS = new URLSearchParams(window.location.search).get('credits')
+const AI_GRANT = 10
+const AI_USED = CREDITS === 'out' ? AI_GRANT : 2.58
+const AI_HAS_USAGE = CREDITS !== 'new' && CREDITS !== 'gone' && CREDITS !== 'off'
+
+// The server's catalog (server/src/ai-models.js): Bedrock prices, USD per million tokens.
+const AI_MODELS: Omit<AiModel, 'via'>[] = [
+  { id: 'claude-opus-5-5', label: 'Claude Opus 5.5', provider: 'anthropic', price: { input: 4.4, output: 22, cache_read: 0.22, cache_write: 5.5 } },
+  { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', provider: 'anthropic', price: { input: 2.2, output: 11, cache_read: 0.11, cache_write: 2.75 } },
+  { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', provider: 'anthropic', price: { input: 0.11, output: 0.55, cache_read: 0.011, cache_write: 0.1375 } },
+  { id: 'gpt-6.3-astra', label: 'GPT-6.3 Astra', provider: 'openai', price: { input: 8.8, output: 44, cache_read: 0.44, cache_write: 11 } },
+  { id: 'gpt-6.2-sol', label: 'GPT-6.2 Sol', provider: 'openai', price: { input: 2.2, output: 11, cache_read: 0.11, cache_write: 2.75 } },
+]
+const AI_PROVIDERS: Record<AiProvider, { name: string; pattern: RegExp; starts: string }> = {
+  anthropic: { name: 'Anthropic', pattern: /^sk-ant-[A-Za-z0-9_-]{20,250}$/, starts: 'sk-ant-' },
+  openai: { name: 'OpenAI', pattern: /^sk-[A-Za-z0-9_-]{20,250}$/, starts: 'sk-' },
+}
+// With your own key the provider bills its list price: Bedrock's divided by 1.1.
+const listPrice = (n: number) => Math.round((n / 1.1) * 10_000) / 10_000
+
+let aiKeys: AiKeys = { anthropic: null, openai: null }
+
+/** 30 days of requests, the same on every load, scaled so they add up to what the credits used. */
+function aiHistory(): AiRequest[] {
+  if (!AI_HAS_USAGE) return []
+  let s = 7
+  const rand = () => (s = (s * 16807) % 2147483647) / 2147483647
+  // Mostly Sonnet, then Haiku, GPT-6.2 Sol, and the odd Opus or Astra request.
+  const pick = () => {
+    const r = rand()
+    return AI_MODELS[r < 0.45 ? 1 : r < 0.65 ? 2 : r < 0.8 ? 4 : r < 0.9 ? 0 : 3]
+  }
+  const today = new Date(NOW)
+  const midnight = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate())
+  const raw: (AiRequest & { price: AiModel['price'] })[] = []
+  for (let d = 29; d >= 0; d--) {
+    const start = midnight - d * DAY
+    const quiet = rand() < 0.3 && d > 0
+    const n = quiet ? 0 : 1 + Math.floor(rand() * 7)
+    for (let i = 0; i < n; i++) {
+      const m = pick()
+      raw.push({
+        id: `air_${d}_${i}`,
+        at: start + Math.floor(rand() * Math.max(0, Math.min(DAY, NOW - start - MIN))),
+        model: m.id,
+        label: m.label,
+        via: 'credits',
+        input_tokens: 2000 + Math.floor(rand() * 26000),
+        output_tokens: 150 + Math.floor(rand() * 2400),
+        usd: 0,
+        ok: true,
+        ms: 900 + Math.floor(rand() * 14000),
+        error: null,
+        price: m.price,
+      })
+    }
+  }
+  raw.sort((a, b) => b.at - a.at)
+  // The third newest was cut off partway.
+  const cut = raw[2]
+  cut.ok = false
+  cut.error = 'The request was cut off.'
+  cut.output_tokens = Math.round(cut.output_tokens / 4)
+  const cost = (r: { input_tokens: number; output_tokens: number; price: AiModel['price'] }) => (r.input_tokens * r.price.input + r.output_tokens * r.price.output) / 1e6
+  const scale = AI_USED / raw.reduce((n, r) => n + cost(r), 0)
+  return raw.map(({ price, ...r }) => {
+    const input_tokens = Math.round(r.input_tokens * scale)
+    const output_tokens = Math.round(r.output_tokens * scale)
+    return { ...r, input_tokens, output_tokens, usd: cost({ input_tokens, output_tokens, price }) }
+  })
+}
+
+const aiRequests = aiHistory()
+const aiUsed = aiRequests.reduce((n, r) => n + r.usd, 0)
+
+function aiBalance(): AiBalance {
+  const granted = AI_HAS_USAGE
+  const reserved = CREDITS === 'busy' ? 0.8 : 0
+  return {
+    available: CREDITS !== 'off',
+    used_usd: aiUsed,
+    requests: aiRequests.length,
+    credits: {
+      granted,
+      grant_usd: AI_GRANT,
+      used_usd: granted ? Math.min(AI_GRANT, aiUsed) : 0,
+      reserved_usd: reserved,
+      left_usd: granted && CREDITS !== 'out' ? Math.max(0, AI_GRANT - aiUsed - reserved) : 0,
+      granted_at: granted ? (aiRequests[aiRequests.length - 1]?.at ?? NOW) : null,
+      spots_left: CREDITS === 'gone' ? 0 : 37,
+    },
+    keys: aiKeys,
+    models: AI_MODELS.map((m) =>
+      aiKeys[m.provider]
+        ? {
+            ...m,
+            via: 'own_key',
+            price: { input: listPrice(m.price.input), output: listPrice(m.price.output), cache_read: listPrice(m.price.cache_read), cache_write: listPrice(m.price.cache_write) },
+          }
+        : { ...m, via: 'credits' },
+    ),
+    prices_as_of: '2026-12-17',
+  }
+}
+
+function aiUsage(days: number): AiUsage {
+  const today = new Date(NOW)
+  const midnight = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate())
+  const from = midnight - (days - 1) * DAY
+  const inWindow = aiRequests.filter((r) => r.at >= from)
+  const list = Array.from({ length: days }, (_, i) => ({ day: new Date(from + i * DAY).toISOString().slice(0, 10), usd: 0, requests: 0, models: {} as Record<string, number> }))
+  for (const r of inWindow) {
+    const d = list[Math.floor((r.at - from) / DAY)]
+    d.usd += r.usd
+    d.requests++
+    d.models[r.model] = (d.models[r.model] ?? 0) + r.usd
+  }
+  const models = AI_MODELS.map((m) => {
+    const of = inWindow.filter((r) => r.model === m.id)
+    return {
+      id: m.id,
+      label: m.label,
+      requests: of.length,
+      input_tokens: of.reduce((n, r) => n + r.input_tokens, 0),
+      output_tokens: of.reduce((n, r) => n + r.output_tokens, 0),
+      cache_read_tokens: 0,
+      cache_write_tokens: 0,
+      usd: of.reduce((n, r) => n + r.usd, 0),
+    }
+  })
+    .filter((m) => m.requests)
+    .sort((a, b) => b.usd - a.usd)
+  return { days: list, models, recent: aiRequests.slice(0, 15) }
+}
+
 // Responses
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), {
@@ -872,6 +1012,32 @@ const routes: Route[] = [
       desktops = []
       record('security', 'panic', null, { tokens: n, browsers: nb })
       return ok()
+    },
+  ],
+  ['GET', /^\/api\/ai\/balance$/, () => ok(aiBalance())],
+  ['GET', /^\/api\/ai\/usage$/, (_m, _b, q) => ok(aiUsage(Math.min(Math.max(Number(q.get('days')) || 30, 1), 90)))],
+  [
+    'POST',
+    /^\/api\/ai\/keys$/,
+    (_m, b) => {
+      const provider = String(b?.provider ?? '') as AiProvider
+      const p = Object.hasOwn(AI_PROVIDERS, provider) ? AI_PROVIDERS[provider] : null
+      if (!p) return fail(400, 'Pick Anthropic or OpenAI.', 'bad_provider')
+      const key = String(b?.key ?? '').trim()
+      if (!p.pattern.test(key)) return fail(400, `That doesn't look like an ${p.name} key. They start with ${p.starts}.`, 'bad_key')
+      if (/bad/i.test(key)) return fail(400, `${p.name} didn't accept that key.`, 'bad_key')
+      aiKeys = { ...aiKeys, [provider]: { last4: key.slice(-4), added_at: Date.now() } }
+      return ok({ keys: aiKeys })
+    },
+  ],
+  [
+    'DELETE',
+    /^\/api\/ai\/keys\/([^/]+)$/,
+    (m) => {
+      const provider = decodeURIComponent(m[1]) as AiProvider
+      if (!Object.hasOwn(AI_PROVIDERS, provider) || !aiKeys[provider]) return fail(404, 'No such key.', 'not_found')
+      aiKeys = { ...aiKeys, [provider]: null }
+      return ok({ keys: aiKeys })
     },
   ],
   [

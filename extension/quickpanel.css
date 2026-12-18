@@ -117,6 +117,9 @@ a { color: inherit; }
 .msg.user { align-self: flex-end; max-width: 86%; padding: 6px 12px; border-radius: 12px; background: var(--soft); line-height: 1.4; }
 .msg.reply { line-height: 1.625; white-space: normal; }
 .msg.notice { color: var(--muted); font-size: 12px; }
+/* A note that needs something done (BeeDazzle's credits ran out, its sign-in was refused), with the way to do it. */
+.msg.alert { display: flex; flex-direction: column; align-items: flex-start; gap: 9px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--soft); color: var(--ink); font-size: 12.5px; }
+.msg.alert .small { display: inline-flex; align-items: center; text-decoration: none; }
 
 /* replies: Markdown (markdown.js) */
 .md > :first-child { margin-top: 0; }
@@ -198,11 +201,18 @@ button.step:hover span { color: var(--ink); }
 .row.done .label { color: var(--muted); }
 .setup .label a { margin-left: 4px; font-size: 12px; color: var(--muted); text-underline-offset: 3px; }
 .row.done .label a, .row.done .small { display: none; }
+/* The way in without the app: BeeDazzle's own AI, quieter than the setup steps. */
+.offer .tick { border: 0; object-fit: contain; }
+.offer .label { font-size: 12.5px; color: var(--muted); }
+.offer .quiet { height: 28px; padding: 0 8px; border-radius: 8px; font-weight: 600; font-size: 12.5px; text-decoration: underline; text-underline-offset: 3px; }
+.offer .quiet:hover { background: var(--hover); text-decoration-thickness: 2px; }
 .small { height: 28px; padding: 0 11px; border-radius: 8px; font-weight: 600; font-size: 12.5px; background: var(--honey); color: var(--honey-ink); }
 .small:hover { filter: brightness(.96); }
 .small:disabled { opacity: .55; }
 .hint, .error { margin: 0 4px 6px; font-size: 12px; }
 .hint { color: var(--muted); }
+.hint .go { font-weight: 600; color: var(--ink); text-underline-offset: 2px; white-space: nowrap; }
+.hint .go:hover { text-decoration-thickness: 2px; }
 .error { color: var(--bad); white-space: pre-wrap; }
 .error:empty { display: none; }
 
@@ -218,6 +228,11 @@ button.step:hover span { color: var(--ink); }
 .agent-name span { overflow-wrap: anywhere; }
 .agent-name .level { color: var(--faint); }
 .agent:hover .agent-name .level, .agent[aria-expanded="true"] .agent-name .level { color: var(--muted); }
+/* BeeDazzle's AI in the picker's place: the model, then the credits left, quieter. */
+.credits { display: flex; flex-wrap: wrap; column-gap: 4px; min-width: 0; min-height: 30px; align-items: center; padding: 4px 8px; border-radius: 8px; font-size: 12.5px; line-height: 1.35; color: var(--muted); text-decoration: none; }
+.credits:hover { background: var(--hover); color: var(--ink); }
+.credits .left { color: var(--faint); }
+.credits:hover .left { color: var(--muted); }
 
 /* ---------- the agent picker ---------- */
 .menu.picker { display: flex; flex-direction: column; width: min(320px, calc(100vw - 28px)); max-width: none; padding: 0; overflow: hidden; }
