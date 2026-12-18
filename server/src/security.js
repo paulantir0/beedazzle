@@ -12,6 +12,7 @@ const KINDS = {
   oauth_authorized: 'agents', oauth_denied: 'agents', tool_call: 'agents', agent_rejected: 'agents',
   mod_saved: 'mods', mod_deleted: 'mods', mods_synced: 'mods',
   desktop_linked: 'desktop', desktop_link_denied: 'desktop', desktop_unlinked: 'desktop', 'dictation.start': 'desktop', 'dictation.end': 'desktop',
+  ai_key_added: 'security', ai_key_removed: 'security', ai_credits_granted: 'security',
 };
 
 export function createSecurity(h) {

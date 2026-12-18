@@ -1,0 +1,22 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "BeeDazzleAiInvokeOnly",
+      "Effect": "Allow",
+      "Action": ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"],
+      "Resource": [
+        "arn:aws:bedrock:us-east-1:ACCOUNT_ID:inference-profile/us.anthropic.claude-opus-5-5",
+        "arn:aws:bedrock:us-east-1:ACCOUNT_ID:inference-profile/us.anthropic.claude-sonnet-5-5",
+        "arn:aws:bedrock:us-east-1:ACCOUNT_ID:inference-profile/us.anthropic.claude-haiku-5-5",
+        "arn:aws:bedrock:us-east-1:ACCOUNT_ID:inference-profile/us.openai.gpt-6.3-astra",
+        "arn:aws:bedrock:us-east-1:ACCOUNT_ID:inference-profile/us.openai.gpt-6.2-sol",
+        "arn:aws:bedrock:*::foundation-model/anthropic.claude-opus-5-5*",
+        "arn:aws:bedrock:*::foundation-model/anthropic.claude-sonnet-5-5*",
+        "arn:aws:bedrock:*::foundation-model/anthropic.claude-haiku-5-5*",
+        "arn:aws:bedrock:*::foundation-model/openai.gpt-6.3-astra*",
+        "arn:aws:bedrock:*::foundation-model/openai.gpt-6.2-sol*"
+      ]
+    }
+  ]
+}

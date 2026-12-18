@@ -34,6 +34,8 @@ test('only listed properties survive, sites become domains and messages are scru
   assert.equal(A.domainOf('<all_urls>'), 'all sites');
   assert.equal(A.domainOf('file:///home/someone/notes.html'), '');
   assert.equal(A.scrub('word '.repeat(100)).length, 200);
+  // BeeDazzle AI's events: the provider's id and where "Add your own key" was clicked, nothing else.
+  assert.deepEqual(A.clean({ provider: 'beedazzle', key: 'sk-ant-api03-secret', from: 'panel' }), { provider: 'beedazzle', from: 'panel' });
 });
 
 test('a development copy sends nothing unless an endpoint is set', async () => {

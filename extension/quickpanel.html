@@ -40,6 +40,7 @@
   <section class="setup" id="setup" hidden>
     <div class="row" id="row-account"><span class="tick" aria-hidden="true"></span><span class="label" id="account-label">BeeDazzle account</span><button type="button" class="small" id="sign-in">Sign in</button></div>
     <div class="row" id="row-app"><span class="tick" aria-hidden="true"></span><span class="label" id="app-label">BeeDazzle app <a href="https://beedazzle.app/docs#install" target="_blank">Get it</a></span><button type="button" class="small" id="connect">Connect</button></div>
+    <div class="row offer" id="row-bee" hidden><img class="tick" src="icons/cat-bee.png" alt=""><span class="label">No app or AI subscription?</span><button type="button" class="quiet" id="use-bee">Use BeeDazzle AI</button></div>
     <div class="row" id="row-scripts"><span class="tick" aria-hidden="true"></span><span class="label" id="scripts-label">Allow User Scripts</span><button type="button" class="small" id="scripts">Turn on</button></div>
   </section>
   <p class="hint" id="hint" hidden></p>
@@ -52,6 +53,7 @@
         <button type="button" class="agent" id="agent" aria-haspopup="menu" aria-expanded="false" aria-controls="agent-menu" hidden><span class="agent-name" id="agent-name">Agent</span><svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></button>
         <div class="menu up picker" id="agent-menu" hidden></div>
       </div>
+      <a class="credits" id="credits" href="sidepanel.html" hidden></a>
       <span class="grow"></span>
       <button type="button" class="mic" id="mic" title="Dictate" aria-label="Dictate" data-state="idle">
         <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="1.5" width="5" height="8.5" rx="2.5"/><path d="M3 7.5a5 5 0 0 0 10 0M8 12.5V15"/></svg>

@@ -1,11 +1,12 @@
 // BeeDazzle API server. Caddy terminates TLS in front of it and routes:
 //   beedazzle.app/api/*  -> the website API (session cookie)
-//   api.beedazzle.app/*  -> MCP, OAuth, extension and desktop-app linking, the browser relay and dictation
+//   api.beedazzle.app/*  -> MCP, OAuth, extension and desktop-app linking, the browser relay, dictation and BeeDazzle AI
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { config, LIMITS } from './config.js';
 import { createAnalytics, useAnalytics } from './analytics.js';
+import { createAi } from './ai.js';
 import { createAuth } from './auth.js';
 import { registerDashboard } from './dashboard.js';
 import { helpers, openDb } from './db.js';
@@ -36,10 +37,12 @@ export function createApp({ dbFile, analytics } = {}) {
   const relay = createRelay({ h, sec, tokens, limit });
   const dictation = createDictation({ h, sec, tokens, limit });
   const mcp = createMcp({ h, sec, tokens, relay, limit });
+  const ai = createAi({ h, sec, tokens, limit });
 
   const site = router();
   registerDashboard(site, { h, sec, auth, google, tokens, relay, dictation, device, oauth, limit });
   registerStats(site, { h });
+  ai.register(site);
 
   const OPEN_CORS = {
     'access-control-allow-origin': '*',
@@ -72,6 +75,7 @@ export function createApp({ dbFile, analytics } = {}) {
     }
 
     // ---- everything below is api.beedazzle.app: no cookies, open CORS ----
+    if (p.startsWith('/v1/ai/')) return ai.handle(req, res, url, ip, ua);
     if (req.method === 'OPTIONS') {
       res.writeHead(204, OPEN_CORS);
       return res.end();
@@ -144,6 +148,7 @@ export function createApp({ dbFile, analytics } = {}) {
       h.run('DELETE FROM oauth_requests WHERE expires_at < ?', now() - 86_400_000);
       h.run('DELETE FROM google_logins WHERE expires_at < ?', now());
       h.run('DELETE FROM dictation_usage WHERE day < ?', new Date(now() - 90 * 86_400_000).toISOString().slice(0, 10));
+      ai.maintain();
       if (!dbFile || dbFile === ':memory:') return;
       const dir = path.join(path.dirname(dbFile), '..', 'backups');
       fs.mkdirSync(dir, { recursive: true });

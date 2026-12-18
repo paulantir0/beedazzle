@@ -19,10 +19,12 @@ docs/API.md is the contract between the parts; docs/SECURITY.md is the security 
   app's Claude Code/Codex, the site's changes behind the site name, and dictation through dictate.js; mic.html asks
   for the microphone once, since the side panel can't), sidepanel.* (the older full panel, now "Advanced settings"),
   agent.js (the prompt, tools and Claude loop for API mode), providers.js (API mode with the user's own key: Anthropic,
-  and OpenAI, Google Gemini and OpenRouter through one Chat Completions loop), shared.js (mod storage and user-script
-  registration), analytics.js (usage analytics, docs/ANALYTICS.md: a fetch batcher to beedazzle.app/ph that pages hand
+  and OpenAI, Google Gemini and OpenRouter through one Chat Completions loop; and "BeeDazzle", BeeDazzle AI on the
+  account's free credits, signed in with the panel's token, the default for a signed-in person without a key of their own),
+  credits.js (the credits left, from GET /v1/ai/balance, for the panel and Advanced settings), shared.js (mod storage and
+  user-script registration), analytics.js (usage analytics, docs/ANALYTICS.md: a fetch batcher to beedazzle.app/ph that pages hand
   their events to the background through; "Share usage analytics" in the panel's bee menu and Advanced settings; a
-  development copy never sends).
+  development copy never sends). The panel offers "Use BeeDazzle AI" while the app isn't ready.
   The panel and the menu wear the site's look (white, black type, honey yellow #FFD739, a serif for headings)
   and follow the system light/dark setting; the menu's glow is honey. store/art.html (the Chrome Web Store images,
   `bash store/render.sh`, which also screenshots the extension via store/capture.mjs) follows the same look.
@@ -34,6 +36,11 @@ docs/API.md is the contract between the parts; docs/SECURITY.md is the security 
   counted from mods and events), security.js (audit log, IP tracking, alert emails), analytics.js
   (PostHog: `capture(userId, event, props)` from any file, batched in the background, off without POSTHOG_KEY,
   under tests and for accounts that turned off "Share usage analytics").
+  ai.js is BeeDazzle AI: Claude and GPT for signed-in people on BeeDazzle's AWS account through Amazon Bedrock
+  (ai-bedrock.js: SigV4 and the event stream, no AWS SDK), behind an Anthropic-Messages and an OpenAI-Chat-Completions
+  endpoint (ai-anthropic.js, ai-openai.js: Converse translation), with a ledger that holds each request's worst case
+  and settles it, $10 of credits for the first 100 accounts, and people's own keys sealed with AES-256-GCM
+  (ai-keys.js). Prices are one dated table in ai-models.js. Tests run against server/test/fake-ai.js, never AWS.
 - `web/`: Vite + React 19 site and dashboard in BeeDazzle's look, designed by Paul's girlfriend (GitHub di4rm4d4):
   white page, black type, honey yellow #FFD739 as a fill (buttons, active rows, badges; never as text), Fraunces
   headings with Inter for UI, self-hosted as subset WOFF2 in web/public/fonts (scripts/make-fonts.py makes them from web/src/assets/beedazzle/; bump the file number when they change, since Caddy caches /fonts/ for good), and her yellow "B" tile as the mark. Light AND dark
@@ -54,7 +61,10 @@ docs/API.md is the contract between the parts; docs/SECURITY.md is the security 
   are marked `ph-no-capture`; lib/session.ts's /api/me check identifies signed-in visitors on every page. It is off in development and the demo unless `VITE_POSTHOG=1`, for visitors with Do Not
   Track or Global Privacy Control while signed out, and for accounts with Settings' "Share usage analytics" off.
   `VITE_MOCK=1` runs it on demo data with no server (`?fresh` / `?fresh=install` on
-  /dashboard/setup shows a half-set-up account, `?fresh=app` one that only uses the BeeDazzle app). The homepage renders pages/More.tsx (also available at /more), with the big
+  /dashboard/setup shows a half-set-up account, `?fresh=app` one that only uses the BeeDazzle app;
+  `?credits=new|out|gone|off|busy` on /dashboard/usage shows each state of the AI credits). app/UsageView.tsx is the
+  Usage page: credits left, spend by day and model, recent requests, and adding or removing your own Anthropic/OpenAI
+  key (`#keys`). The homepage renders pages/More.tsx (also available at /more), with the big
   "BeeDazzle" hero, draggable bee-cat mascots (components/BeeSky.tsx +
   bees/scene.js, using the transparent web/src/assets/beedazzle/bee-cat.png illustration selected by Diana), the agents row, docs and privacy content. The examples (web/src/components/examples/Rows.tsx, a chunk of its own that components/Examples.tsx loads once the page is up):
   each file in web/src/components/examples/mocks is one before/after card of a site (the contract is in

@@ -80,7 +80,7 @@ stopped }` to the reply it hands the extension); a request from the app's window
 | `palette_opened` | extension | |
 | `window_opened` | app (Linux/Windows) | |
 | `side_bee_opened` | app (Linux/Windows) | |
-| `request_sent` | both | `via` (`app`, `cloud`, `api`, `local`), `from` (`panel`, `palette`, `window`, `side bee`, `mac`), `agent` (`claude`, `codex`; or the API provider: `anthropic`, `openai`, `google`, `openrouter`), `model`, `effort`, `attachments` (a count), `app` (app requests: `discord`, `notion`, `spotify`, `chrome`…), `interrupted` (sent while the same chat was working) |
+| `request_sent` | both | `via` (`app`, `cloud`, `api`, `local`), `from` (`panel`, `palette`, `window`, `side bee`, `mac`), `agent` (`claude`, `codex`; or the API provider: `beedazzle`, `anthropic`, `openai`, `google`, `openrouter`), `model`, `effort`, `attachments` (a count), `app` (app requests: `discord`, `notion`, `spotify`, `chrome`…), `interrupted` (sent while the same chat was working) |
 | `request_finished` | both | the same as `request sent`, plus `ok`, `stopped` (the person stopped it), `seconds`, `steps` (tool calls), `tokens` and `cost_usd` (when the agent reports them) |
 | `mod_saved` | both | `domain` (extension) or `app`, `kind` (`css`, `js`, `css+js`), `new` (a new change rather than a revision) |
 | `mod_toggled` | both | `domain` or `app`, `on` |
@@ -89,8 +89,16 @@ stopped }` to the reply it hands the extension); a request from the app's window
 | `update_installed` | app (Linux/Windows) | `from`, `to`, `by` (`button` or `automatic`) |
 | `dictation_used` | both | `seconds`, `language` |
 | `setting_changed` | both | `setting` (its name only, never its value) |
+| `ai_provider_chosen` | extension | `provider` (`beedazzle`, `anthropic`, `openai`, `google`, `openrouter`), when Advanced settings saves a different provider |
+| `use_beedazzle_ai_clicked` | extension | (the side panel's "Use BeeDazzle AI", offered while the app isn't ready; it switches to BeeDazzle AI) |
+| `add_own_key_clicked` | extension | `from` (`panel`, `advanced settings`): "Add your own key" once BeeDazzle AI's free credits are gone |
 | `error` | both | `type` (a short machine word, like `request`, `pairing`, `dictation`, `update`), `message` (our own words) |
 | `$identify` | both | `$anon_distinct_id`, `$set: { has_extension: true }` or `{ has_app: true }` |
+
+BeeDazzle AI's requests, grants, refusals and own keys are counted on the server (`ai_request`,
+`ai_credits_granted`, `ai_out_of_credits`, `ai_key_added`, `ai_key_removed`; docs/API.md); the
+extension's `request_sent` / `request_finished` with `agent: "beedazzle"` count the same requests from
+the panel's side.
 
 The server sends some of the same names from its side (`mod_saved` when a linked browser syncs its
 mods to BeeDazzle Cloud, `dictation_used` when a dictation stream ends), without `surface`; count one

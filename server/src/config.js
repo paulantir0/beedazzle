@@ -40,6 +40,25 @@ export const config = {
     key: env.POSTHOG_KEY || '',
     host: (env.POSTHOG_HOST || 'https://us.i.posthog.com').replace(/\/$/, ''),
   },
+  // BeeDazzle AI (ai.js): Claude and OpenAI models on Amazon Bedrock, paid by BeeDazzle's AWS account,
+  // with free credits for the first accounts that use it, and people's own Anthropic/OpenAI keys sealed
+  // under AI_KEYS_SECRET (32 random bytes, base64). Without the AWS keys /v1/ai answers 503 (own keys
+  // still work); without AI_KEYS_SECRET own keys can't be added.
+  ai: {
+    accessKeyId: env.AWS_ACCESS_KEY_ID || '',
+    secretAccessKey: env.AWS_SECRET_ACCESS_KEY || '',
+    sessionToken: env.AWS_SESSION_TOKEN || '',
+    region: env.AWS_REGION || 'us-east-1',
+    keysSecret: env.AI_KEYS_SECRET || '',
+    freeCreditUsd: Number(env.FREE_CREDIT_USD || 10),
+    freeCreditAccounts: Number(env.FREE_CREDIT_ACCOUNTS || 100),
+    // All accounts' free-credit spending in one UTC day; past it requests wait for tomorrow.
+    dailyLimitUsd: Number(env.AI_DAILY_LIMIT_USD || 150),
+    // Only development and tests may point these at stand-ins.
+    bedrockUrl: (dev && env.BEDROCK_URL) || '',
+    anthropicUrl: ((dev && env.ANTHROPIC_URL) || 'https://api.anthropic.com').replace(/\/$/, ''),
+    openaiUrl: ((dev && env.OPENAI_URL) || 'https://api.openai.com').replace(/\/$/, ''),
+  },
 };
 
 export const LIMITS = {
@@ -64,4 +83,11 @@ export const LIMITS = {
   dictationMaxFrameBytes: 128 * 1024, // one binary frame; MediaRecorder opus chunks are a few KB
   dictationBytesPerSecond: 64 * 1024, // average audio rate allowed, after a 10 s allowance; opus speech is 3-16 KB/s
   dictationStartsPerTenMinutes: 120, // new streams per token and per address
+  // BeeDazzle AI (ai.js), per account: new requests a minute and requests open at once.
+  aiRequestsPerMinute: 30,
+  aiOpenRequests: 3,
+  aiMaxBodyBytes: 8 * 1024 * 1024, // as much as Caddy lets through to the API (ops/deploy/Caddyfile)
+  aiMinOutputTokens: 4096, // near the end of the credits a request may be given fewer output tokens, never fewer than this
+  aiKeysPerHour: 10, // own keys added (each is checked with the provider)
+  aiUsageDays: 400, // how long the ledger keeps each request
 };

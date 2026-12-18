@@ -4,7 +4,8 @@
 // bridge (development). It runs here so it keeps working with the panel closed.
 import { registerAll, editLog, getMods, userScriptsOn, siteOf, startRun, chatFor } from './shared.js';
 import { activeTab, editable, execTool, browserTool, describeTool, describeResult, modSummary, modsFor, readPage } from './actions.js';
-import { PROVIDERS, API_SETTING_KEYS, apiSettings, runChat, providerErrorText } from './providers.js';
+import { PROVIDERS, API_SETTING_KEYS, apiSettings, runChat, providerErrorText, errorAction } from './providers.js';
+import { loadBalance } from './credits.js';
 import Anthropic from './lib/anthropic.mjs';
 import { companionLoop, companionChat, companionFetch, startApp, appRunning, shareAccount } from './companion.js';
 import { track, flushAnalytics, refreshAccount, identify } from './analytics.js';
@@ -114,9 +115,10 @@ async function handleCall(id, name, input = {}) {
 
 // Replies go to the panel's log and to the keybind menu, if it's open where the question came from.
 let lastAskTab = null;
-// An error (a stopped request, say) is a quiet note rather than a reply.
-async function showReply(text, error = false, chat) {
-  await editLog((log) => log.push({ id: `reply-${Date.now()}`, type: error ? 'notice' : 'reply', text: error && text === 'Request cancelled.' ? 'Stopped.' : text }), chat);
+// An error (a stopped request, say) is a quiet note rather than a reply. `action`: what the panel offers
+// beside it (providers.js errorAction).
+async function showReply(text, error = false, chat, action) {
+  await editLog((log) => log.push({ id: `reply-${Date.now()}`, type: error ? 'notice' : 'reply', text: error && text === 'Request cancelled.' ? 'Stopped.' : text, ...(action ? { action } : {}) }), chat);
   if (!panels.size) {
     const { unread = 0 } = await chrome.storage.session.get('unread');
     await chrome.storage.session.set({ unread: unread + 1 });
@@ -392,7 +394,7 @@ async function sendChat(text, tab, interrupt = false, from = 'panel') {
     runStarted(chat, { via: 'app', from, agent: status.agent, model: a?.model || a?.models?.[0]?.id, effort: a?.effort, attachments: 0, interrupted: interrupt });
     return sent;
   }
-  await startRun(host);
+  const chat = await startRun(host);
   await editLog((log) => log.push({ id: `user-${Date.now()}`, type: 'user', text, ...(host ? { host } : {}) }));
   lastAskTab = tab.id;
   if (s.mode === 'cloud') {
@@ -407,10 +409,13 @@ async function sendChat(text, tab, interrupt = false, from = 'panel') {
     runStarted('local', { via: 'local', from, attachments: 0 });
     return { ok: true, agentListening: !!(await res.json()).agentListening };
   }
-  apiAsk(text, tab, from).catch((e) => {
+  if (interrupt) apiRuns.get(chat)?.stop.abort();
+  apiAsk(text, tab, chat, from).catch((e) => {
     runFinished('api', { ok: false });
+    if (e?.name === 'AbortError' || e instanceof Anthropic.APIUserAbortError) return showReply('Request cancelled.', true, chat);
     track('error', { type: 'provider', message: providerErrorText(e) ?? 'API error' });
-    return showReply(providerErrorText(e) ?? `API error: ${e?.message || e}`);
+    const action = errorAction(e);
+    return showReply(providerErrorText(e) ?? `API error: ${e?.message || e}`, !!action, chat, action);
   });
   return { ok: true, agentListening: true };
 }
@@ -451,10 +456,27 @@ async function stopRun(chat) {
   await new Promise((r) => setTimeout(r, 300));
 }
 
-// API mode from the keybind menu: one self-contained turn with the chosen provider.
-async function apiAsk(text, tab, from) {
-  const { provider, key, model } = apiSettings(await chrome.storage.local.get(API_SETTING_KEYS));
-  if (!key) return showReply(`Add your ${PROVIDERS[provider].name} API key in the BeeDazzle panel settings first.`);
+// API mode from the panel and the keybind menu: one self-contained turn with the chosen provider. While it
+// works, its chat shows as a run (as the app's do), which the panel can stop.
+const apiRuns = new Map(); // chat -> { stop, started }
+const showRuns = () => setStatus({ runs: [...apiRuns].map(([chat, r]) => ({ chat, started: r.started })) });
+async function apiAsk(text, tab, chat, from) {
+  const { provider, key, model, api } = apiSettings(await chrome.storage.local.get(API_SETTING_KEYS));
+  if (!key) return showReply(provider === 'beedazzle' ? 'Sign in to BeeDazzle in the side panel to use BeeDazzle AI.' : `Add your ${PROVIDERS[provider].name} API key in the BeeDazzle panel settings first.`, false, chat);
+  const run = { stop: new AbortController(), started: Date.now() };
+  apiRuns.set(chat, run);
+  await showRuns();
+  try {
+    await apiTurn(text, tab, chat, { provider, key, model, api, from, signal: run.stop.signal });
+  } finally {
+    if (apiRuns.get(chat) === run) apiRuns.delete(chat);
+    await showRuns();
+    // What it cost: the panels show the credits left.
+    if (provider === 'beedazzle') loadBalance({ force: true }).catch(() => {});
+  }
+}
+
+async function apiTurn(text, tab, chat, { provider, key, model, api, from, signal }) {
   let tokens = 0;
   runStarted('api', { via: 'api', from, agent: provider, model, attachments: 0 });
   const mods = (await modsFor(tab)).map(modSummary);
@@ -471,7 +493,9 @@ async function apiAsk(text, tab, from) {
     Anthropic,
     apiKey: key,
     model,
+    api,
     messages,
+    signal,
     execTool: (name, input) => handleCall(`api-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, name, { ...input, tab_id: tab.id }),
     onEvent: (ev) => {
       if (ev.type === 'text') reply += ev.delta;
@@ -480,7 +504,7 @@ async function apiAsk(text, tab, from) {
     },
   });
   runFinished('api', { ok: true, stats: tokens ? { tokens } : undefined });
-  if (reply.trim()) await showReply(reply.trim());
+  if (reply.trim()) await showReply(reply.trim(), false, chat);
 }
 
 // ---------- the keybind menu ----------
@@ -521,6 +545,9 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
         track('error', { type: 'request', message: e?.message || String(e) });
         throw e;
       }));
+    case 'beedazzle-stop':
+      apiRuns.get(msg.chat)?.stop.abort();
+      return false;
     case 'beedazzle-track':
       if (sender.id === chrome.runtime.id && /^[a-z][a-z_]{2,40}$/.test(msg.event ?? '')) track(msg.event, msg.props);
       return false;
@@ -556,7 +583,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && changes.mods) sendMods();
   if (area === 'local' && (changes.accountToken || changes.cloudToken)) refreshAccount().catch(() => {});
   if (area === 'local' && (changes.brain || changes.cloudToken || changes.cloudApi)) start();
-  else if (area === 'local' && (changes.provider || changes.apiKeys || changes.apiKey)) settings().then((s) => s.mode === 'api' && apiStatus());
+  else if (area === 'local' && (changes.provider || changes.apiKeys || changes.apiKey || changes.accountToken)) settings().then((s) => s.mode === 'api' && apiStatus());
 });
 
 function startCompanion() {
@@ -585,7 +612,8 @@ async function start() {
   }
 }
 
-// Own-key mode is ready once the chosen provider has a key; the panel says which provider it uses.
+// Own-key mode is ready once the chosen provider has a key (BeeDazzle's AI: once signed in); the panel
+// says which provider it uses.
 async function apiStatus() {
   const { provider, key } = apiSettings(await chrome.storage.local.get(API_SETTING_KEYS));
   await setStatus({ connected: !!key, agentListening: !!key, provider: PROVIDERS[provider].name });

@@ -1,11 +1,12 @@
 // BeeDazzle side panel: the chat UI, the per-site list of mods, and settings.
-// In API mode (the user's own key for Anthropic, OpenAI, Google or OpenRouter) the panel runs the
-// conversation itself. In local-agent mode it sends the
+// In API mode (BeeDazzle's own AI with the BeeDazzle sign-in, or the user's own key for Anthropic,
+// OpenAI, Google or OpenRouter) the panel runs the conversation itself. In local-agent mode it sends the
 // user's messages to the bridge, and the background worker carries out the agent's requests;
 // the panel shows what happened from the shared log in session storage.
 import Anthropic from './lib/anthropic.mjs';
 import { MODELS as CLAUDE_MODELS } from './agent.js';
-import { PROVIDERS, API_SETTING_KEYS, apiSettings, listModels, pickModel, runChat, providerErrorText } from './providers.js';
+import { PROVIDERS, API_SETTING_KEYS, apiSettings, listModels, pickModel, runChat, providerErrorText, errorAction, beedazzleModels, chatFormat, usageUrl, addKeyUrl } from './providers.js';
+import { loadBalance, creditsSentence, outOfCredits } from './credits.js';
 import { getMods, userScriptsOn, registerAll, editLog, openChat, siteOf } from './shared.js';
 import { activeTab, editable, modsFor, modSummary, execTool, deleteMod, setEnabled, readPage, describeTool, describeResult } from './actions.js';
 import { track, analyticsOn, setAnalytics } from './analytics.js';
@@ -20,6 +21,9 @@ const state = {
   rendered: new Map(),   // local-agent log entry id -> its element in the chat
   provider: 'anthropic', // API mode: whose model answers (providers.js)
   keys: {},              // provider -> the user's API key for it
+  token: '',             // the BeeDazzle sign-in, BeeDazzle's AI's key
+  api: '',               // the BeeDazzle server
+  balance: null,         // BeeDazzle's AI credits (credits.js)
   models: {},            // provider -> the model chosen for it
   messages: [],          // the conversation for this chat (API mode), in the provider's own format
   outlined: new Set(),   // URLs whose outline the model has already been sent in this chat
@@ -67,7 +71,7 @@ function renderReply(el, text) {
 
 // ---------- API mode ----------
 
-const currentKey = () => state.keys[state.provider] || '';
+const currentKey = () => (state.provider === 'beedazzle' ? state.token : state.keys[state.provider] || '');
 const currentModel = () => state.models[state.provider] || PROVIDERS[state.provider].fallbackModel;
 
 // The context sent with each user message: the page, its saved mods, and recent errors.
@@ -161,6 +165,7 @@ async function sendToModel(text, tab) {
       Anthropic,
       apiKey: currentKey(),
       model: currentModel(),
+      api: state.api,
       messages: state.messages,
       signal: state.abort.signal,
       execTool: (name, input) => execTool(name, input, tab),
@@ -172,7 +177,8 @@ async function sendToModel(text, tab) {
     track('request_finished', { ...run, ok: false, stopped, seconds: (Date.now() - started) / 1000, steps: tools.length, ...(tokens ? { tokens } : {}) });
     if (!stopped) track('error', { type: 'provider', message: providerErrorText(e) ?? e?.constructor?.name ?? 'API error' });
     const nothingHappened = state.messages.length === mark + 1;
-    addLine(state.abort.signal.aborted ? 'notice' : 'notice error', state.abort.signal.aborted ? 'Stopped.' : apiErrorText(e));
+    const line = addLine(state.abort.signal.aborted ? 'notice' : 'notice error', state.abort.signal.aborted ? 'Stopped.' : apiErrorText(e));
+    if (!state.abort.signal.aborted && errorAction(e)) line.append(' ', offer(errorAction(e)));
     if (nothingHappened) {
       // Forget the failed message so a retry starts clean.
       state.messages.length = mark;
@@ -186,7 +192,26 @@ async function sendToModel(text, tab) {
     state.abort = null;
     renderComposer();
     renderSite();
+    if (state.provider === 'beedazzle') refreshCredits(true);
   }
+}
+
+// What a BeeDazzle AI error offers (providers.js errorAction): the dashboard page where people add their
+// own key once the free credits are gone, or signing in again.
+function offer(action) {
+  const a = document.createElement('a');
+  if (action === 'sign-in') {
+    a.href = '#';
+    a.textContent = 'Sign in again';
+    a.addEventListener('click', (e) => { e.preventDefault(); signIn(); });
+  } else {
+    a.href = addKeyUrl(state.api);
+    a.target = '_blank';
+    a.rel = 'noreferrer';
+    a.textContent = 'Add your own key';
+    a.addEventListener('click', () => track('add_own_key_clicked', { from: 'advanced settings' }));
+  }
+  return a;
 }
 
 // ---------- agents (cloud or local bridge) ----------
@@ -304,7 +329,7 @@ function renderComposer() {
         : state.brain === 'local' && s && !s.connected
           ? 'Start the bridge first: npm run bridge'
           : state.brain === 'api' && !currentKey()
-            ? `Add your ${PROVIDERS[state.provider].name} API key in settings first`
+            ? state.provider === 'beedazzle' ? 'Sign in to BeeDazzle first (settings)' : `Add your ${PROVIDERS[state.provider].name} API key in settings first`
             : null;
   const send = $('send');
   send.textContent = state.running ? 'Stop' : 'Send';
@@ -317,7 +342,7 @@ function renderComposer() {
 function renderSettingsFields() {
   const brain = $('brain').value;
   $('api-fields').hidden = brain !== 'api';
-  $('remove-key').hidden = brain !== 'api';
+  $('remove-key').hidden = brain !== 'api' || draft.provider === 'beedazzle';
   $('local-hint').hidden = brain !== 'local';
   $('cloud-fields').hidden = brain !== 'cloud';
   renderCloud();
@@ -406,7 +431,8 @@ const modelLists = {}; // provider -> the models its key can use, once the key h
 let checking = 0;
 
 function fillModels(provider, ids, chosen) {
-  const labels = provider === 'anthropic' ? Object.fromEntries(CLAUDE_MODELS.map((m) => [m.id, m.label])) : {};
+  const named = provider === 'anthropic' ? CLAUDE_MODELS : provider === 'beedazzle' ? beedazzleModels(state.balance) : [];
+  const labels = Object.fromEntries(named.map((m) => [m.id, m.label]));
   const list = ids.includes(chosen) ? ids : [chosen, ...ids];
   $('model').replaceChildren(
     ...list.map((id) => {
@@ -430,16 +456,47 @@ function showProvider(provider) {
   const p = PROVIDERS[provider];
   draft.provider = provider;
   $('provider').value = provider;
+  // BeeDazzle's AI has no key here: the BeeDazzle sign-in pays, with credits or the dashboard's keys.
+  const bee = provider === 'beedazzle';
+  $('key-fields').hidden = bee;
+  $('bee-fields').hidden = !bee;
+  $('remove-key').hidden = bee || $('brain').value !== 'api';
   $('api-key').value = draft.keys[provider] ?? '';
-  $('api-key').placeholder = p.keyHint;
+  $('api-key').placeholder = p.keyHint ?? '';
   $('api-key-label').textContent = `${p.name} API key`;
-  $('key-link').href = p.keyUrl;
-  $('key-link').textContent = new URL(p.keyUrl).host;
+  $('key-link').href = p.keyUrl ?? '';
+  $('key-link').textContent = p.keyUrl ? new URL(p.keyUrl).host : '';
   $('key-owner').textContent = p.name;
-  const ids = modelLists[provider] ?? (provider === 'anthropic' ? CLAUDE_MODELS.map((m) => m.id) : []);
+  const ids = modelLists[provider] ?? (provider === 'anthropic' ? CLAUDE_MODELS.map((m) => m.id) : bee ? beedazzleModels(state.balance).map((m) => m.id) : []);
   fillModels(provider, ids, draft.models[provider] || p.fallbackModel);
   setModelHint('');
+  if (bee) renderCredits();
   if (provider !== 'anthropic' && draft.keys[provider] && !modelLists[provider]) checkKey();
+}
+
+// Under BeeDazzle's models: what the chosen one runs on and the free credits left, or the way to sign in.
+function renderCredits() {
+  if (draft.provider !== 'beedazzle') return;
+  $('bee-sign-in').hidden = !!state.token;
+  if (!state.token) return setModelHint('');
+  const model = $('model').value;
+  setModelHint(creditsSentence(state.balance, model));
+  if (outOfCredits(state.balance, model)) $('model-hint').append(' ', offer('add-key'));
+}
+
+// Fetches the credits again when they are a minute old (or now, after a request) and shows them.
+async function refreshCredits(force = false) {
+  const balance = state.token ? await loadBalance({ force }).catch(() => state.balance) : null;
+  if (J(balance) === J(state.balance)) return;
+  state.balance = balance;
+  // The server's model list replaces the one built in.
+  if (draft.provider === 'beedazzle') showProvider('beedazzle');
+}
+
+// Signs in to BeeDazzle as the simple panel does: the approval page opens in a tab.
+async function signIn() {
+  const r = await chrome.runtime.sendMessage({ type: 'beedazzle-account-link' }).catch((e) => ({ ok: false, error: String(e?.message || e) }));
+  if (r?.ok === false) $('sign-in-state').textContent = `Couldn't start signing in: ${r.error}`;
 }
 
 // Asks the provider which models the key can use, which also tells whether the key works.
@@ -447,7 +504,7 @@ async function checkKey() {
   const provider = draft.provider;
   const key = $('api-key').value.trim();
   draft.keys[provider] = key;
-  if (provider === 'anthropic' || !key) return setModelHint('');
+  if (provider === 'anthropic' || provider === 'beedazzle' || !key) return setModelHint('');
   const ticket = ++checking;
   setModelHint('Checking the key…');
   try {
@@ -471,6 +528,9 @@ async function loadSettings() {
   state.provider = api.provider;
   state.keys = api.keys;
   state.models = api.models;
+  state.token = api.token;
+  state.api = api.api;
+  $('usage-link').href = usageUrl(api.api);
   state.brain = ['api', 'local', 'cloud', 'companion'].includes(s.brain) ? s.brain : 'companion';
   draft.keys = { ...api.keys };
   draft.models = { ...api.models };
@@ -482,7 +542,8 @@ async function loadSettings() {
 async function saveSettings() {
   draft.keys[draft.provider] = $('api-key').value.trim();
   draft.models[draft.provider] = $('model').value;
-  const switched = state.provider !== draft.provider;
+  const chose = state.provider !== draft.provider;
+  const switched = chose || chatFormat(state.provider, currentModel()) !== chatFormat(draft.provider, $('model').value);
   const was = { brain: state.brain, keys: J(state.keys), models: J(state.models) }; // compared here, never sent
   state.provider = draft.provider;
   state.keys = Object.fromEntries(Object.entries(draft.keys).filter(([, k]) => k));
@@ -490,12 +551,14 @@ async function saveSettings() {
   state.brain = ['api', 'local', 'cloud', 'companion'].includes($('brain').value) ? $('brain').value : 'companion';
   await chrome.storage.local.set({ provider: state.provider, apiKeys: state.keys, models: state.models, brain: state.brain });
   if (was.brain !== state.brain) track('setting_changed', { setting: 'who answers' });
-  if (switched) track('setting_changed', { setting: 'provider' });
+  if (chose) track('setting_changed', { setting: 'provider' });
+  if (chose) track('ai_provider_chosen', { provider: state.provider });
   if (was.keys !== J(state.keys)) track('setting_changed', { setting: 'api key' });
   if (was.models !== J(state.models)) track('setting_changed', { setting: 'model' });
   // Before 0.6 the Claude key and model were kept here; they now live in apiKeys and models.
   await chrome.storage.local.remove(['apiKey', 'model']);
-  // Each provider keeps the conversation in its own format, so a new provider starts a new chat.
+  // Each provider keeps the conversation in its own format, so a new provider starts a new chat (and so
+  // does going from one of BeeDazzle's Claude models to its GPT, or back).
   if (switched && state.messages.length) await newChat();
   if (state.brain !== 'api' || currentKey()) $('settings').hidden = true;
   renderStatus();
@@ -514,6 +577,7 @@ async function init() {
     }),
   );
   await loadSettings();
+  refreshCredits();
 
   $('toggle-settings').addEventListener('click', () => ($('settings').hidden = !$('settings').hidden));
   $('brain').addEventListener('change', renderSettingsFields);
@@ -526,7 +590,11 @@ async function init() {
     delete modelLists[draft.provider];
     checkKey();
   });
-  $('model').addEventListener('change', () => (draft.models[draft.provider] = $('model').value));
+  $('model').addEventListener('change', () => {
+    draft.models[draft.provider] = $('model').value;
+    renderCredits();
+  });
+  $('sign-in').addEventListener('click', signIn);
   $('save-settings').addEventListener('click', saveSettings);
   $('link').addEventListener('click', async () => {
     $('link').disabled = true;
@@ -565,6 +633,22 @@ async function init() {
   });
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === 'local' && changes.mods) renderSite();
+    if (area === 'local' && (changes.accountToken || changes.cloudToken)) {
+      chrome.storage.local.get(API_SETTING_KEYS).then((s) => {
+        const api = apiSettings(s);
+        state.token = api.token;
+        // Signing in moves someone who never picked a provider to BeeDazzle's AI (apiSettings).
+        if (!s.provider && api.provider !== state.provider) showProvider((state.provider = api.provider));
+        renderStatus();
+        renderCredits();
+        refreshCredits();
+      });
+    }
+    if (area === 'session' && changes.aiBalance) refreshCredits();
+    if (area === 'session' && changes.account) {
+      const a = changes.account.newValue ?? {};
+      $('sign-in-state').textContent = a.linking ? `Approve ${a.linking.code} in the tab that opened.` : a.notice ?? '';
+    }
     if (area === 'session' && changes.bridgeStatus) {
       state.bridge = changes.bridgeStatus.newValue ?? null;
       renderStatus();

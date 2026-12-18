@@ -1,9 +1,13 @@
 // The OpenAI-compatible providers (extension/providers.js) against a fake fetch: settings and their
 // migration from the Claude-only fields, model lists and picks, and one streamed turn with a tool
-// call split across chunks, a tool result, and the final answer. No network, no keys.
+// call split across chunks, a tool result, and the final answer. Then BeeDazzle's own AI: who starts on
+// it, its two endpoints (Claude through the bundled Anthropic SDK, GPT through Chat Completions) with
+// the sign-in as the key, its refusals, and the credits in words (extension/credits.js). No network, no keys.
 import assert from 'node:assert/strict';
-import { apiSettings, listModels, pickModel, runCompatTurn, providerErrorText, ProviderError } from '../extension/providers.js';
+import { apiSettings, listModels, pickModel, runCompatTurn, runChat, providerErrorText, errorAction, usageUrl, addKeyUrl, webFor, beedazzleModels, ProviderError } from '../extension/providers.js';
+import { creditsText, creditsSentence, outOfCredits } from '../extension/credits.js';
 import { SYSTEM_PROMPT } from '../extension/agent.js';
+import Anthropic from '../extension/lib/anthropic.mjs';
 
 let failures = 0;
 async function check(name, fn) {
@@ -257,6 +261,183 @@ await check("any model: one that can't call tools says so plainly", async () => 
   const err = await runCompatTurn({ provider: 'openrouter', apiKey: 'k', model: 'some/chat-only', messages: [{ role: 'user', content: 'x' }], fetch, execTool: async () => ({}), onEvent: () => {} }).catch((e) => e);
   assert.equal(err.code, 'no_tools');
   assert.match(providerErrorText(err), /can't use tools/);
+});
+
+// ---------- BeeDazzle's own AI ----------
+
+const API = 'https://api.example.com';
+const TOKEN = 'bd_desktop_test';
+
+await check('BeeDazzle: someone signed in with no key of their own starts on it; a choice or a kept key wins', () => {
+  const s = apiSettings({ accountToken: TOKEN, cloudToken: 'bd_browser_test', cloudApi: `${API}/` });
+  assert.deepEqual([s.provider, s.key, s.api, s.model], ['beedazzle', TOKEN, API, 'claude-opus-5-5']);
+  // The browser's Cloud link signs in too.
+  assert.deepEqual([apiSettings({ cloudToken: 'bd_browser_test' }).provider, apiSettings({ cloudToken: 'bd_browser_test' }).key], ['beedazzle', 'bd_browser_test']);
+  assert.equal(apiSettings({ accountToken: TOKEN }).api, 'https://api.beedazzle.app');
+  // Until the server says which, its five models, Claude Opus 5.5 first.
+  assert.deepEqual(beedazzleModels(null).map((m) => m.id), ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'gpt-6.3-astra', 'gpt-6.2-sol']);
+  assert.deepEqual(beedazzleModels({ models: [{ id: 'gpt-6.2-sol' }] }).map((m) => m.id), ['gpt-6.2-sol']);
+  assert.equal(apiSettings({ accountToken: TOKEN, models: { beedazzle: 'gpt-6.3-astra' } }).model, 'gpt-6.3-astra');
+  // A provider they saved wins, and someone with a Claude key keeps Anthropic.
+  assert.equal(apiSettings({ accountToken: TOKEN, provider: 'openai' }).provider, 'openai');
+  assert.equal(apiSettings({ accountToken: TOKEN, provider: 'anthropic' }).key, '');
+  assert.deepEqual([apiSettings({ accountToken: TOKEN, apiKey: 'sk-ant-old' }).provider, apiSettings({ accountToken: TOKEN, apiKey: 'sk-ant-old' }).key], ['anthropic', 'sk-ant-old']);
+  assert.equal(apiSettings({ accountToken: TOKEN, apiKeys: { anthropic: 'sk-ant-1' } }).provider, 'anthropic');
+  // Not signed in: as before. Chosen but signed out: no key, so the panels ask to sign in.
+  assert.equal(apiSettings({}).provider, 'anthropic');
+  assert.deepEqual([apiSettings({ provider: 'beedazzle' }).provider, apiSettings({ provider: 'beedazzle' }).key], ['beedazzle', '']);
+});
+
+await check('BeeDazzle: the dashboard page that goes with the server', () => {
+  assert.equal(usageUrl('https://api.beedazzle.app'), 'https://beedazzle.app/dashboard/usage');
+  assert.equal(addKeyUrl('https://api.beedazzle.app'), 'https://beedazzle.app/dashboard/usage#keys');
+  assert.equal(webFor('http://127.0.0.1:8787'), 'http://localhost:5197');
+  assert.equal(webFor('not a url'), 'https://beedazzle.app');
+});
+
+await check('BeeDazzle: a GPT model streams through its Chat Completions endpoint with the sign-in', async () => {
+  const seen = [];
+  let round = 0;
+  const fetch = async (url, init) => {
+    seen.push([url, init.headers.authorization]);
+    round++;
+    if (round === 1) {
+      return stream([
+        sse({ choices: [{ delta: { content: 'Looking. ' } }] }),
+        sse({ choices: [{ delta: { tool_calls: [{ index: 0, id: 'c1', type: 'function', function: { name: 'query_page', arguments: '{"selector":' } }] } }] }),
+        sse({ choices: [{ delta: { tool_calls: [{ index: 0, function: { arguments: '"aside"}' } }] }, finish_reason: 'tool_calls' }] }),
+        'data: [DONE]\n\n',
+      ]);
+    }
+    return stream([sse({ choices: [{ delta: { content: 'Found the sidebar.' }, finish_reason: 'stop' }] }), 'data: [DONE]\n\n']);
+  };
+  const events = [];
+  const ran = [];
+  const messages = [{ role: 'user', content: 'x' }];
+  await runChat({ provider: 'beedazzle', api: API, apiKey: TOKEN, model: 'gpt-6.3-astra', messages, fetch, execTool: async (n, i) => (ran.push([n, i]), { content: '{"count":1}' }), onEvent: (e) => events.push(e) });
+  const url = `${API}/v1/ai/openai/v1/chat/completions`;
+  assert.deepEqual(seen, [[url, `Bearer ${TOKEN}`], [url, `Bearer ${TOKEN}`]]);
+  assert.deepEqual(ran, [['query_page', { selector: 'aside' }]]);
+  assert.deepEqual(events.map((e) => e.type), ['text', 'tool', 'tool_result', 'text']);
+  assert.deepEqual(messages.map((m) => m.role), ['user', 'assistant', 'tool', 'assistant']);
+});
+
+// Anthropic's stream: the events of one message, as the Messages API sends them.
+const event = (type, data) => `event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`;
+const claudeStream = (blocks, stop) => {
+  const out = [event('message_start', { message: { id: 'msg_1', type: 'message', role: 'assistant', model: 'claude-sonnet-5-5', content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 1 } } })];
+  blocks.forEach((b, index) => {
+    if (b.type === 'text') {
+      out.push(event('content_block_start', { index, content_block: { type: 'text', text: '' } }), event('content_block_delta', { index, delta: { type: 'text_delta', text: b.text } }));
+    } else {
+      out.push(event('content_block_start', { index, content_block: { type: 'tool_use', id: b.id, name: b.name, input: {} } }), event('content_block_delta', { index, delta: { type: 'input_json_delta', partial_json: JSON.stringify(b.input) } }));
+    }
+    out.push(event('content_block_stop', { index }));
+  });
+  out.push(event('message_delta', { delta: { stop_reason: stop, stop_sequence: null }, usage: { output_tokens: 5 } }), event('message_stop', {}));
+  return stream(out);
+};
+
+await check('BeeDazzle: a Claude model goes through its Anthropic endpoint with the sign-in, without fallbacks', async () => {
+  const sent = [];
+  const fetch = async (url, init) => {
+    const headers = new Headers(init.headers);
+    // The SDK sends the key as a bearer token or as x-api-key; the server takes either.
+    sent.push({ url: String(url), key: headers.get('x-api-key') || headers.get('authorization')?.replace(/^Bearer /, ''), beta: headers.get('anthropic-beta'), body: JSON.parse(init.body) });
+    if (sent.length === 1) return claudeStream([{ type: 'text', text: 'Looking. ' }, { type: 'tool_use', id: 'tu_1', name: 'query_page', input: { selector: 'aside' } }], 'tool_use');
+    return claudeStream([{ type: 'text', text: 'Found the sidebar.' }], 'end_turn');
+  };
+  const events = [];
+  const ran = [];
+  const messages = [{ role: 'user', content: 'x' }];
+  await runChat({ provider: 'beedazzle', Anthropic, api: API, apiKey: TOKEN, model: 'claude-sonnet-5-5', messages, fetch, execTool: async (n, i) => (ran.push([n, i]), { content: '{"count":1}' }), onEvent: (e) => events.push(e) });
+  assert.equal(sent.length, 2);
+  for (const r of sent) {
+    assert.match(r.url, new RegExp(`^${API}/v1/ai/anthropic/v1/messages(\\?beta=true)?$`));
+    assert.equal(r.key, TOKEN);
+    assert.equal(r.beta, null);
+    assert.ok(!('fallbacks' in r.body) && !('betas' in r.body), JSON.stringify(Object.keys(r.body)));
+    assert.equal(r.body.model, 'claude-sonnet-5-5');
+    assert.equal(r.body.stream, true);
+  }
+  assert.deepEqual(ran, [['query_page', { selector: 'aside' }]]);
+  assert.deepEqual(events.map((e) => e.type).filter((t) => t !== 'usage'), ['text', 'tool', 'tool_result', 'text']);
+  assert.deepEqual(messages.map((m) => m.role), ['user', 'assistant', 'user', 'assistant']);
+  // Own-key Claude still asks for the fallbacks.
+  const own = [];
+  const ownFetch = async (url, init) => (own.push([String(url), JSON.parse(init.body)]), claudeStream([{ type: 'text', text: 'ok' }], 'end_turn'));
+  await runChat({ provider: 'anthropic', Anthropic, apiKey: 'sk-ant-test', model: 'claude-opus-5-5', messages: [{ role: 'user', content: 'x' }], fetch: ownFetch, execTool: async () => ({}), onEvent: () => {} });
+  assert.match(own[0][0], /^https:\/\/api\.anthropic\.com\/v1\/messages/);
+  assert.equal(own[0][1].fallbacks, 'default');
+});
+
+const runOnce = (model, fetch, signal) => runChat({ provider: 'beedazzle', Anthropic, api: API, apiKey: TOKEN, model, messages: [{ role: 'user', content: 'x' }], fetch, signal, execTool: async () => ({}), onEvent: () => {} }).then(() => null, (e) => e);
+const SAID = 'You have used your $10 of free credits. Add your own key on your dashboard to keep going.';
+
+await check('BeeDazzle: credits used up (402 out_of_credits) reads in its words, with "Add your own key"', async () => {
+  const openai = await runOnce('gpt-6.3-astra', async () => json({ error: { message: SAID, type: 'out_of_credits', code: 'out_of_credits' } }, 402));
+  const claude = await runOnce('claude-opus-5-5', async () => json({ type: 'error', error: { type: 'out_of_credits', message: SAID } }, 402));
+  for (const err of [openai, claude]) {
+    assert.ok(err instanceof ProviderError, String(err));
+    assert.deepEqual([err.provider, err.status, err.code], ['BeeDazzle', 402, 'out_of_credits']);
+    assert.equal(providerErrorText(err), SAID);
+    assert.equal(errorAction(err), 'add-key');
+  }
+  // All given out before this account had any.
+  const none = await runOnce('gpt-6.3-astra', async () => json({ error: { message: '', type: 'no_credits', code: 'no_credits' } }, 402));
+  assert.equal(providerErrorText(none), 'BeeDazzle’s free credits have all been given out.');
+  assert.equal(errorAction(none), 'add-key');
+});
+
+await check('BeeDazzle: running out in the middle of a reply, on either endpoint', async () => {
+  const claude = await runOnce('claude-opus-5-5', async () => stream([event('message_start', { message: { id: 'm', type: 'message', role: 'assistant', model: 'claude-opus-5-5', content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } } }), event('error', { error: { type: 'out_of_credits', message: SAID } })]));
+  const openai = await runOnce('gpt-6.3-astra', async () => stream([sse({ choices: [{ delta: { content: 'Hi' } }] }), sse({ error: { message: SAID, type: 'out_of_credits', code: 'out_of_credits' } })]));
+  for (const err of [claude, openai]) {
+    assert.deepEqual([err.status, err.code, providerErrorText(err), errorAction(err)], [402, 'out_of_credits', SAID, 'add-key']);
+  }
+});
+
+await check("BeeDazzle: a refused sign-in, today's limit, a busy server, and a stopped request", async () => {
+  const signedOut = await runOnce('claude-haiku-5-5', async () => json({ type: 'error', error: { type: 'unauthorized', message: 'Invalid token' } }, 401));
+  assert.deepEqual([signedOut.status, providerErrorText(signedOut), errorAction(signedOut)], [401, 'BeeDazzle didn’t accept your sign-in. Sign in again.', 'sign-in']);
+  const today = await runOnce('gpt-6.3-astra', async () => json({ error: { type: 'daily_limit', code: 'daily_limit' } }, 503));
+  assert.equal(providerErrorText(today), 'BeeDazzle’s free AI has reached today’s limit. Try again tomorrow, or add your own key.');
+  assert.equal(errorAction(today), 'add-key');
+  const busy = await runOnce('gpt-6.3-astra', async () => json({ error: { message: 'Another request is still running.', code: 'too_many_streams' } }, 429));
+  assert.deepEqual([providerErrorText(busy), errorAction(busy)], ['Another request is still running.', null]);
+  const offline = await runOnce('gpt-6.3-astra', async () => { throw new TypeError('Failed to fetch'); });
+  assert.equal(providerErrorText(offline), 'Could not reach BeeDazzle. Check your connection.');
+  // A stop is the SDK's own error, not BeeDazzle's.
+  const stop = new AbortController();
+  stop.abort();
+  const stopped = await runOnce('claude-opus-5-5', async () => claudeStream([{ type: 'text', text: 'x' }], 'end_turn'), stop.signal);
+  assert.ok(stopped instanceof Anthropic.APIUserAbortError, String(stopped));
+  // Other providers' errors carry no offer.
+  assert.equal(errorAction(new ProviderError('OpenAI', 402, 'x')), null);
+});
+
+await check('BeeDazzle: the credits in words', () => {
+  const models = [
+    { id: 'claude-opus-5-5', label: 'Claude Opus 5.5', provider: 'anthropic', via: 'credits' },
+    { id: 'gpt-6.3-astra', label: 'GPT-6.3 Astra', provider: 'openai', via: 'own_key' },
+  ];
+  const balance = (credits) => ({ available: true, used_usd: 2.58, requests: 12, credits: { granted: true, grant_usd: 10, used_usd: 2.58, reserved_usd: 0, left_usd: 7.42, granted_at: 1, spots_left: 40, ...credits }, keys: { anthropic: null, openai: { last4: 'abcd', added_at: 1 } }, models });
+  assert.equal(creditsText(null, 'claude-opus-5-5'), '');
+  assert.equal(creditsText(balance({}), 'claude-opus-5-5'), '$7.42 left');
+  assert.equal(creditsText(balance({ left_usd: 7.4199 }), 'claude-opus-5-5'), '$7.41 left'); // never more than there is
+  assert.equal(creditsSentence(balance({}), 'claude-opus-5-5'), '$7.42 of your $10 free credits left.');
+  assert.equal(creditsText(balance({ left_usd: 0.004 }), 'claude-opus-5-5'), 'Less than 1¢ left');
+  assert.equal(creditsText(balance({ left_usd: 0 }), 'claude-opus-5-5'), 'Free credits used up');
+  assert.equal(creditsSentence(balance({ left_usd: 0 }), 'claude-opus-5-5'), 'Your free BeeDazzle credits are used up.');
+  assert.equal(outOfCredits(balance({ left_usd: 0 }), 'claude-opus-5-5'), true);
+  assert.equal(outOfCredits(balance({ left_usd: 0.004 }), 'claude-opus-5-5'), false);
+  // A model on a key they added doesn't touch the credits.
+  assert.equal(creditsText(balance({ left_usd: 0 }), 'gpt-6.3-astra'), 'Using your OpenAI key');
+  assert.equal(outOfCredits(balance({ left_usd: 0 }), 'gpt-6.3-astra'), false);
+  // Before the first request, while there are some to give, and after they're all given out.
+  assert.equal(creditsText(balance({ granted: false, left_usd: 0, granted_at: null }), 'claude-opus-5-5'), '$10 in free credits');
+  assert.equal(creditsText(balance({ granted: false, left_usd: 0, spots_left: 0 }), 'claude-opus-5-5'), 'No free credits left');
+  assert.equal(outOfCredits(balance({ granted: false, left_usd: 0, spots_left: 0 }), 'claude-opus-5-5'), true);
 });
 
 if (failures) {

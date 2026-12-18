@@ -234,6 +234,94 @@ export interface OAuthRequest {
   scopes: Scope[]
 }
 
+/** BeeDazzle AI: Claude and GPT models paid by BeeDazzle's free credits, or by the user's own key. */
+export type AiProvider = 'anthropic' | 'openai'
+export type AiVia = 'credits' | 'own_key'
+
+/** The user's own key as the server shows it: never the key itself. */
+export interface AiKey {
+  last4: string
+  added_at: number
+}
+
+export type AiKeys = Record<AiProvider, AiKey | null>
+
+export interface AiModel {
+  id: string
+  label: string
+  provider: AiProvider
+  /** Where its requests go now: the credits, or the provider with the user's key. */
+  via: AiVia
+  /** USD per million tokens. */
+  price: { input: number; output: number; cache_read: number; cache_write: number }
+}
+
+/** GET /api/ai/balance. Dollars are USD. */
+export interface AiBalance {
+  /** The server has BeeDazzle AI set up. */
+  available: boolean
+  /** All-time cost of this account's requests, credits and own keys (own keys at list price). */
+  used_usd: number
+  requests: number
+  credits: {
+    granted: boolean
+    grant_usd: number
+    used_usd: number
+    /** Held for requests running now. */
+    reserved_usd: number
+    left_usd: number
+    granted_at: number | null
+    /** Free grants still to give out. */
+    spots_left: number
+  }
+  keys: AiKeys
+  models: AiModel[]
+  /** YYYY-MM-DD */
+  prices_as_of: string
+}
+
+export interface AiUsageDay {
+  /** YYYY-MM-DD, UTC */
+  day: string
+  usd: number
+  requests: number
+  /** USD by model id. */
+  models: Record<string, number>
+}
+
+export interface AiUsageModel {
+  id: string
+  label: string
+  requests: number
+  input_tokens: number
+  output_tokens: number
+  cache_read_tokens: number
+  cache_write_tokens: number
+  usd: number
+}
+
+export interface AiRequest {
+  id: string
+  at: number
+  /** A model id, and its label. */
+  model: string
+  label: string
+  via: AiVia
+  input_tokens: number
+  output_tokens: number
+  usd: number
+  ok: boolean
+  ms: number | null
+  error: string | null
+}
+
+/** GET /api/ai/usage. `days` holds every day of the window, zeros included, oldest first. */
+export interface AiUsage {
+  days: AiUsageDay[]
+  models: AiUsageModel[]
+  recent: AiRequest[]
+}
+
 /** The server's error sentence and machine code (`{ error, code }`), plus the HTTP status. */
 export class ApiError extends Error {
   status: number
@@ -376,6 +464,12 @@ export const api = {
   revokeToken: (id: string) => request<{ ok: true }>('DELETE', `/api/tokens/${enc(id)}`),
   panic: () => request<{ ok: true }>('POST', '/api/panic'),
   deleteAccount: (confirm: string) => request<{ ok: true }>('DELETE', '/api/account', { confirm }),
+
+  // BeeDazzle AI
+  aiBalance: () => request<AiBalance>('GET', '/api/ai/balance'),
+  aiUsage: (days = 30) => request<AiUsage>('GET', `/api/ai/usage?days=${days}`),
+  addAiKey: (provider: AiProvider, key: string) => request<{ keys: AiKeys }>('POST', '/api/ai/keys', { provider, key }),
+  removeAiKey: (provider: AiProvider) => request<{ keys: AiKeys }>('DELETE', `/api/ai/keys/${enc(provider)}`),
 
   // Linking a browser
   device: (userCode: string) => request<DeviceRequest>('GET', `/api/device/${enc(userCode)}`),

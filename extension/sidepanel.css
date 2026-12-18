@@ -181,3 +181,7 @@ header {
 .composer textarea { flex: 1; resize: none; max-height: 140px; padding: 6px 9px; border: 1px solid var(--border); border-radius: 6px; background: var(--field); line-height: 20px; }
 .composer button { height: 32px; padding: 0 14px; border-radius: 4px; }
 .composer textarea:focus, .settings input:focus, .settings select:focus { outline: none; border-color: var(--text); box-shadow: 0 0 0 3px var(--ring); }
+.bee-sign-in { margin-bottom: 10px; }
+.bee-sign-in .hint { margin: 0; }
+/* Flex rows keep their display otherwise. */
+.bee-sign-in[hidden], .agent-status[hidden] { display: none; }

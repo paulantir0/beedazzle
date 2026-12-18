@@ -7,6 +7,8 @@ import { userScriptsOn, openChat, forgetChat } from './shared.js';
 import { Dictation } from './dictate.js';
 import { renderMarkdown } from './markdown.js';
 import { track, analyticsOn, setAnalytics } from './analytics.js';
+import { API_SETTING_KEYS, apiSettings, beedazzleModels, addKeyUrl } from './providers.js';
+import { loadBalance, creditsText, outOfCredits } from './credits.js';
 
 const $ = (id) => document.getElementById(id);
 const DEFAULT_API = 'https://api.beedazzle.app';
@@ -28,6 +30,8 @@ let log = []; // the shown chat's entries
 let chats = []; // kept chats, newest first (shared.js)
 let chatId = ''; // the chat this site shows
 let run = { chat: '', started: 0 }; // the chat the last request was sent from, and when
+let ai = {}; // API mode's provider, model and sign-in (providers.js apiSettings)
+let balance = null; // BeeDazzle's AI credits (credits.js)
 const ui = { open: new Set(), busySince: 0, pairCode: null, connecting: false, opening: false, dictation: null, waitingForMic: false, micAfterSignIn: false, drawn: '', jump: false, sending: false, scripts: userScriptsOn(), openedScripts: false };
 
 const hostOf = (tab) => (editable(tab) && /^https?:/.test(tab?.url) ? new URL(tab.url).hostname.replace(/^www\./, '') : null);
@@ -36,6 +40,8 @@ const site = () => hostOf(current) || '';
 // request at a time, as busy.)
 const runOf = (id) => (Array.isArray(status.runs) ? status.runs.find((r) => r.chat === id) : status.busy && status.browserBusy !== false && run.chat === id ? { chat: id, started: run.started } : null);
 const workingHere = () => !!chatId && !!runOf(chatId);
+// API mode with BeeDazzle's own AI, which the BeeDazzle sign-in pays for.
+const beeAI = () => status.mode === 'api' && ai.provider === 'beedazzle';
 const showError = (e) => { $('error').textContent = e ? String(e.message || e) : ''; };
 const el = (tag, cls, text) => {
   const node = document.createElement(tag);
@@ -48,8 +54,9 @@ async function refresh() {
   current = await activeTab();
   const [session, local] = await Promise.all([
     chrome.storage.session.get(['bridgeStatus', 'account', 'runChat', 'runStarted']),
-    chrome.storage.local.get(['accountToken', 'companionToken', 'chats', 'siteChats']),
+    chrome.storage.local.get(['accountToken', 'companionToken', 'chats', 'siteChats', ...API_SETTING_KEYS]),
   ]);
+  ai = apiSettings(local);
   status = session.bridgeStatus || {};
   chats = Array.isArray(local.chats) ? local.chats : [];
   chatId = local.siteChats?.[site()] || '';
@@ -63,6 +70,8 @@ async function refresh() {
   if (status.busy && !ui.busySince) ui.busySince = Date.now();
   if (!status.busy) ui.busySince = 0;
   if (status.connected) ui.pairCode = null;
+  // The credits come from the server once a minute at most (credits.js), and after each request.
+  if (beeAI() && ai.token) loadBalance().then((b) => { if (JSON.stringify(b) !== JSON.stringify(balance)) { balance = b; renderDock(); } }).catch(() => {});
   renderHeader();
   renderThread();
   renderChats();
@@ -98,6 +107,7 @@ function renderLink() {
   else if (companion && paired) [text, open] = ['The BeeDazzle app is closed', true];
   else if (companion) text = 'Not connected to the BeeDazzle app';
   else if (ELSEWHERE[mode]) [text, state] = [`${status.connected ? 'Connected to' : 'Not connected to'} ${ELSEWHERE[mode]}`, status.connected ? 'on' : 'off'];
+  else if (beeAI()) [text, state] = ai.token ? ['Using BeeDazzle AI', 'on'] : ['Sign in to use BeeDazzle AI', 'off'];
   else if (mode === 'api') [text, state] = status.connected ? [`Using your ${status.provider || 'own'} API key`, 'on'] : ['No API key yet', 'off'];
   $('link').hidden = !text;
   $('link').dataset.state = state;
@@ -195,14 +205,32 @@ function renderThread(force = false) {
   for (const item of groups()) {
     if (item.type === 'tools') { nodes.push(toolGroup(item)); continue; }
     const kind = item.type === 'user' ? 'user' : item.type === 'reply' ? 'reply' : 'notice';
-    const msg = el('div', `msg ${kind}`, kind === 'reply' ? null : item.text);
+    const msg = el('div', `msg ${kind}${item.action ? ' alert' : ''}`, kind === 'reply' ? null : item.text);
     if (kind === 'reply') msg.append(renderMarkdown(item.text));
+    if (item.action) msg.append(offer(item.action));
     nodes.push(msg);
   }
   $('log').replaceChildren(...nodes);
   renderWorking();
   if ((atBottom && !force) || ui.jump) thread.scrollTop = thread.scrollHeight;
   ui.jump = false;
+}
+
+// What a BeeDazzle AI error offers (providers.js errorAction): signing in again, or the dashboard page
+// where people add their own key once the free credits are gone.
+function offer(action, cls = 'small') {
+  if (action === 'sign-in') {
+    const button = el('button', cls, 'Sign in');
+    button.type = 'button';
+    button.addEventListener('click', () => chrome.runtime.sendMessage({ type: 'beedazzle-account-link' }).catch(showError));
+    return button;
+  }
+  const link = el('a', cls, 'Add your own key');
+  link.href = addKeyUrl(ai.api);
+  link.target = '_blank';
+  link.rel = 'noreferrer';
+  link.addEventListener('click', () => track('add_own_key_clicked', { from: 'panel' }));
+  return link;
 }
 
 // ---------- kept chats ----------
@@ -265,7 +293,8 @@ setInterval(() => { if (status.busy || status.opening) renderWorking(); }, 1000)
 
 // Why a mode other than the app can't take a message yet.
 function notReady(mode) {
-  if (mode === 'api') return 'Add your API key in Advanced settings.';
+  // BeeDazzle's AI only needs the sign-in, which the setup row offers.
+  if (mode === 'api') return beeAI() ? '' : 'Add your API key in Advanced settings.';
   if (mode === 'local') return 'Start the local bridge (npm run bridge).';
   if (!status.linked) return 'Link this browser to your BeeDazzle account in Advanced settings.';
   return status.connected ? 'Waiting for your agent to connect to BeeDazzle.' : status.notice || 'Reconnecting to BeeDazzle Cloud…';
@@ -282,10 +311,15 @@ function renderDock() {
   // (own key: the chosen provider has a key; Cloud and the bridge: an agent is listening).
   const ready = companion ? (app ? !!status.agentListening : canOpen) : !!status.connected && !!status.agentListening;
   ui.scripts = userScriptsOn();
-  // The app row is the app's setup; every mode needs User Scripts for JavaScript mods. The account is only
-  // for dictation, so its row shows while a sign-in the mic started is waiting for approval.
-  $('setup').hidden = ui.scripts && (!companion || app || canOpen) && !account.linking;
-  $('row-account').hidden = !companion || signedIn || !account.linking;
+  // BeeDazzle's AI needs the BeeDazzle sign-in (or this browser's Cloud link). Without an app to use (or
+  // an agent signed in on it), it is offered as the way in that needs no subscription or key.
+  const signInForAI = beeAI() && !ai.token;
+  const offerAI = companion && !ready;
+  // The app row is the app's setup; every mode needs User Scripts for JavaScript mods. With the app the
+  // account is only for dictation, so its row shows while a sign-in the mic started is waiting for approval.
+  $('setup').hidden = ui.scripts && (!companion || app || canOpen) && !account.linking && !signInForAI && !offerAI;
+  $('row-bee').hidden = !offerAI;
+  $('row-account').hidden = !signInForAI && (!companion || signedIn || !account.linking);
   $('row-app').hidden = !companion;
   $('row-account').classList.toggle('done', signedIn);
   $('account-label').textContent = signedIn ? 'Signed in' : account.linking ? `Approve ${account.linking.code} on beedazzle.app` : 'BeeDazzle account';
@@ -301,8 +335,12 @@ function renderDock() {
   $('scripts').textContent = ui.openedScripts ? 'Reopen' : 'Turn on';
 
   const here = workingHere();
-  const hint = account.notice || (app && !status.agentListening ? status.notice || 'Sign in to Claude Code or Codex on this computer.' : !companion && !ready ? notReady(mode) : '');
-  $('hint').textContent = hint;
+  // BeeDazzle's free credits for this model are gone: a key of their own, added on the dashboard, carries
+  // on. (Not again right under the chat's own note saying so.)
+  const usedUp = beeAI() && !!ai.token && outOfCredits(balance, ai.model) && log.at(-1)?.action !== 'add-key';
+  const hint = account.notice || (app && !status.agentListening ? status.notice || 'Sign in to Claude Code or Codex on this computer.' : !companion && !ready ? notReady(mode) : '')
+    || (usedUp ? (balance.credits.granted ? 'Your free BeeDazzle credits are used up.' : 'BeeDazzle’s free credits have all been given out.') : '');
+  $('hint').replaceChildren(hint, ...(usedUp && !account.notice ? [' ', offer('add-key', 'go')] : []));
   $('hint').hidden = !hint;
 
   $('prompt').placeholder = host ? `What do you want to change on ${host}?` : 'Open a website to change it';
@@ -319,6 +357,19 @@ function renderDock() {
   if (!picker && !$('agent-menu').hidden) closeMenus();
   renderPicker();
   if (picker && !$('agent-menu').hidden) renderAgents();
+  renderCredits();
+}
+
+// With BeeDazzle's AI, where the app's picker would be: the model and the credits left for it. Advanced
+// settings, a click away, changes the model.
+function renderCredits() {
+  const shown = beeAI() && !!ai.token;
+  $('credits').hidden = !shown;
+  if (!shown) return;
+  const model = beedazzleModels(balance).find((m) => m.id === ai.model)?.label || ai.model;
+  const left = creditsText(balance, ai.model);
+  $('credits').replaceChildren(el('span', 'model', model), ...(left ? [el('span', 'left', `· ${left}`)] : []));
+  $('credits').title = `${model}${left ? ` · ${left}` : ''}. Change the model in Advanced settings.`;
 }
 
 // ---------- the agent picker: agent, model and thinking ----------
@@ -564,6 +615,17 @@ $('scripts').addEventListener('click', () => {
   chrome.tabs.create({ url: `chrome://extensions/?id=${chrome.runtime.id}` }).catch(showError);
   renderDock();
 });
+// BeeDazzle's own AI instead of the app (Advanced settings switches back), signing in first when needed.
+// The keys kept for other providers stay.
+$('use-bee').addEventListener('click', () => (async () => {
+  showError('');
+  track('use_beedazzle_ai_clicked');
+  await chrome.storage.local.set({ brain: 'api', provider: 'beedazzle' });
+  if (ai.token) return;
+  const r = await chrome.runtime.sendMessage({ type: 'beedazzle-account-link' });
+  if (r?.ok === false) throw new Error(r.error);
+})().catch(showError));
+
 // The switch has no event: look every couple of seconds while it's off.
 setInterval(() => { if (userScriptsOn() !== ui.scripts) renderDock(); }, 2000);
 
@@ -598,7 +660,9 @@ async function send() {
 }
 $('composer').addEventListener('submit', (e) => {
   e.preventDefault();
-  if (workingHere() && !$('prompt').value.trim()) companionFetch('/ext/cancel', { chat: chatId }).catch(showError);
+  // The app stops its own requests; API mode's run in the background.
+  const stop = () => (status.mode === 'api' ? chrome.runtime.sendMessage({ type: 'beedazzle-stop', chat: chatId }) : companionFetch('/ext/cancel', { chat: chatId }));
+  if (workingHere() && !$('prompt').value.trim()) stop().catch(showError);
   else send().catch(showError);
 });
 $('prompt').addEventListener('keydown', (e) => {

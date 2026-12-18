@@ -48,6 +48,7 @@ export type WebEvent =
   | 'docs_section_read' // { section }
   | 'examples_dragged'
   | 'theme_changed' // { theme }
+  | 'usage_viewed' // { granted, left_bucket: 'none' | 'under_1' | '1_to_5' | '5_to_10' | '10_plus' } (dollars of free credits left)
 
 type Props = Record<string, string | number | boolean | null>
 

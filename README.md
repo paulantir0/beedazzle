@@ -104,6 +104,10 @@ with OAuth.
 - No agent session open? The **launcher** (`launcher/beedazzle-launcher.mjs`, also at
   beedazzle.app/download/beedazzle-launcher.mjs) waits for your messages and starts your agent CLI
   in the background for each one.
+- **BeeDazzle AI**: signed in, the extension can use Claude (Opus, Sonnet, Haiku) and GPT through
+  BeeDazzle, with no subscription or key. The first 100 accounts that use it get $10 of credits; the
+  dashboard's **Usage** page shows what's left and what each request cost, and takes your own Anthropic
+  or OpenAI key for when they run out (stored encrypted, used by BeeDazzle's server for you).
 - **Usage analytics:** the site, the dashboard and the server send usage events to PostHog through
   beedazzle.app/ph, with what you type and anything secret masked; **Share usage analytics** in
   Settings turns it off ([what is sent](docs/SECURITY.md#usage-analytics-posthog)).
@@ -147,7 +151,7 @@ never prompts, pages, files or keys) unless you turn off **Share usage analytics
 |---|---|
 | `extension/` | The Chrome extension (Manifest V3): background worker, keybind menu, side panel, page tools |
 | `desktop/` | The BeeDazzle app: the shared companion (`*.mjs`), the macOS shell (`*.swift`) and the Linux/Windows shell (`host/`) |
-| `server/` | The hosted API: Node 24, SQLite via `node:sqlite`, MCP, OAuth 2.1, browser relay, audit log |
+| `server/` | The hosted API: Node 24, SQLite via `node:sqlite`, MCP, OAuth 2.1, browser relay, audit log, BeeDazzle AI (Bedrock) |
 | `web/` | beedazzle.app, the docs and the dashboard (Vite + React) |
 | `store/` | The Chrome Web Store listing (`LISTING.md`) and its images |
 | `docs/` | The API contract, the security model, deployment and distribution notes, screenshots |

@@ -9,8 +9,9 @@ One Node server (`server/`) behind Caddy serves three audiences:
 | The Chrome extension's dictation (side panel "Sign in") | `https://api.beedazzle.app/v1/device/*`, `https://api.beedazzle.app/v1/dictation/ticket`, then `wss://api.beedazzle.app/v1/dictation?ticket=…` | its own desktop token `bd_desktop_…` (device flow with `client: "desktop"`) in `Authorization: Bearer` on the ticket request |
 | The BeeDazzle desktop app (Linux/Windows) | `wss://api.beedazzle.app/v1/dictation`, `https://api.beedazzle.app/v1/device/*` | desktop token `bd_desktop_…` in `Authorization: Bearer` on the upgrade request |
 | Agents (Claude Code, Codex, Gemini CLI, Cursor, Claude.ai, ChatGPT…) | `https://api.beedazzle.app/mcp` (MCP Streamable HTTP) | `Authorization: Bearer bd_agent_…`, or an OAuth 2.1 access token `bd_oauth_…` |
+| BeeDazzle AI (the extension's "BeeDazzle" model choice, and any client of the app's) | `https://api.beedazzle.app/v1/ai/*` | the browser token `bd_browser_…` or the desktop token `bd_desktop_…` as `Authorization: Bearer` or `x-api-key` |
 
-Conventions: JSON in and out; timestamps are epoch milliseconds; ids are prefixed strings (`usr_`, `ses_`, `tok_`, `brw_`, `dsk_`, `cli_`, `evt_`); errors are `{ "error": "human sentence", "code": "machine_code" }` with a 4xx/5xx status. Tokens are 40 random base62 characters after their prefix and are stored only as SHA-256 hashes; the plaintext is shown once.
+Conventions: JSON in and out; timestamps are epoch milliseconds; ids are prefixed strings (`usr_`, `ses_`, `tok_`, `brw_`, `dsk_`, `cli_`, `evt_`, `air_` for a BeeDazzle AI request); errors are `{ "error": "human sentence", "code": "machine_code" }` with a 4xx/5xx status. Tokens are 40 random base62 characters after their prefix and are stored only as SHA-256 hashes; the plaintext is shown once.
 
 ## Website API (cookie)
 
@@ -53,7 +54,7 @@ accounts get 404 and an unavailable report returns 503. See [deployment](WEBSITE
 ### Activity and IP addresses (the IP addresses are a section of Security in the dashboard: `/dashboard/security#ips`; the old `/dashboard/ips` redirects there)
 - `GET /api/activity?before=<ms>&limit=50&kind=<auth|agent|browser|security|mods|desktop>` → `{ events: [ Event ], next_before: number | null }`
   - `Event = { id, at, kind, action, ip, location: string | null, actor: { type: "web"|"agent"|"oauth"|"browser"|"desktop"|"system", id, name }, target: string | null, detail: object, ok: bool }`
-  - examples of `action`: `signin`, `signin_failed`, `token_created`, `token_revoked`, `session_revoked`, `browser_linked`, `browser_connected`, `browser_disconnected`, `oauth_authorized`, `tool_call` (detail: `{ tool, tab_domain, ms }`), `mod_saved`, `mod_deleted`, `new_ip_alert`, `desktop_linked`, `desktop_link_denied`, `desktop_unlinked`, `dictation.start` (detail: `{ language }`), `dictation.end` (detail: `{ seconds, language, reason }`).
+  - examples of `action`: `signin`, `signin_failed`, `token_created`, `token_revoked`, `session_revoked`, `browser_linked`, `browser_connected`, `browser_disconnected`, `oauth_authorized`, `tool_call` (detail: `{ tool, tab_domain, ms }`), `mod_saved`, `mod_deleted`, `new_ip_alert`, `desktop_linked`, `desktop_link_denied`, `desktop_unlinked`, `dictation.start` (detail: `{ language }`), `dictation.end` (detail: `{ seconds, language, reason }`), `ai_credits_granted` (detail: `{ usd, n }`), `ai_key_added`, `ai_key_removed`.
 - `GET /api/ips` → `{ ips: [ { ip, first_seen, last_seen, count, actors: [ { type, id, name } ], last_action, trusted: bool } ] }`, sorted by `last_seen`.
 - `POST /api/ips/trust` `{ ip }` → marks an IP as known so it stops alerting.
 
@@ -68,6 +69,14 @@ accounts get 404 and an unavailable report returns 503. See [deployment](WEBSITE
 - `POST /api/tokens` `{ name, scopes?: string[] }` → `{ token: { …above }, secret: "bd_agent_…", setup: { claude_code, codex, gemini, cursor, generic_url, agent_prompt } }` (secret shown once). `agent_prompt` is one prompt to paste into any agent: it adds the MCP server to that agent's config, installs the launcher (`launcher/beedazzle-launcher.mjs`) as a login service so panel and menu messages are answered with no session open, asks for a restart, then calls `status`.
 - `DELETE /api/tokens/:id` → revoke (browsers and dictation sign-ins are refused here: 400 `use_browsers` / `use_desktops`). `POST /api/panic` → revoke every agent and OAuth token, unlink every browser and every dictation sign-in (their tokens die and open streams close; link or sign in again from the extension or the app).
 - Scopes: `read` (pages, tabs, screenshots), `act` (click/type/navigate/tabs), `mods` (save/delete mods), `code` (run_js, raw DevTools protocol), `network` (network and console logs), `sensitive` (cookies). The default for a new token is all of them.
+
+### BeeDazzle AI: credits, usage and own keys (server/src/ai.js)
+Money is in US dollars (numbers, to the micro-dollar); prices are per million tokens.
+- `GET /api/ai/balance` → `{ available, used_usd, requests, credits, keys, models, prices_as_of }`, the same as `GET /v1/ai/balance` below. 200 for every signed-in account, 401 signed out.
+- `GET /api/ai/usage?days=30` (1–90) → `{ days: [ { day: "YYYY-MM-DD" (UTC), usd, requests, models: { [model id]: usd } } ], models: [ { id, label, requests, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, usd } ], recent: [ { id: "air_…", at, model, label, via: "credits"|"own_key", input_tokens, output_tokens, usd, ok, ms, error: string | null } ] }`. `days` has every day of the window, oldest first, zeros included; `models` covers the window; `recent` is the last 20 requests (`input_tokens` there includes cached ones; `error` is a sentence to show). Requests made with an own key show what the provider charges at list price, an estimate.
+- `POST /api/ai/keys` `{ provider: "anthropic"|"openai", key }` → `{ keys }`. The key is checked first with a free call to the provider (its model list). Errors: 400 `bad_provider`, 400 `bad_key` (wrong shape, or the provider refused it: "Anthropic didn't accept that key."), 502 `key_check_failed` (the provider couldn't be reached), 429 `rate_limited` (10 an hour), 503 `keys_not_configured`. Replaces a key already set. Audit: `ai_key_added` (detail `{ provider, last4 }`).
+- `DELETE /api/ai/keys/:provider` → `{ keys }`; 404 `not_found` when none is set. Audit: `ai_key_removed`.
+- `keys` is `{ anthropic: { last4, added_at } | null, openai: { last4, added_at } | null }`: a key is never sent back.
 
 ### Linking a browser or signing in for dictation (device flow, started by the extension or the app)
 - `GET /api/device/:user_code` → `{ user_code, client: "browser"|"desktop", name, browser_name, created_at, expires_at, ip }` (for the approval page; `browser_name` equals `name`; `client: "desktop"` is a dictation sign-in). 404 `{ code: "expired" }` once used or expired.
@@ -145,19 +154,69 @@ shipped code): `phc_AVpS3qKN2wW4hbGZG6dvrNxhbPszsH6sme4VkZBpZec3`. Rules: [SECUR
   { client: browser|app }, `connector_approved` / `connector_denied` { scope_count }, `agent_connected` and
   `setup_step_done` { step } (seen live on Setup), `token_created` { scope_count, all_scopes, from },
   `token_revoked` { kind }, `browser_unlinked`, `app_unlinked`, `disconnected_everything`, `docs_section_read`
-  { section, page }, `examples_dragged`, `theme_changed` { theme }; `mod_toggled` { on } and `mod_deleted` are
+  { section, page }, `examples_dragged`, `theme_changed` { theme }, `usage_viewed` { granted, left_bucket:
+  none|under_1|1_to_5|5_to_10|10_plus } (the Usage page, once a visit); `mod_toggled` { on } and `mod_deleted` are
   reserved for when the dashboard can change mods. Plus posthog-js's own `$pageview`, `$pageleave`,
   `$autocapture`, `$$heatmap`, `$web_vitals`, `$exception`, `$dead_click` and replays.
 - **Server events** (server/src/analytics.js): `signed_up` { method }, `signed_in` { method }, `browser_linked`,
   `app_linked`, `agent_token_created` { scopes, scope_count }, `connector_authorized` { client },
   `mcp_tool_called` { tool, ok, ms, via: agent|oauth }, `mod_saved` { domain }, `dictation_used`
   { seconds, language, reason }, `security_alert_sent` { kind: new_ip|browser_linked|app_linked|token_reused },
-  `account_deleted` (clears `email`).
+  `account_deleted` (clears `email`). BeeDazzle AI (server/src/ai.js): `ai_request` { model, via: credits|own_key,
+  ok, error_code (cut_off, closed, refused, busy, upstream, own_key, or null), cost_usd } when a request settles,
+  `ai_credits_granted` { n, usd } once the grant is kept, `ai_out_of_credits` { model, reason: out_of_credits|no_credits }
+  on each refusal, `ai_key_added` / `ai_key_removed` { provider }.
 - **From other server code:** `import { capture } from './analytics.js'; capture(user.id, 'event_name', { small: 'props' }, { set, setOnce })`.
   It returns at once (batched in the background), and does nothing without `POSTHOG_KEY`, under `node --test`,
   or for an account with `share_analytics` off.
 - **Opt-out:** the server checks `users.share_analytics` on every capture. The website opts out when `/api/me`
   says `share_analytics: false`. Clients that know the account (the extension, the app) should do the same.
+
+## BeeDazzle AI (extension and app)
+Claude and OpenAI models for signed-in people with no key of their own, paid by BeeDazzle through Amazon Bedrock (us-east-1, US cross-region inference profiles). Two endpoints speak the formats existing clients already speak, so a client swaps only its base URL and key:
+
+| Format | Endpoint | Base URL for an SDK | Models |
+|---|---|---|---|
+| Anthropic Messages | `POST /v1/ai/anthropic/v1/messages` (also with `?beta=true`) | `https://api.beedazzle.app/v1/ai/anthropic` | `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5` |
+| OpenAI Chat Completions | `POST /v1/ai/openai/v1/chat/completions` | `https://api.beedazzle.app/v1/ai/openai/v1` | `gpt-6.3-astra`, `gpt-6.2-sol` |
+
+Auth: a browser token (`bd_browser_…`) or desktop token (`bd_desktop_…`) as `Authorization: Bearer …` or `x-api-key: …` (what the Anthropic SDK sends). Agent and OAuth tokens get 403 `not_allowed`. `GET /v1/ai/anthropic/v1/models` and `GET /v1/ai/openai/v1/models` list the models in each format. CORS is open (no cookies); a preflight gets back the headers it asked for.
+
+- **Anthropic Messages**: streaming SSE (`"stream": true`) or a whole message; tools (`tool_use` / `tool_result`), images and documents, `thinking`, `output_config` (effort, structured output), top-level and per-block `cache_control`, `system`, `stop_sequences`, sampling. Claude runs on Bedrock through InvokeModel(WithResponseStream) in Anthropic's own request format, so events are Anthropic's, unchanged except that `message.model` is the id above and Bedrock's own metrics are removed. Dropped: `fallbacks` and the server-side-fallback beta (Bedrock has no server-side fallback), `speed`, `metadata`, `mcp_servers`, `container`, `context_management`. Kept betas (header `anthropic-beta` or body `betas`): `interleaved-thinking-*`, `fine-grained-tool-streaming-*`, `thinking-*`, `mid-conversation-*`, `structured-outputs-*`, `task-budgets-*`, `token-efficient-tools-*`. Only your own tools (no `type`, or `custom`): server tools such as web search are refused with 400.
+- **Chat Completions**: streaming (`chat.completion.chunk` lines, then `data: [DONE]`) or a whole `chat.completion`; `messages` (system/developer, user text and `image_url` as base64 `data:` URLs, assistant `tool_calls`, `tool` results), function `tools`, `tool_choice`, `max_tokens` / `max_completion_tokens` (32,000 when not given), `temperature`, `top_p`, `stop`, `stream_options.include_usage`. Translated to Bedrock's Converse(Stream); `n` must be 1.
+- `GET /v1/ai/balance` →
+  ```
+  { available: bool,              // the server has Bedrock set up
+    used_usd, requests,           // all-time cost and count of this account's requests (own keys at list price)
+    credits: { granted: bool, grant_usd, used_usd, reserved_usd, left_usd, granted_at: ms | null, spots_left },
+    keys: { anthropic: { last4, added_at } | null, openai: { last4, added_at } | null },
+    models: [ { id, label, provider: "anthropic"|"openai", via: "credits"|"own_key", price: { input, output, cache_read, cache_write } } ],
+    prices_as_of: "YYYY-MM-DD" }
+  ```
+  `reserved_usd` is held by requests running now; `spots_left` is how many accounts can still get free credits.
+
+**Credits.** The first time an account uses BeeDazzle AI (a request that would be paid from credits) while fewer than `FREE_CREDIT_ACCOUNTS` (100) accounts have, it gets `FREE_CREDIT_USD` ($10), shared between every model. Grants are numbered; the count is exact however many first requests arrive at once, deleting an account doesn't free its place, and the same email signing up again gets its old grant back. Each request first holds the most it can cost (the prompt at about one token per two bytes, 5,000 tokens an image, priced at the dearest input rate, plus all of `max_tokens`), and is settled with Bedrock's token counts when it ends; held money counts as spent until then. When the worst case doesn't fit, `max_tokens` is lowered to what's left, but never below 4,096; below that the request is refused. Prices are the table in server/src/ai-models.js (dated). A stream cut off before its token counts is charged for what was sent, estimated.
+
+**Your own key.** With an Anthropic or OpenAI key added on the dashboard, that provider's models go to Anthropic's or OpenAI's API with the key (same request, same answer format) and never touch the credits; the other provider's models still use credits.
+
+**Limits and refusals** (in the endpoint's format: Anthropic `{ type: "error", error: { type: code, message } }`, OpenAI `{ error: { message, type: code, code } }`, balance `{ error, code }`):
+
+| Status | code | When |
+|---|---|---|
+| 401 | `unauthorized` | no token, or a wrong or revoked one (after 30 wrong tries from one address in 10 minutes: 429) |
+| 403 | `not_allowed` | an agent or OAuth token |
+| 400 | `invalid_request_error` | a bad body, an unknown model, a server tool, or Bedrock/the provider found the request invalid (its message) |
+| 400 | `own_key_rejected` / `own_key_unreadable` | the provider refused the key added on the dashboard / it can't be unsealed (add it again) |
+| 402 | `no_credits` | no grant and none left: add your own key |
+| 402 | `out_of_credits` | the credits are used up, or can't cover this request even with 4,096 output tokens (the message says how much is left) |
+| 429 | `rate_limited` | more than 30 requests a minute per account |
+| 429 | `too_many_streams` | 3 requests already running for this account |
+| 429 | `upstream_busy` | Bedrock (or the provider, with your key) is throttling |
+| 502 | `upstream_error` | Bedrock or the provider failed |
+| 503 | `not_configured` | the server has no AWS keys (requests with your own key still work) |
+| 503 | `daily_limit` | every account's free-credit spending today (UTC) reached `AI_DAILY_LIMIT_USD` ($150) |
+
+A failure mid-stream arrives as an SSE `event: error` (Anthropic) or a `data: {"error": …}` chunk (OpenAI). Deploy: the lines in /etc/beedazzle/env are in docs/SECURITY.md; `BEDROCK_URL`, `ANTHROPIC_URL` and `OPENAI_URL` point at stand-ins, in development only.
 
 ## Agent endpoint
 - `POST /mcp` (MCP Streamable HTTP, JSON responses). Unauthenticated requests get 401 with `WWW-Authenticate: Bearer resource_metadata="https://api.beedazzle.app/.well-known/oauth-protected-resource"`.
