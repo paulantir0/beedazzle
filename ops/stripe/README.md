@@ -90,6 +90,11 @@ ops/servers/README.md). Until then people can buy Plus and credits. The day serv
    payment is failing; docs/SECURITY.md). Leave "Customer portal" alone; the script configures it.
 3. Taxes: if BeeDazzle has to collect sales tax or VAT, turn on Stripe Tax and add `STRIPE_AUTOMATIC_TAX=1` (Checkout
    then asks for the address). Ask an accountant; nothing in the code assumes either way.
+   **Steps 4 and 5 in one go:** `bash ops/stripe/go-live.sh` (with `--servers` once agent servers are on) asks for the
+   key, runs the setup, puts everything on the server, restarts it and checks. A restricted key is enough, with
+   **Write** on Products, Prices, Customer portal, Webhook Endpoints, Customers, Checkout Sessions and Subscriptions.
+   By hand instead:
+
 4. On your computer, with the live secret key:
    ```
    read -rs STRIPE_SECRET_KEY && export STRIPE_SECRET_KEY
