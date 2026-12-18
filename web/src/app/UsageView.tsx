@@ -1,5 +1,6 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { api, ApiError, type AiBalance, type AiKey, type AiKeys, type AiProvider, type AiRequest, type AiUsage, type AiUsageDay, type AiUsageModel } from '../api'
+import { track } from '../lib/analytics'
 import { Ago } from '../components/Ago'
 import { ConfirmButton } from '../components/Confirm'
 import { Empty } from '../components/Empty'
@@ -65,11 +66,21 @@ function toKeys() {
   document.querySelector<HTMLInputElement>('#keys input')?.focus({ preventScroll: true })
 }
 
+const leftBucket = (usd: number) => (usd <= 0 ? 'none' : usd < 1 ? 'under_1' : usd < 5 ? '1_to_5' : usd < 10 ? '5_to_10' : '10_plus')
+
 export function UsageView() {
   const balance = usePoll(() => api.aiBalance(), [])
   const usage = usePoll(() => api.aiUsage(DAYS), [], 60_000)
   const b = balance.data
   const ready = Boolean(b)
+
+  // Once per visit, how far along the free credits are (a bucket, not the amount).
+  const viewed = useRef(false)
+  useEffect(() => {
+    if (!b || viewed.current) return
+    viewed.current = true
+    track('usage_viewed', { granted: b.credits.granted, left_bucket: leftBucket(b.credits.granted ? b.credits.left_usd : 0) })
+  }, [b])
 
   // The extension's side panel links here with #keys once the credits run out.
   useEffect(() => {

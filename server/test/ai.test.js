@@ -37,7 +37,13 @@ Object.assign(config.ai, {
   keysSecret: crypto.randomBytes(32).toString('base64'), freeCreditUsd: 10, freeCreditAccounts: 100, dailyLimitUsd: 150,
 });
 
-const app = createApp({ dbFile: ':memory:' });
+// Usage analytics go to a stand-in for PostHog, to check what BeeDazzle AI tells it (and never tells it).
+const { createAnalytics, flush } = await import('../src/analytics.js');
+const posthog = [];
+const app = createApp({
+  dbFile: ':memory:',
+  analytics: (db) => createAnalytics({ h: db, key: 'phc_test', host: 'http://posthog.test', flushMs: 60_000, fetch: async (url, init) => (posthog.push(...JSON.parse(init.body).batch), new Response('{}')) }),
+});
 await new Promise((r) => app.server.listen(PORT, '127.0.0.1', r));
 const BASE = `http://127.0.0.1:${PORT}`;
 const WEB = 'http://localhost:5197';
@@ -442,6 +448,32 @@ test('Chat Completions turns merge into the alternating turns Converse needs', (
   assert.deepEqual(out.inferenceConfig, { maxTokens: 1000, temperature: 0.2, stopSequences: ['END'] });
   assert.deepEqual(out.toolConfig.toolChoice, { any: {} });
   assert.throws(() => toConverse({ messages: [{ role: 'user', content: [{ type: 'image_url', image_url: { url: 'https://example.com/a.png' } }] }] }, 10), /data: URLs/);
+});
+
+test('usage analytics hear of grants, requests, refusals and keys: names and small facts, never a prompt', async () => {
+  await flush();
+  const named = (n) => posthog.filter((e) => e.event === n);
+  const req = named('ai_request');
+  assert.ok(req.length > 10);
+  for (const e of req) {
+    const { $lib, $geoip_disable, ...props } = e.properties;
+    assert.deepEqual(Object.keys(props).sort(), ['cost_usd', 'error_code', 'model', 'ok', 'via']);
+    assert.ok(e.distinct_id.startsWith('usr_'));
+  }
+  assert.ok(req.some((e) => e.properties.via === 'own_key' && e.properties.ok));
+  assert.ok(req.some((e) => e.properties.error_code === 'cut_off'));
+  assert.ok(req.some((e) => e.properties.model === 'gpt-6.2-sol'));
+  assert.ok(named('ai_credits_granted').every((e) => e.properties.usd === 10 && e.properties.n >= 1));
+  assert.ok(named('ai_out_of_credits').some((e) => e.properties.reason === 'no_credits'));
+  assert.ok(named('ai_out_of_credits').some((e) => e.properties.reason === 'out_of_credits' && e.properties.model === 'gpt-6.3-astra'));
+  assert.deepEqual(named('ai_key_added').map((e) => e.properties.provider).sort(), ['anthropic', 'openai']);
+  assert.deepEqual(named('ai_key_removed').map((e) => e.properties.provider), ['anthropic']);
+  // A grant rolled back with its refused request is never announced: one event per kept grant.
+  assert.equal(named('ai_credits_granted').length, grantCount());
+  const all = JSON.stringify(posthog);
+  for (const s of ['Hide the banner', 'Make it dark', 'Hello from', 'Saving it', 'goodgood', 'Be brief']) assert.ok(!all.includes(s), s);
+  // (The sign-in's own events name the account's email as PostHog's person, as everywhere; ours carry none.)
+  assert.ok(!JSON.stringify(posthog.filter((e) => e.event.startsWith('ai_'))).includes('@'));
 });
 
 test('the server never logged a prompt, an answer or a key', () => {

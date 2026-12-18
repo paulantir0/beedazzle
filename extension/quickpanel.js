@@ -229,6 +229,7 @@ function offer(action, cls = 'small') {
   link.href = addKeyUrl(ai.api);
   link.target = '_blank';
   link.rel = 'noreferrer';
+  link.addEventListener('click', () => track('add_own_key_clicked', { from: 'panel' }));
   return link;
 }
 
@@ -618,6 +619,7 @@ $('scripts').addEventListener('click', () => {
 // The keys kept for other providers stay.
 $('use-bee').addEventListener('click', () => (async () => {
   showError('');
+  track('use_beedazzle_ai_clicked');
   await chrome.storage.local.set({ brain: 'api', provider: 'beedazzle' });
   if (ai.token) return;
   const r = await chrome.runtime.sendMessage({ type: 'beedazzle-account-link' });

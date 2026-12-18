@@ -42,7 +42,7 @@ Upload `dist/beedazzle-0.10.0.zip`. Name, summary, version and icons come from t
 ```
 Bee the change you want to see.
 
-Change any website by asking. BeeDazzle connects Chrome to your AI agent so it can read the pages you see, operate them, and permanently restyle them. Use Claude Code or Codex on your own computer through the BeeDazzle app, connect another agent through BeeDazzle Cloud, or use a model directly with your own API key.
+Change any website by asking. BeeDazzle connects Chrome to your AI agent so it can read the pages you see, operate them, and permanently restyle them. Use Claude Code or Codex on your own computer through the BeeDazzle app, connect another agent through BeeDazzle Cloud, or use a model directly with your own API key. Signed in to BeeDazzle, you can also use Claude and GPT through BeeDazzle AI, with free credits for the first 100 accounts.
 
 ASK FROM ANY PAGE
 Open BeeDazzle from the toolbar and say what you want changed, by typing or dictating. Each site gets its own chat in the side panel, and you see every step your agent takes. Press Ctrl+Shift+K (Cmd+Shift+K on Mac) for a small menu on the page itself.
@@ -68,9 +68,9 @@ HOW IT WORKS
 3. Click Turn on next to "Allow User Scripts" and switch it on in Chrome, so saved mods can run.
 4. Ask for a change.
 
-Prefer a cloud agent, or a model with your own API key? Choose it in Advanced settings.
+No app or AI subscription? Choose "Use BeeDazzle AI" in the side panel. Prefer a cloud agent, or a model with your own API key? Choose it in Advanced settings.
 
-Privacy: with the app, pages go from Chrome to your own computer and then only to your agent's provider. Through BeeDazzle Cloud, page content passes through our server on its way to the agent you connected and is not stored. BeeDazzle counts which of its features are used (never what you type or the pages you visit) to make it better; turn off "Share usage analytics" in the panel's menu to stop it. Full policy: https://beedazzle.app/privacy
+Privacy: with the app, pages go from Chrome to your own computer and then only to your agent's provider. Through BeeDazzle Cloud, page content passes through our server on its way to the agent you connected and is not stored. With BeeDazzle AI, your conversation and the page content it needs go through our server to Amazon Bedrock, which runs the model; neither stores it. BeeDazzle counts which of its features are used (never what you type or the pages you visit) to make it better; turn off "Share usage analytics" in the panel's menu to stop it. Full policy: https://beedazzle.app/privacy
 ```
 
 - **Category:** Developer Tools
@@ -134,7 +134,7 @@ own switch on the website), and a copy loaded unpacked never sends them. The "We
 must say the same):
 
 ```
-BeeDazzle's use of information received through the extension adheres to the Chrome Web Store User Data Policy, including the Limited Use requirements. We use it only to provide and improve BeeDazzle's single purpose: to carry out what the user asks their agent to do, to keep their account and devices secure, and, unless the user turns off "Share usage analytics", to count which features are used and where requests fail so we can fix and improve them. Usage analytics never include prompts, page addresses, titles, page content, keys or email addresses. We don't sell user data, don't use it for advertising, creditworthiness or lending, don't use it to train AI models, and transfer it only to the services that run BeeDazzle for us (hosting, email, dictation and, for usage analytics, PostHog), as the privacy policy lists, or when the law requires it. No person reads it except with the user's permission, for security, or as the law requires.
+BeeDazzle's use of information received through the extension adheres to the Chrome Web Store User Data Policy, including the Limited Use requirements. We use it only to provide and improve BeeDazzle's single purpose: to carry out what the user asks their agent to do, to keep their account and devices secure, and, unless the user turns off "Share usage analytics", to count which features are used and where requests fail so we can fix and improve them. Usage analytics never include prompts, page addresses, titles, page content, keys or email addresses. We don't sell user data, don't use it for advertising, creditworthiness or lending, don't use it to train AI models, and transfer it only to the services that run BeeDazzle for us (hosting, email, dictation, the AI models of BeeDazzle AI through Amazon Bedrock and, for usage analytics, PostHog), as the privacy policy lists, or when the law requires it. No person reads it except with the user's permission, for security, or as the law requires.
 ```
 
 **Certifications** (all three are true; see the privacy policy):

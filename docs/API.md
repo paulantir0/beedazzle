@@ -154,14 +154,18 @@ shipped code): `phc_AVpS3qKN2wW4hbGZG6dvrNxhbPszsH6sme4VkZBpZec3`. Rules: [SECUR
   { client: browser|app }, `connector_approved` / `connector_denied` { scope_count }, `agent_connected` and
   `setup_step_done` { step } (seen live on Setup), `token_created` { scope_count, all_scopes, from },
   `token_revoked` { kind }, `browser_unlinked`, `app_unlinked`, `disconnected_everything`, `docs_section_read`
-  { section, page }, `examples_dragged`, `theme_changed` { theme }; `mod_toggled` { on } and `mod_deleted` are
+  { section, page }, `examples_dragged`, `theme_changed` { theme }, `usage_viewed` { granted, left_bucket:
+  none|under_1|1_to_5|5_to_10|10_plus } (the Usage page, once a visit); `mod_toggled` { on } and `mod_deleted` are
   reserved for when the dashboard can change mods. Plus posthog-js's own `$pageview`, `$pageleave`,
   `$autocapture`, `$$heatmap`, `$web_vitals`, `$exception`, `$dead_click` and replays.
 - **Server events** (server/src/analytics.js): `signed_up` { method }, `signed_in` { method }, `browser_linked`,
   `app_linked`, `agent_token_created` { scopes, scope_count }, `connector_authorized` { client },
   `mcp_tool_called` { tool, ok, ms, via: agent|oauth }, `mod_saved` { domain }, `dictation_used`
   { seconds, language, reason }, `security_alert_sent` { kind: new_ip|browser_linked|app_linked|token_reused },
-  `account_deleted` (clears `email`).
+  `account_deleted` (clears `email`). BeeDazzle AI (server/src/ai.js): `ai_request` { model, via: credits|own_key,
+  ok, error_code (cut_off, closed, refused, busy, upstream, own_key, or null), cost_usd } when a request settles,
+  `ai_credits_granted` { n, usd } once the grant is kept, `ai_out_of_credits` { model, reason: out_of_credits|no_credits }
+  on each refusal, `ai_key_added` / `ai_key_removed` { provider }.
 - **From other server code:** `import { capture } from './analytics.js'; capture(user.id, 'event_name', { small: 'props' }, { set, setOnce })`.
   It returns at once (batched in the background), and does nothing without `POSTHOG_KEY`, under `node --test`,
   or for an account with `share_analytics` off.

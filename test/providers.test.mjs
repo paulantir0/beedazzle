@@ -361,7 +361,7 @@ await check('BeeDazzle: a Claude model goes through its Anthropic endpoint with 
     assert.equal(r.body.stream, true);
   }
   assert.deepEqual(ran, [['query_page', { selector: 'aside' }]]);
-  assert.deepEqual(events.map((e) => e.type), ['text', 'tool', 'tool_result', 'text']);
+  assert.deepEqual(events.map((e) => e.type).filter((t) => t !== 'usage'), ['text', 'tool', 'tool_result', 'text']);
   assert.deepEqual(messages.map((m) => m.role), ['user', 'assistant', 'user', 'assistant']);
   // Own-key Claude still asks for the fallbacks.
   const own = [];

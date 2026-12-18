@@ -39,6 +39,10 @@ export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
         <ul>
           <li>With the BeeDazzle app, page content goes from Chrome to the app on your own computer, and from there only to the agent you use.</li>
           <li>Through BeeDazzle Cloud, page content, screenshots, network and console logs pass through our servers only on their way to an agent you connected, and are not stored.</li>
+          <li>
+            If you use BeeDazzle AI, your conversation and the page content it needs go through our server to Amazon Bedrock (Amazon Web Services), which runs
+            the Claude or GPT model. Neither we nor Amazon keep it; we keep only what each request cost.
+          </li>
           <li>We store your email address, the mods you save, your linked browsers and tokens, and an activity log of what agents did and from which IP address.</li>
           <li>
             We use PostHog to see how BeeDazzle is used: pages and clicks on our website, screen recordings of it with what you type hidden, and counts of what you do
@@ -65,7 +69,7 @@ export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
         </p>
 
         <h2>Where page data goes</h2>
-        <p>The extension sends page data out of your browser in only four ways, and uses only the one you chose in its settings:</p>
+        <p>The extension sends page data out of your browser in only five ways, and uses only the one you chose in its settings:</p>
         <ul>
           <li>
             <strong>The BeeDazzle app</strong> (the default). The extension talks to the app on your own computer (127.0.0.1). The app runs your request in Claude
@@ -82,6 +86,14 @@ export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
             provider you picked, with the key you entered: Anthropic (api.anthropic.com), OpenAI (api.openai.com), Google (generativelanguage.googleapis.com) or
             OpenRouter (openrouter.ai, which passes it on to the model you chose). Your keys stay in the extension's local storage, and each is sent only to its own
             provider. That provider's terms and privacy policy apply to that data.
+          </li>
+          <li>
+            <strong>BeeDazzle AI</strong>, when you're signed in to your BeeDazzle account. The side panel and the menu send your conversation and the page content
+            needed for it to api.beedazzle.app, which passes it to Amazon Bedrock, Amazon Web Services' AI service in the United States, where Anthropic's Claude or
+            OpenAI's GPT model you picked answers. Amazon runs the models itself: it doesn't store your requests or answers, doesn't share them with Anthropic or
+            OpenAI, and doesn't use them to train models. We don't store them or write them to our logs either. If you add your own Anthropic or OpenAI key on the
+            dashboard's Usage page, that provider's requests go from our server to Anthropic (api.anthropic.com) or OpenAI (api.openai.com) with your key instead,
+            and that provider's terms and privacy policy apply to them.
           </li>
           <li>
             <strong>Local bridge.</strong> For development, the extension talks to a program on your own computer (127.0.0.1) and nothing leaves your machine through
@@ -119,6 +131,15 @@ export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
           <li>
             <strong>Known addresses:</strong> each IP address your account has been used from, so we can email you when a new one appears.
           </li>
+          <li>
+            <strong>BeeDazzle AI:</strong> for each request, the model, how many tokens it read and wrote, what it cost, when, how long it took and whether it
+            finished, for your credits and the dashboard's Usage page. Kept for 400 days. Never the request or the answer. Your free credits: when you got them and
+            how much is used.
+          </li>
+          <li>
+            <strong>Your own AI keys:</strong> an Anthropic or OpenAI key you add on the Usage page, encrypted with a key that only our server holds. We show you
+            only its last four characters and when you added it, never the key. Removing it deletes it.
+          </li>
         </ul>
         <p>
           Our web server briefly keeps access logs to diagnose problems, prevent abuse and measure visits to the public site and downloads.
@@ -144,7 +165,8 @@ export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
           <li>
             <strong>On our server:</strong> counts of what you do with your account, each with the time: signing up and signing in (and how), linking a browser or
             the BeeDazzle app, creating an agent token, approving a connector, each agent tool call (only the tool's name, whether it worked and how long it took),
-            the site's domain when a mod is saved, how long a dictation lasted, and security alert emails we sent.
+            the site's domain when a mod is saved, how long a dictation lasted, security alert emails we sent, and for BeeDazzle AI: each request's model, whether it
+            worked and what it cost, getting or running out of free credits, and adding or removing your own AI key (which provider only).
           </li>
           <li>
             <strong>In the extension and the BeeDazzle app:</strong> similar usage events, such as which features are used and errors, under the same rules.
@@ -175,6 +197,8 @@ export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
         <h2>Who processes it</h2>
         <ul>
           <li>Amazon Web Services (Lightsail, United States) hosts the server and database.</li>
+          <li>Amazon Web Services (Amazon Bedrock, United States) runs the Claude and GPT models for BeeDazzle AI, as described above.</li>
+          <li>Anthropic or OpenAI, only for the requests BeeDazzle AI sends with your own key, if you add one.</li>
           <li>Resend sends our email (sign-in codes and security alerts) and sees your email address and the message.</li>
           <li>Deepgram transcribes dictation: it receives the audio while you dictate, under its own terms and privacy policy.</li>
           <li>PostHog (United States) receives the usage analytics described above, unless you turn them off.</li>
@@ -201,8 +225,10 @@ export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
           <li>
             Delete your account in <Link to="/dashboard/settings">Settings</Link>. This removes your account and everything listed under “What we store” right away;
             daily database backups that still contain it are deleted within 14 days. It also removes your email address from PostHog; the usage events stay, tied
-            to an ID that no longer leads to anyone. Ask us and we delete those too.
+            to an ID that no longer leads to anyone. Ask us and we delete those too. One thing stays: if your account got BeeDazzle AI's free credits, we keep a
+            one-way hash of your email address (not the address) with what was used of them, so the same email can't get free credits twice.
           </li>
+          <li>Remove your own AI key on the dashboard's Usage page.</li>
           <li>Removing the extension from Chrome deletes the mods, settings and API key it kept in your browser.</li>
         </ul>
         <p>

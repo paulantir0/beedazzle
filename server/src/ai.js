@@ -16,6 +16,7 @@ import { claudeUsage, cleanMessagesBody, sseUsageReader } from './ai-anthropic.j
 import { checkKey, KEY_PROVIDERS, keysSecret, open, seal } from './ai-keys.js';
 import { affordableOutput, costMicros, DEFAULT_MAX_OUTPUT, estimatePromptTokens, MODELS, modelById, PRICES_AS_OF, publicModel, worstMicros } from './ai-models.js';
 import { chatSseUsageReader, checkChatBody, converseStream, converseUsage, fromChatUsage, fromConverse, ownKeyBody, requestedMaxTokens, toConverse } from './ai-openai.js';
+import { capture } from './analytics.js';
 import { fail, HttpError, readBody, sendJson } from './http.js';
 import { newId, now, sha256 } from './util.js';
 
@@ -68,19 +69,33 @@ export function createAi({ h, sec, tokens, limit }) {
     h.run('INSERT INTO ai_grants (id, n, user_id, email_hash, micros, used_micros, granted_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
       grant.id, grant.n, grant.user_id, grant.email_hash, grant.micros, 0, grant.granted_at);
     sec.record(user.id, { action: 'ai_credits_granted', detail: { usd: opts.freeCreditUsd, n: grant.n } });
-    return grant;
+    return { ...grant, fresh: true };
   }
 
   // Opens a ledger row for a request. With credits it holds the most the request can cost (giving
   // fewer output tokens, down to aiMinOutputTokens, when that is what's left) or refuses it.
-  // Returns { id, maxTokens }.
+  // Returns { id, maxTokens }. Usage analytics hear of a new grant only once it is kept.
   function reserve(user, model, via, promptTokens, maxTokens) {
+    let out;
+    try {
+      out = hold(user, model, via, promptTokens, maxTokens);
+    } catch (e) {
+      if (e.code === 'out_of_credits' || e.code === 'no_credits') capture(user.id, 'ai_out_of_credits', { model: model.id, reason: e.code });
+      throw e;
+    }
+    if (out.granted) capture(user.id, 'ai_credits_granted', { n: out.granted.n, usd: usd(out.granted.micros) });
+    return out;
+  }
+
+  function hold(user, model, via, promptTokens, maxTokens) {
     return h.tx(() => {
       let held = 0;
+      let granted = null;
       if (via === 'credits') {
         const grant = takeGrant(user) ?? fail(402, 'no_credits', 'BeeDazzle\'s free credits have all been given out. Add your own key on your dashboard to keep going.');
         const left = grant.micros - grant.used_micros - heldMicros(user.id);
         if (left <= 0) fail(402, 'out_of_credits', 'Your free BeeDazzle credits are used up. Add your own key on your dashboard to keep going.');
+        if (grant.fresh) granted = grant;
         held = worstMicros(model, promptTokens, maxTokens);
         if (held > left) {
           const fits = affordableOutput(model, promptTokens, left);
@@ -88,7 +103,8 @@ export function createAi({ h, sec, tokens, limit }) {
             fail(402, 'out_of_credits', `Your credits (${money(left)} left) can't cover a request this size to ${model.label}. Pick a smaller model, start a new chat, or add your own key on your dashboard.`);
           }
           maxTokens = fits;
-          held = worstMicros(model, promptTokens, maxTokens);
+          if (grant.fresh) granted = grant;
+        held = worstMicros(model, promptTokens, maxTokens);
         }
         const today = h.get("SELECT COALESCE(SUM(cost_micros + reserved_micros), 0) AS m FROM ai_usage WHERE via = 'credits' AND at >= ?", startOfDay(now())).m;
         if (today + held > opts.dailyLimitUsd * 1e6) {
@@ -97,7 +113,7 @@ export function createAi({ h, sec, tokens, limit }) {
       }
       const id = newId('air');
       h.run('INSERT INTO ai_usage (id, user_id, at, model, via, reserved_micros) VALUES (?, ?, ?, ?, ?, ?)', id, user.id, now(), model.id, via, held);
-      return { id, maxTokens };
+      return { id, maxTokens, granted };
     });
   }
 
@@ -110,6 +126,7 @@ export function createAi({ h, sec, tokens, limit }) {
         now(), usage.input, usage.output, usage.cache_read, usage.cache_write + (usage.cache_write_1h ?? 0), cost, ok ? 1 : 0, ms, ok ? null : error, row.id);
       if (via === 'credits' && cost) h.run('UPDATE ai_grants SET used_micros = used_micros + ? WHERE user_id = ?', cost, user.id);
     });
+    capture(user.id, 'ai_request', { model: model.id, via, ok: !!ok, error_code: ok ? null : error, cost_usd: usd(cost) });
   }
 
   // ---------- own keys ----------
@@ -146,6 +163,7 @@ export function createAi({ h, sec, tokens, limit }) {
            ON CONFLICT (user_id, provider) DO UPDATE SET sealed = excluded.sealed, last4 = excluded.last4, added_at = excluded.added_at`,
       user.id, provider, seal(secret, user.id, provider, key), last4, now());
     sec.record(user.id, { action: 'ai_key_added', ip: ctx.ip, actor: { type: 'web', id: ctx.me.session.id, name: 'dashboard' }, target: p.name, detail: { provider, last4 }, ua: ctx.ua });
+    capture(user.id, 'ai_key_added', { provider });
     return { keys: keysOf(user.id) };
   }
 
@@ -154,6 +172,7 @@ export function createAi({ h, sec, tokens, limit }) {
     if (!Object.hasOwn(KEY_PROVIDERS, provider)) fail(404, 'not_found', 'No such key.');
     if (!h.run('DELETE FROM ai_keys WHERE user_id = ? AND provider = ?', user.id, provider).changes) fail(404, 'not_found', 'No such key.');
     sec.record(user.id, { action: 'ai_key_removed', ip: ctx.ip, actor: { type: 'web', id: ctx.me.session.id, name: 'dashboard' }, target: KEY_PROVIDERS[provider].name, detail: { provider }, ua: ctx.ua });
+    capture(user.id, 'ai_key_removed', { provider });
     return { keys: keysOf(user.id) };
   }
 

@@ -209,6 +209,7 @@ function offer(action) {
     a.target = '_blank';
     a.rel = 'noreferrer';
     a.textContent = 'Add your own key';
+    a.addEventListener('click', () => track('add_own_key_clicked', { from: 'advanced settings' }));
   }
   return a;
 }
@@ -541,7 +542,8 @@ async function loadSettings() {
 async function saveSettings() {
   draft.keys[draft.provider] = $('api-key').value.trim();
   draft.models[draft.provider] = $('model').value;
-  const switched = state.provider !== draft.provider || chatFormat(state.provider, currentModel()) !== chatFormat(draft.provider, $('model').value);
+  const chose = state.provider !== draft.provider;
+  const switched = chose || chatFormat(state.provider, currentModel()) !== chatFormat(draft.provider, $('model').value);
   const was = { brain: state.brain, keys: J(state.keys), models: J(state.models) }; // compared here, never sent
   state.provider = draft.provider;
   state.keys = Object.fromEntries(Object.entries(draft.keys).filter(([, k]) => k));
@@ -549,7 +551,8 @@ async function saveSettings() {
   state.brain = ['api', 'local', 'cloud', 'companion'].includes($('brain').value) ? $('brain').value : 'companion';
   await chrome.storage.local.set({ provider: state.provider, apiKeys: state.keys, models: state.models, brain: state.brain });
   if (was.brain !== state.brain) track('setting_changed', { setting: 'who answers' });
-  if (switched) track('setting_changed', { setting: 'provider' });
+  if (chose) track('setting_changed', { setting: 'provider' });
+  if (chose) track('ai_provider_chosen', { provider: state.provider });
   if (was.keys !== J(state.keys)) track('setting_changed', { setting: 'api key' });
   if (was.models !== J(state.models)) track('setting_changed', { setting: 'model' });
   // Before 0.6 the Claude key and model were kept here; they now live in apiKeys and models.
