@@ -228,6 +228,11 @@ export const MIGRATIONS = [
     PRIMARY KEY (user_id, day)
   );
   `,
+  // 4: "Share usage analytics" in Settings. 0 stops the server's PostHog events and the website's
+  // tracking for this account.
+  `
+  ALTER TABLE users ADD COLUMN share_analytics INTEGER NOT NULL DEFAULT 1;
+  `,
 ];
 
 export function openDb(file = path.join(config.dataDir, 'beedazzle.db')) {

@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router'
 import { api, ApiError } from '../api'
 import { GoogleButton } from '../components/GoogleButton'
 import { Solo } from '../components/Solo'
+import { signedIn, track } from '../lib/analytics'
 import { googleProblem } from '../lib/google'
 import { nextQuery, safeNext } from '../lib/next'
 import { rememberSignedIn } from '../lib/session'
@@ -99,6 +100,7 @@ function EmailEntry({ google, next, problem, onSent }: { google: boolean; next: 
     setError('')
     try {
       await api.start(addr)
+      track('sign_in_started', { method: 'email' })
       onSent(addr)
     } catch (err) {
       setError(errorText(err, 'Could not send the code. Try again.'))
@@ -189,6 +191,7 @@ function CodeEntry({ email, next }: { email: string; next: string }) {
       try {
         await api.verifyCode(email, value)
         rememberSignedIn(true)
+        signedIn('code')
         navigate(next, { replace: true })
       } catch (err) {
         setError(errorText(err, 'Could not sign you in. Try again.'))
@@ -305,6 +308,7 @@ function MagicLink({ token, next }: { token: string; next: string }) {
       .verifyToken(token)
       .then(() => {
         rememberSignedIn(true)
+        signedIn('link')
         navigate(next, { replace: true })
       })
       .catch((err) => setFailure(err instanceof ApiError && err.status >= 400 && err.status < 500 && err.status !== 429 ? 'expired' : 'failed'))

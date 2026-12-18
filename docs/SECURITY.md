@@ -89,6 +89,50 @@ Revoke one session, sign out every other session, revoke a token or connector, u
 a dictation sign-in, or press "Disconnect everything" (revokes every agent token and connector, and
 drops every browser and dictation sign-in).
 
+## Usage analytics (PostHog)
+Product analytics go to PostHog (US Cloud) under the project's public, write-only token: it can send
+events and read nothing. The privacy policy (web/src/pages/Privacy.tsx, "Usage analytics") says the
+same in plain words.
+- Everything goes through `https://beedazzle.app/ph` (Caddy, ops/deploy/Caddyfile): `/ph/static/*` and
+  `/ph/array/*` to us-assets.i.posthog.com, the rest to us.i.posthog.com, with the Host rewritten. Caddy
+  strips our cookies (so `bd_session` never reaches PostHog), any `Authorization` that isn't a
+  `Bearer phc_…` project key, and PostHog's `Set-Cookie`. It passes the visitor's address as
+  X-Forwarded-For, which PostHog turns into a rough location. Because it is first-party, the site's
+  CSP stays `script-src 'self'`; it adds only `connect-src`/`img-src https://us.posthog.com` for
+  PostHog's toolbar and `worker-src 'self' blob: data:` for replay.
+- The website and dashboard (web/src/lib/analytics.ts) record pageviews and pageleaves (on every route
+  change), clicks (autocapture, heatmaps, dead clicks), web vitals, uncaught errors and session replays.
+  Every input is masked in replays; every text node and attribute passes through web/src/lib/scrub.ts,
+  which turns email addresses, IPv4 and IPv6 addresses, BeeDazzle tokens (any `bd_…_`), other providers'
+  API keys (Anthropic, OpenAI, OpenRouter, Google, GitHub, Slack), 6-digit sign-in codes and link codes
+  into asterisks; elements marked `ph-no-capture` (a new token's secret and config snippets, the setup
+  prompt, mod code) are recorded as empty boxes. Every event, replay console and network entries included,
+  goes through the same scrubber before it is sent, and the `token`, `email`, `code`, `state` and
+  `request` URL parameters are replaced. Network bodies and headers are never recorded. The one personal
+  value sent on purpose is a signed-in account's email, as a person property.
+- Signed in, the person is the account id (`usr_…`), with `email`, `signed_up_at` and
+  `last_sign_in_method`: identified by the dashboard, and on public pages by the website's one `/api/me`
+  check per page load (lib/session.ts), which also applies the account's opt-out. Signing out calls
+  `reset()`.
+- The server (server/src/analytics.js) sends a short list of events (`signed_up`, `signed_in`,
+  `browser_linked`, `app_linked`, `agent_token_created`, `connector_authorized`, `mcp_tool_called`,
+  `mod_saved`, `dictation_used`, `security_alert_sent`, `account_deleted`) straight to
+  us.i.posthog.com/batch/ in the background: batched, a 3 s timeout, never on a request's path, dropped
+  on failure. Props are small facts only: a tool call is its name, whether it worked and how long it
+  took, never its arguments or result; a saved mod is its domain. `$geoip_disable` keeps the server's
+  own address from becoming the person's location. Off when `POSTHOG_KEY` is unset and under tests.
+- The extension and the app send their own usage events through the same `/ph` path, under the same
+  rules (see their code and store/LISTING.md).
+- Never sent, by anything: page content, what agents read or do on a page, prompts and chats, mod code,
+  passwords, sign-in codes, tokens and API keys, dictation audio and transcripts.
+- Opting out: Settings, **Share usage analytics** (`users.share_analytics`, on by default). Off, the
+  server sends one last `$set` that clears the email on the PostHog person and then nothing for that
+  account, and the website opts out of capturing on every browser where the account signs in (it
+  remembers the choice in localStorage `bd-analytics`, so the browser stays quiet after signing out).
+  Visitors whose browser sends Do Not Track or Global Privacy Control load no analytics while signed
+  out; signed in, the account's switch decides. Deleting the account sends `account_deleted` with
+  `email: null` first.
+
 ## The server
 - Caddy terminates TLS (automatic certificates), sets HSTS and security headers, a strict CSP on
   the website, and passes the client address in a header the API trusts only from Caddy.
@@ -96,7 +140,8 @@ drops every browser and dictation sign-in).
   its data, no new privileges, no capabilities, memory and task limits) and listens on 127.0.0.1.
 - Cookie requests that change state must come from the website's origin; agent, extension and
   desktop-app endpoints never use cookies.
-- Third-party keys (Resend, Deepgram, Google) live only in /etc/beedazzle/env on the server.
+- Third-party keys (Resend, Deepgram, Google) live only in /etc/beedazzle/env on the server. `POSTHOG_KEY` is
+  there too, though it is PostHog's public, write-only project token (the website carries the same one).
 - SQLite in WAL mode with daily `VACUUM INTO` snapshots kept for 14 days, plus daily server snapshots.
 - SSH is key-only and open only to the operator's address; unattended security updates are on.
 

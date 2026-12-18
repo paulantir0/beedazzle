@@ -1,5 +1,6 @@
 // The website's API (beedazzle.app/api/*), authenticated by the session cookie.
 import { readFile } from 'node:fs/promises';
+import { capture, flush } from './analytics.js';
 import { config } from './config.js';
 import { fail } from './http.js';
 import { setupSnippets, SCOPES } from './tokens.js';
@@ -10,7 +11,7 @@ import { now, sha256 } from './util.js';
 // The deploy selects one verified account by its random user ID, never by a request parameter.
 const canReadTraffic = user => Boolean(user.id && config.trafficReader && sha256(user.id) === config.trafficReader);
 
-const settingsOf = (u) => ({ alert_new_ip: !!u.alert_new_ip, alert_new_browser: !!u.alert_new_browser });
+const settingsOf = (u) => ({ alert_new_ip: !!u.alert_new_ip, alert_new_browser: !!u.alert_new_browser, share_analytics: !!u.share_analytics });
 
 export function registerDashboard(r, { h, sec, auth, google, tokens, relay, dictation, device, oauth, limit }) {
   // Every handler here gets ctx = { req, res, ip, ua, params, body, me } with me = { user, session } or null.
@@ -51,7 +52,9 @@ export function registerDashboard(r, { h, sec, auth, google, tokens, relay, dict
   });
   r.route('PATCH', '/api/settings', (ctx) => {
     const { user } = need(ctx);
-    for (const k of ['alert_new_ip', 'alert_new_browser']) {
+    // Turning analytics off: the last thing sent removes the email from this person in PostHog.
+    if (ctx.body.share_analytics === false && user.share_analytics) capture(user.id, '$set', {}, { set: { email: null } });
+    for (const k of ['alert_new_ip', 'alert_new_browser', 'share_analytics']) {
       if (typeof ctx.body[k] === 'boolean') h.run(`UPDATE users SET ${k} = ? WHERE id = ?`, ctx.body[k] ? 1 : 0, user.id);
     }
     sec.record(user.id, { action: 'settings_changed', ip: ctx.ip, actor: actor(ctx), detail: ctx.body, ua: ctx.ua });
@@ -194,6 +197,7 @@ export function registerDashboard(r, { h, sec, auth, google, tokens, relay, dict
     if (!limit(`tokens:create:${user.id}`, 20, 3600_000)) fail(429, 'rate_limited', 'Too many new tokens. Try again later.');
     const t = tokens.create(user.id, { kind: 'agent', name: ctx.body.name, scopes: ctx.body.scopes, ip: ctx.ip, ua: ctx.ua });
     sec.record(user.id, { action: 'token_created', ip: ctx.ip, actor: actor(ctx), target: t.name, detail: { scopes: t.scopes }, ua: ctx.ua });
+    capture(user.id, 'agent_token_created', { scopes: t.scopes, scope_count: t.scopes.length });
     const row = tokens.list(user.id).find((x) => x.id === t.id);
     return { token: row, secret: t.secret, setup: setupSnippets(t.secret) };
   });
@@ -210,12 +214,16 @@ export function registerDashboard(r, { h, sec, auth, google, tokens, relay, dict
   r.route('DELETE', '/api/account', (ctx) => {
     const { user } = need(ctx);
     if (String(ctx.body.confirm ?? '').trim().toLowerCase() !== user.email.toLowerCase()) fail(400, 'confirm_email', 'Type your account email to confirm.');
+    // account_deleted clears the email PostHog keeps for this person. It is captured while the row still
+    // says whether the account shares analytics, and sent now rather than with the next batch.
+    capture(user.id, 'account_deleted', {}, { set: { email: null } });
     relay.disconnectUser(user.id, 'account_deleted');
     dictation.stopUser(user.id);
     h.tx(() => {
       h.run('DELETE FROM login_codes WHERE email = ?', user.email);
       h.run('DELETE FROM users WHERE id = ?', user.id);
     });
+    flush();
     ctx.setCookie = auth.clearCookie;
     return { ok: true };
   });

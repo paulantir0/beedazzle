@@ -1,11 +1,12 @@
 // Setup: four steps from nothing to a first change, each ticked off live from /api/setup.
 // Done steps fold to one line, the current one is open with its actions, later ones are titles.
 
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, MCP_URL, type SetupState } from '../api'
 import { BeeCat, type BeeCatMood } from '../components/BeeCat'
 import { CopyButton } from '../components/CopyButton'
 import { Icon } from '../components/Icon'
+import { track } from '../lib/analytics'
 import { CHROME_STORE } from '../lib/links'
 import { usePoll } from '../lib/usePoll'
 import { AgentPrompt, ConnectorUrl } from './AgentPrompt'
@@ -13,6 +14,20 @@ import { TLink } from './motion'
 import { ViewHeader } from './ViewHeader'
 
 type StepId = 'extension' | 'scripts' | 'agent' | 'first'
+
+/** Sends a step that turns done while Setup is open (an agent's first call is `agent_connected`). */
+function useStepsDone(done: Record<StepId, boolean> | null) {
+  const before = useRef<Record<StepId, boolean> | null>(null)
+  useEffect(() => {
+    if (!done) return
+    const was = before.current
+    before.current = done
+    if (!was) return
+    for (const id of Object.keys(done) as StepId[]) {
+      if (done[id] && !was[id]) track(id === 'agent' ? 'agent_connected' : 'setup_step_done', { step: id })
+    }
+  }, [done])
+}
 
 function stateOf(s: SetupState): Record<StepId, boolean> {
   return {
@@ -32,6 +47,7 @@ export function SetupView() {
   const order: StepId[] = ['extension', 'scripts', 'agent', 'first']
   const current = done ? (order.find((id) => !done[id]) ?? null) : null
   const left = done ? order.filter((id) => !done[id]).length : null
+  useStepsDone(done)
 
   return (
     <div className="view">
@@ -81,7 +97,7 @@ export function SetupView() {
               Install it from the Chrome Web Store. Chrome keeps it up to date.
             </p>
             <div className="step-actions">
-              <a className="btn btn-primary" href={CHROME_STORE} target="_blank" rel="noreferrer">
+              <a className="btn btn-primary" href={CHROME_STORE} target="_blank" rel="noreferrer" onClick={() => track('extension_install_clicked', { from: 'setup' })}>
                 <Icon name="externalLink" size={14} />
                 Add to Chrome
               </a>

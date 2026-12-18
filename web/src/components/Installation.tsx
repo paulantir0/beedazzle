@@ -6,6 +6,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useLocation } from 'react-router'
 import { CopyButton } from './CopyButton'
+import { track } from '../lib/analytics'
 import { CHROME_STORE } from '../lib/links'
 import '../styles/get-started.css'
 
@@ -213,7 +214,7 @@ export function Installation({ title = true }: { title?: boolean }) {
         <Step n={1} title="Download the app">
           <div className="gs-download-row">
             {release ? (
-              <a className="gs-download" href={`/download/${release.file}`} download>
+              <a className="gs-download" href={`/download/${release.file}`} download onClick={() => track('app_download_clicked', { os, from: location.pathname })}>
                 {unnotarized ? 'Download macOS preview' : `Download for ${system.name}`}
               </a>
             ) : (
@@ -385,7 +386,7 @@ function ExtensionSteps() {
       <ol className="gs-sub-steps">
         <li>
           Open{' '}
-          <a href={CHROME_STORE} target="_blank" rel="noreferrer">
+          <a href={CHROME_STORE} target="_blank" rel="noreferrer" onClick={() => track('extension_install_clicked', { from: 'get-started' })}>
             <b>BeeDazzle in the Chrome Web Store</b>
           </a>{' '}
           and click <b>Add to Chrome</b>.

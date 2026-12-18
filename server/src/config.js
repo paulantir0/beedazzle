@@ -34,6 +34,12 @@ export const config = {
   // ships in the app or the extension. Unset key: /v1/dictation answers 503. DEEPGRAM_URL is for tests.
   deepgramKey: env.DEEPGRAM_API_KEY || '',
   deepgramUrl: env.DEEPGRAM_URL || 'wss://api.deepgram.com/v1/listen',
+  // Product analytics (analytics.js): POSTHOG_KEY is the PostHog project's public, write-only token,
+  // set in /etc/beedazzle/env. Unset: nothing is sent.
+  posthog: {
+    key: env.POSTHOG_KEY || '',
+    host: (env.POSTHOG_HOST || 'https://us.i.posthog.com').replace(/\/$/, ''),
+  },
 };
 
 export const LIMITS = {

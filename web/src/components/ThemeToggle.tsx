@@ -1,4 +1,5 @@
 import type { KeyboardEvent } from 'react'
+import { track } from '../lib/analytics'
 import { setTheme, useTheme, type ThemeChoice } from '../lib/theme'
 import { Icon, type IconName } from './Icon'
 
@@ -32,7 +33,10 @@ export function ThemeToggle({ className = '' }: { className?: string }) {
           aria-label={c.label}
           title={c.label}
           tabIndex={theme === c.id ? 0 : -1}
-          onClick={() => setTheme(c.id)}
+          onClick={() => {
+            setTheme(c.id)
+            track('theme_changed', { theme: c.id })
+          }}
           onKeyDown={(e) => onKey(e, i)}
         >
           <Icon name={c.icon} size={14} />

@@ -6,6 +6,7 @@
 // stream ran, for the daily limit and the activity log.
 import http from 'node:http';
 import WebSocket, { WebSocketServer } from 'ws';
+import { capture } from './analytics.js';
 import { config, LIMITS } from './config.js';
 import { clip, newId, newSecret, now } from './util.js';
 
@@ -228,6 +229,7 @@ export function createDictation({ h, sec, tokens, limit }) {
         h.run(`INSERT INTO dictation_usage (user_id, day, seconds, streams) VALUES (?, ?, ?, 1)
                ON CONFLICT (user_id, day) DO UPDATE SET seconds = seconds + excluded.seconds, streams = streams + 1`, s.userId, utcDay(s.startedAt), seconds);
         sec.record(s.userId, { action: 'dictation.end', ip, actor: auth.actor, detail: { seconds, language, reason: s.reason ?? 'done' }, ua });
+        capture(s.userId, 'dictation_used', { seconds, language, reason: s.reason ?? 'done' });
       } catch (e) {
         console.warn('[dictation] could not record usage:', e?.message); // the account was deleted mid-stream
       }

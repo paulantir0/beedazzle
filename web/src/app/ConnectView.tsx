@@ -3,6 +3,7 @@ import { api, MCP_URL, SCOPES, type CreatedToken, type Scope } from '../api'
 import { CopyButton, Snippet } from '../components/CopyButton'
 import { Icon } from '../components/Icon'
 import { SCOPE_TEXT } from '../lib/labels'
+import { track } from '../lib/analytics'
 import { CHROME_STORE } from '../lib/links'
 import { AgentPrompt, ConnectorUrl } from './AgentPrompt'
 import { TLink } from './motion'
@@ -48,6 +49,7 @@ export function ConnectView() {
       )
       setCreated(res)
       setName('')
+      track('token_created', { scope_count: res.token.scopes.length, all_scopes: res.token.scopes.length === SCOPES.length, from: 'connect' })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not create the token. Try again.')
     } finally {
@@ -90,7 +92,7 @@ export function ConnectView() {
                   </div>
                   <div className="token-line">
                     <span className="token-line-label">Secret</span>
-                    <code className="token-value mono">{created.secret}</code>
+                    <code className="token-value mono ph-no-capture">{created.secret}</code>
                     <CopyButton text={created.secret} name="Copy secret" size="sm" />
                   </div>
                   <div className="token-line">
@@ -99,7 +101,7 @@ export function ConnectView() {
                     <CopyButton text={created.setup.generic_url || MCP_URL} name="Copy MCP URL" size="sm" />
                   </div>
                 </div>
-                <div className="snippets">
+                <div className="snippets ph-no-capture">
                   <Snippet title="Claude Code" hint="run in a terminal" text={created.setup.claude_code} />
                   <Snippet title="Codex" hint="~/.codex/config.toml" text={created.setup.codex} />
                   <Snippet title="Gemini CLI" hint="~/.gemini/settings.json" text={created.setup.gemini} />
@@ -194,7 +196,7 @@ export function ConnectView() {
             </p>
           </div>
           <div className="step-actions">
-            <a className="btn" href={CHROME_STORE} target="_blank" rel="noreferrer">
+            <a className="btn" href={CHROME_STORE} target="_blank" rel="noreferrer" onClick={() => track('extension_install_clicked', { from: 'connect' })}>
               <Icon name="externalLink" size={14} />
               Add to Chrome
             </a>

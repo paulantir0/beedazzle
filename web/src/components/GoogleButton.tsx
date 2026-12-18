@@ -1,5 +1,6 @@
 import { useEffect, useState, type MouseEvent } from 'react'
 import { useNavigate } from 'react-router'
+import { googleSignInStarted } from '../lib/analytics'
 import { nextQuery } from '../lib/next'
 
 /** Google's "G" in Google's colours, as its sign-in branding rules ask. */
@@ -38,6 +39,7 @@ export function GoogleButton({ next }: { next: string }) {
       e.preventDefault()
       return
     }
+    googleSignInStarted()
     if (__TA_MOCK__) {
       // The demo build has no server, so Google "answers" at once.
       e.preventDefault()

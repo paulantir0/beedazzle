@@ -5,6 +5,7 @@ import { Wordmark } from '../components/Brand'
 import { Icon, type IconName } from '../components/Icon'
 import { BootLoader } from '../components/Loader'
 import { TopProgress } from '../components/TopProgress'
+import { analyticsAccount, analyticsSignedOut } from '../lib/analytics'
 import { nextQuery } from '../lib/next'
 import { rememberSignedIn } from '../lib/session'
 import { setTitle } from '../lib/title'
@@ -59,6 +60,13 @@ export function Shell() {
 
   useEffect(() => setNavOpen(false), [here])
 
+  // Identify the account for analytics, or stop it when the account turned it off (Settings).
+  const shareAnalytics = me?.settings.share_analytics
+  useEffect(() => {
+    if (me) analyticsAccount(me)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [me?.user.id, shareAnalytics])
+
   // Esc closes the drawer on small screens.
   useEffect(() => {
     if (!navOpen) return
@@ -82,6 +90,7 @@ export function Shell() {
       /* the cookie may already be gone; leave either way */
     }
     rememberSignedIn(false)
+    analyticsSignedOut()
     navigate('/', { replace: true })
   }, [navigate])
 

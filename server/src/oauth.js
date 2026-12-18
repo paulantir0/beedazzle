@@ -1,6 +1,7 @@
 // OAuth 2.1 authorization server for MCP connectors (Claude.ai, ChatGPT and others): metadata,
 // dynamic client registration, authorization code + PKCE (S256 only), refresh token rotation with
 // reuse detection. Consent happens on the website (beedazzle.app/oauth/consent).
+import { capture } from './analytics.js';
 import { config, LIMITS } from './config.js';
 import { fail, sendJson, sendRedirect } from './http.js';
 import { ALL_SCOPES, SCOPES, cleanScopes } from './tokens.js';
@@ -135,6 +136,7 @@ export function createOAuth({ h, sec, limit }) {
     h.run(`INSERT INTO oauth_codes (code_hash, request_id, client_id, user_id, redirect_uri, code_challenge, scopes, expires_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, sha256(code), r.id, r.client_id, user.id, r.redirect_uri, r.code_challenge, r.scopes, now() + 120_000);
     sec.record(user.id, { action: 'oauth_authorized', ip, actor, target: r.client_name, detail: { scopes: JSON.parse(r.scopes) }, ua });
+    capture(user.id, 'connector_authorized', { client: clip(r.client_name, 60) });
     u.searchParams.set('code', code);
     return { redirect: u.toString() };
   }
@@ -183,7 +185,7 @@ export function createOAuth({ h, sec, limit }) {
           { text: `A refresh token for the connector "${row.client_name}" was used a second time, from ${ip}. That usually means it was copied, so the connector's access has been revoked.` },
           { text: 'Reconnect the connector from its app if this was you.' },
           { link: `${config.webUrl}/dashboard/security`, label: 'Review security' },
-        ]).catch(() => {});
+        ], 'token_reused').catch(() => {});
         return { status: 400, body: { error: 'invalid_grant', error_description: 'Refresh token reuse detected; access revoked.' } };
       }
       h.run('UPDATE oauth_tokens SET used_at = ?, revoked_at = ? WHERE token_hash = ?', t, t, row.token_hash);

@@ -586,7 +586,7 @@ test('a database from before desktop tokens upgrades in place', () => {
   try {
     const old = new DatabaseSync(file);
     // The production schema before this change: the first two migrations (the second is Google sign-in).
-    assert.equal(MIGRATIONS.length, 3);
+    assert.ok(MIGRATIONS.length >= 3);
     old.exec(MIGRATIONS[0]);
     old.exec(MIGRATIONS[1]);
     old.exec('CREATE TABLE migrations (n INTEGER PRIMARY KEY, at INTEGER NOT NULL); INSERT INTO migrations VALUES (1, 0), (2, 0);');

@@ -76,7 +76,7 @@ const user = {
   email: 'demo@example.com',
   created_at: ago(6 * DAY + 3 * HOUR),
 }
-let settings = { alert_new_ip: true, alert_new_browser: true }
+let settings = { alert_new_ip: true, alert_new_browser: true, share_analytics: true }
 
 // Mods, grouped into sites below
 const HN_CSS = `/* Dark palette, applied while <html> has .bd-dark */
@@ -680,6 +680,7 @@ const routes: Route[] = [
       settings = {
         alert_new_ip: typeof b?.alert_new_ip === 'boolean' ? b.alert_new_ip : settings.alert_new_ip,
         alert_new_browser: typeof b?.alert_new_browser === 'boolean' ? b.alert_new_browser : settings.alert_new_browser,
+        share_analytics: typeof b?.share_analytics === 'boolean' ? b.share_analytics : settings.share_analytics,
       }
       record('security', 'settings_updated', null, { ...settings })
       return ok({ settings })

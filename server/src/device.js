@@ -2,16 +2,17 @@
 // for a code, the user approves it on beedazzle.app/link, and the client's poll then receives its
 // token, once: a browser token when the extension links its browser to the relay, or a desktop token
 // (dictation only) for the BeeDazzle app and for the extension's side panel ("Sign in").
+import { capture } from './analytics.js';
 import { config, LIMITS } from './config.js';
 import { fail } from './http.js';
 import { clip, ipKey, newId, newSecret, now, randomString, sha256 } from './util.js';
 
 const USER_CODE_ALPHABET = 'BCDFGHJKLMNPQRSTVWXZ';
 
-// What each kind of client gets, and the words used for it in the log and the alert email.
+// What each kind of client gets, and the words used for it in the log, the alert email and analytics.
 const CLIENTS = {
-  browser: { kind: 'browser', name: 'Chrome', idField: 'browser_id', linked: 'browser_linked', denied: 'browser_link_denied', what: 'A browser' },
-  desktop: { kind: 'desktop', name: 'BeeDazzle app', idField: 'desktop_id', linked: 'desktop_linked', denied: 'desktop_link_denied', what: 'Dictation' },
+  browser: { kind: 'browser', name: 'Chrome', idField: 'browser_id', linked: 'browser_linked', denied: 'browser_link_denied', what: 'A browser', event: 'browser_linked' },
+  desktop: { kind: 'desktop', name: 'BeeDazzle app', idField: 'desktop_id', linked: 'desktop_linked', denied: 'desktop_link_denied', what: 'Dictation', event: 'app_linked' },
 };
 
 const sameAddress = (a, b) => !!a && !!b && ipKey(a) === ipKey(b);
@@ -74,6 +75,7 @@ export function createDevice({ h, sec, tokens, limit }) {
     h.run('UPDATE device_codes SET status = ?, user_id = ? WHERE id = ?', approve ? 'approved' : 'denied', user.id, r.id);
     const actor = { type: 'web', name: 'dashboard' };
     sec.record(user.id, { action: approve ? c.linked : c.denied, ip, actor, target: r.browser_name, detail: { from_ip: r.ip }, ua });
+    if (approve) capture(user.id, c.event);
     // The email is for device-code phishing: someone starts a link on their own machine and gets the owner to
     // approve its code. A code asked for from the address that approves it is the owner's own device, so it
     // only goes in the activity log.
@@ -90,7 +92,7 @@ export function createDevice({ h, sec, tokens, limit }) {
             { link: `${config.webUrl}/dashboard/security`, label: 'Review linked browsers' },
           ];
       const subject = c.kind === 'desktop' ? 'Dictation was signed in to your BeeDazzle account' : `${c.what} was linked to your BeeDazzle account`;
-      sec.alert(user, subject, lines).catch(() => {});
+      sec.alert(user, subject, lines, c.event).catch(() => {});
     }
     return { ok: true };
   }

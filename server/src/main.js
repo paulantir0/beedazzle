@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { config, LIMITS } from './config.js';
+import { createAnalytics, useAnalytics } from './analytics.js';
 import { createAuth } from './auth.js';
 import { registerDashboard } from './dashboard.js';
 import { helpers, openDb } from './db.js';
@@ -20,8 +21,11 @@ import { registerStats } from './stats.js';
 import { createTokens } from './tokens.js';
 import { clientIp, now, userAgent } from './util.js';
 
-export function createApp({ dbFile } = {}) {
+// `analytics`: an instance, or (h) => instance, for tests that check events. Every file captures
+// through analytics.js's module-level capture(), which goes to the instance registered here.
+export function createApp({ dbFile, analytics } = {}) {
   const h = helpers(openDb(dbFile));
+  analytics = useAnalytics(typeof analytics === 'function' ? analytics(h) : analytics ?? createAnalytics({ h }));
   const limit = limiter();
   const sec = createSecurity(h);
   const auth = createAuth({ h, sec, limit });
@@ -141,18 +145,22 @@ export function createApp({ dbFile } = {}) {
     }
   }
 
-  return { server, h, relay, dictation, maintain };
+  return { server, h, relay, dictation, maintain, analytics };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const dbFile = path.join(config.dataDir, 'beedazzle.db');
   const app = createApp({ dbFile });
   app.server.listen(config.port, config.bind, () => {
-    console.log(`BeeDazzle API on http://${config.bind}:${config.port} (web ${config.webUrl}, api ${config.apiUrl}${config.resendKey ? '' : ', emails logged not sent'})`);
+    console.log(`BeeDazzle API on http://${config.bind}:${config.port} (web ${config.webUrl}, api ${config.apiUrl}${config.resendKey ? '' : ', emails logged not sent'}${app.analytics.enabled ? '' : ', analytics off'})`);
   });
   app.maintain();
   setInterval(app.maintain, 6 * 3600_000).unref();
-  const stop = () => app.server.close(() => process.exit(0));
+  // Send the queued analytics first (2 s at most), then close.
+  const stop = async () => {
+    await Promise.race([app.analytics.stop(), new Promise((r) => setTimeout(r, 2000))]);
+    app.server.close(() => process.exit(0));
+  };
   process.on('SIGTERM', stop);
   process.on('SIGINT', stop);
 }

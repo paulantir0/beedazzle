@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 const PORT = 19300 + Math.floor(Math.random() * 300);
 const BASE = `http://127.0.0.1:${PORT}`;
 process.env.BD_DEV = '1';
+process.env.POSTHOG_KEY = ''; // never send this test's events to PostHog
 process.env.API_URL = BASE;
 process.env.WEB_URL = 'http://localhost:5197';
 

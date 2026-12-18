@@ -12,9 +12,13 @@
 // transform, so the wipe never repaints a mock.
 
 import { startTransition, useEffect, useRef, useState } from 'react'
+import { track as trackEvent } from '../../lib/analytics'
 import { afterLoadIdle } from '../../lib/idle'
 import type { ExampleMeta, ExampleMock } from './types'
 import '../../styles/examples.css'
+
+/** examples_dragged goes to analytics once a page load, the first time a row is really dragged. */
+let draggedOnce = false
 
 const files = import.meta.glob<{ default?: ExampleMock; meta?: ExampleMeta }>('./mocks/*.tsx', { eager: true })
 
@@ -97,7 +101,7 @@ function Row({ items, reverse, offset, drawn, drawnCopy, live }: { items: typeof
     let last = 0
     let hover = false
     let focused = false
-    let drag: { id: number; x: number; t: number; v: number } | null = null
+    let drag: { id: number; x: number; x0: number; t: number; v: number } | null = null
 
     const keyframes = () => {
       const ends = ['translate3d(0, 0, 0)', `translate3d(${-half}px, 0, 0)`]
@@ -143,7 +147,7 @@ function Row({ items, reverse, offset, drawn, drawnCopy, live }: { items: typeof
 
     const down = (e: PointerEvent) => {
       if (e.button !== 0) return
-      drag = { id: e.pointerId, x: e.clientX, t: e.timeStamp, v: 0 }
+      drag = { id: e.pointerId, x: e.clientX, x0: e.clientX, t: e.timeStamp, v: 0 }
       v = 0
       row.setPointerCapture(e.pointerId)
       row.classList.add('grabbing')
@@ -162,6 +166,10 @@ function Row({ items, reverse, offset, drawn, drawnCopy, live }: { items: typeof
       if (!drag || e.pointerId !== drag.id) return
       // Let go while moving: fling. Let go after holding still: stay.
       v = e.type === 'pointerup' && e.timeStamp - drag.t < 90 ? Math.max(-4, Math.min(4, drag.v)) : 0
+      if (!draggedOnce && Math.abs(e.clientX - drag.x0) > 24) {
+        draggedOnce = true
+        trackEvent('examples_dragged')
+      }
       drag = null
       row.classList.remove('grabbing')
       if (v && !raf) raf = requestAnimationFrame(fling)

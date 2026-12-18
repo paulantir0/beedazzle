@@ -5,6 +5,7 @@ import { Ago, Until } from '../components/Ago'
 import { PixelLoader } from '../components/Loader'
 import { BeeCat } from '../components/BeeCat'
 import { Solo } from '../components/Solo'
+import { analyticsAccount, track } from '../lib/analytics'
 import { setTitle } from '../lib/title'
 
 /** Signed out: sign in first, then come back to this exact page. */
@@ -18,7 +19,11 @@ export function useSignedIn(): { me: Me | null; error: string; retry: () => void
     setError('')
     api
       .me()
-      .then((m) => alive && setMe(m))
+      .then((m) => {
+        if (!alive) return
+        setMe(m)
+        analyticsAccount(m)
+      })
       .catch((e) => {
         if (!alive) return
         if (e instanceof ApiError && e.status === 401) {
@@ -85,9 +90,11 @@ export function LinkBrowser() {
     try {
       if (what === 'approve') {
         await api.approveDevice(req.user_code)
+        track('link_approved', { client: isDesktop(req) ? 'app' : 'browser' })
         setState({ kind: 'approved', name: req.name ?? req.browser_name, desktop: isDesktop(req) })
       } else {
         await api.denyDevice(req.user_code)
+        track('link_denied', { client: isDesktop(req) ? 'app' : 'browser' })
         setState({ kind: 'denied', desktop: isDesktop(req) })
       }
     } catch (e) {
