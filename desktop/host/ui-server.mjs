@@ -110,7 +110,8 @@ export function createUiServer({ shell, uiDir, assets = {}, master = random(), n
         if (origin || !same(req.headers['x-beedazzle-master'], master)) return json(res, 403, { error: 'Forbidden.' });
         if (url.pathname === '/api/ping') return json(res, 200, { ok: true, pid: process.pid });
         if (req.method !== 'POST') return json(res, 405, { error: 'POST only.' });
-        if (url.pathname === '/api/open') { await shell.openWindow(); return json(res, 200, { ok: true }); }
+        // ?bee=1: a second launch from the app's icon, which also shows the floating bee if it was hidden.
+        if (url.pathname === '/api/open') { await shell.openWindow(); if (url.searchParams.get('bee') === '1') await shell.showBee?.(); return json(res, 200, { ok: true }); }
         // A beedazzle:// link a second launch was started with (host.mjs). The shell checks it and asks
         // about it in the window, which it opens.
         if (url.pathname === '/api/link') {

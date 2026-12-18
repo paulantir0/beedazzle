@@ -1,7 +1,8 @@
-// The side bee's two windows, drawn for sidebee.mjs (which decides where and when):
-// - the tab: Diana's 42x56 pale-honey tab with the cat-bee (an X while the box is open), a window that
-//   never takes focus, stays on top, and is in no taskbar or Alt+Tab. Its page is ui/bee.html; a click
-//   reaches BeeDazzle through ui/bee-preload.cjs.
+// The floating bee's two windows, drawn for sidebee.mjs (which decides where and for which app):
+// - the bee: Diana's pale-honey tile with the cat-bee (an X while the box is open), in a 64x64 window that
+//   never takes focus, stays on top, and is in no taskbar or Alt+Tab. Drag it anywhere; point at it for its
+//   hide button; right-click it for its menu. Its page is ui/bee.html; ui/bee-preload.cjs passes clicks,
+//   drags and the hide on to BeeDazzle.
 // - the box: the window's own page in its compact view (/box, ui/app.js), in a small frameless window
 //   that stays on top and takes focus when it opens, so you can type.
 import path from 'node:path';
@@ -10,23 +11,27 @@ import { BEE, BOX } from './sidebee.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 // Fixed window titles: how tests (and window lists) tell the two apart.
-export const TITLE = { bee: 'BeeDazzle side bee', box: 'BeeDazzle box' };
+export const TITLE = { bee: 'BeeDazzle floating bee', box: 'BeeDazzle box' };
+// How far the pointer goes before a press on the bee is a drag rather than a click.
+const DRAG = 4;
 
 // origin(): the window server's address. boxLink(): a fresh one-time link to /box. guard(contents):
 // the main window's rules for what a page may open (window.mjs). transparent: whether this desktop
 // draws see-through windows (a compositor runs); without one both windows are plain rectangles.
-// onInput(): a key was pressed in the box (an update that installs by itself waits for quiet).
-export function createSideBeeWindows(electron, { origin, boxLink, guard, transparent = true, onToggle, mainFocused = () => false, tray = () => {}, dark = () => false, onInput = () => {} }) {
-  const { BrowserWindow, ipcMain, screen } = electron;
+// onToggle(): the bee clicked. onMove(rect, done): the bee dragged to rect (done: dropped there). onHide():
+// its hide button or menu. openWindow(): its menu's Open BeeDazzle. onInput(): a key was pressed in the box
+// (an update that installs by itself waits for quiet).
+export function createSideBeeWindows(electron, { origin, boxLink, guard, transparent = true, onToggle, onMove = () => {}, onHide = () => {}, openWindow = () => {}, tray = () => {}, dark = () => false, onInput = () => {} }) {
+  const { BrowserWindow, Menu, ipcMain, screen } = electron;
   const win32 = process.platform === 'win32';
-  // Above other apps' windows; on Windows also above the taskbar, so an auto-hiding one never cuts the tab.
+  // Above other apps' windows; on Windows also above the taskbar, so an auto-hiding one never covers the bee.
   const level = win32 ? 'pop-up-menu' : 'floating';
   const solid = transparent ? '' : '?solid';
   let bee = null, box = null, beeState = null, closing = false, beeReady = false, beeWanted = false;
   const displays = new WeakMap();
   // Back on top of a window that came forward. On Windows topmost is set again (SetWindowPos with
   // HWND_TOPMOST, never activating). On X11 Electron's moveTop asks the window manager, which leaves an
-  // override-redirect window (the tab) alone, so the X server is asked directly, and the two go back on
+  // override-redirect window (the bee) alone, so the X server is asked directly, and the two go back on
   // top by themselves whenever another app's window is stacked over them.
   const xid = win => win.getNativeWindowHandle().readUInt32LE(0);
   const shown = () => [box, bee].filter(w => w && !w.isDestroyed() && w.isVisible()).map(xid);
@@ -64,6 +69,7 @@ export function createSideBeeWindows(electron, { origin, boxLink, guard, transpa
   function makeBee() {
     bee = new BrowserWindow({
       ...BEE, show: false, frame: false, transparent, backgroundColor: transparent ? '#00000000' : '#ffebad', hasShadow: false, title: TITLE.bee,
+      // Moved by BeeDazzle as it is dragged (an override-redirect window on X11 can't be moved by the window manager).
       resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, focusable: false, alwaysOnTop: true,
       // WS_EX_TOOLWINDOW: not in Alt+Tab. On Linux a window that can't be focused is left alone by the window manager.
       ...(win32 ? { type: 'toolbar', thickFrame: false } : {}),
@@ -99,9 +105,47 @@ export function createSideBeeWindows(electron, { origin, boxLink, guard, transpa
     if (solid) link.search = solid;
     box.loadURL(link.toString()).catch(() => {});
   }
-  // The tab's click (bee-preload.cjs), from the tab's own page only.
-  const clicked = event => { if (bee && event.sender === bee.webContents) onToggle(); };
-  ipcMain.on('bee:toggle', clicked);
+  // The bee's page (bee-preload.cjs): a press, the pointer moving with it held, its release, the hide button
+  // and the right-click menu. Only from the bee's own page. Where the pointer is comes from the system
+  // (screen DIPs), not the page: the page's own idea of where its window is lags while the window moves.
+  let press = null;
+  const mine = event => !!bee && event.sender === bee.webContents;
+  const point = at => {
+    let p = null;
+    try { p = screen.getCursorScreenPoint(); } catch {}
+    if (!Number.isFinite(p?.x) || !Number.isFinite(p?.y)) p = at;
+    return Number.isFinite(p?.x) && Number.isFinite(p?.y) ? { x: Math.round(p.x), y: Math.round(p.y) } : null;
+  };
+  const listeners = {
+    'bee:press': (event, at) => { const p = point(at); if (mine(event) && p) press = { from: p, bounds: bee.getBounds(), moved: false }; },
+    'bee:drag': (event, at) => {
+      const p = point(at);
+      if (!mine(event) || !press || !p) return;
+      const dx = p.x - press.from.x, dy = p.y - press.from.y;
+      if (!press.moved && Math.hypot(dx, dy) < DRAG) return;
+      press.moved = true;
+      const rect = { ...press.bounds, x: press.bounds.x + dx, y: press.bounds.y + dy };
+      move(bee, rect);
+      onMove(rect, false);
+    },
+    'bee:release': (event, at) => {
+      if (!mine(event) || !press) return;
+      const was = press; press = null;
+      if (!was.moved) { onToggle(); return; }
+      const p = point(at) || was.from;
+      onMove({ ...was.bounds, x: was.bounds.x + p.x - was.from.x, y: was.bounds.y + p.y - was.from.y }, true);
+    },
+    'bee:hide': event => { if (mine(event)) { press = null; onHide(); } },
+    'bee:menu': event => {
+      if (!mine(event)) return;
+      press = null;
+      Menu.buildFromTemplate([
+        { label: 'Hide the bee', click: () => onHide() },
+        { label: 'Open BeeDazzle', click: () => openWindow() },
+      ]).popup({ window: bee });
+    },
+  };
+  for (const [name, listener] of Object.entries(listeners)) ipcMain.on(name, listener);
 
   return {
     showBee(rect, { open = false, name = '', raise = false } = {}) {
@@ -114,7 +158,7 @@ export function createSideBeeWindows(electron, { origin, boxLink, guard, transpa
       if (JSON.stringify(state) !== JSON.stringify(beeState)) { beeState = state; if (!bee.webContents.isLoading()) bee.webContents.send('bee:state', state); }
     },
     hideBee() { beeWanted = false; if (bee?.isVisible()) bee.hide(); },
-    // Loads the tab ahead of its first showing.
+    // Loads the bee ahead of its first showing.
     prepare() { if (!bee) makeBee(); },
     showBox(rect, { focus = false, raise = false } = {}) {
       if (!box) makeBox();
@@ -124,12 +168,11 @@ export function createSideBeeWindows(electron, { origin, boxLink, guard, transpa
       else if (raise) lift(box);
     },
     hideBox() { if (box?.isVisible()) box.hide(); },
-    mainFocused,
     tray,
     close() {
       closing = true;
       x11?.then(x => x.close()).catch(() => {});
-      ipcMain.off('bee:toggle', clicked);
+      for (const [name, listener] of Object.entries(listeners)) ipcMain.off(name, listener);
       for (const w of [bee, box]) if (w && !w.isDestroyed()) w.destroy();
       bee = box = null;
     },

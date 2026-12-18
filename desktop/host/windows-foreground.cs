@@ -1,4 +1,4 @@
-// The window in front, for the side bee (desktop/host/windows.mjs, watchForeground). Compiled by
+// The window in front, for the floating bee (desktop/host/windows.mjs, watchForeground). Compiled by
 // windows-foreground.ps1 with Add-Type (Windows PowerShell 5.1: C# 5, so no $"", ?. or out var).
 // A long-lived helper: it prints one JSON line (ASCII, every other character \u-escaped) whenever
 // what it reports changes, and exits when its stdin closes (BeeDazzle quit). It only reads: no
@@ -8,7 +8,9 @@
 // Events: SetWinEventHook out of context for the foreground, minimize/restore, move/size, desktop
 // switches and cloaking (every process), and for location, title, show/hide and destroy (only the
 // process that owns the reported window, hooked again when it changes). A 250 ms timer checks again
-// in case an event was missed. Coordinates are physical pixels: this thread is per-monitor DPI
+// in case an event was missed. With BEEDAZZLE_FOREGROUND_MOVES=0 (the floating bee, which only needs which
+// app is in front) location and title events aren't hooked, and a line that differs from the last only in
+// place, size or title isn't written. Coordinates are physical pixels: this thread is per-monitor DPI
 // aware (v2), and DWM's extended frame bounds (the visible frame, without the invisible resize border
 // and shadow) are physical anyway.
 //
@@ -22,7 +24,7 @@
 //                                                 the lock screen's sign-in, Ctrl+Alt+Del)
 //   {"type":"error","message":…}
 // stdin: "check" asks for a line now even if nothing changed (tests); end of input quits.
-using System; using System.Collections.Generic; using System.IO; using System.Runtime.InteropServices; using System.Text; using System.Threading;
+using System; using System.Collections.Generic; using System.IO; using System.Runtime.InteropServices; using System.Text; using System.Text.RegularExpressions; using System.Threading;
 
 public static class BeeDazzleForeground {
   public delegate void WinEventProc(IntPtr hook, uint ev, IntPtr hwnd, int idObject, int idChild, uint thread, uint time);
@@ -97,6 +99,9 @@ public static class BeeDazzleForeground {
   static uint hookedPid;
   static IntPtr current = IntPtr.Zero, currentFocus = IntPtr.Zero, moving = IntPtr.Zero;
   static string last = null;
+  // BEEDAZZLE_FOREGROUND_MOVES=0: moves, resizes and title changes are left out.
+  static readonly bool moves = Environment.GetEnvironmentVariable("BEEDAZZLE_FOREGROUND_MOVES") != "0";
+  static readonly Regex place = new Regex(@"""(?:x|y|width|height|moving|title)"":(?:""(?:[^""\\]|\\.)*""|[^,}]*),?");
   static readonly Dictionary<string, Proc> processes = new Dictionary<string, Proc>();
 
   class Proc { public string Exe = ""; public long Started; public uint Parent; public string ParentExe = ""; public int Integrity = -1; public string Elevated = "null"; public string User = ""; public uint Session; }
@@ -153,8 +158,9 @@ public static class BeeDazzleForeground {
   static void Check(bool always) {
     string line;
     try { line = Describe(); } catch (Exception e) { line = "{\"type\":\"error\",\"message\":" + Json(e.Message) + "}"; }
-    if (!always && line == last) return;
-    last = line;
+    var key = moves ? line : place.Replace(line, "");
+    if (!always && key == last) return;
+    last = key;
     Write(line);
   }
 
@@ -227,10 +233,10 @@ public static class BeeDazzleForeground {
     foreach (var h in processHooks) UnhookWinEvent(h);
     processHooks = new IntPtr[0]; hookedPid = pid;
     if (pid == 0) return;
-    processHooks = new IntPtr[] {
+    processHooks = moves ? new IntPtr[] {
       SetWinEventHook(EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE, IntPtr.Zero, onEvent, pid, 0, OUTOFCONTEXT_SKIPOWN),
       SetWinEventHook(EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_NAMECHANGE, IntPtr.Zero, onEvent, pid, 0, OUTOFCONTEXT_SKIPOWN),
-    };
+    } : new IntPtr[] { SetWinEventHook(EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE, IntPtr.Zero, onEvent, pid, 0, OUTOFCONTEXT_SKIPOWN) };
   }
 
   // A process: program file, start time, parent, and its token's integrity level, elevation, account

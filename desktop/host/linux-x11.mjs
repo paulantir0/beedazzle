@@ -319,7 +319,8 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // resizes, goes full screen or closes; at most one call per `frame` ms, and none when nothing changed.
 // appOf(pid) → { app, name } | { self: true } | null says whose window it is. `docked`: on a Wayland
 // desktop, where only XWayland's windows can be seen, anything else in front is reported as docked.
-export async function followForeground(x, { appOf, onChange, toDip = r => r, docked = false, frame = 16, log = () => {} }) {
+// moves: false leaves out moves and resizes (the floating bee only needs which app is in front).
+export async function followForeground(x, { appOf, onChange, toDip = r => r, docked = false, moves = true, frame = 16, log = () => {} }) {
   const A = await x.atomsOf(NAMES);
   const system = new Set(SYSTEM_TYPES.map(t => A[`_NET_WM_WINDOW_TYPE_${t}`]));
   const watched = new Set([A._NET_WM_STATE, A._NET_FRAME_EXTENTS, A._GTK_FRAME_EXTENTS, A._NET_WM_WINDOW_TYPE]);
@@ -408,7 +409,7 @@ export async function followForeground(x, { appOf, onChange, toDip = r => r, doc
   const soon = () => { if (stopped || timer) return; timer = setTimeout(() => { timer = null; run(); }, frame); };
   x.onEvent = e => {
     if (e.type === EVENT.PropertyNotify) { if ((e.window === x.root && e.atom === A._NET_ACTIVE_WINDOW) || (e.window === target && watched.has(e.atom))) soon(); }
-    else if (e.type === EVENT.ConfigureNotify) { if (target && (e.window === top || e.window === target)) soon(); }
+    else if (e.type === EVENT.ConfigureNotify) { if (moves && target && (e.window === top || e.window === target)) soon(); }
     else if (e.type === EVENT.ReparentNotify) { if (e.window === target) { top = 0; target = 0; soon(); } }
     else if (e.type === EVENT.DestroyNotify || e.type === EVENT.UnmapNotify) { if (e.window === target || e.window === top || e.window === active) { target = 0; soon(); } }
   };
