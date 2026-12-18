@@ -35,7 +35,7 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 const dataDir = defaultDataDir();
 await fs.mkdir(path.join(dataDir, 'jobs'), { recursive: true, mode: 0o700 });
 // The /health answer; scripts/companion-version.mjs and the Linux/Windows shell read the version from it.
-const HEALTH = { name: 'BeeDazzle', version: '0.19.0' };
+const HEALTH = { name: 'BeeDazzle', version: '0.19.1' };
 const analytics = new Analytics({ dataDir, version: HEALTH.version });
 analytics.track('app_opened', { shell: { darwin: 'mac', win32: 'windows' }[process.platform] || 'linux' });
 let state = { mods: {}, history: {}, agent: 'codex', models: {}, efforts: {} };

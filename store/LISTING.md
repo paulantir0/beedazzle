@@ -33,7 +33,7 @@ over by themselves. A new extension version goes out by uploading its `--store` 
 
 ## Package
 
-Upload `dist/beedazzle-0.10.0.zip`. Name, summary, version and icons come from the manifest.
+Upload `dist/beedazzle-0.11.0.zip`. Name, summary, version and icons come from the manifest.
 
 ## Store listing
 
@@ -49,6 +49,9 @@ Open BeeDazzle from the toolbar and say what you want changed, by typing or dict
 
 CHANGES THAT STAY
 Each change is a mod: a small piece of CSS and/or JavaScript that runs on that site on every visit until you turn it off. Hide the Shorts shelf on YouTube, make Hacker News dark, widen a cramped article, add a missing keyboard shortcut. Click the site's name at the top of the panel to switch a mod off, remove it, or undo the last change.
+
+SHARE AND INSTALL MODS
+Publish a mod to beedazzle.app/mods so others can use it, or browse what others made. Every public mod shows its full code and its history, and anyone can suggest a change to it or make their own copy. Install one in a click: BeeDazzle first shows you the code and the sites it will run on, and saves nothing until you confirm.
 
 REAL CONTROL, FOR DEBUGGING TOO
 Your agent can list and open tabs, read a page as an outline or text, find elements, click and type with real input events, take screenshots (visible area, full page, one element, background tabs), read network requests and console errors, and send DevTools protocol commands. Ask "why does this checkout button do nothing?" and it can actually look.
