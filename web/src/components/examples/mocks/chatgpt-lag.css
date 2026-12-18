@@ -1,15 +1,19 @@
-/* Example mock: ChatGPT (mocks/chatgpt-lag.tsx), light theme, in a 720px window at real size: the
-   260px sidebar, the header with the model picker, the thread and the composer. The thread scrolls
-   up and back on a loop: in jerks before, smoothly with `.on`. The readout in the corner turns from
-   red to green. The icons are SVG data URLs from the tsx, so they cost no elements. */
+/* Example mock: ChatGPT (mocks/chatgpt-lag.tsx), light theme, in a 720px window at real size. At
+   this width there is no sidebar: the header is two round buttons floating over the page, whose
+   color fades in toward the top, the thread is 640px wide (x 40 to 680) and the pill composer sits
+   12px from each side near the bottom. The thread scrolls down and back on a loop: in uneven jerks
+   at about 9 fps before, smoothly with `.on`. The readout in the top right turns from red to green.
+   The icons are SVG data URLs from the tsx, so they cost no elements. */
 
 .xm-chatgpt-lag {
-  background: #ffffff;
+  background: #fcfcfc;
   color: #0d0d0d;
-  font-family: ui-sans-serif, -apple-system, system-ui, 'Segoe UI', Helvetica, Arial, sans-serif;
+  font-family:
+    -apple-system-body, ui-sans-serif, -apple-system, system-ui, 'Segoe UI', Helvetica, 'Apple Color Emoji', Arial,
+    sans-serif, 'Segoe UI Emoji', 'Segoe UI Symbol';
   font-size: 16px;
+  font-feature-settings: normal;
   line-height: 24px;
-  -webkit-font-smoothing: antialiased;
 }
 
 .xm-chatgpt-lag i {
@@ -19,196 +23,49 @@
   background-repeat: no-repeat;
 }
 
-/* ---- the sidebar ---- */
-
-.xm-chatgpt-lag-side {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 260px;
-  height: 450px;
-  box-sizing: border-box;
-  padding: 0 6px;
-  border-right: 1px solid rgba(13, 13, 13, 0.05);
-  background: #f9f9f9;
-  font-size: 14px;
-  line-height: 20px;
-}
-
-.xm-chatgpt-lag-brand {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: 52px;
-  padding: 0 2px;
-}
-
-.xm-chatgpt-lag-brand i {
-  width: 36px;
-  height: 36px;
-  background-size: 24px 24px;
-}
-
-.xm-chatgpt-lag-brand i + i {
-  background-size: 20px 20px;
-}
-
-.xm-chatgpt-lag-nav {
-  height: 36px;
-  padding-left: 38px;
-  border-radius: 10px;
-  background: 10px 50% / 20px 20px no-repeat;
-  line-height: 36px;
-}
-
-.xm-chatgpt-lag-label {
-  margin-top: 20px;
-  padding: 0 10px;
-  color: #8f8f8f;
-  line-height: 28px;
-}
-
-.xm-chatgpt-lag-chat {
-  height: 36px;
-  overflow: hidden;
-  padding: 0 10px;
-  border-radius: 10px;
-  line-height: 36px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.xm-chatgpt-lag-open {
-  background: #ebebeb;
-}
-
-/* The account at the foot of the sidebar; the chat list runs on under it. */
-.xm-chatgpt-lag-me {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  height: 60px;
-  padding: 0 16px;
-  border-top: 1px solid #ececec;
-  background: #f9f9f9;
-}
-
-.xm-chatgpt-lag-face {
-  flex: none;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  background: #b4573a;
-  color: #ffffff;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 28px;
-  text-align: center;
-}
-
-.xm-chatgpt-lag-plan {
-  color: #8f8f8f;
-  font-size: 12px;
-  line-height: 16px;
-}
-
-/* ---- the conversation ---- */
-
-.xm-chatgpt-lag-main {
-  position: absolute;
-  top: 0;
-  left: 260px;
-  width: 460px;
-  height: 450px;
-}
-
-/* White under the composer and the note, fading out above them. */
-.xm-chatgpt-lag-main::after {
-  content: '';
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  z-index: 1;
-  height: 104px;
-  background: linear-gradient(rgba(255, 255, 255, 0), #ffffff 20px);
-}
-
-.xm-chatgpt-lag-head {
-  position: absolute;
-  top: 0;
-  left: 0;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  width: 460px;
-  height: 52px;
-  box-sizing: border-box;
-  padding: 0 8px;
-  background: #ffffff;
-}
-
-.xm-chatgpt-lag-model {
-  height: 36px;
-  padding: 0 32px 0 10px;
-  border-radius: 8px;
-  background: right 8px top 50% / 18px 18px no-repeat;
-  font-size: 18px;
-  line-height: 36px;
-}
-
-.xm-chatgpt-lag-share {
-  height: 36px;
-  margin-left: auto;
-  padding: 0 12px 0 36px;
-  border-radius: 999px;
-  background: 12px 50% / 18px 18px no-repeat;
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 36px;
-}
-
-.xm-chatgpt-lag-more {
-  width: 36px;
-  height: 36px;
-  background-size: 20px 20px;
-}
-
-.xm-chatgpt-lag-view {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-}
+/* ---- the thread ---- */
 
 .xm-chatgpt-lag-thread {
-  width: 412px;
-  margin: 0 auto;
-  padding-top: 60px;
+  position: absolute;
+  top: 0;
+  left: 40px;
+  width: 640px;
+  line-height: 26px;
   animation: xm-chatgpt-lag-jerk 9s step-end infinite;
 }
 
 .xm-chatgpt-lag.on .xm-chatgpt-lag-thread {
-  animation: xm-chatgpt-lag-glide 9s cubic-bezier(0.3, 0, 0.7, 1) infinite;
+  animation: xm-chatgpt-lag-glide 9s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+
+/* The answer's heading. */
+.xm-chatgpt-lag-h {
+  margin-top: 20px;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 28px;
 }
 
 .xm-chatgpt-lag-thread p {
-  margin: 0 0 12px;
-  line-height: 28px;
+  margin: 16px 0 0;
+}
+
+.xm-chatgpt-lag-thread p:first-child {
+  margin-top: 0;
+}
+
+.xm-chatgpt-lag-thread .xm-chatgpt-lag-lead {
+  margin-top: 8px;
 }
 
 .xm-chatgpt-lag-thread ul {
-  margin: 0 0 12px;
-  padding-left: 26px;
+  margin: 8px 0 0;
+  padding: 0 0 0 32px;
   list-style: disc;
-  line-height: 28px;
 }
 
 .xm-chatgpt-lag-thread li {
-  margin: 2px 0;
+  margin-left: -4px;
   padding-left: 4px;
 }
 
@@ -216,192 +73,160 @@
   font-weight: 600;
 }
 
-/* Copy, good, bad, read aloud, share, try again: under every answer. */
+/* Copy, good, bad and share under an answer, 36px apart. */
 .xm-chatgpt-lag .xm-chatgpt-lag-acts {
-  height: 32px;
-  margin: -6px 0 0 -2px;
-  background: var(--acts) 0 50% / 176px 20px no-repeat;
+  height: 36px;
+  margin-top: 2px;
+  background: var(--acts) 2px 50% / 128px 20px no-repeat;
 }
 
-/* What the person wrote: a grey bubble on the right. */
+/* What the person wrote: a pale blue bubble on the right. */
 .xm-chatgpt-lag-you {
   width: fit-content;
   max-width: 70%;
-  margin: 24px 0 24px auto;
+  box-sizing: border-box;
+  margin: 24px 0 0 auto;
   padding: 10px 16px;
-  border-radius: 18px;
-  background: #f4f4f4;
+  border-radius: 22px;
+  background: #edf3fe;
+  color: #2451da;
+  line-height: 24px;
 }
 
-/* A very long thread: the scrollbar's handle is a sliver. */
-.xm-chatgpt-lag-bar {
-  position: absolute;
-  top: 132px;
-  right: 2px;
-  width: 6px;
-  height: 9px;
-  border-radius: 3px;
-  background: #c1c1c1;
-}
+/* ---- the header: no bar, only the page color fading in toward the top ---- */
 
-/* Scrolled up from the end: the round "back to the bottom" button. */
-.xm-chatgpt-lag-down {
+.xm-chatgpt-lag-head {
   position: absolute;
-  top: 314px;
-  left: 214px;
+  top: 0;
+  right: 0;
+  left: 0;
   z-index: 2;
+  height: 61px;
+}
+
+.xm-chatgpt-lag-head::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 52.5px;
+  background: linear-gradient(
+    to top,
+    rgba(252, 252, 252, 0),
+    rgba(252, 252, 252, 0.07) 13%,
+    rgba(252, 252, 252, 0.18) 24%,
+    rgba(252, 252, 252, 0.35) 40%,
+    rgba(252, 252, 252, 0.52) 54%,
+    rgba(252, 252, 252, 0.73) 74%,
+    #fcfcfc
+  );
+}
+
+.xm-chatgpt-lag .xm-chatgpt-lag-round {
+  position: absolute;
+  top: 8.5px;
+  left: 16px;
+  width: 44px;
+  height: 44px;
+  box-sizing: border-box;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  border-radius: 50%;
+  background-color: #ffffff;
+  background-size: 24px 24px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.05);
+}
+
+.xm-chatgpt-lag .xm-chatgpt-lag-round + .xm-chatgpt-lag-round {
+  right: 16px;
+  left: auto;
+}
+
+/* Scrolled up from the end: the round "scroll to bottom" button. */
+.xm-chatgpt-lag .xm-chatgpt-lag-down {
+  position: absolute;
+  top: 322px;
+  left: 344px;
+  z-index: 3;
   width: 32px;
   height: 32px;
   box-sizing: border-box;
-  border: 1px solid rgba(13, 13, 13, 0.1);
+  border: 1px solid rgba(26, 28, 31, 0.08);
   border-radius: 50%;
   background-color: #ffffff;
-  background-size: 18px 18px;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
-}
-
-/* The same trip up the thread and back: held and dropped in uneven steps, then eased. */
-@keyframes xm-chatgpt-lag-jerk {
-  0% {
-    transform: translateY(0);
-  }
-  10% {
-    transform: translateY(-24px);
-  }
-  15% {
-    transform: translateY(-54px);
-  }
-  18% {
-    transform: translateY(-73px);
-  }
-  24% {
-    transform: translateY(-109px);
-  }
-  27% {
-    transform: translateY(-127px);
-  }
-  33% {
-    transform: translateY(-163px);
-  }
-  37% {
-    transform: translateY(-188px);
-  }
-  41% {
-    transform: translateY(-212px);
-  }
-  45% {
-    transform: translateY(-236px);
-  }
-  58% {
-    transform: translateY(-212px);
-  }
-  63% {
-    transform: translateY(-183px);
-  }
-  66% {
-    transform: translateY(-165px);
-  }
-  72% {
-    transform: translateY(-130px);
-  }
-  75% {
-    transform: translateY(-112px);
-  }
-  81% {
-    transform: translateY(-77px);
-  }
-  85% {
-    transform: translateY(-53px);
-  }
-  89% {
-    transform: translateY(-30px);
-  }
-  94%,
-  100% {
-    transform: translateY(0);
-  }
-}
-
-@keyframes xm-chatgpt-lag-glide {
-  0%,
-  6% {
-    transform: translateY(0);
-  }
-  45%,
-  54% {
-    transform: translateY(-236px);
-  }
-  94%,
-  100% {
-    transform: translateY(0);
-  }
-}
-
-/* ---- the composer ---- */
-
-.xm-chatgpt-lag-ask {
-  position: absolute;
-  bottom: 32px;
-  left: 24px;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  width: 412px;
-  height: 56px;
-  box-sizing: border-box;
-  padding: 0 10px 0 48px;
-  border-radius: 28px;
-  background: #ffffff 16px 50% / 20px 20px no-repeat;
-  box-shadow:
-    0 4px 4px rgba(0, 0, 0, 0.04),
-    0 0 1px rgba(0, 0, 0, 0.62);
-}
-
-.xm-chatgpt-lag-hint {
-  flex: 1;
-  color: #8f8f8f;
-}
-
-.xm-chatgpt-lag-mic {
-  width: 36px;
-  height: 36px;
   background-size: 20px 20px;
+  box-shadow: 0 2px 4px -1px rgba(0, 0, 0, 0.08);
 }
 
-.xm-chatgpt-lag-voice {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background-color: #000000;
-  background-size: 20px 20px;
-}
+/* ---- the composer, on the page color the thread runs under ---- */
 
-.xm-chatgpt-lag-note {
+.xm-chatgpt-lag .xm-chatgpt-lag-foot {
   position: absolute;
+  top: 370px;
+  right: 0;
   bottom: 0;
   left: 0;
   z-index: 2;
-  width: 460px;
-  color: #5d5d5d;
-  font-size: 12px;
-  line-height: 32px;
-  text-align: center;
+  background: #fcfcfc;
+}
+
+.xm-chatgpt-lag-ask {
+  position: absolute;
+  top: 378px;
+  left: 12px;
+  z-index: 3;
+  width: 696px;
+  height: 48px;
+  box-sizing: border-box;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  border-radius: 28px;
+  background: #ffffff 14px 50% / 24px 24px no-repeat;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.05);
+}
+
+.xm-chatgpt-lag-hint {
+  position: absolute;
+  top: 10.5px;
+  left: 52px;
+  color: #8f8f8f;
+  font-size: 17px;
+  line-height: 24px;
+}
+
+.xm-chatgpt-lag .xm-chatgpt-lag-mic {
+  position: absolute;
+  top: 5px;
+  left: 610px;
+  width: 36px;
+  height: 36px;
+  background-size: 24px 24px;
+}
+
+/* Talk to it out loud: the blue voice button, while the box is empty. */
+.xm-chatgpt-lag .xm-chatgpt-lag-voice {
+  position: absolute;
+  top: 5px;
+  left: 654px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background-color: #3a83f7;
+  background-size: 24px 24px;
 }
 
 /* ---- the frame-rate readout ---- */
 
 .xm-chatgpt-lag-meter {
   position: absolute;
-  top: 60px;
-  right: 14px;
-  z-index: 3;
+  top: 64px;
+  right: 16px;
+  z-index: 4;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
   width: 184px;
   box-sizing: border-box;
-  padding: 8px 11px 9px;
+  padding: 7px 11px 8px;
   border-radius: 8px;
   background: #1c1c1f;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
@@ -411,7 +236,7 @@
   line-height: 14px;
 }
 
-.xm-chatgpt-lag-label-sm {
+.xm-chatgpt-lag-label {
   color: #a1a1aa;
 }
 
@@ -425,15 +250,144 @@
   color: #3ddc84;
 }
 
-.xm-chatgpt-lag-graph {
+.xm-chatgpt-lag .xm-chatgpt-lag-graph {
   width: 160px;
   height: 22px;
-  margin: 2px 0 3px;
+  margin: 1px 0 2px;
   background-size: 160px 22px;
 }
 
 .xm-chatgpt-lag-count {
   white-space: nowrap;
+}
+
+/* ---- the scroll: the same trip down the thread and back ---- */
+
+/* At about 9 fps, with hitches: the eased path below, sampled at uneven frames and held between. */
+@keyframes xm-chatgpt-lag-jerk {
+  0% {
+    transform: translateY(0);
+  }
+  21.24% {
+    transform: translateY(-1px);
+  }
+  22.7% {
+    transform: translateY(-4px);
+  }
+  23.84% {
+    transform: translateY(-8px);
+  }
+  26.53% {
+    transform: translateY(-24px);
+  }
+  27.78% {
+    transform: translateY(-35px);
+  }
+  29.13% {
+    transform: translateY(-49px);
+  }
+  30.27% {
+    transform: translateY(-63px);
+  }
+  33.59% {
+    transform: translateY(-111px);
+  }
+  34.83% {
+    transform: translateY(-130px);
+  }
+  36.28% {
+    transform: translateY(-151px);
+  }
+  37.53% {
+    transform: translateY(-168px);
+  }
+  39.81% {
+    transform: translateY(-195px);
+  }
+  40.95% {
+    transform: translateY(-205px);
+  }
+  42.3% {
+    transform: translateY(-216px);
+  }
+  45.3% {
+    transform: translateY(-230px);
+  }
+  46.55% {
+    transform: translateY(-233px);
+  }
+  48% {
+    transform: translateY(-234px);
+  }
+  61.35% {
+    transform: translateY(-233px);
+  }
+  62.49% {
+    transform: translateY(-231px);
+  }
+  65.39% {
+    transform: translateY(-218px);
+  }
+  66.64% {
+    transform: translateY(-209px);
+  }
+  67.99% {
+    transform: translateY(-197px);
+  }
+  69.23% {
+    transform: translateY(-183px);
+  }
+  70.68% {
+    transform: translateY(-165px);
+  }
+  73.27% {
+    transform: translateY(-128px);
+  }
+  74.41% {
+    transform: translateY(-111px);
+  }
+  75.66% {
+    transform: translateY(-92px);
+  }
+  77.01% {
+    transform: translateY(-73px);
+  }
+  80.22% {
+    transform: translateY(-35px);
+  }
+  81.47% {
+    transform: translateY(-24px);
+  }
+  82.92% {
+    transform: translateY(-14px);
+  }
+  84.06% {
+    transform: translateY(-8px);
+  }
+  86.55% {
+    transform: translateY(-1px);
+  }
+  88% {
+    transform: translateY(0);
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+
+@keyframes xm-chatgpt-lag-glide {
+  0%,
+  20% {
+    transform: translateY(0);
+  }
+  48%,
+  60% {
+    transform: translateY(-234px);
+  }
+  88%,
+  100% {
+    transform: translateY(0);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
