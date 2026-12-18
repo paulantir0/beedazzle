@@ -7,6 +7,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
+import { spawn } from 'node:child_process';
+import net from 'node:net';
 import { createAdapter, desktopExec, pngSize } from '../desktop/host/linux.mjs';
 import { Shell, initialState, uploadName, codexModels, CHROME_STORE } from '../desktop/host/shell.mjs';
 import { launchSpec } from '../desktop/agents.mjs';
@@ -586,6 +588,89 @@ test('the window server: Host pinned, one-time links, session header, no cross-o
     const status = await new Promise(resolve => http.get({ host: '127.0.0.1', port: ui.port, path: '/', headers: { host: `evil.example:${ui.port}` } }, res => { res.resume(); resolve(res.statusCode); }));
     assert.equal(status, 421);
   } finally { await ui.close(); }
+});
+
+// A stand-in shell for the window server: it writes down the links and window openings it gets, and
+// refuses links that say so.
+const linkShell = () => {
+  const shell = { links: [], opened: 0, subscribe: () => () => {}, quit: () => {}, openWindow: async () => { shell.opened++; },
+    openLink: async url => { if (/refuse/.test(url)) throw new Error('That isn’t a link BeeDazzle can open.'); shell.links.push(url); } };
+  return shell;
+};
+const LINK = 'beedazzle://install?mod=example/dark-mode&version=3&install=ins_1';
+
+test('the window server hands a beedazzle:// link from a second launch to the shell: master token, no Origin', async () => {
+  const shell = linkShell();
+  const ui = createUiServer({ shell, uiDir: path.resolve('desktop/host/ui'), assets: {} });
+  await ui.listen();
+  const base = `http://127.0.0.1:${ui.port}`;
+  const send = (body, headers = {}) => fetch(base + '/api/link', { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+  const master = { 'x-beedazzle-master': ui.master };
+  try {
+    assert.equal((await send({ url: LINK })).status, 403, 'no master token');
+    assert.equal((await send({ url: LINK }, { 'x-beedazzle-master': 'wrong' })).status, 403);
+    assert.equal((await send({ url: LINK }, { ...master, origin: base })).status, 403, 'never from a page, not even the window');
+    assert.equal((await fetch(base + '/api/link', { headers: master })).status, 405);
+    assert.equal((await fetch(base + '/api/link', { method: 'POST', headers: { ...master, 'content-type': 'text/plain' }, body: JSON.stringify({ url: LINK }) })).status, 415);
+    for (const url of [undefined, 42, 'https://example.com/install?mod=a', 'beedazzle:' + 'x'.repeat(2000)]) {
+      assert.equal((await send({ url }, master)).status, 400, String(url).slice(0, 40));
+    }
+    assert.equal((await send(null, master)).status, 400);
+    assert.deepEqual(shell.links, []);
+    const ok = await send({ url: LINK }, master);
+    assert.equal(ok.status, 200);
+    assert.deepEqual(await ok.json(), { ok: true });
+    assert.equal((await send({ url: 'BEEDAZZLE://install/?mod=example/tool.js&version=1' }, master)).status, 200, 'any case, Chrome’s trailing slash, a .js name');
+    assert.deepEqual(shell.links, [LINK, 'BEEDAZZLE://install/?mod=example/tool.js&version=1'], 'exactly as given: the shell checks them');
+    const refused = await send({ url: 'beedazzle://refuse' }, master);
+    assert.equal(refused.status, 400);
+    assert.match((await refused.json()).error, /isn’t a link BeeDazzle can open/);
+    assert.equal(shell.opened, 0, 'the shell opens its window itself');
+    // A shell without openLink still opens its window.
+    delete shell.openLink;
+    assert.equal((await send({ url: LINK }, master)).status, 200);
+    assert.equal(shell.opened, 1);
+  } finally { await ui.close(); }
+});
+
+test('host.mjs started with a beedazzle:// link hands it to the copy that is running (ui.json)', { skip: process.platform !== 'linux' && 'runs host.mjs on Linux', timeout: 120000 }, async () => {
+  const dir = await tmp();
+  const dataDir = path.join(dir, 'data'), bin = path.join(dir, 'bin');
+  await fs.mkdir(dataDir); await fs.mkdir(bin);
+  const shell = linkShell();
+  const ui = createUiServer({ shell, uiDir: path.resolve('desktop/host/ui'), assets: {} });
+  await ui.listen();
+  await fs.writeFile(path.join(dataDir, 'ui.json'), JSON.stringify({ port: ui.port, master: ui.master, pid: process.pid }), { mode: 0o600 });
+  // Should host.mjs miss the running copy it would start one: a temp data folder, a spare companion
+  // port, no display and an empty PATH keep that away from anything real, and it is stopped.
+  const spare = net.createServer(); await new Promise(r => spare.listen(0, '127.0.0.1', r));
+  const port = spare.address().port; await new Promise(r => spare.close(r));
+  const env = { PATH: bin, HOME: dir, BEEDAZZLE_DATA_DIR: dataDir, BEEDAZZLE_PORT: String(port), BEEDAZZLE_NO_DETACH: '1', LANG: 'C' };
+  const launch = (...args) => new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [path.resolve('desktop/host/host.mjs'), ...args], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '';
+    child.stdout.on('data', d => { out += d; }); child.stderr.on('data', d => { out += d; });
+    const timer = setTimeout(() => { child.kill('SIGTERM'); reject(new Error(`host.mjs ${args.join(' ')} did not hand over to the running copy: ${out}`)); }, 20000);
+    child.on('exit', code => { clearTimeout(timer); resolve({ code, out }); });
+  });
+  try {
+    assert.equal((await launch(LINK)).code, 0);
+    assert.deepEqual(shell.links, [LINK]);
+    assert.equal((await launch('--background', 'BEEDAZZLE://install/?mod=example/tool.js')).code, 0, 'a link wins over --background; a .js name is no script');
+    assert.deepEqual(shell.links, [LINK, 'BEEDAZZLE://install/?mod=example/tool.js']);
+    assert.equal(shell.opened, 0, 'the link opens the window, through the shell');
+    // Too long to be a link: an ordinary start, which opens the window.
+    assert.equal((await launch('beedazzle://install?mod=' + 'x'.repeat(2000))).code, 0);
+    assert.equal(shell.opened, 1);
+    // A link the running copy refuses (or one from before links, which has no /api/link) still opens its window.
+    assert.equal((await launch('beedazzle://refuse')).code, 0);
+    assert.equal(shell.opened, 2);
+    assert.equal((await launch()).code, 0);
+    assert.equal(shell.opened, 3);
+    assert.equal((await launch('--background')).code, 0);
+    assert.equal(shell.opened, 3, 'no link, no window');
+    assert.equal(shell.links.length, 2);
+  } finally { await ui.close(); await fs.rm(dir, { recursive: true, force: true }); }
 });
 
 test('peer uid: the client end of the connection names its account, matched by address and port', () => {

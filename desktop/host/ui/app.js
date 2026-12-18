@@ -148,6 +148,8 @@ const ICONS = {
   copy: '<rect x="7" y="7" width="9.5" height="9.5" rx="2"/><path d="M13 7V5a1.5 1.5 0 0 0-1.5-1.5h-6A1.5 1.5 0 0 0 4 5v6a1.5 1.5 0 0 0 1.5 1.5H7"/>',
   expand: '<path d="m6 7 4-3.5L14 7M6 13l4 3.5 4-3.5"/>',
   collapse: '<path d="m6 3.5 4 3.5 4-3.5M6 16.5l4-3.5 4 3.5"/>',
+  share: '<path d="M10 12.5V3.5M6.75 6.5 10 3.25l3.25 3.25"/><path d="M6 9.5H5.5a1.5 1.5 0 0 0-1.5 1.5v4.5A1.5 1.5 0 0 0 5.5 17h9a1.5 1.5 0 0 0 1.5-1.5V11a1.5 1.5 0 0 0-1.5-1.5H14"/>',
+  hub: '<rect x="3.5" y="3.5" width="5.5" height="5.5" rx="1.5"/><rect x="11" y="3.5" width="5.5" height="5.5" rx="1.5"/><rect x="3.5" y="11" width="5.5" height="5.5" rx="1.5"/><path d="M13.75 11.25v5M11.25 13.75h5"/>',
 };
 // How long ago a chat last changed, as the sidebar shows it.
 function ago(t) {
@@ -244,6 +246,7 @@ function render(next) {
   renderSide();
   if (view === 'settings') renderSettings(); else if (view === 'home') renderHome(); else renderChat(first);
   renderDictateCard();
+  renderOffer();
   syncViewed();
 }
 // Tells the shell which chat this page shows, so it sends that chat's messages (it sends only each
@@ -434,6 +437,7 @@ function headActions(app, id, said) {
       fill(menu, ...[
         app.state !== 'closed' && item(ICONS.open, `Show ${app.name}`, () => act('open-app', { app: app.id })),
         item(ICONS.plug, 'Reconnect', () => act('enable-app', { app: app.id })),
+        item(ICONS.hub, `Browse mods for ${app.name}`, () => act('hub-browse', { app: app.id })),
         el('hr'),
         item(ICONS.restore, `Restore ${app.name}’s original look`, () => act('reset', { app: app.id }), { disabled: !app.changes }),
         item(ICONS.off, `Turn off changes in ${app.name}`, () => act('disable-app', { app: app.id }), { class: 'menu-item danger' }),
@@ -1195,7 +1199,8 @@ function renderHome() {
   const one = homeApp ? appById(homeApp) : null;
   if (homeApp && !one) { setView('home'); return renderHome(); }
   const apps = one ? [one] : withMods, mods = apps.flatMap(a => state.mods?.[a.id] || []), on = onOf(mods);
-  const key = JSON.stringify([homeApp, apps.map(a => [a.id, a.name, a.state, a.note, a.icon ? 1 : 0, (state.mods?.[a.id] || []).map(m => [m.id, m.name, m.description, modOn(m), m.updatedAt, pendingMods.has(m.id)])]), state.spend, state.browserConnected, !!runFor(homeApp)]);
+  const key = JSON.stringify([homeApp, apps.map(a => [a.id, a.name, a.state, a.note, a.icon ? 1 : 0, (state.mods?.[a.id] || []).map(m => [m.id, m.name, m.description, modOn(m), m.updatedAt, pendingMods.has(m.id)])]), state.spend, state.browserConnected, !!runFor(homeApp),
+    state.hub?.links, state.hub?.shares, !!state.hub?.signedIn, sharing]);
   if (key === homeKey) return;
   homeKey = key;
   const focused = document.activeElement?.closest?.('#home-body [data-key]')?.dataset.key;
@@ -1204,7 +1209,7 @@ function renderHome() {
   $('home-icon').replaceChildren(icon);
   $('home-title').textContent = one ? `${one.name} changes` : 'Your changes';
   $('home-note').textContent = !mods.length ? '' : on === mods.length ? `${mods.length === 1 ? 'Your change is' : `All ${mods.length} are`} on` : `${on} of ${mods.length} on`;
-  $('home-actions').replaceChildren(...(one && one.group !== 'other' ? [el('button', { class: 'button small', type: 'button', onclick: () => pick(one.id) }, svg(ICONS.compose), document.createTextNode('Ask for a change'))] : []));
+  $('home-actions').replaceChildren(...(one && one.group !== 'other' ? [browseButton(one), el('button', { class: 'button small', type: 'button', onclick: () => pick(one.id) }, svg(ICONS.compose), document.createTextNode('Ask for a change'))] : [browseButton(null)]));
   // What the agents' work would have cost at API prices: today and since BeeDazzle started counting.
   const spend = state.spend || {}, today = spend.today || {}, total = spend.total || {};
   const figure = (label, u) => el('div', { class: 'figure' }, el('span', { class: 'label', text: label }),
@@ -1223,8 +1228,9 @@ function renderHome() {
       one && where ? el('p', { class: 'mod-where', text: where }) : null,
       el('ul', { class: 'mods' }, ...list.map(m => el('li', { class: 'mod' + (modOn(m) ? '' : ' off'), 'data-key': `${a.id}|${m.id}` },
         modSwitch(a.id, m),
-        el('div', { class: 'mod-text' }, el('strong', { text: m.name || 'A change' }), m.description ? el('p', { text: m.description }) : null),
+        el('div', { class: 'mod-text' }, el('strong', { text: m.name || 'A change' }), m.description ? el('p', { text: m.description }) : null, modHub(a, m)),
         el('small', { class: 'mod-when', text: savedAgo(m.updatedAt), ...savedAt(m.updatedAt) }),
+        shareButton(a, m),
         el('button', { class: 'icon-button mod-delete', type: 'button', 'aria-label': `Delete “${m.name}”`, title: 'Delete', disabled: !!runFor(a.id), onclick: e => deleteMod(e.currentTarget, a.id, m) }, svg(ICONS.trash))))));
   };
   const web = state.apps.find(a => a.group === 'web');
@@ -1234,11 +1240,141 @@ function renderHome() {
   const empty = !mods.length ? el('div', { class: 'welcome home-empty' }, el('img', { src: '/icon.png', alt: '', width: 52, height: 52, class: 'mark' }),
     el('h2', { text: one ? `No saved changes in ${one.name}` : 'No saved changes yet' }),
     el('p', { text: one ? `Ask for a change in ${one.name} and it shows up here with a switch.` : 'Pick an app on the left and say what should change. Every change you keep shows up here with a switch to turn it off and on.' }),
-    one ? el('div', { class: 'actions' }, el('button', { class: 'button primary', type: 'button', text: 'Ask for a change', onclick: () => pick(one.id) })) : null) : null;
+    one ? el('div', { class: 'actions' }, el('button', { class: 'button primary', type: 'button', text: 'Ask for a change', onclick: () => pick(one.id) }), browseButton(one, 'button')) : null) : null;
   const body = $('home-body'), scroll = body.scrollTop;
   body.replaceChildren(el('div', { class: 'home-inner' }, ...[ledger, empty, ...(mods.length ? apps.map(group) : []), sites].filter(Boolean)));
   body.scrollTop = scroll;
   if (focused) body.querySelector(`[data-key="${CSS.escape(focused)}"] :is(input, button)`)?.focus();
+}
+
+// ---------- the mod hub (host/hub.mjs) ----------
+// A mod from beedazzle.app waits here for a yes: the website's confirm, pinned to one version, with its
+// code and the app it changes; nothing changes until Install. "Share publicly" turns a saved change into a
+// draft that opens on beedazzle.app, where it is checked and published.
+const hubOf = () => state?.hub || { offers: [], links: {}, shares: {}, signedIn: false };
+const HUB_FILES = ['style.css', 'script.js', 'native.js'];
+let sharing = ''; // app|change id whose "Share publicly?" is open
+function browseButton(app, cls = 'button small quiet') {
+  return el('button', { class: cls, type: 'button', title: app ? `Mods other people made for ${app.name}, on beedazzle.app` : 'Mods other people made, on beedazzle.app',
+    onclick: () => act('hub-browse', app ? { app: app.id } : {}) }, svg(ICONS.hub), document.createTextNode(app ? `Browse mods for ${app.name}` : 'Browse mods'));
+}
+// Under a change: where it came from on the hub (or that it was shared), an author's update, and Share.
+function modHub(app, mod) {
+  const link = hubOf().links?.[app.id]?.[mod.id], share = hubOf().shares?.[`${app.id}|${mod.id}`], key = `${app.id}|${mod.id}`;
+  const parts = [];
+  if (link) {
+    parts.push(el('span', { class: 'hub-chip' + (link.removed ? ' bad' : link.own ? ' own' : '') }, svg(ICONS.hub), document.createTextNode(link.removed ? 'Taken down from the mod hub'
+      : link.own ? `Shared · version ${link.version}${link.edited ? ' · edited since' : ''}` : `From the mod hub · version ${link.version}${link.edited ? ' · edited here' : ''}`)));
+    parts.push(el('button', { class: 'link small', type: 'button', onclick: () => act('hub-open', { app: app.id, id: mod.id }) }, document.createTextNode('See it on beedazzle.app')));
+    if (link.update) parts.push(el('button', { class: 'button small primary', type: 'button', onclick: () => act('hub-update', { app: app.id, id: mod.id }) }, document.createTextNode(`Update to version ${link.update}`)));
+    if (link.own && link.edited) parts.push(el('button', { class: 'link small', type: 'button', onclick: () => openShare(key) }, document.createTextNode('Share your edits')));
+  }
+  if (share?.status === 'open') parts.push(el('span', { class: 'hub-wait' }, document.createTextNode('Finish sharing on beedazzle.app')),
+    el('button', { class: 'link small', type: 'button', onclick: () => act('hub-open', { app: app.id, id: mod.id }) }, document.createTextNode('Open the page again')));
+  else if (share?.status === 'expired') parts.push(el('span', { class: 'hub-wait' }, document.createTextNode('That share page expired. Share it again to get a new one.')));
+  const line = parts.length ? el('div', { class: 'mod-hub' }, ...parts) : null;
+  if (sharing !== key) return line;
+  const signedIn = hubOf().signedIn;
+  const card = el('div', { class: 'mod-share', role: 'group', 'aria-label': `Share “${mod.name}” publicly` },
+    el('p', { text: signedIn ? `Anyone will be able to see this change’s code and install it in ${app.name}. You’ll check its name and description on beedazzle.app before it goes public.`
+      : 'Sign in to share. BeeDazzle opens beedazzle.app, where you check the change before it goes public.' }),
+    el('div', { class: 'card-actions' },
+      el('button', { class: 'button small quiet', type: 'button', text: 'Cancel', onclick: () => { sharing = ''; homeKey = ''; renderHome(); } }),
+      signedIn ? el('button', { class: 'button small primary', type: 'button', text: 'Continue on beedazzle.app', onclick: e => { e.currentTarget.disabled = true; sharing = ''; act('hub-share', { app: app.id, id: mod.id }).finally(() => { homeKey = ''; renderHome(); }); } })
+        : el('button', { class: 'button small primary', type: 'button', text: state.account?.linking ? 'Waiting for you to sign in…' : 'Sign in to share', disabled: !!state.account?.linking, onclick: () => act('account-link') })));
+  return el('div', {}, line, card);
+}
+function openShare(key) { sharing = sharing === key ? '' : key; homeKey = ''; renderHome(); }
+function shareButton(app, mod) {
+  const link = hubOf().links?.[app.id]?.[mod.id];
+  // Someone else's mod (its page has Suggest a change and Remix): the space stays, so the rows line up.
+  if (link && !link.own) return el('span', { class: 'icon-button mod-share-button placeholder', 'aria-hidden': 'true' });
+  return el('button', { class: 'icon-button mod-share-button', type: 'button', 'aria-label': `Share “${mod.name}” publicly`, title: 'Share publicly', 'aria-expanded': String(sharing === `${app.id}|${mod.id}`),
+    onclick: () => openShare(`${app.id}|${mod.id}`) }, svg(ICONS.share));
+}
+
+// The confirm: one mod at a time, the code of each file (for an update, what changes), and Install.
+let offerAt = 0, offerTab = '', offerWhole = false, offerKey = '';
+function renderOffer() {
+  const offers = hubOf().offers || [], dialog = $('hub-offer');
+  if (!offers.length) { if (dialog.open) dialog.close(); offerKey = ''; return; }
+  offerAt = Math.min(offerAt, offers.length - 1);
+  const o = offers[offerAt], app = o.app ? appById(o.app.id) : null;
+  const key = JSON.stringify([o.key, o.busy, o.problem, o.needsEnable && app?.state, offers.length, offerAt, offerTab, offerWhole, app?.name, app?.icon ? 1 : 0]);
+  if (key !== offerKey) { offerKey = key; paintOffer(o, app, offers.length); }
+  if (!dialog.open) dialog.showModal();
+}
+function paintOffer(o, app, count) {
+  const name = o.app?.name || o.mod.appName || 'the app', by = o.version.author || o.mod.handle;
+  const files = HUB_FILES.filter(f => o.files[f] != null || o.previous?.files?.[f] != null);
+  if (!files.includes(offerTab)) offerTab = files[0] || '';
+  const update = o.kind === 'update';
+  $('hub-offer-icon').replaceChildren(app ? appIcon(app, 'large') : el('span', { class: 'app-icon large' }, svg(ICONS.hub)));
+  $('hub-offer-title').textContent = o.problem ? `“${o.mod.name}” can’t be installed` : update ? `Update “${o.mod.name}” to version ${o.version.n}?` : `Install “${o.mod.name}” in ${name}?`;
+  $('hub-offer-meta').textContent = [`by ${by}`, `version ${o.version.n}`, o.mod.license, o.mod.installs ? `${o.mod.installs.toLocaleString()} ${o.mod.installs === 1 ? 'install' : 'installs'}` : ''].filter(Boolean).join(' · ');
+  $('hub-offer-count').textContent = count > 1 ? `${offerAt + 1} of ${count}` : '';
+  $('hub-offer-prev').hidden = $('hub-offer-next').hidden = count < 2;
+  $('hub-offer-prev').disabled = offerAt === 0; $('hub-offer-next').disabled = offerAt === count - 1;
+  const runsCode = !!(o.files['script.js'] || o.files['native.js']);
+  const notes = [
+    o.mod.summary && el('p', { class: 'hub-summary', text: o.mod.summary }),
+    update && o.version.message && el('p', { class: 'hub-summary' }, el('strong', { text: 'What’s new: ' }), document.createTextNode(o.version.message)),
+    o.problem ? el('p', { class: 'hub-note bad', text: o.problem })
+      : el('p', { class: 'hub-note' + (runsCode ? ' warn' : '') }, svg(runsCode ? ICONS.off : ICONS.check), document.createTextNode(runsCode
+        ? `This mod runs code inside ${name}${o.files['native.js'] ? ' while it runs' : ''}. Code can read what ${name} shows and act as you, so install it only if you trust ${by}.`
+        : `This mod only changes how ${name} looks (CSS). It can’t run code.`)),
+    !o.problem && update && o.previous?.edited && el('p', { class: 'hub-note warn', text: `You changed this mod in ${name} after installing it. Updating replaces your edits; Undo brings them back.` }),
+    !o.problem && o.needsEnable && app?.state === 'enable' && el('div', { class: 'hub-note warn' }, el('span', { text: `${name} isn’t turned on in BeeDazzle yet.` }),
+      el('button', { class: 'button small', type: 'button', text: turnOn(app), onclick: () => act('enable-app', { app: app.id }) })),
+    !o.problem && app && app.state !== 'ready' && !(o.needsEnable && app.state === 'enable') && el('p', { class: 'hub-note', text: `${name} isn’t connected to BeeDazzle right now. The mod is saved and shows once it is.` }),
+  ].filter(Boolean);
+  const tabs = files.length ? el('div', { class: 'hub-tabs', role: 'tablist', 'aria-label': 'Files' },
+    ...files.map(f => el('button', { class: 'hub-tab', type: 'button', role: 'tab', 'aria-selected': String(f === offerTab), onclick: () => { offerTab = f; offerKey = ''; renderOffer(); } },
+      document.createTextNode(f), o.files[f] == null ? el('small', { text: 'removed' }) : update && o.previous?.files?.[f] == null ? el('small', { text: 'new' }) : null)),
+    update ? el('label', { class: 'hub-whole' }, el('input', { type: 'checkbox', checked: offerWhole, onchange: e => { offerWhole = e.target.checked; offerKey = ''; renderOffer(); } }), document.createTextNode('Whole file')) : null) : null;
+  const code = files.length ? codeView(o.previous?.files?.[offerTab] ?? '', o.files[offerTab] ?? '', update && !offerWhole) : null;
+  const body = $('hub-offer-body'), scroll = body.scrollTop;
+  body.replaceChildren(...notes, ...(tabs ? [el('div', { class: 'hub-files' }, tabs, code)] : []));
+  body.scrollTop = scroll;
+  const actions = o.problem ? [el('button', { class: 'button primary', type: 'button', text: 'Close', onclick: () => answerOffer(o, false) })]
+    : [el('button', { class: 'button quiet', type: 'button', text: 'Not now', disabled: o.busy, onclick: () => answerOffer(o, false) }),
+      el('button', { class: 'button primary', type: 'button', text: o.busy ? (update ? 'Updating…' : 'Installing…') : update ? 'Update' : 'Install', disabled: o.busy || (o.needsEnable && app?.state === 'enable'), onclick: () => answerOffer(o, true) })];
+  $('hub-offer-foot').replaceChildren(
+    el('button', { class: 'link small', type: 'button', onclick: () => act('hub-open-url', { key: o.key }) }, document.createTextNode('See it on beedazzle.app')),
+    el('span', { class: 'hub-undo', text: o.problem ? '' : 'Undo takes it back, like any change.' }), ...actions);
+}
+async function answerOffer(o, yes) {
+  try {
+    if (!yes) { await command('hub-decline', { key: o.key }); return; }
+    const done = (await command('hub-accept', { key: o.key })).value;
+    if (done?.app && !boxMode) openHome(done.app);
+  } catch (e) { showError(e.message); }
+}
+// The code, or for an update the lines that change with a little context around them.
+function codeView(before, after, changesOnly) {
+  if (!changesOnly) return el('pre', { class: 'hub-code', tabindex: '0' }, document.createTextNode(after || before));
+  const rows = lineDiff(before, after);
+  if (!rows) return el('pre', { class: 'hub-code', tabindex: '0' }, document.createTextNode(after));
+  const near = rows.map((r, i) => rows.slice(Math.max(0, i - 2), i + 3).some(x => x[0] !== ' '));
+  const out = [];
+  for (let i = 0; i < rows.length; i++) {
+    if (near[i]) { out.push(el('span', { class: rows[i][0] === '+' ? 'add' : rows[i][0] === '-' ? 'del' : '' }, document.createTextNode(`${rows[i][0]} ${rows[i][1]}`))); continue; }
+    let j = i; while (j < rows.length && !near[j]) j++;
+    out.push(el('span', { class: 'same', text: `  ⋯ ${j - i} unchanged ${j - i === 1 ? 'line' : 'lines'}` })); i = j - 1;
+  }
+  if (!rows.some(r => r[0] !== ' ')) out.splice(0, out.length, el('span', { class: 'same', text: 'No changes in this file.' }));
+  return el('pre', { class: 'hub-code diff', tabindex: '0' }, ...out);
+}
+function lineDiff(a, b) {
+  const x = a ? a.split('\n') : [], y = b ? b.split('\n') : [];
+  if (x.length * y.length > 1e6) return null;
+  const n = x.length, m = y.length, t = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) t[i][j] = x[i] === y[j] ? t[i + 1][j + 1] + 1 : Math.max(t[i + 1][j], t[i][j + 1]);
+  const out = []; let i = 0, j = 0;
+  while (i < n && j < m) { if (x[i] === y[j]) { out.push([' ', x[i]]); i++; j++; } else if (t[i + 1][j] >= t[i][j + 1]) out.push(['-', x[i++]]); else out.push(['+', y[j++]]); }
+  while (i < n) out.push(['-', x[i++]]);
+  while (j < m) out.push(['+', y[j++]]);
+  return out;
 }
 
 // ---------- the side bee's box (/box) ----------
@@ -1473,6 +1609,11 @@ $('viewer-prev').addEventListener('click', () => stepViewer(-1));
 $('viewer-next').addEventListener('click', () => stepViewer(1));
 $('viewer').addEventListener('keydown', e => { if (e.key === 'ArrowLeft') { e.preventDefault(); stepViewer(-1); } if (e.key === 'ArrowRight') { e.preventDefault(); stepViewer(1); } });
 $('viewer').addEventListener('click', e => { if (e.target === $('viewer') || e.target.classList.contains('viewer-stage')) $('viewer').close(); });
+// The mod hub's confirm: Escape and the X are "Not now"; arrows move between waiting mods.
+$('hub-offer').addEventListener('cancel', e => { e.preventDefault(); const o = hubOf().offers?.[offerAt]; if (o && !o.busy) answerOffer(o, false); });
+$('hub-offer-close').addEventListener('click', () => { const o = hubOf().offers?.[offerAt]; if (o && !o.busy) answerOffer(o, false); });
+$('hub-offer-prev').addEventListener('click', () => { offerAt = Math.max(0, offerAt - 1); offerKey = ''; renderOffer(); });
+$('hub-offer-next').addEventListener('click', () => { offerAt += 1; offerKey = ''; renderOffer(); });
 // The home page, from the BeeDazzle mark.
 $('home').addEventListener('click', () => openHome());
 // The window's own minimise, maximise and close (the Linux app window; Windows draws its own).

@@ -27,6 +27,7 @@ import { isGenericApp, GENERIC_CONTEXT } from './generic-apps.mjs';
 import { leaveElectronNode } from './runtime.mjs';
 import { registerNativeHost, launchCommand } from './native-host.mjs';
 import { Analytics } from './analytics.mjs';
+import { HubMods } from './hub.mjs';
 
 leaveElectronNode();
 
@@ -108,6 +109,10 @@ const injection = new RuntimeInjection({ state, persist, dataDir, host: (name, i
 const installed = new InstalledApps({ state, persist, runtime: await fs.readFile(path.join(root, 'runtime.js'), 'utf8'), patches: target => mods.list(target), emit,
   reapply: (target, endpoint) => mods.reapply(target, (_target, _name, args) => endpoint.sync(args.mods)),
   host: (name, input) => requestHost('host', { name, input }), native: injection });
+// The mod hub (hub.mjs): a saved change as the hub's files, and a hub version the person confirmed saved as a
+// change, applied now when the app is connected and kept for its next start otherwise.
+const hub = new HubMods({ state, persist, mods, injection, emit, modsKey: target => modsTarget(target), isNative: target => installed.isNative(target),
+  save: (key, input) => mods.change(key, 'save_mod', input, installed.info[key.replace(/:installed$/, '')]?.status === 'ready' ? undefined : async () => ({ content: 'Saved for the next start.' })) });
 const conversations = new Map();
 const macApps = new MacApps({ state, persist, emit, host: (name, input) => requestHost('host', { name, input }) });
 const engines = new SharedEngines({ state, persist, installed, mods, macApps, injection, host: (name, input) => requestHost('host', { name, input }) });
@@ -404,6 +409,7 @@ lines.on('line', async line => {
       if (installed.info[app]) installed.status(app, installed.info[app].status, installed.info[app].message);
       if (m.requestID) emit('request-result', { id: m.requestID });
     }
+    else if (['hub-files', 'hub-install', 'hub-shared'].includes(m.type)) { const value = await hub.handle(m, assertTarget); if (m.requestID) emit('request-result', { id: m.requestID, value }); }
     else if (m.type === 'undo') { assertTarget(m.target); if (installed.isNative(m.target)) await injection.serial(() => injection.undoMods(m.target)); else await mods.undo(modsTarget(m.target)); noteChange(m.target, 'undo'); emit('reply', { target: m.target, text: 'Undid the last change.' }); }
     else if (m.type === 'preset') { assertDemoTarget(m.target); await mods.change(m.target, 'save_mod', preset(m.target, m.name)); emit('reply', { target: m.target, text: 'Applied. Use Undo to restore the previous interface.' }); }
     else if (m.type === 'reset') { assertTarget(m.target); if (installed.isNative(m.target)) await injection.clearMods(m.target); else await mods.reset(modsTarget(m.target)); noteChange(m.target, 'reset'); emit('reply', { target: m.target, text: 'Restored the original interface. Undo can bring your changes back.' }); }
@@ -464,6 +470,7 @@ lines.on('close', () => { stopping = true; for (const j of jobs) j.controller.ab
 async function monitorApps() {
   if (stopping) return;
   try { await installed.refresh(); } catch (e) { emit('error', { text: e.message }); }
+  try { hub.publish(); } catch {}
   if (!stopping) setTimeout(monitorApps, 2000).unref();
 }
 void monitorApps();

@@ -7,6 +7,7 @@ import { CHROME_APP } from '../browser.mjs';
 import { AGENTS, EFFORT_LABELS, modelCatalog, modelChoices, resolveChoice } from '../models.mjs';
 import { Account, API } from './account.mjs';
 import { Dictation } from './dictation.mjs';
+import { Hub, HUB_WEB } from './hub.mjs';
 import { MEDIA_NAME, saveMedia, readMedia } from '../media.mjs';
 import { Analytics } from '../analytics.mjs';
 
@@ -140,7 +141,10 @@ export class Shell {
     // counts requests and changes. Both share analytics.json, so the window's switch stops both. This
     // process's own environment counts too (a test run, CI), not only what the companion is given.
     this.analytics = analytics || new Analytics({ dataDir, env: { ...process.env, ...env } });
-    this.account = new Account({ dataDir, api, fetch, name: `BeeDazzle on ${adapter.label}`, openUrl: url => adapter.openExternal(url), onChange: view => { this.publish(); this.followAccount(view); } });
+    this.account = new Account({ dataDir, api, fetch, name: `BeeDazzle on ${adapter.label}`, openUrl: url => adapter.openExternal(url), onChange: view => { this.publish(); this.followAccount(view); this.hub?.accountChanged(); } });
+    // The mod hub (hub.mjs): sharing a change, mods waiting for a yes, authors' updates.
+    this.hub = new Hub({ account: this.account, api, web: env.BEEDAZZLE_WEB || HUB_WEB, fetch, submit: m => this.submit(m), openUrl: url => adapter.openExternal(url),
+      openWindow: () => this.openWindow?.(), apps: () => this.apps(), turnOff: (app, id) => this.hubRemoved(app, id), note: text => this.change({ error: text }), onChange: () => this.publish() });
     this.dictation = new Dictation({ account: this.account, api, ...(connect ? { connect } : {}), userAgent: `BeeDazzle (${adapter.label})`, onUsed: used => this.analytics.track('dictation_used', used) });
   }
 
@@ -180,7 +184,7 @@ export class Shell {
       mods: Object.fromEntries([...this.installed].filter(([, info]) => info.mods.length).map(([id, info]) => [id, info.mods])),
       spend: this.spendView(),
       sideBee: this.prefs.sideBee !== false, bee: this.bee, show: this.show,
-      update: this.update,
+      update: this.update, hub: this.hub.view(),
       analytics: { on: this.analytics.enabled(), sends: !this.analytics.blocked },
     };
   }
@@ -391,10 +395,11 @@ export class Shell {
     this.change({ autostart: await this.adapter.autostart.enabled().catch(() => false) });
     this.loadApps();
     await this.startCompanion();
+    this.hub.start();
   }
   async loadApps(refresh = false) {
     if (!this.adapter.listApps) { this.appsLoaded = true; return; }
-    try { this.listed = (await this.adapter.listApps({ refresh })).filter(a => a && typeof a.id === 'string'); this.appsLoaded = true; this.publish(); }
+    try { this.listed = (await this.adapter.listApps({ refresh })).filter(a => a && typeof a.id === 'string'); this.appsLoaded = true; this.publish(); this.hub.appsChanged().catch(() => {}); }
     catch (e) { this.appsLoaded = true; this.change({ error: `BeeDazzle couldn’t list your apps: ${e.message}` }); }
     // The side bee looks again at the app in front with the new list.
     try { await this.onBee?.({ op: 'apps' }); } catch {}
@@ -473,10 +478,11 @@ export class Shell {
       case 'request-result': {
         const p = this.pending.get(m.id); if (!p) break;
         clearTimeout(p.timer); this.pending.delete(m.id);
-        if (m.error) p.reject(fail(m.error)); else p.resolve();
+        if (m.error) p.reject(fail(m.error)); else p.resolve(m.value);
         break;
       }
       case 'installed-status': this.installedStatus(Array.isArray(m.apps) ? m.apps : []); break;
+      case 'hub-links': this.hub.setLinks(m.links); break;
       case 'native': this.send({ type: 'native-result', id: m.id, result: { isError: true, content: 'The local demo runs in the Mac app only.' } }); break;
       case 'host': await this.host(m); break;
       default: break; // mac-apps, panel-result: Mac-only features
@@ -533,7 +539,7 @@ export class Shell {
       this.installed.set(id, { status: String(a.status || 'checking'), message: String(a.message || ''), installed: !!a.installed, enabled: !!a.enabled, changes: Number(a.changes) || 0, name: typeof a.name === 'string' ? a.name : null, mods, native: a.native === true });
       this.diffMods(id, mods);
     }
-    this.publish();
+    this.publish(); this.hub.appsChanged().catch(() => {});
   }
   // New or rewritten changes become change cards (after the bee's answer when a request is running);
   // an undo marks the newest card undone instead.
@@ -587,6 +593,7 @@ export class Shell {
     const appOrWeb = () => body.app === WEB ? WEB : app();
     const chatApp = () => body.app === ANOTHER ? ANOTHER : appOrWeb();
     const id = () => { if (typeof body.id !== 'string' || !/^[\w-]{1,80}$/.test(body.id)) throw fail('Unknown item.'); return body.id; };
+    const offer = () => { if (typeof body.key !== 'string' || !UPLOAD_ID.test(body.key)) throw fail('This mod is no longer waiting.'); return body.key; };
     switch (body?.type) {
       case 'agents': this.send({ type: 'agents' }); await this.loadModels(); return;
       // Stops one app's request (body.app), or every request.
@@ -721,11 +728,29 @@ export class Shell {
       case 'account-open': await this.account.open(); return;
       case 'account-cancel': this.account.cancel(); return;
       case 'account-signout': this.dictation.closeAll(); await this.account.signOut(); return;
+      // The mod hub: share a change (a draft to publish on beedazzle.app), say yes or no to a mod waiting here,
+      // ask for an author's newer version, open the hub filtered to an app, or a mod's own page.
+      case 'hub-share': await this.hub.share(app(), id()); return;
+      case 'hub-accept': return this.hub.accept(offer());
+      case 'hub-decline': await this.hub.decline(offer()); return;
+      case 'hub-update': await this.hub.update(app(), id()); return;
+      case 'hub-browse': await this.hub.browse(body.app ? appOrWeb() : null); return;
+      case 'hub-open': await this.hub.openMod(app(), id()); return;
+      case 'hub-open-url': await this.hub.openOffer(offer()); return;
       case 'dictation-start': return this.dictation.start({ page: typeof body.page === 'string' ? body.page : null }).catch(e => { this.analytics.track('error', { type: 'dictation', message: e.message }); throw e; });
       case 'dictation-stop': this.dictation.stop(String(body.id || '')); return;
       case 'quit': setTimeout(() => this.quit(), 50); return;
       default: throw fail('Unknown command.');
     }
+  }
+  // A beedazzle:// link (host.mjs: the app's start, a second start, or another copy's /api/link).
+  openLink(url) { return this.hub.openLink(url); }
+  // BeeDazzle took a mod down from the hub: the change installed from it goes off here, and its chat says why.
+  async hubRemoved(app, id) {
+    const info = this.installed.get(app), mod = info?.mods.find(m => m.id === id);
+    if (!mod) return;
+    if (!info.native && mod.enabled) await this.submit({ type: 'mod', target: targetOf(app), name: 'toggle_mod', id, enabled: false });
+    this.push(app, null, { role: 'note', text: info.native ? `BeeDazzle took “${mod.name}” down from the mod hub. Delete it here unless you trust it.` : `BeeDazzle took “${mod.name}” down from the mod hub, so it was turned off here.` });
   }
   dictationAudio(id, seq, body) { return this.dictation.audio(id, seq, body); }
   // A picture a chat shows (a screenshot the agent took, an image that was sent).
@@ -835,7 +860,7 @@ export class Shell {
     this.stopping = true;
     // Its windows close themselves; the next start (an update, or the person) opens a new one.
     for (const write of this.subscribers) { try { write(QUIT); } catch {} }
-    this.dictation.closeAll(); this.account.cancel();
+    this.dictation.closeAll(); this.account.cancel(); this.hub.stop();
     clearTimeout(this.chatTimer); await this.writeChats().catch(() => {});
     const child = this.child;
     if (child) {

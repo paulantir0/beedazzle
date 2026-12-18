@@ -120,6 +120,11 @@ docs/API.md is the contract between the parts; docs/SECURITY.md is the security 
   binary as Node needs ELECTRON_RUN_AS_NODE=1. Installers are web/public/install-{macos.sh,linux.sh,windows.ps1};
   `scripts/smoke-desktop.mjs <app>` checks an installed copy (on Linux under xvfb-run when there is no display).
   Linux/Windows run on the same companion version (`scripts/companion-version.mjs` reads it from companion.mjs).
+  The mod hub's desktop half: desktop/hub.mjs (companion, every OS: a saved change as hub files, a confirmed hub version
+  saved as a change, which change came from or went to the hub, in state.hub) and desktop/host/hub.mjs (the Linux/Windows
+  window: the install queue, `beedazzle://install?…` links, the confirm pinned to a version and its sha, authors' updates,
+  "Share publicly" drafts, "Browse mods for <app>"). The installers register `beedazzle://` for the user; the link reaches
+  the running copy through Electron's second instance or ui-server's /api/link. test/hub-apps.test.mjs uses a fake hub.
 - `launcher/beedazzle-launcher.mjs`: one dependency-free file people run on their computer (`npm run launcher`, served at
   /download/ by web's prebuild). It listens with wait_for_message and starts their agent CLI headless for each message
   (Claude Code with only BeeDazzle's tools, Codex read-only, Cursor, Gemini, or any --command), then posts its answer

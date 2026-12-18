@@ -350,6 +350,19 @@ test('install-windows.ps1 stays within its own paths and runs on Windows PowerSh
   assert.match(code, /Start-Transcript -LiteralPath \$LogFile -Append/);
   for (const v of ['BEEDAZZLE_BACKGROUND', 'BEEDAZZLE_LOG_FILE']) assert.ok(code.includes(`$env:${v}`), v);
   assert.doesNotMatch(code, /BeeDazzle\.cmd/);
+  // beedazzle:// links: one key in this account's classes (no PowerShell registry drive, which the
+  // check above keeps out), opening BeeDazzle.exe with the link, the command Electron's
+  // setAsDefaultProtocolClient writes, so the app leaves it as it is.
+  assert.deepEqual(code.match(/\[Microsoft\.Win32\.Registry\]::\w+/g), ['[Microsoft.Win32.Registry]::CurrentUser']);
+  assert.match(code, /\[Microsoft\.Win32\.Registry\]::CurrentUser\.CreateSubKey\('Software\\Classes\\beedazzle'\)/);
+  assert.match(code, /\$key\.SetValue\('', 'URL:BeeDazzle'\)/);
+  assert.match(code, /\$key\.SetValue\('URL Protocol', ''\)/);
+  assert.match(code, /\$icon = \$key\.CreateSubKey\('DefaultIcon'\)\n\s*try \{ \$icon\.SetValue\('', \$Exe \+ ',0'\) \}/);
+  assert.match(code, /\$command = \$key\.CreateSubKey\('shell\\open\\command'\)\n\s*try \{ \$command\.SetValue\('', '"' \+ \$Exe \+ '" "%1"'\) \}/);
+  assert.doesNotMatch(code, /LocalMachine|ClassesRoot|DeleteSubKey|DeleteValue/);
+  // Once the new copy is in place, for that copy, and never a reason to fail the install.
+  assert.match(code, /try \{ Register-Links \$appExe \}\n\s*catch \{ Write-Host /);
+  assert.ok(code.indexOf('Register-Links $appExe') > code.indexOf('Move-Folder $newApp $installDir'), 'after the new copy is in place');
 });
 
 test('Frida tarballs are read as plain files: links and unsafe names are refused, and a new import fails the build', () => {

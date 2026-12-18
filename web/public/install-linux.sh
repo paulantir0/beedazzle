@@ -4,7 +4,7 @@
 #   ... | bash -s -- --no-open             install without starting it
 #   ... | bash -s -- --background          start it without its window, as at login (in-app updates)
 #   ... | bash -s -- --destination DIR     install in DIR/BeeDazzle (default ~/.local/opt)
-#   ... | bash -s -- --uninstall           remove the app and its menu entry (your settings stay)
+#   ... | bash -s -- --uninstall           remove the app, its menu entry and beedazzle:// links (your settings stay)
 # It installs for your user only: no sudo, nothing outside your home folder.
 set -euo pipefail
 
@@ -43,6 +43,11 @@ main() {
     rm -rf -- "$dest"
     remove_ours "$desktop_file" "$dest/BeeDazzle"
     remove_ours "${XDG_CONFIG_HOME:-$HOME/.config}/autostart/beedazzle.desktop" "$dest/BeeDazzle"
+    # beedazzle:// links: only once the menu entry is gone (another copy may have written it since).
+    if [[ ! -e "$desktop_file" ]]; then
+      forget_links
+      command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database -q "$(dirname "$desktop_file")" 2>/dev/null || true
+    fi
     if [[ -L "$link" && "$(readlink -- "$link")" == "$dest/BeeDazzle" ]]; then rm -f -- "$link"; fi
     if [[ -f "$icon" && ! -e "$desktop_file" ]]; then rm -f -- "$icon"; refresh_icons "$data/icons/hicolor"; fi
     echo "Removed BeeDazzle from $dest. Your settings and connections are still in ${XDG_DATA_HOME:-$HOME/.local/share}/beedazzle; delete that folder too if you want them gone."
@@ -90,19 +95,23 @@ main() {
 
   # Menu entry, icon and the `beedazzle` command. Readable by others like any menu entry.
   # StartupWMClass is the window class Electron takes from desktopName (beedazzle.desktop), so the
-  # dock groups the window under this entry and its icon.
+  # dock groups the window under this entry and its icon. The entry also opens beedazzle:// links
+  # (the website's Install button for an app's mod): %u passes the link to the app.
   umask 022
   mkdir -p "$(dirname "$desktop_file")" "$(dirname "$icon")"
   install -m 644 -- "$dest/beedazzle.png" "$icon"
   refresh_icons "$data/icons/hicolor"
   printf '%s\n' '[Desktop Entry]' 'Type=Application' 'Name=BeeDazzle' 'Comment=Change any website or app by asking' \
-    "Exec=\"$dest/BeeDazzle\"" 'Icon=beedazzle' 'Terminal=false' 'StartupNotify=false' 'StartupWMClass=beedazzle' 'Categories=Utility;' > "$desktop_file.tmp"
+    "Exec=\"$dest/BeeDazzle\" %u" 'Icon=beedazzle' 'Terminal=false' 'StartupNotify=false' 'StartupWMClass=beedazzle' 'Categories=Utility;' \
+    'MimeType=x-scheme-handler/beedazzle;' > "$desktop_file.tmp"
   mv -- "$desktop_file.tmp" "$desktop_file"
   if [[ ! -e "$link" || -L "$link" ]]; then
     mkdir -p "$(dirname "$link")"
     ln -sfn -- "$dest/BeeDazzle" "$link"
   fi
   command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database -q "$(dirname "$desktop_file")" 2>/dev/null || true
+  # The default for beedazzle:// links, for this user only (mimeapps.list in ~/.config).
+  command -v xdg-mime >/dev/null 2>&1 && xdg-mime default beedazzle.desktop x-scheme-handler/beedazzle >/dev/null 2>&1 || true
 
   echo "Installed BeeDazzle $version in $dest"
   if [[ -n "$BEEDAZZLE_INSTALL_BACKUP" ]]; then echo "Previous copy kept at $BEEDAZZLE_INSTALL_BACKUP (delete it once this one works)."; fi
@@ -134,8 +143,17 @@ close_inherited_sockets() {
 # A folder this installer made: it has VERSION and the companion.
 is_ours() { [[ -d "$1" && -f "$1/VERSION" && -f "$1/desktop/companion.mjs" ]]; }
 
-# Removes a .desktop file only when it starts our launcher.
+# Removes a .desktop file only when it starts our launcher (Exec="<dest>/BeeDazzle", with or without
+# arguments after it).
 remove_ours() { if [[ -f "$1" ]] && grep -qF "Exec=\"$2\"" "$1"; then rm -f -- "$1"; fi; }
+# Takes out the line `xdg-mime default` added to mimeapps.list for beedazzle:// links, and only that
+# line; the file stays where it is (it may be a link into a dotfiles folder).
+forget_links() {
+  local list="${XDG_CONFIG_HOME:-$HOME/.config}/mimeapps.list" ours='x-scheme-handler/beedazzle=beedazzle\.desktop;\{0,1\}' rest
+  [[ -f "$list" ]] && grep -qx -- "$ours" "$list" || return 0
+  rest="$(grep -vx -- "$ours" "$list" || true)"
+  printf '%s\n' "$rest" > "$list"
+}
 # The dock and menus look icons up in the theme's icon-theme.cache, if there is one, and GTK trusts
 # it as long as it isn't older than the theme folder. An older cache made by another installer
 # doesn't list ours, and copying a file into an existing subfolder leaves the theme folder's time

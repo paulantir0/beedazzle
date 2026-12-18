@@ -159,7 +159,8 @@ jobs:
           app="$dest/BeeDazzle"
           [ "$(ELECTRON_RUN_AS_NODE=1 "$app/beedazzle" -p process.versions.electron)" = 45.6.1 ]
           [ ! -e "$app/node" ] && [ ! -u "$app/chrome-sandbox" ]
-          grep -qx "Exec=\"$app/BeeDazzle\"" ~/.local/share/applications/beedazzle.desktop
+          grep -qx "Exec=\"$app/BeeDazzle\" %u" ~/.local/share/applications/beedazzle.desktop
+          grep -qx 'MimeType=x-scheme-handler/beedazzle;' ~/.local/share/applications/beedazzle.desktop
           grep -qx 'StartupWMClass=beedazzle' ~/.local/share/applications/beedazzle.desktop
           [ "$(readlink ~/.local/bin/beedazzle)" = "$app/BeeDazzle" ]
           # Through the launcher, as the menu entry starts it (it adds --no-sandbox where Chromium's sandbox can't start).
@@ -183,6 +184,7 @@ jobs:
           [ -z "$(ls -A "$dest" | grep '^\.beedazzle-install' || true)" ]
           bash web/public/install-linux.sh --uninstall --destination "$dest"
           [ ! -e "$app" ] && [ ! -e ~/.local/share/applications/beedazzle.desktop ] && [ ! -e ~/.local/bin/beedazzle ]
+          ! grep -qs 'x-scheme-handler/beedazzle=' ~/.config/mimeapps.list
       - uses: actions/upload-artifact@v4
         with:
           name: BeeDazzle-linux-download
@@ -266,6 +268,9 @@ jobs:
           if (Get-ChildItem -Recurse $app -Include *.swift,*.plist) { throw 'mac files' }
           $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut([IO.Path]::Combine([Environment]::GetFolderPath('Programs'), 'BeeDazzle.lnk'))
           if ($lnk.TargetPath -ne "$app\BeeDazzle.exe" -or $lnk.Arguments -ne '' -or $lnk.WindowStyle -ne 1 -or $lnk.WorkingDirectory -ne $app -or $lnk.IconLocation -ne "$app\BeeDazzle.exe,0") { throw 'shortcut' }
+          # beedazzle:// links start the installed exe with the link.
+          if ([Microsoft.Win32.Registry]::GetValue('HKEY_CURRENT_USER\Software\Classes\beedazzle\shell\open\command', '', $null) -ne ('"' + "$app\BeeDazzle.exe" + '" "%1"')) { throw 'link handler' }
+          if ($null -eq [Microsoft.Win32.Registry]::GetValue('HKEY_CURRENT_USER\Software\Classes\beedazzle', 'URL Protocol', $null)) { throw 'link handler: URL Protocol' }
           node scripts/smoke-desktop.mjs "$app\BeeDazzle.exe"
           if ($LASTEXITCODE) { throw 'smoke test failed' }
           # Started from another folder: it detaches and keeps running.

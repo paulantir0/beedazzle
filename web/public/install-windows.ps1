@@ -10,8 +10,9 @@
 #   -LogFile <file>      BEEDAZZLE_LOG_FILE      also write what it says to <file> (in-app updates read it)
 #   -Archive <zip>       BEEDAZZLE_ARCHIVE       a local release zip ...
 #   -Manifest <json>     BEEDAZZLE_MANIFEST      ... and its windows-release.json (give both or neither)
-# It changes only <dir>\BeeDazzle (keeping the previous copy next to it as BeeDazzle-backup-*) and the
-# Start menu shortcut. Keep this file ASCII: Windows PowerShell 5.1 reads it as ANSI.
+# It changes only <dir>\BeeDazzle (keeping the previous copy next to it as BeeDazzle-backup-*), the
+# Start menu shortcut and, for this account, beedazzle:// links (HKCU\Software\Classes\beedazzle).
+# Keep this file ASCII: Windows PowerShell 5.1 reads it as ANSI.
 param(
   [string]$Archive = $env:BEEDAZZLE_ARCHIVE,
   [string]$Manifest = $env:BEEDAZZLE_MANIFEST,
@@ -80,6 +81,20 @@ try {
       return $Path
     }
     function Test-SamePath([string]$A, [string]$B) { return [bool]$A -and [bool]$B -and ($A -ieq $B -or (Get-LongPath $A) -ieq (Get-LongPath $B)) }
+    # beedazzle:// links (the website's Install button for an app's mod) start BeeDazzle.exe with the
+    # link, for this account only. The app rewrites the key at start when its command names another exe
+    # (Electron's setAsDefaultProtocolClient), so the command is the one Electron writes.
+    function Register-Links([string]$Exe) {
+      $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Software\Classes\beedazzle')
+      try {
+        $key.SetValue('', 'URL:BeeDazzle')
+        $key.SetValue('URL Protocol', '')
+        $icon = $key.CreateSubKey('DefaultIcon')
+        try { $icon.SetValue('', $Exe + ',0') } finally { $icon.Dispose() }
+        $command = $key.CreateSubKey('shell\open\command')
+        try { $command.SetValue('', '"' + $Exe + '" "%1"') } finally { $command.Dispose() }
+      } finally { $key.Dispose() }
+    }
     function Get-BeeDazzleProcess([string]$AppExe, [string]$NodeExe) {
       @(Get-CimInstance -ClassName Win32_Process -Filter "Name = 'BeeDazzle.exe' OR Name = 'node.exe'" -ErrorAction SilentlyContinue | Where-Object {
         ($_.ExecutablePath -and ((Test-SamePath $_.ExecutablePath $AppExe) -or (Test-SamePath $_.ExecutablePath $NodeExe))) -or
@@ -239,6 +254,9 @@ try {
         elseif (-not $hadShortcut -and [IO.File]::Exists($shortcut)) { Remove-Item -LiteralPath $shortcut -Force }
         throw
       }
+      # After the new copy is in place, and never a reason to undo it: the app registers links itself too.
+      try { Register-Links $appExe }
+      catch { Write-Host ('BeeDazzle links (beedazzle://) could not be registered: ' + $_.Exception.Message) -ForegroundColor Yellow }
 
       Write-Host "Installed BeeDazzle $version in $installDir"
       if ($backup) { Write-Host "Previous copy kept at $backup" }

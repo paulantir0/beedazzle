@@ -654,6 +654,58 @@ button.said-text:hover { background: var(--hover); }
 .viewer-nav:disabled { opacity: .35; }
 #viewer-prev { left: 14px; } #viewer-next { right: 14px; }
 
+/* ---------- the mod hub: a change's hub line, Share publicly, and the install confirm ---------- */
+.mod-hub { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 6px; font-size: 12px; color: var(--ink-3); }
+.hub-chip { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 9px 0 7px; border-radius: 999px; background: var(--field); color: var(--ink-2); font-size: 11.5px; font-weight: 500; white-space: nowrap; }
+.hub-chip svg { width: 13px; height: 13px; }
+.hub-chip.own { background: var(--honey-tint); color: var(--ink); }
+.hub-chip.bad { background: var(--red-tint); color: var(--red); }
+.hub-wait { color: var(--ink-2); }
+.link.small { font-size: 12px; }
+.mod-share { margin-top: 10px; padding: 12px 14px; border-radius: var(--card); background: var(--inset); box-shadow: 0 0 0 1px var(--line); display: grid; gap: 10px; }
+.mod-share p { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--ink-2); max-width: 60ch; }
+.mod-share .card-actions { justify-content: flex-end; }
+.mod-share-button { margin: -4px -6px -4px 0; opacity: 0; transition: opacity 150ms var(--ease-out), background-color 150ms var(--ease-out), color 150ms var(--ease-out); }
+.mod:hover .mod-share-button, .mod:focus-within .mod-share-button, .mod-share-button[aria-expanded=true] { opacity: 1; }
+.mod-share-button svg { width: 15px; height: 15px; }
+.mod-share-button.placeholder { visibility: hidden; }
+.hub-offer {
+  width: min(720px, 94vw); max-width: none; max-height: min(780px, 92vh); padding: 0; border: 0; border-radius: var(--window);
+  background: var(--surface); color: var(--ink); box-shadow: var(--shadow-overlay); overflow: hidden;
+}
+.hub-offer[open] { display: flex; flex-direction: column; animation: pop-in 180ms var(--ease-out) both; }
+.hub-offer::backdrop { background: rgb(0 0 0 / .5); }
+.hub-offer-top { display: flex; align-items: center; gap: 12px; padding: 18px 12px 10px 20px; flex: none; }
+.hub-offer-who { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.hub-offer-who h2 { font-size: 19px; line-height: 1.25; overflow-wrap: anywhere; }
+.hub-offer-who small { font-size: 12.5px; color: var(--ink-3); }
+.hub-offer-body { flex: 1; min-height: 0; overflow: auto; padding: 6px 20px 18px; display: flex; flex-direction: column; gap: 12px; scrollbar-width: thin; }
+.hub-summary { margin: 0; font-size: 13.5px; line-height: 1.55; color: var(--ink-2); overflow-wrap: anywhere; }
+.hub-summary strong { color: var(--ink); font-weight: 600; }
+.hub-note { display: flex; align-items: flex-start; gap: 9px; margin: 0; padding: 10px 12px; border-radius: var(--card); background: var(--inset); font-size: 13px; line-height: 1.5; color: var(--ink-2); }
+.hub-note svg { flex: none; width: 16px; height: 16px; margin-top: 1.5px; }
+.hub-note.warn { background: var(--honey-tint); color: var(--ink); }
+.hub-note.bad { background: var(--red-tint); color: var(--red); }
+div.hub-note { align-items: center; justify-content: space-between; gap: 12px; }
+.hub-files { flex: none; border-radius: var(--card); box-shadow: 0 0 0 1px var(--line-strong); overflow: hidden; }
+.hub-tabs { display: flex; align-items: center; gap: 2px; padding: 6px 10px 6px 6px; border-bottom: 1px solid var(--line); background: var(--inset); }
+.hub-tab { height: 26px; padding: 0 10px; border-radius: var(--control); font: 500 12px/1 ui-monospace, 'SF Mono', Menlo, Consolas, monospace; color: var(--ink-2); }
+.hub-tab:hover { color: var(--ink); }
+.hub-tab[aria-selected=true] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-btn); }
+.hub-tab small { margin-left: 6px; font: 500 10.5px/1 Inter, sans-serif; color: var(--ink-3); }
+.hub-whole { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-2); }
+.hub-code {
+  margin: 0; padding: 10px 0; max-height: 340px; overflow: auto; background: var(--surface); color: var(--ink);
+  font: 11.5px/1.6 ui-monospace, 'SF Mono', Menlo, Consolas, monospace; letter-spacing: 0; white-space: pre; tab-size: 2; user-select: text; scrollbar-width: thin;
+}
+.hub-code:not(.diff) { padding: 10px 14px; }
+.hub-code.diff span { display: block; min-height: 1.6em; padding: 0 14px; }
+.hub-code .add { background: light-dark(oklch(.955 .045 150), oklch(.6 .15 150 / .16)); color: light-dark(oklch(.4 .12 150), oklch(.85 .12 150)); }
+.hub-code .del { background: var(--red-tint); color: var(--red); }
+.hub-code .same { color: var(--ink-3); }
+.hub-offer-foot { display: flex; align-items: center; gap: 8px; padding: 12px 16px 16px 20px; border-top: 1px solid var(--line); flex: none; }
+.hub-undo { flex: 1; font-size: 12px; color: var(--ink-3); text-align: right; padding-right: 6px; }
+
 /* ---------- the app window's own top bar ---------- */
 /* No separate band: the sidebar's brand row and the pane's header are where you drag the window, double-
    click to maximise, and (Linux) where BeeDazzle's own three buttons sit; on Windows the system's caption

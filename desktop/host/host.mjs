@@ -9,6 +9,7 @@
 //   BeeDazzle                                start, or open the window of the running copy
 //   BeeDazzle --background                   start without opening a window (login item)
 //   BeeDazzle --quit                         stop the running copy
+//   BeeDazzle beedazzle://install?…          open the window and hand it the link (what the system runs for a link)
 //   --no-window                              like --background, and print the window link (tests)
 //   node desktop/host/host.mjs [same flags]  the same, without Electron
 import fs from 'node:fs/promises';
@@ -26,15 +27,22 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const desktopDir = path.dirname(here), bundleDir = path.dirname(desktopDir);
 // A packaged Electron app gets no script path in argv; `electron host.mjs` (process.defaultApp) and node do.
 const args = process.argv.slice(electron && !process.defaultApp ? 1 : 2);
+// A beedazzle:// link (the website's Install button for an app's mod): the system starts BeeDazzle
+// with it as an argument (install-linux.sh's menu entry, the beedazzle key on Windows). The shell
+// checks it; anything longer than 2000 characters isn't one.
+const isLink = a => typeof a === 'string' && /^beedazzle:/i.test(a);
+const linkIn = argv => { const a = argv.find(isLink); return a && a.length <= 2000 ? a : null; };
+const link = linkIn(args);
 // A packaged app ignores a script path: `BeeDazzle some.mjs` without ELECTRON_RUN_AS_NODE=1 starts
 // the whole app again instead of the script. A spawn that forgot the variable would then chain copy
-// after copy, so such a start stops here before it does anything.
-if (electron && !process.defaultApp && args.some(a => /\.(m|c)?js$/i.test(a))) {
+// after copy, so such a start stops here before it does anything. A link may end in .js too.
+if (electron && !process.defaultApp && args.some(a => !isLink(a) && /\.(m|c)?js$/i.test(a))) {
   process.stderr.write('BeeDazzle was started with a script path but without ELECTRON_RUN_AS_NODE=1; not starting another copy.\n');
   process.exit(2);
 }
 const flag = name => args.includes(name);
-const headless = flag('--background') || flag('--no-window') || flag('--quit');
+// A link always opens the window (only --no-window, for tests, keeps it closed).
+const headless = (flag('--background') && !link) || flag('--no-window') || flag('--quit');
 const say = (type, value = {}) => process.stdout.write(JSON.stringify({ type, ...value }) + '\n');
 const die = text => {
   process.stderr.write(text + '\n');
@@ -51,8 +59,9 @@ if (process.platform !== 'linux' && process.platform !== 'win32') die('On macOS,
 // shortcut) closes at once. Electron is a window program and needs neither on Windows.
 const fromTerminal = (process.platform === 'win32' && !electron) || process.stdout.isTTY || process.stdin.isTTY;
 if (fromTerminal && !flag('--attached') && !flag('--quit') && !flag('--no-window') && !process.env.BEEDAZZLE_NO_DETACH) {
-  const again = electron ? process.argv.slice(1) : [fileURLToPath(import.meta.url), ...args];
-  const child = spawn(process.execPath, [...again, '--attached'], { detached: true, stdio: 'ignore', windowsHide: true });
+  // The link stays last: Electron on Windows refuses to start when anything follows a link argument.
+  const again = (electron ? process.argv.slice(1) : [fileURLToPath(import.meta.url), ...args]).filter(a => !isLink(a));
+  const child = spawn(process.execPath, [...again, '--attached', ...(link ? [link] : [])], { detached: true, stdio: 'ignore', windowsHide: true });
   child.unref();
   process.exit(0);
 }
@@ -102,9 +111,16 @@ async function running() {
   try {
     const ui = JSON.parse(await fs.readFile(uiFile, 'utf8'));
     if (!Number.isInteger(ui.port) || typeof ui.master !== 'string') return null;
-    const call = route => fetch(`http://127.0.0.1:${ui.port}${route}`, { method: route === '/api/ping' ? 'GET' : 'POST', headers: { 'x-beedazzle-master': ui.master }, signal: AbortSignal.timeout(3000) });
+    const call = (route, body) => fetch(`http://127.0.0.1:${ui.port}${route}`, { method: route === '/api/ping' ? 'GET' : 'POST',
+      headers: { 'x-beedazzle-master': ui.master, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(body ? 10000 : 3000) });
     return (await call('/api/ping')).ok ? { ...ui, call } : null;
   } catch { return null; }
+}
+// The running copy opens its window, with the link if there is one. A copy from before links (no
+// /api/link), or one that refused the link, still opens its window.
+async function tell(other) {
+  if (link && (await other.call('/api/link', { url: link }).catch(() => null))?.ok) return;
+  await other.call('/api/open');
 }
 const alive = pid => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 async function lock() {
@@ -131,12 +147,12 @@ if (flag('--quit')) {
   process.exit(0);
 }
 if (existing) {
-  if (!headless) await existing.call('/api/open').catch(() => die('BeeDazzle is running but did not answer. Quit it and try again.'));
+  if (!headless || link) await tell(existing).catch(() => die('BeeDazzle is running but did not answer. Quit it and try again.'));
   process.exit(0);
 }
 const locked = await lock();
 if (locked !== true) {
-  if (!headless) await locked.call('/api/open').catch(() => {});
+  if (!headless || link) await tell(locked).catch(() => {});
   process.exit(0);
 }
 
@@ -225,11 +241,18 @@ function tagShortcut(shellApi) {
   } catch {} // no shortcut (started from the folder) or not ours: leave it
 }
 
+// The shell checks a link and asks about it in the window, which it opens itself. A link it refuses
+// still opens the window, with the reason.
+async function openLink(url) {
+  try { await (shell.openLink ? shell.openLink(url) : shell.openWindow()); }
+  catch (e) { shell.change({ error: e.message }); await shell.openWindow().catch(() => {}); }
+}
+
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => shell.quit());
 async function run() {
   await shell.start();
   say('ready', { port: ui.port, ...(flag('--no-window') ? { link: ui.link() } : {}) });
-  if (!headless) await shell.openWindow().catch(e => shell.change({ error: e.message }));
+  if (!headless) await (link ? openLink(link) : shell.openWindow().catch(e => shell.change({ error: e.message })));
 }
 if (electron) {
   // Electron sends ready only once this module has finished loading, so the window is set up from
@@ -242,11 +265,18 @@ if (electron) {
       onOpen: () => { shell.analytics.track('window_opened'); updater?.windowOpened(); }, onInput: () => updater?.noteInput() });
     shell.openWindow = async () => appWindow.open();
     fromSecond = argv => {
+      const url = linkIn(argv);
       if (argv.includes('--quit')) shell.quit();
+      else if (url) openLink(url);
       else if (!argv.includes('--background') && !argv.includes('--no-window')) shell.openWindow().catch(e => shell.change({ error: e.message }));
     };
     for (const argv of early.splice(0)) fromSecond(argv);
-    if (process.platform === 'win32' && !process.defaultApp) tagShortcut(electron.shell);
+    if (process.platform === 'win32' && !process.defaultApp) {
+      tagShortcut(electron.shell);
+      // beedazzle:// links start this exe (HKCU\Software\Classes\beedazzle). The installer registers it
+      // too; this covers copies installed before links, and a copy that was moved.
+      try { if (!electron.app.isDefaultProtocolClient('beedazzle')) electron.app.setAsDefaultProtocolClient('beedazzle'); } catch {}
+    }
     await run();
     await startUpdater().catch(e => process.stderr.write(`BeeDazzle update: ${e.message}\n`));
     await startSideBee().catch(e => process.stderr.write(`BeeDazzle side bee: ${e.message}\n`));
