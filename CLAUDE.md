@@ -42,6 +42,9 @@ docs/API.md is the contract between the parts; docs/SECURITY.md is the security 
   and takedowns, drafts from the extension/app, the app's install queue; mounted at /api/hub and /v1/hub) and
   hub-git.js (read-only `git clone` of a hub repo over git's dumb HTTP protocol, objects built in memory; Caddy
   routes beedazzle.app/mods/*/*.git there).
+  servers.js is agent servers (docs/AGENT-SERVERS.md): Linux servers for people's agents, one Fargate task per running
+  server behind a gateway on AWS (ops/servers/) or this machine's Docker (servers-docker.js), stopped when idle and woken by
+  a web request, SSH or a tool call, counted in server hours per plan; off unless SERVERS_PROVIDER is set.
   ai.js is BeeDazzle AI: Claude and GPT for signed-in people on BeeDazzle's AWS account through Amazon Bedrock
   (ai-bedrock.js: SigV4 and the event stream, no AWS SDK), behind an Anthropic-Messages and an OpenAI-Chat-Completions
   endpoint (ai-anthropic.js, ai-openai.js: Converse translation), with a ledger that holds each request's worst case

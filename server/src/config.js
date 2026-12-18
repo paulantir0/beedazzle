@@ -59,6 +59,31 @@ export const config = {
     anthropicUrl: ((dev && env.ANTHROPIC_URL) || 'https://api.anthropic.com').replace(/\/$/, ''),
     openaiUrl: ((dev && env.OPENAI_URL) || 'https://api.openai.com').replace(/\/$/, ''),
   },
+  // Agent servers (servers.js, docs/AGENT-SERVERS.md): off unless SERVERS_PROVIDER is "docker" (this
+  // machine's Docker: development, tests) or "aws" (the gateway on AWS, ops/servers/README.md). Even
+  // then only accounts whose plan includes servers get them.
+  servers: {
+    provider: env.SERVERS_PROVIDER || '',
+    paused: env.SERVERS_PAUSED === '1', // stops every running server and starts none: the kill switch
+    domain: (env.SERVERS_DOMAIN || (dev ? 'localhost' : 'run.beedazzle.app')).toLowerCase(),
+    urlPort: env.SERVERS_URL_PORT || '', // only for development: the edge's port on this machine
+    ssh: { host: env.SERVERS_SSH_HOST || (dev ? '127.0.0.1' : 'ssh.run.beedazzle.app'), port: Number(env.SERVERS_SSH_PORT || 22), user: env.SERVERS_SSH_USER || 'bd' },
+    runnerUrl: env.SERVERS_RUNNER_URL || '',
+    runnerSecret: env.SERVERS_RUNNER_SECRET || '',
+    idleMinutes: Number(env.SERVERS_IDLE_MINUTES || 15), // a kept server stops after this long unused
+    ephemeralIdleMinutes: Number(env.SERVERS_EPHEMERAL_IDLE_MINUTES || 30), // a temporary one is deleted
+    ephemeralHours: Number(env.SERVERS_EPHEMERAL_HOURS || 24), // the longest a temporary server lives
+    maxRunning: Number(env.SERVERS_MAX_RUNNING || 50), // all accounts' servers running at once
+    // Until billing's plans decide: these accounts (ids or emails, comma-separated) get a small trial.
+    allow: (env.SERVERS_ALLOW || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean),
+    docker: {
+      prefix: env.SERVERS_DOCKER_PREFIX || 'bd-',
+      stateDir: env.SERVERS_STATE_DIR || '',
+      edgePort: Number(env.SERVERS_EDGE_PORT || 8899),
+      runtime: env.SERVERS_DOCKER_RUNTIME || 'auto', // runsc (gVisor) when Docker has it
+      sshdPort: Number(env.SERVERS_LOCAL_SSHD_PORT || 0), // >0: run a local sshd for server_ssh keys
+    },
+  },
 };
 
 export const LIMITS = {
@@ -90,4 +115,11 @@ export const LIMITS = {
   aiMinOutputTokens: 4096, // near the end of the credits a request may be given fewer output tokens, never fewer than this
   aiKeysPerHour: 10, // own keys added (each is checked with the provider)
   aiUsageDays: 400, // how long the ledger keeps each request
+  // Agent servers (servers.js), per server unless it says otherwise.
+  serverExecSeconds: 300, // the longest one server_exec runs
+  serverOutputBytes: 100_000, // each of stdout and stderr, then cut
+  serverFileBytes: 1024 * 1024, // one server_write_file
+  serverKeys: 10, // SSH keys at once; a new one past this replaces the oldest
+  serverCallsPerMinute: 120, // server tools per account
+  serverUsageDays: 400, // how long running times are kept
 };

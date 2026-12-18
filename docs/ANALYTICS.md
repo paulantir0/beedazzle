@@ -110,6 +110,9 @@ The mod hub's server events (server/src/hub.js) use the same words: `mod_publish
 `mod_share_started`, `handle_changed`, with `target` (`site` or `app`) and never a mod's name, author or code
 (docs/API.md lists their properties).
 
+Agent servers (server/src/servers.js) send `server_created`, `server_started` and `server_deleted`, with the
+server's kind and size, what woke it or why it was deleted, and never its name, address or commands (docs/API.md).
+
 The server sends some of the same names from its side (`mod_saved` when a linked browser syncs its
 changes to the BeeDazzle account, `dictation_used` when a dictation stream ends), without `surface`; count one
 or the other, filtering on `surface`.

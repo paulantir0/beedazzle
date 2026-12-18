@@ -428,6 +428,90 @@ export const MIGRATIONS = [
   -- Where a synced mod came from, when it was installed from the hub: { repo_id, handle, slug, version }.
   ALTER TABLE mods ADD COLUMN source TEXT;
   `,
+  // 7: agent servers (servers.js). A server's row stays after it's deleted (state 'deleted') so its
+  // running time still counts; its SSH keys (public halves only); each stretch of running time, for
+  // the server hours a plan includes; each server's history; reports of abuse; and accounts barred
+  // from servers by the admin.
+  `
+  CREATE TABLE servers (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('keep', 'ephemeral')),
+    size TEXT NOT NULL,
+    state TEXT NOT NULL,
+    host TEXT,
+    port INTEGER,
+    service TEXT,
+    created_by TEXT NOT NULL DEFAULT '{}',
+    created_at INTEGER NOT NULL,
+    started_at INTEGER,
+    stopped_at INTEGER,
+    last_active_at INTEGER,
+    expires_at INTEGER,
+    stop_reason TEXT,
+    error TEXT,
+    taken_down_at INTEGER,
+    taken_down_reason TEXT,
+    deleted_at INTEGER
+  );
+  CREATE INDEX servers_user ON servers(user_id, deleted_at);
+  CREATE INDEX servers_state ON servers(state);
+  CREATE UNIQUE INDEX servers_name ON servers(user_id, name) WHERE deleted_at IS NULL;
+  CREATE UNIQUE INDEX servers_host ON servers(host) WHERE host IS NOT NULL;
+
+  CREATE TABLE server_keys (
+    id TEXT PRIMARY KEY,
+    server_id TEXT NOT NULL REFERENCES servers(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    public_key TEXT NOT NULL,
+    fingerprint TEXT NOT NULL,
+    created_by TEXT NOT NULL DEFAULT '{}',
+    created_at INTEGER NOT NULL,
+    last_used_at INTEGER,
+    revoked_at INTEGER
+  );
+  CREATE INDEX server_keys_server ON server_keys(server_id, revoked_at);
+
+  CREATE TABLE server_runs (
+    id TEXT PRIMARY KEY,
+    server_id TEXT NOT NULL REFERENCES servers(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    size TEXT NOT NULL,
+    started_at INTEGER NOT NULL,
+    stopped_at INTEGER,
+    woke_by TEXT,
+    stop_reason TEXT
+  );
+  CREATE INDEX server_runs_user ON server_runs(user_id, started_at);
+  CREATE INDEX server_runs_open ON server_runs(server_id, stopped_at);
+
+  CREATE TABLE server_events (
+    id TEXT PRIMARY KEY,
+    server_id TEXT NOT NULL REFERENCES servers(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    at INTEGER NOT NULL,
+    action TEXT NOT NULL,
+    actor TEXT NOT NULL DEFAULT '{}',
+    detail TEXT NOT NULL DEFAULT '{}'
+  );
+  CREATE INDEX server_events_server ON server_events(server_id, at);
+
+  CREATE TABLE server_reports (
+    id TEXT PRIMARY KEY,
+    server_id TEXT REFERENCES servers(id) ON DELETE SET NULL,
+    url TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    details TEXT NOT NULL DEFAULT '',
+    ip TEXT,
+    created_at INTEGER NOT NULL,
+    resolved_at INTEGER,
+    resolution TEXT
+  );
+
+  ALTER TABLE users ADD COLUMN servers_blocked_at INTEGER;
+  `,
 ];
 
 export function openDb(file = path.join(config.dataDir, 'beedazzle.db')) {

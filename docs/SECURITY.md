@@ -16,7 +16,8 @@ keep that control in the owner's hands, make every use of it visible, and make i
 
 Tokens are 40 base62 characters from the OS random generator (rejection-sampled, so unbiased).
 Agent tokens carry permissions: `read`, `act`, `mods`, `code` (run JavaScript, raw DevTools
-commands), `network` (network and console logs) and `sensitive` (cookies). An agent sees only the
+commands), `network` (network and console logs), `sensitive` (cookies) and, only while agent servers are on,
+`servers` (create and use servers BeeDazzle runs; tokens made before servers were on don't have it). An agent sees only the
 tools its token allows, and every call is checked on the server before it reaches the browser.
 
 ## Signing in
@@ -175,7 +176,8 @@ same in plain words.
 - The server (server/src/analytics.js) sends a short list of events (`signed_up`, `signed_in`,
   `browser_linked`, `app_linked`, `agent_token_created`, `connector_authorized`, `mcp_tool_called`,
   `mod_saved`, `dictation_used`, `security_alert_sent`, `account_deleted`, and for BeeDazzle AI `ai_request`,
-  `ai_credits_granted`, `ai_out_of_credits`, `ai_key_added`, `ai_key_removed`, and the mod hub's
+  `ai_credits_granted`, `ai_out_of_credits`, `ai_key_added`, `ai_key_removed`, for agent servers
+  `server_created`, `server_started`, `server_deleted` (kind, size, what woke it, never a name or command), and the mod hub's
   events (`mod_published`, `mod_installed`…), which carry a mod's kind and version numbers, never its name, author
   or code) straight to
   us.i.posthog.com/batch/ in the background: batched, a 3 s timeout, never on a request's path, dropped
@@ -207,6 +209,35 @@ same in plain words.
   public, write-only project token (the website carries the same one).
 - SQLite in WAL mode with daily `VACUUM INTO` snapshots kept for 14 days, plus daily server snapshots.
 - SSH is key-only and open only to the operator's IP address; unattended security updates are on.
+
+## Agent servers
+Linux servers BeeDazzle runs for a person's agents (server/src/servers.js; the design, the AWS shape and the threat
+table are in [AGENT-SERVERS.md](AGENT-SERVERS.md)). Off unless `SERVERS_PROVIDER` is set, and then only for accounts
+whose plan includes servers.
+- **Who can use one:** its owner's agents with the `servers` permission, the owner on the dashboard, and whoever holds
+  one of its SSH keys. Everyone else gets "no server" (404), whether it exists or not.
+- **Isolation:** on AWS each running server is its own Fargate task (a Firecracker microVM) with no AWS credentials,
+  no public address and a security group that admits only the gateway; its only way out is the gateway's NAT, which
+  drops private, link-local (including 169.254.169.254), CGNAT, multicast and reserved ranges and mail ports, and
+  rate-limits new connections. Locally (Docker) each server is a container on its own internal network that has no
+  address on the host, with capabilities dropped and CPU, memory, process and file limits; its only way out is the
+  edge's proxy, which checks every address after resolving it (server/src/servers-net.js).
+- **Files:** only `/root` is kept while a server is stopped, as one S3 object per server reached through presigned URLs
+  the gateway makes for that server only. No file system is shared between servers.
+- **SSH:** a key is made on request (ed25519; the private key is in that one answer and never stored), its public half
+  goes to the gateway's sshd with `restrict` and a forced command that opens only its own server; what the client asks
+  to run is passed to the server's shell as one string. Revoking a key or deleting the server removes it at once.
+- **The gateway** holds the only AWS identity that can start tasks or reach snapshots (its instance role, least
+  privilege: ops/servers/iam/). The API and the gateway sign every request to each other with HMAC-SHA256 under
+  `SERVERS_RUNNER_SECRET` (a key per direction, 60 s, one-time nonces); the gateway's API port admits only the API
+  server's address.
+- **Seen:** creating, deleting, exposing, keys and takedowns go in the activity log; each server keeps its own history
+  (what woke it, why it stopped, commands with anything that looks like a secret hidden, files written, the service).
+- **Abuse:** reports at `POST /api/servers/report`; the admin takes a server down (off the web, keys revoked, stopped,
+  the owner emailed) and can bar an account from servers. Hours, servers running at once, `SERVERS_MAX_RUNNING` across
+  everyone, and AWS Budgets alarms bound the cost; `SERVERS_PAUSED=1` stops every server at once.
+- **Before the first public server:** serve servers from a domain of their own, or rename the dashboard's session
+  cookie to `__Host-bd_session` so a page on a subdomain can't set one for beedazzle.app (AGENT-SERVERS.md).
 
 ## The mod hub (public mods)
 People share mods at beedazzle.app/mods, and other people install them: someone else's code then runs in

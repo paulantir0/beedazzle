@@ -15,6 +15,7 @@ const KINDS = {
   hub_handle: 'mods', hub_removed: 'mods', hub_restored: 'mods', hub_takedown: 'mods',
   desktop_linked: 'desktop', desktop_link_denied: 'desktop', desktop_unlinked: 'desktop', 'dictation.start': 'desktop', 'dictation.end': 'desktop',
   ai_key_added: 'security', ai_key_removed: 'security', ai_credits_granted: 'security',
+  server_created: 'servers', server_deleted: 'servers', server_exposed: 'servers', server_key_created: 'servers', server_key_revoked: 'servers', server_taken_down: 'servers',
 };
 
 export function createSecurity(h) {

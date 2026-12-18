@@ -14,10 +14,12 @@ import { ShellContext, type ShellCtx } from './context'
 import { Count, RouteView, TNavLink, reducedMotion } from './motion'
 import '../styles/app.css'
 
-const NAV: { to: string; icon: IconName; label: string; private?: boolean; end?: boolean }[] = [
+// private: only for accounts that can read site traffic. servers: only when agent servers are on (Me.servers).
+const NAV: { to: string; icon: IconName; label: string; private?: boolean; servers?: boolean; end?: boolean }[] = [
   { to: '/dashboard', icon: 'home', label: 'Home', end: true },
   { to: '/dashboard/setup', icon: 'listChecks', label: 'Setup' },
   { to: '/dashboard/sites', icon: 'globe', label: 'Sites' },
+  { to: '/dashboard/servers', icon: 'server', label: 'Servers', servers: true },
   { to: '/dashboard/activity', icon: 'activity', label: 'Activity' },
   { to: '/dashboard/security', icon: 'shield', label: 'Security' },
   { to: '/dashboard/connect', icon: 'plug', label: 'Connect' },
@@ -228,7 +230,7 @@ function Sidebar({ ctx, open, onClose }: { ctx: ShellCtx; open: boolean; onClose
       </div>
 
       <nav className="sb-nav" aria-label="Dashboard">
-        {NAV.filter(n => !n.private || me.can_read_traffic).map((n) => (
+        {NAV.filter((n) => (!n.private || me.can_read_traffic) && (!n.servers || me.servers)).map((n) => (
           <SideLink
             key={n.to}
             {...n}
