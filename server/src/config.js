@@ -115,6 +115,7 @@ export const LIMITS = {
   aiMinOutputTokens: 4096, // near the end of the credits a request may be given fewer output tokens, never fewer than this
   aiKeysPerHour: 10, // own keys added (each is checked with the provider)
   aiUsageDays: 400, // how long the ledger keeps each request
+  aiChatBytes: 1_000_000, // the most text kept of one chat (ai-chats.js trims the oldest tool answers first)
   // Agent servers (servers.js), per server unless it says otherwise.
   serverExecSeconds: 300, // the longest one server_exec runs
   serverOutputBytes: 100_000, // each of stdout and stderr, then cut

@@ -102,6 +102,8 @@ export const ACTION_TEXT: Record<string, string> = {
   ai_credits_granted: 'Got free BeeDazzle AI credits',
   ai_key_added: 'Added your own AI key',
   ai_key_removed: 'Removed your own AI key',
+  ai_chat_deleted: 'Deleted a BeeDazzle AI chat',
+  ai_chats_deleted: 'Deleted your BeeDazzle AI chat history',
   server_created: 'Created a server',
   server_deleted: 'Deleted a server',
   server_exposed: 'Put a server on the web',

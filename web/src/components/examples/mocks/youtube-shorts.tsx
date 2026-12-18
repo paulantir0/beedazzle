@@ -1,8 +1,9 @@
-// Example mock: the YouTube home page in a 720px window, signed in, light theme, scrolled down a
-// little. The masthead and the chip bar stay on top and the guide is the 72px mini-guide. Before,
-// the Shorts shelf (four tall cards) is the next thing in the feed. After, the shelf is gone and
-// the next row of ordinary videos has moved up into its place. Every channel, video and picture is
-// invented; the pictures and icons are SVG built here once and used as CSS backgrounds.
+// Example mock: the YouTube home page in a 720px window, signed in, light theme, scrolled down to
+// the Shorts shelf. At this width YouTube shows no guide at all: the masthead and the chip bar sit
+// over a grid of two videos a row. Before, the Shorts shelf (its header, then three tall cards) is
+// the next thing in the feed. After, the shelf is gone and the next row of ordinary videos has
+// moved up into its place. Every channel, video and picture is invented; the pictures and icons
+// are SVG built here once and used as CSS backgrounds.
 
 import type { CSSProperties } from 'react'
 import type { ExampleMeta } from '../types'
@@ -47,38 +48,30 @@ const n = (v: number) => Math.round(v * 10) / 10
 const GRAIN = (o: number) =>
   `<filter id='gr' x='0' y='0' width='100%' height='100%'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' seed='3'/><feColorMatrix values='0 0 0 0 .5  0 0 0 0 .5  0 0 0 0 .5  0 0 0 ${o} 0'/></filter>`
 
-// ---- icons: 24 x 24, thin 1px outlines like the site's own ----
+// ---- icons: 24 x 24, the site's current set of 2px rounded strokes ----
 
-const thin = (d: string) =>
-  svg(24, 24, `<g fill='none' stroke='#0f0f0f' stroke-width='1' stroke-linecap='round' stroke-linejoin='round'>${d}</g>`)
+const line = (d: string) =>
+  svg(24, 24, `<g fill='none' stroke='#0f0f0f' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'>${d}</g>`)
 
 const ICON = {
-  menu: thin(`<path d='M3.5 5.5h17M3.5 12h17M3.5 18.5h17'/>`),
-  search: thin(`<circle cx='10' cy='10' r='6.5'/><path d='M14.7 14.7l5.8 5.8'/>`),
-  mic: thin(`<rect x='9.5' y='3.5' width='5' height='10.5' rx='2.5'/><path d='M6.5 11.2a5.5 5.5 0 0 0 11 0M12 16.8v3.7'/>`),
-  plus: thin(`<path d='M12 5v14M5 12h14'/>`),
-  bell: thin(
-    `<path d='M12 3.6c-2.9 0-5 2.2-5 5.2v4.6L5.2 16v.9h13.6V16L17 13.4V8.8c0-3-2.1-5.2-5-5.2z'/><path d='M10.1 19.3a1.95 1.95 0 0 0 3.8 0'/>`,
-  ),
-  home: svg(24, 24, `<path d='M4 20.5V10l8-6.6 8 6.6v10.5h-5.6v-6.2H9.6v6.2z' fill='#0f0f0f'/>`),
-  shorts: thin(
-    `<path d='M15.6 3.5c1.6-.9 3.6-.3 4.4 1.3.8 1.6.2 3.6-1.4 4.4l-1.5.8c1.2.3 2.2 1.3 2.4 2.6.3 1.4-.4 2.8-1.6 3.5l-8.5 4.4c-1.6.8-3.6.2-4.4-1.4-.8-1.6-.2-3.6 1.4-4.4l1.5-.8c-1.2-.3-2.2-1.3-2.4-2.6-.3-1.4.4-2.8 1.6-3.5z'/><path d='M10.4 9.6v5l4.2-2.5z'/>`,
-  ),
-  subs: thin(`<rect x='3.5' y='9.5' width='17' height='11' rx='1.5'/><path d='M5.5 6.5h13M7.5 3.5h9'/><path d='M10.5 12.4v5.2l4.4-2.6z'/>`),
-  you: thin(
-    `<rect x='6.5' y='3.5' width='14' height='14' rx='1.5'/><path d='M3.5 6.5v12.5a1.5 1.5 0 0 0 1.5 1.5h12.5'/><circle cx='13.5' cy='8.6' r='2.4'/><path d='M9.4 15.6c.6-1.9 2.2-3 4.1-3s3.5 1.1 4.1 3'/>`,
-  ),
-  dots: svg(24, 24, `<g fill='#0f0f0f'><circle cx='12' cy='5.5' r='1.5'/><circle cx='12' cy='12' r='1.5'/><circle cx='12' cy='18.5' r='1.5'/></g>`),
-  next: thin(`<path d='M9.5 5.5 16 12l-6.5 6.5'/>`),
-  // The red Shorts mark by the shelf's title: a stand-in, not the real one.
+  menu: line(`<path d='M4 6h16M4 12h16M4 18h16'/>`),
+  search: line(`<circle cx='11' cy='11' r='8'/><path d='M16.8 16.8 21 21'/>`),
+  mic: line(`<rect x='9' y='2' width='6' height='12' rx='3'/><path d='M5.2 15a7.8 7.8 0 0 0 13.6 0M12 19v3'/>`),
+  plus: line(`<path d='M12 5v14M5 12h14'/>`),
+  bell: line(`<path d='M12 3a6 6 0 0 0-6 6v4.6L4.2 17h15.6L18 13.6V9a6 6 0 0 0-6-6z'/><path d='M10 20.4a2.3 2.3 0 0 0 4 0'/>`),
+  dots: svg(24, 24, `<g fill='#0f0f0f'><circle cx='12' cy='6' r='2'/><circle cx='12' cy='12' r='2'/><circle cx='12' cy='18' r='2'/></g>`),
+  next: line(`<path d='M9 5l7 7-7 7'/>`),
+  // The red mark by the shelf's title: a stand-in, not the real one.
   shortsRed: svg(
     24,
     24,
-    `<path d='M15.6 3.5c1.6-.9 3.6-.3 4.4 1.3.8 1.6.2 3.6-1.4 4.4l-1.5.8c1.2.3 2.2 1.3 2.4 2.6.3 1.4-.4 2.8-1.6 3.5l-8.5 4.4c-1.6.8-3.6.2-4.4-1.4-.8-1.6-.2-3.6 1.4-4.4l1.5-.8c-1.2-.3-2.2-1.3-2.4-2.6-.3-1.4.4-2.8 1.6-3.5z' fill='#ff0033'/><path d='M10.2 9.4v5.4l4.6-2.7z' fill='#fff'/>`,
+    `<rect x='7' y='2' width='10' height='20' rx='5' transform='rotate(28 12 12)' fill='#ff0033'/><path d='M10.2 8.9v6.2l5.2-3.1z' fill='#fff'/>`,
   ),
   // A stand-in for the logo: a red rounded tile with a white play mark.
-  logo: svg(30, 21, `<rect x='.5' y='.5' width='29' height='20' rx='5.6' fill='#ff0033'/><path d='M12 6.2v8.6l7.4-4.3z' fill='#fff'/>`),
-  tick: svg(14, 14, `<circle cx='7' cy='7' r='5.6' fill='#606060'/><path d='M4.6 7.1l1.7 1.7 3.2-3.4' fill='none' stroke='#fff' stroke-width='1.2' stroke-linecap='round' stroke-linejoin='round'/>`),
+  logo: svg(29, 20, `<rect width='29' height='20' rx='5.6' fill='#ff0033'/><path d='M11.6 5.7v8.6l7.4-4.3z' fill='#fff'/>`),
+  tick: svg(14, 14, `<circle cx='7' cy='7' r='6' fill='#606060'/><path d='M4.3 7.2l1.9 1.9 3.6-3.8' fill='none' stroke='#fff' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round'/>`),
+  // The play mark before a view count.
+  plays: svg(12, 12, `<path d='M3 1.9v8.2L10 6z' fill='none' stroke='#606060' stroke-width='1.1' stroke-linejoin='round'/>`),
 }
 
 // ---- picture helpers ----
@@ -117,7 +110,7 @@ const FINISH = (w: number, h: number) =>
   `<rect width='${w}' height='${h}' filter='url(#gr)'/><rect width='${w}' height='${h}' fill='url(#vg)'/>`
 const VIGNETTE = (o: number) => rg('vg', `0 #000 0, .62 #000 0, 1 #000 ${o}`, `r='.78'`)
 
-// ---- the four Shorts, 138 x 245 ----
+// ---- the Shorts, drawn 138 x 245 (9:16); the shelf crops them to 2:3 ----
 
 /** Words burnt into a Short: white on a black rounded box (or the reverse), or white with a black edge. */
 const boxed = (lines: string[], y: number, invert = false) =>
@@ -232,73 +225,6 @@ const SUMMIT = (() => {
   )
 })()
 
-// A concert from the crowd: beams and haze over the stage, heads, hands and phones up.
-const CONCERT = (() => {
-  const r = rng(41)
-  const beam = (x: number, y: number, a: number, len: number, w: number, c: string, o: number) => {
-    const t = (a * Math.PI) / 180
-    const ex = x + Math.sin(t) * len
-    const ey = y - Math.cos(t) * len
-    const px = Math.cos(t) * w
-    const py = Math.sin(t) * w
-    return `<path d='M${x} ${y}L${n(ex - px)} ${n(ey - py)}L${n(ex + px)} ${n(ey + py)}z' fill='${c}' opacity='${o}'/>`
-  }
-  const beams =
-    beam(22, 118, -28, 150, 14, '#ff3fc0', 0.5) +
-    beam(22, 118, 8, 150, 10, '#ff3fc0', 0.35) +
-    beam(69, 112, -6, 140, 12, '#9b7bff', 0.55) +
-    beam(69, 112, 14, 140, 10, '#3fd6ff', 0.45) +
-    beam(116, 118, 26, 150, 14, '#3fd6ff', 0.5) +
-    beam(116, 118, -10, 150, 10, '#ff3fc0', 0.3)
-  // Three rows of heads and shoulders, small and hazy at the back, large and black at the front.
-  let crowd = ''
-  const rows: Array<[number, number, number, string]> = [
-    [180, 4.2, 9, '#1a0f30'],
-    [196, 7, 15, '#0c0717'],
-    [220, 12, 26, '#030205'],
-  ]
-  for (const [y, s, step, c] of rows) {
-    let heads = ''
-    for (let x = -6 + r() * step * 0.5; x < 148; x += step * (0.75 + r() * 0.4)) {
-      const yy = y + (r() - 0.5) * s * 0.8
-      heads += `<ellipse cx='${n(x)}' cy='${n(yy)}' rx='${n(s * 0.9)}' ry='${n(s * 1.08)}'/><ellipse cx='${n(x)}' cy='${n(yy + s * 2.2)}' rx='${n(s * 2.1)}' ry='${n(s * 1.5)}'/>`
-    }
-    crowd += `<g fill='${c}'>${heads}<rect x='-4' y='${n(y + s * 2.4)}' width='146' height='${n(245 - y)}'/></g>`
-  }
-  const phone = (x: number, y: number, a: number) =>
-    `<g transform='rotate(${a} ${x} ${y})'><rect x='${x - 6}' y='${y - 9}' width='12' height='18' rx='3' fill='#c8b4ff' opacity='.35' filter='url(#b2)'/>` +
-    `<rect x='${x - 3.8}' y='${y - 6.6}' width='7.6' height='13.2' rx='1.4' fill='#0d0b12'/><rect x='${x - 3.1}' y='${y - 5.8}' width='6.2' height='11.6' rx='.8' fill='url(#ph)'/></g>`
-  return svg(
-    138,
-    245,
-    `<defs>${lg('bg', '0 #0b0618, .5 #1a0b33, 1 #07040d')}` +
-      rg('st', '0 #ffffff, .08 #e7dcff .95, .3 #8f6bff .55, 1 #2a1259 0', `cx='.5' cy='.47' r='.55'`) +
-      lg('fd', '0 #000, .55 #fff') +
-      lg('ph', '0 #f4e6ff, .5 #c49cff, 1 #6f4bd8') +
-      `<mask id='fm'><rect width='138' height='245' fill='url(#fd)'/></mask>` +
-      blur('b2', 2.2) +
-      blur('b6', 6) +
-      blur('b1', 0.8) +
-      GRAIN(0.2) +
-      VIGNETTE(0.5) +
-      `</defs><rect width='138' height='245' fill='url(#bg)'/><rect width='138' height='245' fill='url(#st)'/>` +
-      `<g mask='url(#fm)' filter='url(#b2)' style='mix-blend-mode:screen'>${beams}</g>` +
-      `<ellipse cx='69' cy='120' rx='70' ry='22' fill='#7a4dff' opacity='.35' filter='url(#b6)'/>` +
-      `<ellipse cx='69' cy='132' rx='64' ry='9' fill='#2a1550' opacity='.9' filter='url(#b2)'/>` +
-      `<g fill='#fff' filter='url(#b1)'><circle cx='14' cy='122' r='2'/><circle cx='34' cy='120' r='1.6'/><circle cx='104' cy='120' r='1.6'/><circle cx='124' cy='122' r='2'/><circle cx='56' cy='118' r='1.2'/><circle cx='82' cy='118' r='1.2'/></g>` +
-      `<g fill='#0b0616'><path d='M66.4 129v-11l-2-.8.5-5.2c.1-1.3.8-2 1.8-2s1.7.7 1.8 2l.5 5.2-2 .8V129z'/><circle cx='66.7' cy='107.6' r='1.7'/><path d='M71.6 129v-15.6l-2.6-1.8' stroke='#0b0616' stroke-width='.8' fill='none'/></g>` +
-      `<ellipse cx='69' cy='160' rx='90' ry='30' fill='#4a2a8f' opacity='.25' filter='url(#b6)'/>` +
-      `<g fill='#06040a'>${crowd}</g>` +
-      `<path d='M24 214l-5-38M110 216l7-40' stroke='#030205' stroke-width='5' stroke-linecap='round'/>` +
-      phone(18, 170, -10) +
-      phone(117, 170, 12) +
-      `<path d='M58 206l2-20' stroke='#0c0717' stroke-width='3.6' stroke-linecap='round'/>` +
-      phone(60, 182, 4) +
-      FINISH(138, 245) +
-      boxed(['front row was', 'worth every penny'], 38),
-  )
-})()
-
 // The northern lights over a still lake, pines along the shore.
 const AURORA = (() => {
   const r = rng(53)
@@ -351,14 +277,14 @@ const AURORA = (() => {
   )
 })()
 
+// The shelf's three cards at this width. Their titles and view counts sit below the fold.
 const SHORTS = [
-  { pic: LATTE, title: 'Latte art progress, week 6', views: '1.2M views' },
-  { pic: SUMMIT, title: 'Sunrise above the clouds', views: '864K views' },
-  { pic: CONCERT, title: 'Front row for the encore', views: '3.4M views' },
-  { pic: AURORA, title: 'Northern lights from the dock', views: '512K views' },
+  { pic: LATTE, title: 'Latte art progress, week 6', fresh: true },
+  { pic: SUMMIT, title: 'Sunrise above the clouds', fresh: false },
+  { pic: AURORA, title: 'Northern lights from the dock', fresh: false },
 ]
 
-// ---- the next row of videos, 292 x 164 ----
+// ---- the next row of videos, drawn 292 x 164 (16:9) ----
 
 // A restoration: the same camper van rusted on the left of the cut and finished on the right.
 const VAN = (() => {
@@ -522,40 +448,28 @@ const FACE_B = svg(
     `<circle cx='15.6' cy='17.4' r='.8' fill='#1a0f08'/><circle cx='20.4' cy='17.4' r='.8' fill='#1a0f08'/><path d='M16 21.4c1.2.8 2.8.8 4 0' stroke='#f4e6dc' stroke-width='.8' fill='none' stroke-linecap='round'/>`,
 )
 
+// The account in the masthead: a photo of someone in a yellow jumper on a teal wall.
+const ME = svg(
+  32,
+  32,
+  `<defs>${rg('b', '0 #6fc3b8, 1 #2f8a80', `cx='.3' cy='.25' r='.9'`)}${rg('k', '0 #f0c6a4, 1 #c98f6a')}</defs><rect width='32' height='32' fill='url(#b)'/>` +
+    `<path d='M3 34c1-7.5 6-10.5 13-10.5s12 3 13 10.5z' fill='#f2b632'/><rect x='13.6' y='18' width='4.8' height='7' fill='#c98f6a'/>` +
+    `<ellipse cx='16' cy='14.6' rx='5.6' ry='6.6' fill='url(#k)'/>` +
+    `<path d='M10 15c-.6-6 2.4-9 6-9s6.8 3 6 9c-.8-2.6-1.6-4.4-3-5.2-1.8 1.4-5 1.8-7.6 1.4-.8.9-1.2 2.2-1.4 3.8z' fill='#5a3220'/>` +
+    `<circle cx='14' cy='14.8' r='.7' fill='#2a1a10'/><circle cx='18' cy='14.8' r='.7' fill='#2a1a10'/><path d='M14.6 18.2c.9.6 1.9.6 2.8 0' stroke='#9a4a3a' stroke-width='.7' fill='none' stroke-linecap='round'/>`,
+)
+
 const VIDEOS = [
-  {
-    pic: VAN,
-    face: FACE_A,
-    time: '24:18',
-    title: 'I restored a 1972 camper van in 30 days',
-    by: 'Rust & Revival',
-    views: '1.4M views • 2 weeks ago',
-    seen: '',
-  },
-  {
-    pic: BREAD,
-    face: FACE_B,
-    time: '11:42',
-    title: 'The easiest focaccia you will ever make (no knead)',
-    by: 'Kitchen Sundays',
-    views: '389K views • 5 days ago',
-    seen: '38%',
-  },
+  { pic: VAN, face: FACE_A, time: '24:18', title: 'I restored a rusted 1972 camper van in 30 days', by: 'Rust & Revival', views: '1.4M', when: '2w ago', seen: '' },
+  { pic: BREAD, face: FACE_B, time: '11:42', title: 'The easiest focaccia you will ever make (no knead)', by: 'Kitchen Sundays', views: '389K', when: '5d ago', seen: '38%' },
 ]
 
-const CHIPS = ['All', 'Music', 'Gaming', 'Mixes', 'Live', 'Podcasts', 'Cooking', 'Woodworking', 'Recently uploaded']
-
-const GUIDE: Array<[string, string]> = [
-  ['Home', ICON.home],
-  ['Shorts', ICON.shorts],
-  ['Subscriptions', ICON.subs],
-  ['You', ICON.you],
-]
+const CHIPS = ['All', 'Music', 'Gaming', 'Mixes', 'Live', 'Podcasts', 'Cooking', 'Recently uploaded']
 
 const bg = (i: string) => ({ backgroundImage: i }) as CSSProperties
 
 // Icons the stylesheet uses in more than one place.
-const VARS = { '--tick': ICON.tick, '--dots': ICON.dots } as CSSProperties
+const VARS = { '--tick': ICON.tick, '--plays': ICON.plays, '--dots': ICON.dots } as CSSProperties
 
 export default function YoutubeShorts({ after }: { after: boolean }) {
   return (
@@ -572,10 +486,13 @@ export default function YoutubeShorts({ after }: { after: boolean }) {
                 </div>
                 <div className="xm-youtube-shorts-details">
                   <i className="xm-youtube-shorts-face" style={bg(v.face)} />
-                  <div>
+                  <div className="xm-youtube-shorts-text">
                     <div className="xm-youtube-shorts-title">{v.title}</div>
-                    <div className="xm-youtube-shorts-meta xm-youtube-shorts-by">{v.by}</div>
-                    <div className="xm-youtube-shorts-meta">{v.views}</div>
+                    <div className="xm-youtube-shorts-meta">
+                      <span className="xm-youtube-shorts-by">{v.by}</span>
+                      <span className="xm-youtube-shorts-views">{v.views}</span>
+                      <span className="xm-youtube-shorts-when">{v.when}</span>
+                    </div>
                   </div>
                   <i className="xm-youtube-shorts-more" />
                 </div>
@@ -593,42 +510,30 @@ export default function YoutubeShorts({ after }: { after: boolean }) {
             <i style={bg(ICON.shortsRed)} />
             Shorts
           </div>
-          <i className="xm-youtube-shorts-more xm-youtube-shorts-head-more" />
           <div className="xm-youtube-shorts-shelf">
             {SHORTS.map((s) => (
-              <div key={s.title} className="xm-youtube-shorts-short">
-                <div className="xm-youtube-shorts-tall" style={bg(s.pic)} />
-                <div className="xm-youtube-shorts-title">{s.title}</div>
-                <div className="xm-youtube-shorts-meta">{s.views}</div>
+              <div key={s.title} className="xm-youtube-shorts-short" style={bg(s.pic)}>
+                {s.fresh && <span className="xm-youtube-shorts-new">New</span>}
               </div>
             ))}
           </div>
         </>
       )}
 
-      {/* The chip bar, sticky under the masthead. */}
+      {/* The chip bar, under the masthead; it stays put while the feed scrolls. */}
       <div className="xm-youtube-shorts-chips">
         {CHIPS.map((c, i) => (
           <span key={c} className={i === 0 ? 'xm-youtube-shorts-chip-on' : ''}>
             {c}
           </span>
         ))}
-        <i className="xm-youtube-shorts-next" style={bg(ICON.next)} />
       </div>
-
-      <div className="xm-youtube-shorts-guide">
-        {GUIDE.map(([label, icon]) => (
-          <div key={label} className="xm-youtube-shorts-entry">
-            <i style={bg(icon)} />
-            {label}
-          </div>
-        ))}
-      </div>
+      <i className="xm-youtube-shorts-next" style={bg(ICON.next)} />
 
       <div className="xm-youtube-shorts-mast">
-        <i className="xm-youtube-shorts-ico xm-youtube-shorts-menu" style={bg(ICON.menu)} />
+        <i className="xm-youtube-shorts-menu" style={bg(ICON.menu)} />
         <div className="xm-youtube-shorts-logo" style={bg(ICON.logo)}>
-          YouTube<sup>GB</sup>
+          <span>YouTube</span>
         </div>
         <div className="xm-youtube-shorts-search">Search</div>
         <i className="xm-youtube-shorts-go" style={bg(ICON.search)} />
@@ -636,10 +541,10 @@ export default function YoutubeShorts({ after }: { after: boolean }) {
         <div className="xm-youtube-shorts-create" style={bg(ICON.plus)}>
           Create
         </div>
-        <i className="xm-youtube-shorts-ico xm-youtube-shorts-bell" style={bg(ICON.bell)}>
+        <i className="xm-youtube-shorts-bell" style={bg(ICON.bell)}>
           <b>9+</b>
         </i>
-        <i className="xm-youtube-shorts-me">R</i>
+        <i className="xm-youtube-shorts-me" style={bg(ME)} />
       </div>
     </div>
   )

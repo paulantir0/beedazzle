@@ -1,17 +1,17 @@
-/* Example mock (wiki-cats.tsx): a Wikipedia article in its current skin, at its real size in a 720px
-   window. With the mod on, two pixel cats walk along the bottom edge, one sits on the infobox and one
-   sleeps on the section heading. Icons and the infobox photo are SVG in data URIs, so they cost no
-   elements. */
+/* Example mock (wiki-cats.tsx): a Wikipedia article in its current skin, measured on the real site
+   in a 720 x 450 window, logged out, light. With the mod on, two pixel cats walk along the bottom
+   edge, one sits on the infobox and one sleeps on the section heading's rule. Icons and the infobox
+   photo are SVG in data URIs, so they cost no elements. */
 
 .xm-wiki-cats {
-  --serif: 'Linux Libertine', Georgia, Times, 'Source Serif Pro', serif;
+  --serif: 'Linux Libertine', Georgia, Times, 'Source Serif 4', serif;
   background: #ffffff;
   color: #202122;
-  font: 14px/22.4px Helvetica, Arial, sans-serif;
+  font: 16px/26px sans-serif;
 }
 
 .xm-wiki-cats-a,
-.xm-wiki-cats-user,
+.xm-wiki-cats-user > span,
 .xm-wiki-cats-ref,
 .xm-wiki-cats-edit {
   color: #3366cc;
@@ -19,81 +19,96 @@
 
 /* A link to a page that does not exist yet, and one that has been read. */
 .xm-wiki-cats-red {
-  color: #d73333;
+  color: #bf3c2c;
 }
 
 .xm-wiki-cats-seen {
   color: #6a60b0;
 }
 
-/* ---- the header ---- */
+.xm-wiki-cats-head i,
+.xm-wiki-cats-titlebar i,
+.xm-wiki-cats-tabs i {
+  width: 20px;
+  height: 20px;
+  background-repeat: no-repeat;
+  background-size: 20px 20px;
+}
+
+/* ---- the header: menu, wordmark, then search, appearance and the account links ---- */
 
 .xm-wiki-cats-head {
   position: absolute;
   left: 0;
   right: 0;
   top: 0;
-  display: flex;
-  align-items: center;
-  height: 64px;
-  padding: 0 14px 0 30px;
+  height: 66px;
   white-space: nowrap;
 }
 
 .xm-wiki-cats-menu {
-  flex: none;
-  width: 20px;
-  height: 20px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%23202122'%3E%3Cpath d='M1 3v2h18V3zm0 8h18V9H1zm0 6h18v-2H1z'/%3E%3C/svg%3E");
+  position: absolute;
+  left: 24px;
+  top: 23px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%23404244'%3E%3Cpath d='M1 3v2h18V3zm0 8h18V9H1zm0 6h18v-2H1z'/%3E%3C/svg%3E");
 }
 
-/* A stand-in for the logo: a pale sphere with faint meridians and a W. */
-.xm-wiki-cats-globe {
-  flex: none;
-  width: 50px;
-  height: 50px;
-  margin-left: 18px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 50'%3E%3Cdefs%3E%3CradialGradient id='g' cx='.36' cy='.3' r='.82'%3E%3Cstop offset='0' stop-color='%23ffffff'/%3E%3Cstop offset='.5' stop-color='%23e6e8ea'/%3E%3Cstop offset='1' stop-color='%23878d94'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='25' cy='25' r='24' fill='url(%23g)'/%3E%3Cpath d='M4.4 15.6c11 3.6 30.2 3.6 41.2 0M2.4 30.4c12.4 4 32.8 4 45.2 0M16.2 2.6c-5.4 12.4-5.4 32.4 0 44.8M33.8 2.6c5.4 12.4 5.4 32.4 0 44.8' fill='none' stroke='%23767c84' stroke-width='.8' opacity='.55'/%3E%3C/svg%3E");
-  color: #2a2c2e;
-  font: 400 25px/50px var(--serif);
-  text-align: center;
-}
-
+/* The wordmark as text: small capitals with a full-size W and A, the 25th-birthday tile, the tagline. */
 .xm-wiki-cats-mark {
-  flex: none;
-  margin-left: 10px;
-  font: 22px/20px var(--serif);
+  position: absolute;
+  left: 64px;
+  top: 12px;
+  color: #000000;
+  font: 24px/22px var(--serif);
   font-variant: small-caps;
-  letter-spacing: 0.6px;
+  letter-spacing: 2.1px;
+}
+
+.xm-wiki-cats-badge {
+  display: inline-block;
+  width: 19px;
+  height: 19px;
+  margin-left: 1px;
+  border-radius: 3px;
+  background: #0e65c0;
+  color: #ffffff;
+  font: italic 400 11px/19px var(--serif);
+  letter-spacing: -0.3px;
+  text-align: center;
+  vertical-align: 3px;
 }
 
 .xm-wiki-cats-mark small {
-  display: block;
-  margin-top: 3px;
-  font: italic 12.5px/14px var(--serif);
+  position: absolute;
+  left: 0;
+  top: 27px;
+  color: #000000;
+  font: 10.4px/14px var(--serif);
   font-variant: normal;
-  letter-spacing: 0.2px;
-}
-
-.xm-wiki-cats-find {
-  flex: none;
-  width: 20px;
-  height: 20px;
-  margin-left: auto;
-  margin-right: 20px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%23202122'%3E%3Cpath d='M12.2 13.6a7 7 0 1 1 1.4-1.4l5.4 5.4-1.4 1.4zM3 8a5 5 0 1 0 10 0A5 5 0 0 0 3 8'/%3E%3C/svg%3E");
+  letter-spacing: 0;
 }
 
 .xm-wiki-cats-user {
-  margin-right: 16px;
+  position: absolute;
+  right: 32px;
+  top: 23px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 20px;
+  font-size: 14px;
+  line-height: 16px;
 }
 
-.xm-wiki-cats-more {
-  flex: none;
-  width: 20px;
-  height: 20px;
-  margin: 0 6px 0 -2px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%23202122'%3E%3Ccircle cx='3' cy='10' r='2'/%3E%3Ccircle cx='10' cy='10' r='2'/%3E%3Ccircle cx='17' cy='10' r='2'/%3E%3C/svg%3E");
+.xm-wiki-cats-find {
+  margin-right: 12px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%23404244'%3E%3Cpath d='M12.2 13.6a7 7 0 1 1 1.4-1.4l5.4 5.4-1.4 1.4zM3 8a5 5 0 1 0 10 0A5 5 0 0 0 3 8'/%3E%3C/svg%3E");
+}
+
+/* Appearance: a pair of reading glasses. */
+.xm-wiki-cats-look {
+  margin-right: 8px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23404244' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='5' cy='15' r='2.7'/%3E%3Ccircle cx='15' cy='15' r='2.7'/%3E%3Cpath d='M7.7 15h4.6M2.3 15V3.8a1.8 1.8 0 0 1 3.6 0v1M17.7 15V3.8a1.8 1.8 0 0 0-3.6 0v1'/%3E%3C/svg%3E");
 }
 
 /* ---- the title, with the contents button on its left and the languages on its right ---- */
@@ -102,73 +117,92 @@
   position: absolute;
   left: 24px;
   right: 24px;
-  top: 72px;
-  display: flex;
-  align-items: center;
+  top: 66px;
   height: 44px;
-  box-shadow: 0 1px #a2a9b1;
+  border-bottom: 1px solid #a2a9b1;
   white-space: nowrap;
 }
 
 .xm-wiki-cats-toc {
-  flex: none;
-  width: 20px;
-  height: 20px;
-  margin: 0 14px 0 6px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%23202122'%3E%3Cpath d='M7 15h12v2H7zm0-6h12v2H7zm0-6h12v2H7z'/%3E%3Ccircle cx='3' cy='4' r='2'/%3E%3Ccircle cx='3' cy='10' r='2'/%3E%3Ccircle cx='3' cy='16' r='2'/%3E%3C/svg%3E");
+  position: absolute;
+  left: 0;
+  top: 12px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%23404244'%3E%3Cpath d='M1 3h2v2H1zm0 6h2v2H1zm0 6h2v2H1zM5 3h14v2H5zm0 6h14v2H5zm0 6h14v2H5z'/%3E%3C/svg%3E");
 }
 
 .xm-wiki-cats-title {
-  font: 28.8px/40px var(--serif);
+  position: absolute;
+  left: 40px;
+  top: 2.3px;
+  color: #101418;
+  font: 28.8px/39.6px var(--serif);
 }
 
 /* The language button: the "translate" glyphs, the count and a chevron, in blue. */
 .xm-wiki-cats-langs {
-  margin-left: auto;
-  padding: 0 22px 0 26px;
+  position: absolute;
+  right: 0;
+  top: 12px;
+  padding: 0 18px 0 26px;
   background:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%233366cc'%3E%3Cpath d='M20 18h-1.44a.6.6 0 0 1-.4-.12.8.8 0 0 1-.23-.31L17 15h-5l-1 2.54a.8.8 0 0 1-.22.3.6.6 0 0 1-.4.14H9l4.55-11.47h1.89zm-3.53-4.31L14.89 9.5a12 12 0 0 1-.39-1.24q-.09.37-.19.69l-.19.56-1.58 4.19zm-6.3-1.58a13.4 13.4 0 0 1-2.91-1.41 11.46 11.46 0 0 0 2.81-5.37H12V4H7.31a4 4 0 0 0-.2-.56C6.87 2.79 6.6 2 6.6 2l-1.47.5s.4.89.6 1.5H0v1.33h2.15A11.23 11.23 0 0 0 5 10.7a17.2 17.2 0 0 1-5 2.1q.56.82.87 1.38a23.3 23.3 0 0 0 5.22-2.51 15.6 15.6 0 0 0 3.56 1.77zM3.63 5.33h4.91a8.1 8.1 0 0 1-2.45 4.45 9.1 9.1 0 0 1-2.46-4.45'/%3E%3C/svg%3E")
-      0 50% / 20px 20px no-repeat,
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%233366cc'%3E%3Cpath d='m17.5 4.75-7.5 7.5-7.5-7.5L1 6.25l9 9 9-9z'/%3E%3C/svg%3E")
-      100% 55% / 12px 12px no-repeat;
+      0 0 / 20px 20px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%233366cc' stroke-width='1.6'%3E%3Cpath d='M2.2 4.2 6 8l3.8-3.8'/%3E%3C/svg%3E")
+      100% 50% / 12px 12px no-repeat;
   color: #3366cc;
+  font-size: 14px;
   font-weight: 700;
+  line-height: 20px;
 }
 
-/* ---- the tabs ---- */
+/* ---- the tabs: Article and Talk, then Read, Edit, View history, save and the tools ---- */
 
 .xm-wiki-cats-tabs {
   position: absolute;
   left: 24px;
   right: 24px;
-  top: 117px;
+  top: 110px;
   display: flex;
+  align-items: center;
   gap: 16px;
-  height: 40px;
+  height: 32px;
+  box-shadow: 0 1px #c8ccd1;
   color: #3366cc;
-  line-height: 20px;
+  font-size: 14px;
+  line-height: 32px;
   white-space: nowrap;
 }
 
-.xm-wiki-cats-tabs > * {
-  padding-top: 13px;
-}
-
-.xm-wiki-cats-tabs b {
+.xm-wiki-cats-tab-on {
   box-shadow: inset 0 -2px #202122;
   color: #202122;
-  font-weight: 400;
 }
 
 .xm-wiki-cats-read {
   margin-left: auto;
 }
 
-.xm-wiki-cats-tools {
-  padding-right: 16px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%23202122'%3E%3Cpath d='m17.5 4.75-7.5 7.5-7.5-7.5L1 6.25l9 9 9-9z'/%3E%3C/svg%3E")
-    100% 19px / 12px 12px no-repeat;
-  color: #202122;
+/* Save to a reading list, with the blue dot Wikipedia puts under a new button. */
+.xm-wiki-cats-save {
+  position: relative;
+  margin-left: -2px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23404244' stroke-width='2'%3E%3Cpath d='M4 2h12v14.8l-6-5-6 5z'/%3E%3C/svg%3E");
+}
+
+.xm-wiki-cats-save::after {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 20px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #3366cc;
+}
+
+.xm-wiki-cats-kebab {
+  margin: 0 -2px 0 -4px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%23404244'%3E%3Crect x='8.5' y='1.5' width='3' height='3' rx='.5'/%3E%3Crect x='8.5' y='8.5' width='3' height='3' rx='.5'/%3E%3Crect x='8.5' y='15.5' width='3' height='3' rx='.5'/%3E%3C/svg%3E");
 }
 
 /* ---- the article ---- */
@@ -177,41 +211,45 @@
   position: absolute;
   left: 24px;
   right: 24px;
-  top: 157px;
+  top: 143px;
 }
 
 .xm-wiki-cats-from {
-  position: relative;
-  margin-top: 6px;
-  color: #54595d;
-  font-size: 12.8px;
-  line-height: 20px;
+  margin-top: 8px;
+  font-size: 14px;
+  line-height: 22.75px;
+}
+
+/* The coordinates at the top right of the article, after the little map globe. */
+.xm-wiki-cats-coord {
+  position: absolute;
+  right: 0;
+  top: 8px;
+  font-size: 12.88px;
+  line-height: 25.76px;
+  white-space: nowrap;
+}
+
+.xm-wiki-cats-geo {
+  padding-left: 20px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 17 17'%3E%3Cdefs%3E%3CradialGradient id='g' cx='.34' cy='.3' r='.8'%3E%3Cstop offset='0' stop-color='%23eef7fd'/%3E%3Cstop offset='.5' stop-color='%2392c6ea'/%3E%3Cstop offset='1' stop-color='%23347fc0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='8' cy='7.5' r='7.5' fill='url(%23g)'/%3E%3Cpath d='M2.6 5.4c1.8-1.2 3.2-.2 4.2 1.4.7 1.2-.4 2.6-1.8 2.4M9.4 1.6c1.8.2 3.4 1.2 4 2.8-1.2.6-2.6.2-3.4-1' fill='none' stroke='%23d7ecd2' stroke-width='1.3' opacity='.8'/%3E%3Cpath d='M6.7 10.4h8.1l-4.05 6z' fill='%23202122'/%3E%3C/svg%3E")
+    0 50% / 17px 17px no-repeat;
 }
 
 .xm-wiki-cats-note {
-  margin: 8px 0 7px;
-  padding-left: 22.4px;
+  margin: 19px 0 8px;
+  padding-left: 25.6px;
   font-style: italic;
 }
 
 .xm-wiki-cats-body p {
-  margin: 7px 0;
-}
-
-/* The coordinates at the top right of the article. */
-.xm-wiki-cats-coord {
-  position: absolute;
-  right: 0;
-  top: 0;
-  color: #202122;
-  font-size: 11.9px;
+  margin: 8px 0 16px;
 }
 
 /* A citation: small, raised, and not pushing its line apart. */
 .xm-wiki-cats-ref {
-  font-size: 11.2px;
+  font-size: 11.264px;
   line-height: 1;
-  vertical-align: 5px;
   white-space: nowrap;
 }
 
@@ -219,82 +257,68 @@
 .xm-wiki-cats-h2 {
   position: relative;
   display: flow-root;
-  margin: 18px 0 4px;
+  margin: 6px 0;
+  padding: 12px 0 4.08px;
   border-bottom: 1px solid #a2a9b1;
-  font: 21px/29px var(--serif);
+  color: #101418;
+  font: 24px/33px var(--serif);
 }
 
 .xm-wiki-cats-edit {
-  margin-left: 14px;
-  font: 14px/1 Helvetica, Arial, sans-serif;
-  vertical-align: 2px;
+  display: inline-block;
+  margin-left: 13px;
+  font: 13px/13px sans-serif;
 }
 
 .xm-wiki-cats-edit::before,
 .xm-wiki-cats-edit::after {
   content: '[';
-  margin-right: 4px;
+  margin-right: 3.25px;
   color: #54595d;
 }
 
 .xm-wiki-cats-edit::after {
   content: ']';
-  margin: 0 0 0 4px;
+  margin: 0 0 0 3.25px;
 }
 
-/* ---- the infobox ---- */
+/* ---- the infobox: the title above the box, then the photo and its caption ---- */
 
 .xm-wiki-cats-box {
-  position: relative;
   float: right;
-  width: 271px;
-  margin: 6px 0 6px 12px;
-  padding: 3px;
-  border: 1px solid #a2a9b1;
-  background: #f8f9fa;
-  color: #202122;
-  font-size: 12.3px;
-  line-height: 18.5px;
+  width: 309.76px;
+  margin: 7.04px 0 7.04px 14.08px;
+  font-size: 14.08px;
+  line-height: 21.12px;
 }
 
 .xm-wiki-cats-box-title {
-  display: block;
-  padding: 1px 0 3px;
-  font-size: 15.4px;
-  line-height: 20px;
+  padding: 3.52px;
+  font-size: 17.6px;
+  font-weight: 700;
   text-align: center;
 }
 
+.xm-wiki-cats-grid {
+  position: relative;
+  padding: 5.816px;
+  border: 1px solid #a2a9b1;
+  background: #f8f9fa;
+}
+
 .xm-wiki-cats-cap {
-  margin: 1px 0 4px;
+  padding: 0 1px;
   text-align: center;
 }
 
 /* A headland at golden hour: the tower and a cottage on the cliff, the beam, the sea. */
 .xm-wiki-cats-pic {
   display: block;
-  width: 250px;
-  height: 156px;
-  margin: 2px auto 0;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 250 156'%3E%3Cdefs%3E%3ClinearGradient id='s' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%233d6fa8'/%3E%3Cstop offset='.38' stop-color='%237fa9d2'/%3E%3Cstop offset='.62' stop-color='%23d9d3c6'/%3E%3Cstop offset='.66' stop-color='%23f1d9b6'/%3E%3C/linearGradient%3E%3CradialGradient id='g' cx='.88' cy='.6' r='.5'%3E%3Cstop offset='0' stop-color='%23fff4d6'/%3E%3Cstop offset='.35' stop-color='%23ffe7b8' stop-opacity='.6'/%3E%3Cstop offset='1' stop-color='%23ffe7b8' stop-opacity='0'/%3E%3C/radialGradient%3E%3CradialGradient id='k'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='.85'/%3E%3Cstop offset='.6' stop-color='%23fff' stop-opacity='.35'/%3E%3Cstop offset='1' stop-color='%23fff' stop-opacity='0'/%3E%3C/radialGradient%3E%3ClinearGradient id='w' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%237ea3bd'/%3E%3Cstop offset='.25' stop-color='%234b7799'/%3E%3Cstop offset='1' stop-color='%23163650'/%3E%3C/linearGradient%3E%3ClinearGradient id='c' x1='0' y1='0' x2='.8' y2='1'%3E%3Cstop offset='0' stop-color='%238a7a62'/%3E%3Cstop offset='.4' stop-color='%235e5242'/%3E%3Cstop offset='1' stop-color='%23262220'/%3E%3C/linearGradient%3E%3ClinearGradient id='cf' x1='0' x2='1'%3E%3Cstop offset='0' stop-color='%233a332c'/%3E%3Cstop offset='.5' stop-color='%236f6150'/%3E%3Cstop offset='1' stop-color='%239c8b72'/%3E%3C/linearGradient%3E%3ClinearGradient id='h' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23a4b86a'/%3E%3Cstop offset='1' stop-color='%2355722f'/%3E%3C/linearGradient%3E%3ClinearGradient id='t' x2='1'%3E%3Cstop offset='0' stop-color='%23ffffff'/%3E%3Cstop offset='.55' stop-color='%23f1efe9'/%3E%3Cstop offset='1' stop-color='%23a9aeb5'/%3E%3C/linearGradient%3E%3CradialGradient id='l'%3E%3Cstop offset='0' stop-color='%23fffdf0'/%3E%3Cstop offset='.3' stop-color='%23ffeaa6' stop-opacity='.85'/%3E%3Cstop offset='1' stop-color='%23ffeaa6' stop-opacity='0'/%3E%3C/radialGradient%3E%3CradialGradient id='f'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='.9'/%3E%3Cstop offset='1' stop-color='%23fff' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Crect width='250' height='156' fill='url(%23s)'/%3E%3Crect width='250' height='156' fill='url(%23g)'/%3E%3Cellipse cx='168' cy='26' rx='44' ry='5' fill='url(%23k)'/%3E%3Cellipse cx='206' cy='44' rx='30' ry='3.6' fill='url(%23k)'/%3E%3Cellipse cx='120' cy='14' rx='30' ry='4' fill='url(%23k)'/%3E%3Cellipse cx='236' cy='18' rx='22' ry='3' fill='url(%23k)'/%3E%3Cellipse cx='150' cy='60' rx='26' ry='2.4' fill='url(%23k)' opacity='.7'/%3E%3Cpath d='M106 33l3 2 3-2M116 28l2.4 1.6 2.4-1.6' fill='none' stroke='%232d3640' stroke-width='.7' stroke-linecap='round'/%3E%3Cpath d='M150 96c14-4 34-6 52-6 18 0 34 2 48 5v3H150z' fill='%237d8c9a'/%3E%3Cpath d='M190 93c10-2 22-2.6 34-2.2 9 .3 18 1.4 26 3v2h-60z' fill='%236c7b8a'/%3E%3Crect y='97' width='250' height='59' fill='url(%23w)'/%3E%3Cpath d='M176 99.5h46v.8h-46zM166 103h64v.8h-64zM184 107h40v.8h-40zM172 111.5h58v.9h-58zM190 116.5h34v.9h-34zM180 122h44v1h-44zM196 129h26v1h-26z' fill='%23ffeccc' opacity='.55'/%3E%3Cpath d='M150 133h30v.8h-30zM232 140h18v.8h-18zM160 146h40v.8h-40z' fill='%23cfe0ea' opacity='.35'/%3E%3Cpath d='M0 156V64c18-8 42-12 66-12 22 0 38 4 50 14 12 10 18 26 22 44l6 46z' fill='url(%23c)'/%3E%3Cpath d='M84 58c14 6 26 16 33 30 6 12 9 28 11 68h-18c-1-28-4-46-10-60-4-10-10-20-16-26z' fill='url(%23cf)' opacity='.55'/%3E%3Cpath d='M10 84c12 3 24 2 36 6M4 104c16 2 30 0 44 6M20 124c14 1 26 4 38 10M96 84c4 10 6 22 7 36M108 96c3 12 4 26 4 44' fill='none' stroke='%232c2622' stroke-opacity='.35' stroke-width='1'/%3E%3Cpath d='M30 74c8 2 16 1 22 4M58 92c6 3 10 8 12 14' fill='none' stroke='%23b2a084' stroke-opacity='.35' stroke-width='1.2'/%3E%3Cellipse cx='146' cy='139' rx='9' ry='4' fill='%232b2724'/%3E%3Cellipse cx='160' cy='147' rx='7' ry='3.4' fill='%23332e2a'/%3E%3Cellipse cx='140' cy='150' rx='12' ry='4' fill='%2324211f'/%3E%3Cellipse cx='152' cy='137' rx='12' ry='2.4' fill='url(%23f)'/%3E%3Cellipse cx='166' cy='145' rx='10' ry='2' fill='url(%23f)'/%3E%3Cellipse cx='144' cy='154' rx='16' ry='2.6' fill='url(%23f)'/%3E%3Cpath d='M0 64c18-8 42-12 66-12 22 0 38 4 50 14l-3 .4C100 58 84 56 66 56.4 44 57 20 62 0 70z' fill='url(%23h)'/%3E%3Cellipse cx='60' cy='12' rx='18' ry='13' fill='url(%23l)'/%3E%3Cpath d='M50.5 57.6l3-38.6h13l3 38.6z' fill='url(%23t)'/%3E%3Cpath d='M52.4 34h15.2v1.2H52.4zM51.6 46h16.8v1.2H51.6z' fill='%23d6d9dd' opacity='.9'/%3E%3Cpath d='M58.6 49h2.8v8.6h-2.8z' fill='%233b4148'/%3E%3Cpath d='M59 26h2v3.6h-2zM59 38h2v3.6h-2z' fill='%235a626b'/%3E%3Cpath d='M48.6 17.4h22.8v2.6H48.6z' fill='%2322262b'/%3E%3Cpath d='M49.6 12.6v4.8M53 12.6v4.8M56.4 12.6v4.8M63.6 12.6v4.8M67 12.6v4.8M70.4 12.6v4.8M49.6 12.8h20.8' stroke='%2322262b' stroke-width='.7'/%3E%3Cpath d='M53.6 6.6h12.8v10.8H53.6z' fill='%23ffe9a2'/%3E%3Cpath d='M53.6 6.6h1.4v10.8h-1.4zM59.3 6.6h1.4v10.8h-1.4zM65 6.6h1.4v10.8H65z' fill='%232a2e33'/%3E%3Cpath d='M52.8 7c1.2-5.4 13.2-5.4 14.4 0z' fill='%231f2327'/%3E%3Ccircle cx='60' cy='1.6' r='1.2' fill='%231f2327'/%3E%3Cpath d='M76 50.6h26v7.8H76z' fill='%23f2efe6'/%3E%3Cpath d='M76 50.6h26v1.2H76z' fill='%23d8d4ca'/%3E%3Cpath d='M74.6 51.2 81 45.4h20.6l1.8 5.8z' fill='%234b5057'/%3E%3Cpath d='M96.4 42.4h2.6v4h-2.6z' fill='%236b625a'/%3E%3Cpath d='M79.4 53.4h2.6v2.6h-2.6zM86 53.4h2.6v2.6H86zM92.6 53.4h2.6v2.6h-2.6zM98.4 53.4h2v5h-2z' fill='%234a535c'/%3E%3Cpath d='M44 58.6h70' stroke='%23f4f1ea' stroke-width='1.2'/%3E%3C/svg%3E")
+  width: 270px;
+  height: 175px;
+  margin: 1px auto 0;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 250 156' preserveAspectRatio='xMidYMid slice'%3E%3Cdefs%3E%3ClinearGradient id='s' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%233d6fa8'/%3E%3Cstop offset='.38' stop-color='%237fa9d2'/%3E%3Cstop offset='.62' stop-color='%23d9d3c6'/%3E%3Cstop offset='.66' stop-color='%23f1d9b6'/%3E%3C/linearGradient%3E%3CradialGradient id='g' cx='.88' cy='.6' r='.5'%3E%3Cstop offset='0' stop-color='%23fff4d6'/%3E%3Cstop offset='.35' stop-color='%23ffe7b8' stop-opacity='.6'/%3E%3Cstop offset='1' stop-color='%23ffe7b8' stop-opacity='0'/%3E%3C/radialGradient%3E%3CradialGradient id='k'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='.85'/%3E%3Cstop offset='.6' stop-color='%23fff' stop-opacity='.35'/%3E%3Cstop offset='1' stop-color='%23fff' stop-opacity='0'/%3E%3C/radialGradient%3E%3ClinearGradient id='w' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%237ea3bd'/%3E%3Cstop offset='.25' stop-color='%234b7799'/%3E%3Cstop offset='1' stop-color='%23163650'/%3E%3C/linearGradient%3E%3ClinearGradient id='c' x1='0' y1='0' x2='.8' y2='1'%3E%3Cstop offset='0' stop-color='%238a7a62'/%3E%3Cstop offset='.4' stop-color='%235e5242'/%3E%3Cstop offset='1' stop-color='%23262220'/%3E%3C/linearGradient%3E%3ClinearGradient id='cf' x1='0' x2='1'%3E%3Cstop offset='0' stop-color='%233a332c'/%3E%3Cstop offset='.5' stop-color='%236f6150'/%3E%3Cstop offset='1' stop-color='%239c8b72'/%3E%3C/linearGradient%3E%3ClinearGradient id='h' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23a4b86a'/%3E%3Cstop offset='1' stop-color='%2355722f'/%3E%3C/linearGradient%3E%3ClinearGradient id='t' x2='1'%3E%3Cstop offset='0' stop-color='%23ffffff'/%3E%3Cstop offset='.55' stop-color='%23f1efe9'/%3E%3Cstop offset='1' stop-color='%23a9aeb5'/%3E%3C/linearGradient%3E%3CradialGradient id='l'%3E%3Cstop offset='0' stop-color='%23fffdf0'/%3E%3Cstop offset='.3' stop-color='%23ffeaa6' stop-opacity='.85'/%3E%3Cstop offset='1' stop-color='%23ffeaa6' stop-opacity='0'/%3E%3C/radialGradient%3E%3CradialGradient id='f'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='.9'/%3E%3Cstop offset='1' stop-color='%23fff' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Crect width='250' height='156' fill='url(%23s)'/%3E%3Crect width='250' height='156' fill='url(%23g)'/%3E%3Cellipse cx='168' cy='26' rx='44' ry='5' fill='url(%23k)'/%3E%3Cellipse cx='206' cy='44' rx='30' ry='3.6' fill='url(%23k)'/%3E%3Cellipse cx='120' cy='14' rx='30' ry='4' fill='url(%23k)'/%3E%3Cellipse cx='236' cy='18' rx='22' ry='3' fill='url(%23k)'/%3E%3Cellipse cx='150' cy='60' rx='26' ry='2.4' fill='url(%23k)' opacity='.7'/%3E%3Cpath d='M106 33l3 2 3-2M116 28l2.4 1.6 2.4-1.6' fill='none' stroke='%232d3640' stroke-width='.7' stroke-linecap='round'/%3E%3Cpath d='M150 96c14-4 34-6 52-6 18 0 34 2 48 5v3H150z' fill='%237d8c9a'/%3E%3Cpath d='M190 93c10-2 22-2.6 34-2.2 9 .3 18 1.4 26 3v2h-60z' fill='%236c7b8a'/%3E%3Crect y='97' width='250' height='59' fill='url(%23w)'/%3E%3Cpath d='M176 99.5h46v.8h-46zM166 103h64v.8h-64zM184 107h40v.8h-40zM172 111.5h58v.9h-58zM190 116.5h34v.9h-34zM180 122h44v1h-44zM196 129h26v1h-26z' fill='%23ffeccc' opacity='.55'/%3E%3Cpath d='M150 133h30v.8h-30zM232 140h18v.8h-18zM160 146h40v.8h-40z' fill='%23cfe0ea' opacity='.35'/%3E%3Cpath d='M0 156V64c18-8 42-12 66-12 22 0 38 4 50 14 12 10 18 26 22 44l6 46z' fill='url(%23c)'/%3E%3Cpath d='M84 58c14 6 26 16 33 30 6 12 9 28 11 68h-18c-1-28-4-46-10-60-4-10-10-20-16-26z' fill='url(%23cf)' opacity='.55'/%3E%3Cpath d='M10 84c12 3 24 2 36 6M4 104c16 2 30 0 44 6M20 124c14 1 26 4 38 10M96 84c4 10 6 22 7 36M108 96c3 12 4 26 4 44' fill='none' stroke='%232c2622' stroke-opacity='.35' stroke-width='1'/%3E%3Cpath d='M30 74c8 2 16 1 22 4M58 92c6 3 10 8 12 14' fill='none' stroke='%23b2a084' stroke-opacity='.35' stroke-width='1.2'/%3E%3Cellipse cx='146' cy='139' rx='9' ry='4' fill='%232b2724'/%3E%3Cellipse cx='160' cy='147' rx='7' ry='3.4' fill='%23332e2a'/%3E%3Cellipse cx='140' cy='150' rx='12' ry='4' fill='%2324211f'/%3E%3Cellipse cx='152' cy='137' rx='12' ry='2.4' fill='url(%23f)'/%3E%3Cellipse cx='166' cy='145' rx='10' ry='2' fill='url(%23f)'/%3E%3Cellipse cx='144' cy='154' rx='16' ry='2.6' fill='url(%23f)'/%3E%3Cpath d='M0 64c18-8 42-12 66-12 22 0 38 4 50 14l-3 .4C100 58 84 56 66 56.4 44 57 20 62 0 70z' fill='url(%23h)'/%3E%3Cellipse cx='60' cy='12' rx='18' ry='13' fill='url(%23l)'/%3E%3Cpath d='M50.5 57.6l3-38.6h13l3 38.6z' fill='url(%23t)'/%3E%3Cpath d='M52.4 34h15.2v1.2H52.4zM51.6 46h16.8v1.2H51.6z' fill='%23d6d9dd' opacity='.9'/%3E%3Cpath d='M58.6 49h2.8v8.6h-2.8z' fill='%233b4148'/%3E%3Cpath d='M59 26h2v3.6h-2zM59 38h2v3.6h-2z' fill='%235a626b'/%3E%3Cpath d='M48.6 17.4h22.8v2.6H48.6z' fill='%2322262b'/%3E%3Cpath d='M49.6 12.6v4.8M53 12.6v4.8M56.4 12.6v4.8M63.6 12.6v4.8M67 12.6v4.8M70.4 12.6v4.8M49.6 12.8h20.8' stroke='%2322262b' stroke-width='.7'/%3E%3Cpath d='M53.6 6.6h12.8v10.8H53.6z' fill='%23ffe9a2'/%3E%3Cpath d='M53.6 6.6h1.4v10.8h-1.4zM59.3 6.6h1.4v10.8h-1.4zM65 6.6h1.4v10.8H65z' fill='%232a2e33'/%3E%3Cpath d='M52.8 7c1.2-5.4 13.2-5.4 14.4 0z' fill='%231f2327'/%3E%3Ccircle cx='60' cy='1.6' r='1.2' fill='%231f2327'/%3E%3Cpath d='M76 50.6h26v7.8H76z' fill='%23f2efe6'/%3E%3Cpath d='M76 50.6h26v1.2H76z' fill='%23d8d4ca'/%3E%3Cpath d='M74.6 51.2 81 45.4h20.6l1.8 5.8z' fill='%234b5057'/%3E%3Cpath d='M96.4 42.4h2.6v4h-2.6z' fill='%236b625a'/%3E%3Cpath d='M79.4 53.4h2.6v2.6h-2.6zM86 53.4h2.6v2.6H86zM92.6 53.4h2.6v2.6h-2.6zM98.4 53.4h2v5h-2z' fill='%234a535c'/%3E%3Cpath d='M44 58.6h70' stroke='%23f4f1ea' stroke-width='1.2'/%3E%3C/svg%3E")
     0 0 / 100% 100% no-repeat;
-}
-
-.xm-wiki-cats-row {
-  display: flex;
-  padding: 2px 3px;
-}
-
-.xm-wiki-cats-row > b {
-  flex: none;
-  width: 92px;
-}
-
-/* The coordinates, after the little globe Wikipedia puts in front of them. */
-.xm-wiki-cats-geo {
-  padding-left: 17px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='%23447ab8' stroke-width='1'%3E%3Ccircle cx='7' cy='7' r='5.6'/%3E%3Cpath d='M1.4 7h11.2M7 1.4c-2.2 3-2.2 8.2 0 11.2M7 1.4c2.2 3 2.2 8.2 0 11.2'/%3E%3C/svg%3E")
-    0 50% / 13px 13px no-repeat;
 }
 
 /* ---- the cats ---- */
@@ -307,11 +331,11 @@
   background-size: 100% 100%;
 }
 
-/* On the infobox's top edge, near its right end. */
+/* On the box's top edge, right of the title. */
 .xm-wiki-cats-sit {
   position: absolute;
-  right: 18px;
-  bottom: 100%;
+  right: 3px;
+  bottom: calc(100% + 1px);
   width: 48px;
   height: 42px;
 }
@@ -319,7 +343,7 @@
 /* Asleep on the heading's rule, just short of the infobox. */
 .xm-wiki-cats-nap {
   position: absolute;
-  right: 26px;
+  right: 22px;
   bottom: 0;
   width: 84px;
   height: 51px;

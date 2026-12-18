@@ -1,9 +1,12 @@
-// Example mock: the X home timeline in its light theme in a 720px window, where X shows the
-// icon-only nav (Home active, a badge on Notifications) beside the 600px column and hides the
-// sidebar: the sticky "For you" / "Following" bar and three posts, the last one's photo running off
-// the bottom. After, each name line ends in a chip with a pin, the country and the join year from
-// that account's About page; the "local" Toronto account turns out to be run from Japan, so its
-// chip is amber. Every account and post is invented.
+// Example mock: the X home timeline in its light theme in a 720px window, as x.com draws it now
+// (measured on the live site in December 2026): the 72px icon rail (the X, Home with a new-posts
+// pip, Explore, Notifications with a count, Chat and Grok fading into the rail's edge, the black
+// Post button, your avatar) beside the 600px column, sidebar hidden. In the column, the 56px
+// "For you" / "Following" bar with its black underline and the plus for pinned timelines, then
+// three posts, the last one's photo running off the bottom. After, each name line gets a chip with
+// a pin, the country and the join year from that account's "About this account" page; the "local"
+// Toronto account turns out to be run from Japan, so its chip is amber. Every account and post is
+// invented.
 
 import type { ExampleMeta } from '../types'
 import './x-account-info.css'
@@ -12,31 +15,32 @@ export const meta: ExampleMeta = {
   id: 'x-account-info',
   order: 10,
   site: 'x.com',
-  ask: 'show where every account on x is based',
+  ask: 'show which country every account on x is based in',
   what: 'Puts the country and join year from each account’s About page next to its name.',
   kind: ['JS'],
 }
 
 const P = 'xm-x-account-info-'
 
-/** Icons drawn in X's style: 2px outlines, rounded ends. `f` marks the filled ones. */
+/** Icons drawn for this mock in X's outline style on a 24 grid. `FILLED` lists the solid ones. */
 const D = {
-  home: 'M12 2 2.6 9.2a1 1 0 0 0-.4.8v10.5a1.5 1.5 0 0 0 1.5 1.5h5.8v-6.8h5v6.8h5.8a1.5 1.5 0 0 0 1.5-1.5V10a1 1 0 0 0-.4-.8z',
-  explore: 'M10.5 3.5a7 7 0 1 1 0 14 7 7 0 0 1 0-14zM15.8 15.8 21 21',
-  bell: 'M12 2.8c-3.6 0-6.3 2.9-6.3 6.7v3.6L3.8 17.2h16.4l-1.9-4.1V9.5c0-3.8-2.7-6.7-6.3-6.7zM9.3 20.2c.5 1 1.5 1.7 2.7 1.7s2.2-.7 2.7-1.7',
-  mail: 'M4 4.8h16a1.5 1.5 0 0 1 1.5 1.5v11.4a1.5 1.5 0 0 1-1.5 1.5H4a1.5 1.5 0 0 1-1.5-1.5V6.3A1.5 1.5 0 0 1 4 4.8zM2.8 6.6 12 13l9.2-6.4',
-  grok: 'M6 3h12a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3zM7.5 16.5l9-9',
-  bookmark: 'M6.5 3h11a1 1 0 0 1 1 1v17l-6.5-4.4L5.5 21V4a1 1 0 0 1 1-1z',
-  people:
-    'M9 11a3.6 3.6 0 1 0 0-7.2A3.6 3.6 0 0 0 9 11zM2.5 20.5c.3-3.6 3-6 6.5-6s6.2 2.4 6.5 6M15.6 4.1a3.6 3.6 0 0 1 0 6.8M18 14.8c2 .7 3.3 2.9 3.5 5.7',
-  dots: 'M5.5 12h.01M12 12h.01M18.5 12h.01',
-  reply: 'M9.8 3.5h4.4a7.3 7.3 0 0 1 3.5 13.7L10.8 21v-3.4h-1a7.05 7.05 0 0 1 0-14.1z',
-  repost: 'M4.5 14.5V8.2a2.2 2.2 0 0 1 2.2-2.2H16M12.8 2.8 16 6l-3.2 3.2M19.5 9.5v6.3a2.2 2.2 0 0 1-2.2 2.2H8M11.2 21.2 8 18l3.2-3.2',
-  like: 'M12 20.3s-7.6-4.3-9-9.3C2.2 7.8 4.3 4.7 7.5 4.7c2 0 3.6 1.1 4.5 2.7.9-1.6 2.5-2.7 4.5-2.7 3.2 0 5.3 3.1 4.5 6.3-1.4 5-9 9.3-9 9.3z',
-  views: 'M5 20.5v-7M10 20.5V4M15 20.5V9.5M20 20.5v-12',
-  share: 'M12 15.5V3.2M7.4 7.6 12 3l4.6 4.6M4.5 14v5a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5v-5',
-  tick: 'M20.5 8.48A3.8 3.8 0 0 1 20.5 15.52A3.8 3.8 0 0 1 15.52 20.5A3.8 3.8 0 0 1 8.48 20.5A3.8 3.8 0 0 1 3.5 15.52A3.8 3.8 0 0 1 3.5 8.48A3.8 3.8 0 0 1 8.48 3.5A3.8 3.8 0 0 1 15.52 3.5A3.8 3.8 0 0 1 20.5 8.48zM10.6 15.9 7.1 12.5l1.4-1.4 2.1 2.1 4.9-4.9 1.4 1.4z',
-  pin: 'M12 22s-7-6.6-7-12.2A7 7 0 0 1 19 9.8C19 15.4 12 22 12 22zM12 12.6a2.7 2.7 0 1 0 0-5.4 2.7 2.7 0 0 0 0 5.4z',
+  home: 'M12 2.6 2.9 9.4a1.4 1.4 0 0 0-.6 1.1v9.6a1.6 1.6 0 0 0 1.6 1.6h5.4v-6.2a2.7 2.7 0 0 1 5.4 0v6.2h5.4a1.6 1.6 0 0 0 1.6-1.6v-9.6a1.4 1.4 0 0 0-.6-1.1z',
+  explore: 'M10.8 3.6a7.2 7.2 0 1 1 0 14.4 7.2 7.2 0 0 1 0-14.4zM16 16.2l4.6 4.6',
+  bell: 'M12 3c-3.5 0-6.1 2.8-6.1 6.4v3.3l-1.8 3.8a.6.6 0 0 0 .5.9h14.8a.6.6 0 0 0 .5-.9l-1.8-3.8V9.4C18.1 5.8 15.5 3 12 3zM9.4 20.1c.5 1 1.5 1.6 2.6 1.6s2.1-.6 2.6-1.6',
+  chat: 'M12 3.3c5 0 9 3.5 9 7.9s-4 7.9-9 7.9c-1 0-2-.1-2.9-.4l-4.6 2.2.9-4C3.9 15.4 3 13.4 3 11.2c0-4.4 4-7.9 9-7.9z',
+  grok: 'M6.5 3.5h11a3 3 0 0 1 3 3v11a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3v-11a3 3 0 0 1 3-3zM8 16l8-8',
+  quill: 'M4.5 3v6M1.5 6h6M20.8 3.2C13.6 4 9.6 8.6 8.6 15.6l-1.4 5.2 1.3.4 1.6-4.6c4.4-.4 7.7-2.6 9-6.4l-3.6.4 3.9-2.4c.6-1.5 1-3.1 1.4-5z',
+  chev: 'M7 10l5 5 5-5',
+  plus: 'M12 4.5v15M4.5 12h15',
+  dots: 'M5 12h.01M12 12h.01M19 12h.01',
+  reply: 'M9.9 3.8h4.3a7.1 7.1 0 0 1 3.4 13.3l-6.8 3.8v-3.4H9.9a6.85 6.85 0 0 1 0-13.7z',
+  repost: 'M4.6 14.4V8.3a2.3 2.3 0 0 1 2.3-2.3h8.6M12.6 3l3 3-3 3M19.4 9.6v6.1a2.3 2.3 0 0 1-2.3 2.3H8.5M11.4 21l-3-3 3-3',
+  like: 'M12 20.2s-7.7-4.4-9-9.4c-.8-3.3 1.3-6.2 4.4-6.2 2 0 3.6 1.1 4.6 2.8 1-1.7 2.6-2.8 4.6-2.8 3.1 0 5.2 2.9 4.4 6.2-1.3 5-9 9.4-9 9.4z',
+  views: 'M4.6 20.4v-8M9.5 20.4V3.6M14.5 20.4v-11M19.4 20.4V7.8',
+  bookmark: 'M6.6 3.2h10.8a1.1 1.1 0 0 1 1.1 1.1v16.4L12 16.4l-6.5 4.3V4.3a1.1 1.1 0 0 1 1.1-1.1z',
+  share: 'M12 15.3V3.4M7.5 7.8 12 3.3l4.5 4.5M4.6 14.2v5a1.6 1.6 0 0 0 1.6 1.6h11.6a1.6 1.6 0 0 0 1.6-1.6v-5',
+  tick: 'M20.4 8.5a3.7 3.7 0 0 1 0 7A3.7 3.7 0 0 1 15.5 20.4a3.7 3.7 0 0 1-7 0A3.7 3.7 0 0 1 3.6 15.5a3.7 3.7 0 0 1 0-7A3.7 3.7 0 0 1 8.5 3.6a3.7 3.7 0 0 1 7 0A3.7 3.7 0 0 1 20.4 8.5zM10.7 16.1l-3.6-3.5 1.4-1.4 2.2 2.1 4.9-4.9 1.4 1.4z',
+  pin: 'M12 22.2s-7.4-6.9-7.4-12.6a7.4 7.4 0 0 1 14.8 0c0 5.7-7.4 12.6-7.4 12.6zM12 12.6a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
 }
 
 type Icon = keyof typeof D
@@ -50,7 +54,8 @@ function I({ n, c = '' }: { n: Icon; c?: string }) {
   )
 }
 
-const NAV: Icon[] = ['home', 'explore', 'bell', 'mail', 'grok', 'bookmark', 'people']
+/** The rail at 450px tall: only the always-shown rows fit, and the rail fades out under Grok. */
+const NAV: Icon[] = ['home', 'explore', 'bell', 'chat', 'grok']
 
 interface Post {
   id: string
@@ -107,61 +112,73 @@ const ACTS: Icon[] = ['reply', 'repost', 'like', 'views']
 export default function XAccountInfo({ after }: { after: boolean }) {
   return (
     <div className={`xm xm-x-account-info ${after ? 'on' : ''}`}>
-      <div className={`${P}nav`}>
+      <div className={`${P}side`}>
         <b className={`${P}logo`}>X</b>
-        {NAV.map((n) => (
-          <span key={n} className={`${P}item`}>
-            <I n={n} />
-            {n === 'bell' && <b className={`${P}badge`}>3</b>}
-          </span>
-        ))}
+        <div className={`${P}rail`}>
+          {NAV.map((n) => (
+            <span key={n} className={`${P}item ${P}item-${n}`}>
+              <I n={n} />
+              {n === 'bell' && <b className={`${P}badge`}>3</b>}
+            </span>
+          ))}
+        </div>
+        <span className={`${P}post`}>
+          <I n="quill" />
+        </span>
+        <i className={`${P}me`} />
       </div>
 
       <div className={`${P}col`}>
         <div className={`${P}tabs`}>
-          <span className={`${P}sel`}>For you</span>
-          <span>Following</span>
+          <span className={`${P}tab ${P}sel`}>
+            For you
+            <I n="chev" />
+          </span>
+          <span className={`${P}tab`}>Following</span>
+          <I n="plus" c={`${P}plus`} />
         </div>
 
         {POSTS.map((p) => (
-          <div key={p.id} className={`${P}post`}>
+          <div key={p.id} className={`${P}post-cell`}>
             <i className={`${P}av ${P}av-${p.id}`}>{p.id === 'city' ? 'TE' : ''}</i>
-            <div className={`${P}name`}>
-              <b>{p.name}</b>
-              {p.tick && <I n="tick" c={`${P}tick`} />}
-              <span className={`${P}meta`}>
-                {p.handle} · {p.when}
-              </span>
-              {after && (
-                <em className={`${P}chip ${p.odd ? `${P}odd` : ''}`}>
-                  <I n="pin" />
-                  {p.based}
-                  <span> · joined {p.joined}</span>
-                </em>
-              )}
-              <I n="grok" c={`${P}grok`} />
-              <I n="dots" c={`${P}more`} />
-            </div>
-            <div className={`${P}text`}>
-              {p.text}
-              {p.tag && <span className={`${P}tag`}>{p.tag}</span>}
-            </div>
-            {p.counts ? (
-              <div className={`${P}acts`}>
-                {ACTS.map((a, k) => (
-                  <span key={a} className={`${P}act`}>
-                    <I n={a} />
-                    {p.counts?.[k]}
-                  </span>
-                ))}
-                <span className={`${P}act ${P}end`}>
-                  <I n="bookmark" />
-                  <I n="share" />
+            <div className={`${P}body`}>
+              <div className={`${P}name`}>
+                <b>{p.name}</b>
+                {p.tick && <I n="tick" c={`${P}tick`} />}
+                <span className={`${P}meta`}>
+                  {p.handle} · {p.when}
                 </span>
+                {after && (
+                  <em className={`${P}chip ${p.odd ? `${P}odd` : ''}`}>
+                    <I n="pin" />
+                    {p.based}
+                    <span>· joined {p.joined}</span>
+                  </em>
+                )}
+                <I n="grok" c={`${P}grok`} />
+                <I n="dots" c={`${P}more`} />
               </div>
-            ) : (
-              <div className={`${P}photo`} />
-            )}
+              <div className={`${P}text`}>
+                {p.text}
+                {p.tag && <span className={`${P}tag`}>{p.tag}</span>}
+              </div>
+              {p.counts ? (
+                <div className={`${P}acts`}>
+                  {ACTS.map((a, k) => (
+                    <span key={a} className={`${P}act`}>
+                      <I n={a} />
+                      {p.counts?.[k]}
+                    </span>
+                  ))}
+                  <span className={`${P}end`}>
+                    <I n="bookmark" />
+                    <I n="share" />
+                  </span>
+                </div>
+              ) : (
+                <div className={`${P}photo`} />
+              )}
+            </div>
           </div>
         ))}
       </div>

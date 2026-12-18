@@ -1,17 +1,20 @@
 /* Example mock: X's home timeline, light theme (mocks/x-account-info.tsx), at its real size in a
-   720px window: the 88px icon nav and the 600px column centered together (16px either side), white,
-   text #0f1419, secondary #536471, hairlines #eff3f4, blue #1d9bf0, 15px type on 20px lines. With
-   `.on` each name line gets the chip the extension adds. */
+   720px window, with the values measured on x.com in December 2026: the 72px icon rail and the
+   600px column side by side from x=17 (X keeps room for a scrollbar on the right), text #000,
+   secondary #666, tertiary #b2b2b2, column borders rgba(0,0,0,.15), post dividers
+   rgba(0,0,0,.06), brand blue #1d9bf0, the Post button #141414, names 15px semibold, 15px type on
+   20px lines, counts 13px. With `.on` each name line gets the chip the extension adds. */
 
 .xm-x-account-info {
   background: #ffffff;
-  color: #0f1419;
+  color: #000000;
   font-family: TwitterChirp, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   font-size: 15px;
   line-height: 20px;
 }
 
 .xm-x-account-info-i {
+  display: block;
   flex: none;
   fill: none;
   stroke: currentColor;
@@ -26,131 +29,199 @@
   stroke: none;
 }
 
-/* Left nav: icons only at this width. */
-.xm-x-account-info-nav {
+/* The rail: the X in a 56px row, the always-shown rows (48px, 28px icons), the Post button and
+   your avatar at the bottom. At 450px tall the rows run under the rail's 32px fade. */
+.xm-x-account-info-side {
   position: absolute;
-  left: 16px;
+  left: 17px;
   top: 0;
-  width: 88px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+  width: 72px;
+  height: 450px;
 }
 
 .xm-x-account-info-logo {
-  display: block;
-  width: 52px;
-  height: 52px;
-  margin-top: 2px;
-  color: #0f1419;
+  position: absolute;
+  left: 12px;
+  top: 3px;
+  width: 50px;
+  height: 50px;
+  color: #000000;
   font-family: Arial, Helvetica, sans-serif;
   font-size: 32px;
-  font-weight: 900;
-  line-height: 52px;
+  font-weight: 700;
+  line-height: 50px;
   text-align: center;
+}
+
+.xm-x-account-info-rail {
+  position: absolute;
+  left: 12px;
+  top: 56px;
+  width: 48px;
+  height: 268px;
+  padding-top: 12px;
+  box-sizing: border-box;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent);
 }
 
 .xm-x-account-info-item {
   position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 50px;
-  height: 50px;
-  margin: 4px 0;
+  display: block;
+  width: 48px;
+  height: 48px;
+  padding: 10px;
+  box-sizing: border-box;
+  color: #000000;
 }
 
 .xm-x-account-info-item .xm-x-account-info-i {
-  width: 26.25px;
-  height: 26.25px;
+  width: 28px;
+  height: 28px;
+}
+
+/* New posts on Home: X's 7px pip. */
+.xm-x-account-info-item-home::after {
+  content: '';
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #1d9bf0;
 }
 
 .xm-x-account-info-badge {
   position: absolute;
   left: 25px;
   top: 4px;
-  min-width: 16px;
-  height: 16px;
+  min-width: 18px;
+  height: 18px;
   padding: 0 4px;
   box-sizing: border-box;
-  border: 1px solid #ffffff;
   border-radius: 9999px;
   background: #1d9bf0;
   color: #ffffff;
   font-size: 11px;
-  font-weight: 700;
-  line-height: 14px;
+  font-weight: 600;
+  line-height: 18px;
   text-align: center;
+}
+
+.xm-x-account-info-post {
+  position: absolute;
+  left: 12px;
+  top: 324px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  background: #141414;
+  color: #ffffff;
+}
+
+.xm-x-account-info-post .xm-x-account-info-i {
+  width: 24px;
+  height: 24px;
+  stroke-width: 2;
+}
+
+.xm-x-account-info-me {
+  position: absolute;
+  left: 16px;
+  top: 398px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 40%, #e3b08c 0 19%, transparent 20%),
+    radial-gradient(circle at 50% 31%, #2b211c 0 26%, transparent 27%),
+    radial-gradient(ellipse 64% 42% at 50% 102%, #d9d2c6 0 96%, transparent 100%),
+    linear-gradient(160deg, #9cc7b4, #5f8f7d);
 }
 
 /* The column. */
 .xm-x-account-info-col {
   position: absolute;
-  left: 104px;
+  left: 89px;
   top: 0;
   width: 600px;
   bottom: 0;
   box-sizing: border-box;
-  border-left: 1px solid #eff3f4;
-  border-right: 1px solid #eff3f4;
+  border-left: 1px solid rgba(0, 0, 0, 0.15);
+  border-right: 1px solid rgba(0, 0, 0, 0.15);
 }
 
+/* "For you" / "Following": 56px tabs, the selected one black with a 3px black underline the
+   width of the tab and its menu chevron; the plus for pinned timelines at the end. */
 .xm-x-account-info-tabs {
   display: flex;
-  height: 53px;
-  border-bottom: 1px solid #eff3f4;
-  background: rgba(255, 255, 255, 0.85);
+  align-items: stretch;
+  height: 56px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.15);
+  background: #ffffff;
 }
 
-.xm-x-account-info-tabs span {
+.xm-x-account-info-tab {
   position: relative;
   flex: 1;
-  color: #536471;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #666666;
   font-weight: 500;
-  line-height: 53px;
-  text-align: center;
+  white-space: nowrap;
 }
 
-.xm-x-account-info-tabs .xm-x-account-info-sel {
-  color: #0f1419;
-  font-weight: 700;
+.xm-x-account-info-tab.xm-x-account-info-sel {
+  color: #000000;
 }
 
 .xm-x-account-info-sel::after {
   content: '';
   position: absolute;
-  left: 50%;
+  left: 0;
+  right: 0;
   bottom: 0;
-  width: 58px;
-  height: 4px;
-  margin-left: -29px;
+  height: 3px;
   border-radius: 9999px;
-  background: #1d9bf0;
+  background: #000000;
 }
 
-/* A post. */
-.xm-x-account-info-post {
-  position: relative;
-  padding: 12px 16px 12px 72px;
-  border-bottom: 1px solid #eff3f4;
+.xm-x-account-info-sel .xm-x-account-info-i {
+  width: 16px;
+  height: 16px;
+  margin-left: 8px;
+  color: #666666;
+  stroke-width: 2.2;
+}
+
+.xm-x-account-info-plus {
+  align-self: center;
+  width: 16px;
+  height: 16px;
+  margin: 0 20px 0 12px;
+  color: #000000;
+  stroke-width: 2.2;
+}
+
+/* A post: 12px 16px padding, a 40px avatar, 8px to the body. */
+.xm-x-account-info-post-cell {
+  display: flex;
+  gap: 8px;
+  padding: 12px 16px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
 }
 
 .xm-x-account-info-av {
-  position: absolute;
-  left: 16px;
-  top: 12px;
+  flex: none;
   width: 40px;
   height: 40px;
   border-radius: 50%;
-  --skin: #e8b896;
-  --hair: #3a2a22;
-  --shirt: #4f6d8f;
-  --bgc: #b9c8d8;
-  background:
-    radial-gradient(circle at 50% 40%, var(--skin) 0 20%, transparent 21%),
-    radial-gradient(circle at 50% 33%, var(--hair) 0 27%, transparent 28%),
-    radial-gradient(ellipse 64% 42% at 50% 102%, var(--shirt) 0 96%, transparent 100%),
-    var(--bgc);
   color: #ffffff;
   font-size: 14px;
   font-style: normal;
@@ -180,7 +251,13 @@
     linear-gradient(180deg, #8ec5e8, #dfeef6 60%, #9fb7a0 61%);
 }
 
+.xm-x-account-info-body {
+  flex: 1;
+  min-width: 0;
+}
+
 .xm-x-account-info-name {
+  position: relative;
   display: flex;
   align-items: center;
   height: 20px;
@@ -188,38 +265,44 @@
 }
 
 .xm-x-account-info-name b {
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .xm-x-account-info-tick {
-  width: 18.75px;
-  height: 18.75px;
-  margin-left: 2px;
+  width: 15px;
+  height: 15px;
+  margin-left: 4px;
   color: #1d9bf0;
 }
 
 .xm-x-account-info-meta {
   margin-left: 4px;
-  color: #536471;
+  color: #666666;
 }
 
+/* Grok's "Explain this post" and the "…", 16px icons in 32px buttons pulled 5px past the edge. */
 .xm-x-account-info-grok,
 .xm-x-account-info-more {
-  width: 18.75px;
-  height: 18.75px;
-  color: #536471;
+  position: absolute;
+  top: 0;
+  width: 16px;
+  height: 16px;
 }
 
 .xm-x-account-info-grok {
-  margin-left: auto;
-  margin-right: 20px;
+  right: 39px;
+  color: #666666;
+  stroke-width: 2.1;
 }
 
 .xm-x-account-info-more {
-  stroke-width: 3;
+  right: 3px;
+  color: #b2b2b2;
+  stroke-width: 3.6;
 }
 
 .xm-x-account-info-text {
+  margin-top: 2px;
   white-space: pre-wrap;
 }
 
@@ -227,33 +310,34 @@
   color: #1d9bf0;
 }
 
-/* The chip the extension adds to every name line. */
+/* The chip the extension adds to every name line, after the time; nothing else moves. */
 .xm-x-account-info-chip {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  height: 22px;
+  height: 20px;
   margin-left: 8px;
-  padding: 0 9px 0 6px;
+  padding: 0 8px 0 5px;
   box-sizing: border-box;
-  border: 1px solid #a8d5f5;
+  border: 1px solid rgba(29, 155, 240, 0.55);
   border-radius: 9999px;
-  background: #e8f5fd;
-  color: #0f1419;
+  background: #ddf0fd;
+  color: #000000;
   font-size: 13px;
   font-style: normal;
-  font-weight: 700;
-  line-height: 16px;
+  font-weight: 600;
+  line-height: 18px;
 }
 
 .xm-x-account-info-chip .xm-x-account-info-i {
-  width: 14px;
-  height: 14px;
+  width: 13px;
+  height: 13px;
   color: #1d9bf0;
 }
 
 .xm-x-account-info-chip span {
-  color: #536471;
+  margin-left: 1px;
+  color: #666666;
   font-weight: 400;
 }
 
@@ -271,12 +355,13 @@
   color: #a8730f;
 }
 
-/* Reply, repost, like, views, then bookmark and share. */
+/* Reply, repost, like, views in four equal columns, then bookmark and share: the row runs 8px
+   past the body on both sides. */
 .xm-x-account-info-acts {
   display: flex;
-  justify-content: space-between;
+  align-items: center;
   height: 20px;
-  margin-top: 12px;
+  margin: 12px -8px 0;
 }
 
 .xm-x-account-info-act {
@@ -284,27 +369,34 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  color: #536471;
+  min-width: 0;
+  padding-left: 10px;
+  color: #666666;
   font-size: 13px;
   line-height: 16px;
 }
 
-.xm-x-account-info-act .xm-x-account-info-i {
+.xm-x-account-info-act .xm-x-account-info-i,
+.xm-x-account-info-end .xm-x-account-info-i {
   width: 18.75px;
   height: 18.75px;
 }
 
 .xm-x-account-info-end {
   flex: none;
-  gap: 18px;
+  display: flex;
+  justify-content: space-around;
+  width: 72px;
+  color: #666666;
 }
 
-/* Tomas's photo: the northern lights over dark water, off the bottom of the window. */
+/* Tomas's photo: the northern lights over dark water, off the bottom of the window. X rounds
+   media 16px, or 28.8px as a squircle where the browser can draw one, under a 1px inner edge. */
 .xm-x-account-info-photo {
+  position: relative;
   height: 292px;
   margin-top: 12px;
-  box-sizing: border-box;
-  border: 1px solid #cfd9de;
+  overflow: hidden;
   border-radius: 16px;
   background:
     radial-gradient(circle at 12% 8%, #fff 0 1px, transparent 1.6px),
@@ -316,4 +408,23 @@
     radial-gradient(ellipse 40% 22% at 68% 24%, rgba(150, 255, 210, 0.7), rgba(80, 200, 255, 0) 70%),
     radial-gradient(ellipse 30% 30% at 82% 44%, rgba(200, 120, 255, 0.45), rgba(200, 120, 255, 0) 70%),
     linear-gradient(180deg, #071226 0%, #0d2a3e 42%, #143b42 55%, #071824 56%, #0b2232 75%, #061019 100%);
+}
+
+.xm-x-account-info-photo::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  border-radius: inherit;
+}
+
+@supports (corner-shape: squircle) {
+  .xm-x-account-info-photo {
+    border-radius: 28.8px;
+    corner-shape: squircle;
+  }
+
+  .xm-x-account-info-photo::after {
+    corner-shape: inherit;
+  }
 }

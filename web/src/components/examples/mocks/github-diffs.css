@@ -1,155 +1,71 @@
-/* Example mock: a GitHub pull request on "Files changed" (mocks/github-diffs.tsx), in GitHub's
-   light colors at its real size in a 720px window. Before, one file's long diff fills the window;
-   with `.on` the long files are folded to their headers and a "Load diff" line, and the short file
-   between them stays open. The icons are SVG in data URIs, so they cost no elements. */
+/* Example mock: a GitHub pull request on "Files changed" (mocks/github-diffs.tsx), in GitHub's light
+   colors at the sizes GitHub uses in a 720px window: the stuck diff toolbar, then the files. Before, the
+   first file's long diff fills the window; with `.on` that file shows GitHub's "Load diff" box instead and
+   the short file under it stays open. Icons, carets, checkboxes, line numbers and the placeholder behind
+   "Load diff" are SVG data URIs and pseudo-elements, so they cost no elements. */
 
 .xm-github-diffs {
   --ink: #1f2328;
   --grey: #59636e;
   --line: #d1d9e0;
   --soft: #f6f8fa;
-  --blue: #0969da;
   --mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
   background: #ffffff;
   color: var(--ink);
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif;
+  font-family: 'Mona Sans VF', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif,
+    'Apple Color Emoji', 'Segoe UI Emoji';
   font-size: 14px;
   line-height: 21px;
 }
 
-/* ---- the sticky header: the pull request, then the files toolbar ---- */
+/* ---- the diff toolbar, stuck to the top with its shadow ---- */
 
-.xm-github-diffs-sticky {
+.xm-github-diffs-bar {
   position: relative;
   z-index: 1;
-  border-bottom: 1px solid var(--line);
-  background: #ffffff;
-  box-shadow: 0 1px 3px rgba(31, 35, 40, 0.06);
-}
-
-.xm-github-diffs-head {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  grid-template-rows: 21px 18px;
-  column-gap: 8px;
-  align-content: center;
-  align-items: center;
-  height: 60px;
-  padding: 0 16px;
-  white-space: nowrap;
-}
-
-.xm-github-diffs-state {
-  grid-row: 1 / 3;
-  box-sizing: border-box;
-  height: 32px;
-  padding: 0 12px 0 32px;
-  border-radius: 2em;
-  background: #1f883d
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23ffffff' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='3.75' cy='3.25' r='1.75'/%3E%3Ccircle cx='3.75' cy='12.75' r='1.75'/%3E%3Ccircle cx='12.25' cy='12.75' r='1.75'/%3E%3Cpath d='M3.75 5v6M12.25 11V5.75a1.5 1.5 0 0 0-1.5-1.5H8.5M10 2.5 8.25 4.25 10 6'/%3E%3C/svg%3E")
-    12px 50% / 16px 16px no-repeat;
-  color: #ffffff;
-  font-weight: 500;
-  line-height: 32px;
-}
-
-.xm-github-diffs-title {
-  overflow: hidden;
-  font-weight: 600;
-  text-overflow: ellipsis;
-}
-
-.xm-github-diffs-title span {
-  color: var(--grey);
-  font-weight: 400;
-}
-
-.xm-github-diffs-meta {
-  overflow: hidden;
-  color: var(--grey);
-  font-size: 12px;
-  line-height: 18px;
-}
-
-.xm-github-diffs-meta b {
-  color: var(--grey);
-  font-weight: 600;
-}
-
-.xm-github-diffs-meta code {
-  padding: 1px 5px;
-  border-radius: 6px;
-  background: #ddf4ff;
-  color: var(--blue);
-  font-family: var(--mono);
-  font-size: 11px;
-  line-height: 16px;
-}
-
-/* The toolbar: three menus and the settings gear, then the files-viewed count and the review button. */
-.xm-github-diffs-bar {
   display: flex;
   align-items: center;
   gap: 16px;
-  height: 44px;
+  height: 60px;
   padding: 0 16px;
-  border-top: 1px solid #d1d9e0b3;
+  background: #ffffff;
+  box-shadow:
+    0 1px 1px 0 rgba(37, 41, 46, 0.1),
+    0 3px 6px 0 rgba(37, 41, 46, 0.12);
   color: var(--grey);
   font-size: 12px;
+  line-height: 18px;
   white-space: nowrap;
 }
 
+/* A menu: its words, then a space and the 8 x 4 caret. */
 .xm-github-diffs-dd {
-  padding-right: 15px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='%2359636e'%3E%3Cpath d='m4.427 7.427 3.396 3.396a.25.25 0 0 0 .354 0l3.396-3.396A.25.25 0 0 0 11.396 7H4.604a.25.25 0 0 0-.177.427Z'/%3E%3C/svg%3E")
-    right 0 top 55% / 14px 14px no-repeat;
-  font-weight: 500;
+  padding-right: 11.5px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 4'%3E%3Cpath d='M0 0h8L4 4z' fill='%2359636e'/%3E%3C/svg%3E")
+    right 0 top 55% / 8px 4px no-repeat;
 }
 
-.xm-github-diffs-dd b {
-  color: var(--ink);
+.xm-github-diffs-bar b {
   font-weight: 600;
 }
 
+/* The diff settings menu: a gear and its caret. */
 .xm-github-diffs-dd.xm-github-diffs-gear {
+  box-sizing: content-box;
   width: 16px;
-  height: 16px;
-  margin-left: -4px;
+  height: 18px;
+  padding-right: 11px;
   background:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%2359636e'%3E%3Ccircle cx='8' cy='8' r='5.7' stroke-width='2' stroke-dasharray='2 2.48'/%3E%3Ccircle cx='8' cy='8' r='4.3' stroke-width='1.4'/%3E%3Ccircle cx='8' cy='8' r='1.5' stroke-width='1.3'/%3E%3C/svg%3E")
-      0 50% / 16px 16px no-repeat,
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='%2359636e'%3E%3Cpath d='m4.427 7.427 3.396 3.396a.25.25 0 0 0 .354 0l3.396-3.396A.25.25 0 0 0 11.396 7H4.604a.25.25 0 0 0-.177.427Z'/%3E%3C/svg%3E")
-      right 0 top 55% / 14px 14px no-repeat;
-  padding-right: 13px;
-}
-
-.xm-github-diffs-count {
-  margin-left: auto;
-  padding-left: 20px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none'%3E%3Ccircle cx='8' cy='8' r='6.2' stroke='%23d1d9e0' stroke-width='2'/%3E%3C/svg%3E")
-    0 50% / 14px 14px no-repeat;
-}
-
-.xm-github-diffs-review {
-  box-sizing: border-box;
-  height: 28px;
-  margin-left: -4px;
-  padding: 0 28px 0 12px;
-  border: 1px solid rgba(31, 35, 40, 0.15);
-  border-radius: 6px;
-  background: #1f883d
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='%23ffffff'%3E%3Cpath d='m4.427 7.427 3.396 3.396a.25.25 0 0 0 .354 0l3.396-3.396A.25.25 0 0 0 11.396 7H4.604a.25.25 0 0 0-.177.427Z'/%3E%3C/svg%3E")
-    right 9px top 55% / 14px 14px no-repeat;
-  box-shadow: 0 1px 0 rgba(31, 35, 40, 0.1);
-  color: #ffffff;
-  font-weight: 500;
-  line-height: 26px;
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%2359636e' stroke-width='1.4' stroke-linejoin='round'%3E%3Cpath d='M13.18 5.87 15.11 6.56 15.11 9.44 13.18 10.13 13.17 10.16 14.04 12.01 12.01 14.04 10.16 13.17 10.13 13.18 9.44 15.11 6.56 15.11 5.87 13.18 5.84 13.17 3.99 14.04 1.96 12.01 2.83 10.16 2.82 10.13 0.89 9.44 0.89 6.56 2.82 5.87 2.83 5.84 1.96 3.99 3.99 1.96 5.84 2.83 5.87 2.82 6.56 0.89 9.44 0.89 10.13 2.82 10.16 2.83 12.01 1.96 14.04 3.99 13.17 5.84z'/%3E%3Ccircle cx='8' cy='8' r='2.25'/%3E%3C/svg%3E")
+      0 1px / 16px 16px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 4'%3E%3Cpath d='M0 0h8L4 4z' fill='%2359636e'/%3E%3C/svg%3E")
+      right 0 top 55% / 8px 4px no-repeat;
 }
 
 /* ---- the files ---- */
 
 .xm-github-diffs-files {
-  padding: 16px 16px 0;
+  padding: 0 16px;
 }
 
 .xm-github-diffs-file {
@@ -159,106 +75,116 @@
   border-radius: 6px;
 }
 
-/* A file's header: fold chevron, path and copy button, the +/- counts and squares, "Viewed", menu. */
+/* A file's header: below 768px GitHub puts the path on one row and "Viewed" and the menu under it. */
 .xm-github-diffs-fh {
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--line);
+  background: var(--soft);
+}
+
+/* The fold chevron, then the lines changed, the five squares, the path and its copy button. */
+.xm-github-diffs-info {
   display: flex;
   align-items: center;
-  height: 42px;
-  padding: 0 8px 0 36px;
-  border-bottom: 1px solid var(--line);
-  background: var(--soft)
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%2359636e' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E")
-    12px 50% / 16px 16px no-repeat;
+  height: 32px;
+  padding-left: 34px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%2359636e' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.75 6 8 10.25 12.25 6'/%3E%3C/svg%3E")
+    10px 8px / 16px 16px no-repeat;
+  font-family: var(--mono);
   font-size: 12px;
+  line-height: 32px;
   white-space: nowrap;
 }
 
-.xm-github-diffs-fh.xm-github-diffs-shut {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%2359636e' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 4l4 4-4 4'/%3E%3C/svg%3E");
+/* With the "Expand all" button after the chevron. */
+.xm-github-diffs-info.xm-github-diffs-more {
+  padding-left: 57px;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%2359636e' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.75 6 8 10.25 12.25 6'/%3E%3C/svg%3E")
+      10px 8px / 16px 16px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%2359636e' d='M8 .6 11.1 3.7H4.9zM8 15.4 4.9 12.3h6.2z'/%3E%3Cpath fill='none' stroke='%2359636e' stroke-width='1.5' stroke-linecap='round' d='M8 3.5v1.5M8 11v1.5M1.75 8h.5M4.75 8h.5M7.75 8h.5M10.75 8h.5M13.75 8h.5'/%3E%3C/svg%3E")
+      34px 8px / 16px 16px no-repeat;
 }
 
-/* The "..." menu at the end of the header. */
-.xm-github-diffs-fh::after {
-  content: '';
-  width: 16px;
-  height: 16px;
-  margin-left: 14px;
-  margin-right: 6px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='%2359636e'%3E%3Ccircle cx='3' cy='8' r='1.5'/%3E%3Ccircle cx='8' cy='8' r='1.5'/%3E%3Ccircle cx='13' cy='8' r='1.5'/%3E%3C/svg%3E")
-    0 0 / 100% no-repeat;
-}
-
-/* The path, then its copy button. */
-.xm-github-diffs-path {
-  margin-right: 10px;
-  padding-right: 24px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%2359636e' stroke-width='1.3' stroke-linejoin='round'%3E%3Crect x='5.65' y='5.65' width='8.7' height='8.7' rx='1.6'/%3E%3Cpath d='M10.35 5.65V3.25c0-.88-.72-1.6-1.6-1.6h-5.5c-.88 0-1.6.72-1.6 1.6v5.5c0 .88.72 1.6 1.6 1.6h2.4'/%3E%3C/svg%3E")
-    right 0 top 50% / 16px 16px no-repeat;
-  font-family: var(--mono);
+.xm-github-diffs-count {
+  color: var(--grey);
   font-weight: 600;
 }
 
-.xm-github-diffs-plus,
-.xm-github-diffs-minus {
-  margin-right: 5px;
-  font-weight: 600;
-}
-
-.xm-github-diffs-plus {
-  color: #1a7f37;
-}
-
-.xm-github-diffs-minus {
-  color: #d1242f;
-}
-
-/* Five squares: green for the share of added lines, red for removed, grey for the rest. */
+/* Five 8px squares: green for the share of added lines, red for removed, grey for the rest. */
 .xm-github-diffs-sq {
+  position: relative;
+  top: -1px;
   width: 44px;
   height: 8px;
-  margin-left: 1px;
-  background:
-    repeating-linear-gradient(90deg, transparent 0 8px, var(--soft) 8px 9px),
-    linear-gradient(90deg, var(--a, #1f883d) 0 9px, var(--b, #1f883d) 0 18px, var(--c, #1f883d) 0 27px, var(--d, #1f883d) 0 36px, var(--e, #1f883d) 0);
+  margin-left: 8px;
+  background: linear-gradient(
+    90deg,
+    var(--a) 0 8px,
+    transparent 0 9px,
+    var(--b) 0 17px,
+    transparent 0 18px,
+    var(--c) 0 26px,
+    transparent 0 27px,
+    var(--d) 0 35px,
+    transparent 0 36px,
+    var(--e) 0
+  );
+  --a: #1f883d;
+  --b: #1f883d;
+  --c: #1f883d;
+  --d: #1f883d;
+  --e: rgba(129, 139, 152, 0.12);
 }
 
-.xm-github-diffs-sq-ggggr {
-  --e: #cf222e;
-}
-
-.xm-github-diffs-sq-gggrr {
+.xm-github-diffs-sq-ggrrn {
+  --c: #cf222e;
   --d: #cf222e;
-  --e: #cf222e;
 }
 
-.xm-github-diffs-sq-grnnn {
-  --b: #cf222e;
-  --c: #d1d9e0;
-  --d: #d1d9e0;
-  --e: #d1d9e0;
+.xm-github-diffs-path {
+  margin-left: 7px;
+  padding-right: 32px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%2359636e' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='5.75' y='.75' width='9.5' height='9.5' rx='1.25'/%3E%3Cpath d='M3.25 5.75h-1.5a1 1 0 0 0-1 1v7.5a1 1 0 0 0 1 1h7.5a1 1 0 0 0 1-1v-1.5'/%3E%3C/svg%3E")
+    right 8px top 7px / 16px 16px no-repeat;
 }
 
-/* The "Viewed" button with its checkbox. */
+/* "Viewed" with its checkbox, then the file's "..." menu. */
+.xm-github-diffs-acts {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  height: 28px;
+  margin: 8px 0;
+}
+
+.xm-github-diffs-acts::after {
+  content: '';
+  width: 32px;
+  height: 16px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='%2359636e'%3E%3Ccircle cx='1.5' cy='8' r='1.5'/%3E%3Ccircle cx='8' cy='8' r='1.5'/%3E%3Ccircle cx='14.5' cy='8' r='1.5'/%3E%3C/svg%3E")
+    50% 50% / 16px 16px no-repeat;
+}
+
 .xm-github-diffs-viewed {
   box-sizing: border-box;
   height: 28px;
-  margin-left: auto;
-  padding: 0 10px 0 29px;
+  margin-right: 4px;
+  padding: 0 8px 0 29px;
   border: 1px solid var(--line);
   border-radius: 6px;
-  background: var(--soft)
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='1.5' y='1.5' width='13' height='13' rx='3' fill='%23ffffff' stroke='%23818b98'/%3E%3C/svg%3E")
-    10px 50% / 14px 14px no-repeat;
-  box-shadow: 0 1px 0 rgba(31, 35, 40, 0.04);
-  font-weight: 500;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 13 13'%3E%3Crect x='.5' y='.5' width='12' height='12' rx='2' fill='%23ffffff' stroke='%23767676'/%3E%3C/svg%3E")
+    12px 50% / 13px 13px no-repeat;
+  font-size: 12px;
   line-height: 26px;
 }
 
-/* The blue range line, with the expand button in the number columns. */
+/* The blue range line; its first cell holds the expand-up button. */
 .xm-github-diffs-hunk {
   position: relative;
+  box-sizing: border-box;
   height: 28px;
-  padding: 4px 10px 4px 110px;
+  padding: 4px 10px 4px 122px;
   overflow: hidden;
   background: #ddf4ff;
   color: var(--grey);
@@ -271,25 +197,39 @@
 .xm-github-diffs-hunk::before {
   content: '';
   position: absolute;
-  left: 0;
   top: 0;
-  bottom: 0;
+  left: 0;
   width: 100px;
+  height: 28px;
   background: #b6e3ff
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%2359636e' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 1.75v4.5M5.75 4 8 1.75 10.25 4M8 14.25v-4.5M5.75 12 8 14.25 10.25 12M2.75 8h1.5M7.25 8h1.5M11.75 8h1.5'/%3E%3C/svg%3E")
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%2359636e' d='M8 1.6 11.1 4.7H4.9z'/%3E%3Cpath fill='none' stroke='%2359636e' stroke-width='1.5' stroke-linecap='round' d='M8 4.5v3.75M1.75 11.75h.5M4.75 11.75h.5M7.75 11.75h.5M10.75 11.75h.5M13.75 11.75h.5'/%3E%3C/svg%3E")
     50% 50% / 16px 16px no-repeat;
 }
 
-/* A range at the top of the file has nothing above it to expand. */
-.xm-github-diffs-hunk.xm-github-diffs-top::before {
-  background-image: none;
+/* A range that starts at line 1 has nothing above it: "..." in both number cells. */
+.xm-github-diffs-hunk.xm-github-diffs-top::before,
+.xm-github-diffs-hunk.xm-github-diffs-top::after {
+  content: '...';
+  position: absolute;
+  top: 0;
+  box-sizing: border-box;
+  width: 50px;
+  height: 28px;
+  padding-right: 10px;
+  background: #b6e3ff;
+  line-height: 28px;
+  text-align: right;
 }
 
-/* One diff line: two number columns, then the +/- mark and the code. */
+.xm-github-diffs-hunk.xm-github-diffs-top::after {
+  left: 50px;
+}
+
+/* One diff line: the two number cells, then the +/- mark and the code. */
 .xm-github-diffs-ln {
   position: relative;
   height: 20px;
-  padding-left: 110px;
+  padding-left: 108px;
   overflow: hidden;
   font-family: var(--mono);
   font-size: 12px;
@@ -301,9 +241,9 @@
 .xm-github-diffs-ln::after {
   position: absolute;
   top: 0;
-  bottom: 0;
   box-sizing: border-box;
   width: 50px;
+  height: 20px;
   padding-right: 10px;
   color: var(--grey);
   text-align: right;
@@ -325,7 +265,7 @@
 
 .xm-github-diffs-ln.xm-github-diffs-add::before,
 .xm-github-diffs-ln.xm-github-diffs-add::after {
-  background: #d1f8d9;
+  background: #aceebb;
   color: var(--ink);
 }
 
@@ -339,21 +279,17 @@
   color: var(--ink);
 }
 
-/* The highlighter's colors, and the words that changed within a line. */
+/* The highlighter's colors for TypeScript, and the words that changed within a line. */
 .xm-github-diffs-k {
   color: #cf222e;
 }
 
-.xm-github-diffs-e {
-  color: #6639ba;
+.xm-github-diffs-c {
+  color: #0550ae;
 }
 
 .xm-github-diffs-v {
   color: #953800;
-}
-
-.xm-github-diffs-c {
-  color: #0550ae;
 }
 
 .xm-github-diffs-s {
@@ -361,31 +297,36 @@
 }
 
 .xm-github-diffs-a {
-  border-radius: 3px;
+  border-radius: 2.4px;
   background: #aceebb;
 }
 
 .xm-github-diffs-d {
-  border-radius: 3px;
-  background: rgba(255, 129, 130, 0.4);
+  border-radius: 2.4px;
+  background: #ffcecb;
 }
 
-/* The mod's line where a long diff was. */
-.xm-github-diffs-fold {
-  height: 36px;
+/* The "Load diff" box where the long diff was, over GitHub's grey placeholder of code. */
+.xm-github-diffs-load {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 137px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 340 84' fill='%23f6f8fa'%3E%3Crect width='67' height='12' rx='2'/%3E%3Crect x='77' width='140' height='12' rx='2'/%3E%3Crect x='18' y='24' width='140' height='12' rx='2'/%3E%3Crect x='166' y='24' width='174' height='12' rx='2'/%3E%3Crect x='19' y='48' width='101' height='12' rx='2'/%3E%3Crect x='127' y='48' width='53' height='12' rx='2'/%3E%3Crect x='188' y='48' width='73' height='12' rx='2'/%3E%3Crect y='72' width='38' height='12' rx='2'/%3E%3C/svg%3E")
+    16px 24px / 340px 84px no-repeat;
+}
+
+.xm-github-diffs-loadbtn {
+  padding: 4px 0;
+  color: #0969da;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.xm-github-diffs-why {
   color: var(--grey);
   font-size: 12px;
-  line-height: 36px;
-  text-align: center;
-  white-space: nowrap;
-}
-
-.xm-github-diffs-fold b {
-  margin-right: 8px;
-  padding-left: 20px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%230969da' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 1.75v4.5M5.75 4 8 1.75 10.25 4M8 14.25v-4.5M5.75 12 8 14.25 10.25 12M2.75 8h1.5M7.25 8h1.5M11.75 8h1.5'/%3E%3C/svg%3E")
-    0 50% / 16px 16px no-repeat;
-  color: var(--blue);
-  font-size: 14px;
-  font-weight: 500;
+  line-height: 18px;
 }

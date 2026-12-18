@@ -22,6 +22,7 @@ const SecurityView = page(dashboard, 'SecurityView')
 const ConnectView = page(dashboard, 'ConnectView')
 const SettingsView = page(dashboard, 'SettingsView')
 const UsageView = page(dashboard, 'UsageView')
+const UsageChatView = page(dashboard, 'UsageChatView')
 const DashboardNotFound = page(dashboard, 'DashboardNotFound')
 const SignIn = page(() => import('./pages/SignIn'), 'SignIn')
 const LinkBrowser = page(() => import('./pages/LinkBrowser'), 'LinkBrowser')
@@ -64,6 +65,7 @@ export function App() {
             <Route path="connect" element={<ConnectView />} />
             <Route path="settings" element={<SettingsView />} />
             <Route path="usage" element={<UsageView />} />
+            <Route path="usage/chats/:id" element={<UsageChatView />} />
             <Route path="*" element={<DashboardNotFound />} />
           </Route>
           <Route path="*" element={<NotFound />} />

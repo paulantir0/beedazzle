@@ -7,7 +7,7 @@
 // with ZZZZ are expired, link codes starting with DESK are a sign-in for dictation (the BeeDazzle app or
 // the extension's side panel), and OAuth requests whose id contains "chatgpt" come from ChatGPT.
 
-import type { ActivityEvent, Actor, AiBalance, AiKeys, AiModel, AiProvider, AiRequest, AiUsage, CreatedServerKey, CreatedToken, EventKind, IpEntry, LinkedBrowser, LinkedDesktop, Me, ModDetail, Scope, Server, ServerEvent, Servers, ServerSize, Session, SetupState, Site, Stats, Token } from './api'
+import type { ActivityEvent, Actor, AiBalance, AiChatDetail, AiChatMessage, AiChatPage, AiChatPart, AiKeys, AiModel, AiProvider, AiRequest, AiUsage, AiVia, CreatedServerKey, CreatedToken, EventKind, IpEntry, LinkedBrowser, LinkedDesktop, Me, ModDetail, Scope, Server, ServerEvent, Servers, ServerSize, Session, SetupState, Site, Stats, Token } from './api'
 import { MCP_URL, SCOPES } from './api'
 
 const NOW = Date.now()
@@ -617,20 +617,14 @@ function stats(): Stats {
   const kept = FRESH ? [] : sites().flatMap((s) => s.mods.map((m) => ({ ...m, domain: s.domain })))
   const calls = FRESH ? [] : events.filter((e) => e.action === 'tool_call')
   const weekAgo = Date.now() - 7 * DAY
-  const bySite = new Map<string, number>()
-  for (const m of kept) bySite.set(m.domain, (bySite.get(m.domain) ?? 0) + 1)
-  const top = [...bySite].sort((a, b) => b[1] - a[1])[0]
-  const first = [...kept].sort((a, b) => a.created_at - b.created_at)[0]
   // A few changes were made and deleted again before the ones kept now.
   const deleted = kept.length ? 3 : 0
   return {
     changes: { made: kept.length + deleted, saved: kept.length, on: kept.filter((m) => m.enabled).length, week: kept.filter((m) => m.updated_at >= weekAgo).length },
-    sites: bySite.size,
+    sites: new Set(kept.map((m) => m.domain)).size,
     apps: null,
     // The demo's log is short; a real account's requests run into the hundreds.
     requests: { total: calls.length ? 1284 + calls.length : 0, week: calls.filter((e) => e.at >= weekAgo).length, agents: new Set(calls.map((e) => e.actor.id)).size },
-    first_change: first ? { at: first.created_at, name: first.name, domain: first.domain } : null,
-    top_site: top ? { domain: top[0], changes: top[1] } : null,
     since: user.created_at,
   }
 }
@@ -640,6 +634,8 @@ function stats(): Stats {
 // ?credits=gone came after the last free grant, ?credits=off is a server without BeeDazzle AI, and
 // ?credits=busy has $0.80 held for requests running now. Keys are checked like the server does
 // (sk-ant-… / sk-… and 20 more characters); a key containing "bad" is refused by the provider.
+// The kept chats are eight over the last two weeks (DEMO_CHATS), whose requests are the ledger's
+// newest; older requests come from before chats were kept. ?credits=new, gone and off have none.
 const CREDITS = new URLSearchParams(window.location.search).get('credits')
 const AI_GRANT = 10
 const AI_USED = CREDITS === 'out' ? AI_GRANT : 2.58
@@ -662,7 +658,304 @@ const listPrice = (n: number) => Math.round((n / 1.1) * 10_000) / 10_000
 
 let aiKeys: AiKeys = { anthropic: null, openai: null }
 
-/** 30 days of requests, the same on every load, scaled so they add up to what the credits used. */
+/** A kept chat as the demo writes it: its requests follow from its assistant messages. */
+interface DemoChat {
+  id: string
+  /** When it was first asked. */
+  at: number
+  site: string
+  /** Each request's model and way of paying, in order; the last one repeats. */
+  models: string[]
+  via: AiVia[]
+  messages: AiChatMessage[]
+  /** Its last request failed with this sentence, before any answer. */
+  fail?: string
+  trimmed?: boolean
+}
+
+// The parts of a chat, in the form the server keeps (server/src/ai-chats.js). The extension sends the
+// page, its outline and the site's saved changes with every message.
+const asJson = (v: unknown) => JSON.stringify(v)
+const saved = (list: { id: string; name: string; site: string }[]) => list.map((m) => asJson({ id: m.id, name: m.name, enabled: true, matches: [`https://${m.site}/*`] })).join('\n') || 'none'
+function asked(url: string, title: string, outline: string, text: string, mods = 'none', extra: AiChatPart[] = []): AiChatMessage {
+  const context = `<page url=${asJson(url)} title=${asJson(title)}>\n${outline}\n</page>\n\n<saved_mods_for_this_page>\n${mods}\n</saved_mods_for_this_page>`
+  return { role: 'user', parts: [{ type: 'page', url, title }, { type: 'context', text: context }, ...extra, { type: 'text', text }] }
+}
+const askedAgain = (url: string, title: string, text: string, mods: string) =>
+  asked(url, title, '(outlined earlier in this chat; it may have changed since, so check with query_page)', text, mods)
+const said = (...parts: (string | AiChatPart)[]): AiChatMessage => ({ role: 'assistant', parts: parts.map((p) => (typeof p === 'string' ? { type: 'text', text: p } : p)) })
+const call = (id: string, name: string, input: Record<string, unknown>): AiChatPart => ({ type: 'tool', id, name, input })
+const answers = (...parts: AiChatPart[]): AiChatMessage => ({ role: 'user', parts })
+const answer = (id: string, name: string, value: unknown, error = false): AiChatPart => ({ type: 'tool_result', id, name, text: typeof value === 'string' ? value : asJson(value), error })
+const matched = (id: string, count: number, elements: string[]) => answer(id, 'query_page', { count, elements })
+const applied = (id: string, mod: string) => answer(id, 'save_mod', { id: mod, saved: true, ranOnCurrentTab: true, errors: [] })
+
+const NEWS = 'https://news.example.com/world/harbour-festival-returns'
+const NEWS_TITLE = 'Harbour festival returns this weekend · Example News'
+const NEWS_OUTLINE = [
+  '<header class="site-header">',
+  ' <a class="logo" href="/">Example News</a>',
+  ' <nav aria-label="Sections">World Local Sport Culture</nav>',
+  '<main>',
+  ' <article>',
+  '  <h1>Harbour festival returns this weekend</h1>',
+  '  <p class="body-text">Boats, music and food stalls are back along the quay…</p>',
+  '<div class="cookie-banner" role="dialog" aria-label="Cookies">',
+  ' We use cookies to improve your visit. <button>Accept all</button> <button>Settings</button>',
+].join('\n')
+const VIDEO = 'https://video.example.com/watch?v=demo-pasta'
+const VIDEO_TITLE = 'Ten minute pasta · Example Video'
+const VIDEO_OUTLINE = '<div class="player">\n <div class="caption-window">Bring a large pot of water to the boil</div>\n<section class="shorts-shelf" aria-label="Shorts">\n<section id="comments">\n <h2>312 comments</h2>'
+const SHOP_SEARCH = 'https://shop.example.com/search?q=desk+lamp'
+const APP = 'https://app.example.com/reports/weekly'
+
+const DEMO_CHATS: DemoChat[] = !AI_HAS_USAGE
+  ? []
+  : [
+      {
+        id: 'aic_d3mo1Cook',
+        at: ago(26 * MIN),
+        site: 'news.example.com',
+        models: ['claude-sonnet-5-5'],
+        via: ['credits'],
+        messages: [
+          asked(NEWS, NEWS_TITLE, NEWS_OUTLINE, 'Hide the cookie banner'),
+          said('Let me find the banner first.', call('tc1', 'query_page', { selector: '.cookie-banner, [id*="consent"]' })),
+          answers(matched('tc1', 1, ['<div class="cookie-banner" role="dialog" aria-label="Cookies">We use cookies…</div>'])),
+          said(
+            call('tc2', 'save_mod', {
+              name: 'Hide the cookie banner',
+              description: 'Hides the cookie banner at the bottom of every page.',
+              matches: ['https://news.example.com/*'],
+              css: '.cookie-banner {\n  display: none !important;\n}\n\nbody.has-cookie-banner {\n  padding-bottom: 0 !important;\n}',
+            }),
+          ),
+          answers(applied('tc2', 'mod_c00kBan')),
+          said("Done. The cookie banner is hidden on every news.example.com page, and the space it kept at the bottom is gone too.\n\nIf it comes back after the site changes, ask again and I'll update the change."),
+        ],
+      },
+      {
+        id: 'aic_d3mo2Read',
+        at: ago(3 * HOUR + 10 * MIN),
+        site: 'news.example.com',
+        models: ['claude-sonnet-5-5'],
+        via: ['credits'],
+        messages: [
+          asked(NEWS, NEWS_TITLE, NEWS_OUTLINE, 'Make the article text bigger and darker'),
+          said(call('tr1', 'query_page', { selector: 'article p', limit: 3 })),
+          answers(matched('tr1', 14, ['<p class="body-text">Boats, music and food stalls…</p>', '<p class="body-text">Organisers expect…</p>', '<p class="body-text">Tickets go on sale…</p>'])),
+          said(
+            call('tr2', 'save_mod', {
+              name: 'Easier reading',
+              description: 'Bigger, darker article text with more space between lines.',
+              matches: ['https://news.example.com/*'],
+              css: 'article p.body-text {\n  font-size: 20px;\n  line-height: 1.7;\n  color: #111;\n}',
+            }),
+          ),
+          answers(applied('tr2', 'mod_r3adEz')),
+          said('Article text is now 20px, darker, with a little more space between lines.'),
+          askedAgain(NEWS, NEWS_TITLE, 'A little smaller, please. 20px is too much.', saved([{ id: 'mod_r3adEz', name: 'Easier reading', site: 'news.example.com' }])),
+          said(
+            call('tr3', 'save_mod', {
+              id: 'mod_r3adEz',
+              name: 'Easier reading',
+              matches: ['https://news.example.com/*'],
+              css: 'article p.body-text {\n  font-size: 18px;\n  line-height: 1.7;\n  color: #111;\n}',
+            }),
+          ),
+          answers(applied('tr3', 'mod_r3adEz')),
+          said('Made it 18px. The darker color and the line spacing stay.'),
+        ],
+      },
+      {
+        id: 'aic_d3mo3Spon',
+        at: ago(20 * HOUR),
+        site: 'shop.example.com',
+        models: ['gpt-6.3-astra'],
+        via: ['credits'],
+        fail: 'The request was cut off.',
+        messages: [
+          asked(SHOP_SEARCH, 'Search: desk lamp · Example Shop', '<main class="results">\n <div class="result-card" data-sponsored="true">\n  <span class="badge">Sponsored</span> Arc desk lamp', 'Remove the sponsored products from search results'),
+          said(call('ts1', 'query_page', { selector: '[data-sponsored], .result-card .badge' })),
+          answers(matched('ts1', 4, ['<div class="result-card" data-sponsored="true">…</div>', '<div class="result-card" data-sponsored="true">…</div>'])),
+        ],
+      },
+      {
+        id: 'aic_d3mo4Dark',
+        at: ago(2 * DAY + 5 * HOUR),
+        site: 'mail.example.com',
+        models: ['claude-opus-5-5'],
+        via: ['own_key'],
+        messages: [
+          asked('https://mail.example.com/inbox', 'Inbox (3) · Example Mail', '<main class="mailbox">\n <ul class="message-list">\n  <li class="message-row unread">Team lunch on Friday</li>\n  <li class="message-row">Your order has shipped</li>', 'Dark mode for this site, please. Keep the unread messages easy to spot.'),
+          said(call('td1', 'query_page', { selector: 'main, .message-list, .message-row.unread' })),
+          answers(matched('td1', 5, ['<main class="mailbox">…</main>', '<ul class="message-list">…</ul>', '<li class="message-row unread">Team lunch on Friday</li>'])),
+          said(
+            "I'll darken the page and keep unread messages bold, with a light bar on the left.",
+            call('td2', 'save_mod', {
+              name: 'Dark mode',
+              description: 'A dark inbox; unread messages keep a bar on the left.',
+              matches: ['https://mail.example.com/*'],
+              css: ':root {\n  color-scheme: dark;\n}\n\nbody, main, .message-list {\n  background: #16171a !important;\n  color: #e8e8e6 !important;\n}\n\n.message-row {\n  border-color: #2a2b30 !important;\n}\n\n.message-row.unread {\n  font-weight: 600;\n  box-shadow: inset 3px 0 0 #8ab4f8;\n}',
+            }),
+          ),
+          answers(applied('td2', 'mod_dArkM0')),
+          said('Dark mode is on for mail.example.com. Unread messages stay bold and get a light blue bar on the left.'),
+        ],
+      },
+      {
+        id: 'aic_d3mo5Shrt',
+        at: ago(3 * DAY + 2 * HOUR),
+        site: 'video.example.com',
+        models: ['gpt-6.2-sol'],
+        via: ['credits'],
+        messages: [
+          asked(VIDEO, VIDEO_TITLE, VIDEO_OUTLINE, 'Hide Shorts and the comments'),
+          said(call('tv1', 'query_page', { selector: '.shorts-shelf, #comments' })),
+          answers(matched('tv1', 2, ['<section class="shorts-shelf" aria-label="Shorts">…</section>', '<section id="comments">…</section>'])),
+          said(
+            call('tv2', 'save_mod', { name: 'Hide Shorts', matches: ['https://video.example.com/*'], css: '.shorts-shelf,\na[href^="/shorts"] {\n  display: none !important;\n}' }),
+            call('tv3', 'save_mod', { name: 'Hide comments', matches: ['https://video.example.com/*'], css: '#comments {\n  display: none !important;\n}' }),
+          ),
+          answers(applied('tv2', 'mod_sh0rtS'), applied('tv3', 'mod_c0mmNt')),
+          said('Both are hidden: the Shorts shelf with its links, and the comments under videos. Each is its own change, so you can turn them on and off separately.'),
+          askedAgain(
+            VIDEO,
+            VIDEO_TITLE,
+            'Actually, bring the comments back.',
+            saved([
+              { id: 'mod_sh0rtS', name: 'Hide Shorts', site: 'video.example.com' },
+              { id: 'mod_c0mmNt', name: 'Hide comments', site: 'video.example.com' },
+            ]),
+          ),
+          said(call('tv4', 'delete_mod', { id: 'mod_c0mmNt' })),
+          answers(answer('tv4', 'delete_mod', { deleted: 'mod_c0mmNt', name: 'Hide comments' })),
+          said('The comments are back. Shorts stay hidden.'),
+        ],
+      },
+      {
+        id: 'aic_d3mo6Head',
+        at: ago(5 * DAY + 6 * HOUR),
+        site: 'shop.example.com',
+        models: ['claude-sonnet-5-5'],
+        via: ['credits'],
+        messages: [
+          asked(
+            'https://shop.example.com/',
+            'Example Shop: lamps, chairs and desks',
+            '<div class="promo-strip">Free delivery this week</div>\n<header class="site-header">\n <a class="logo" href="/">Example Shop</a>\n <form class="search" role="search">',
+            'Make the header look like this: one slim row, logo on the left, search in the middle.',
+            'none',
+            [{ type: 'picture' }],
+          ),
+          said(call('th1', 'query_page', { selector: 'header.site-header' })),
+          answers(matched('th1', 1, ['<header class="site-header">…</header>'])),
+          said(
+            call('th2', 'save_mod', {
+              name: 'Slim header',
+              matches: ['https://shop.example.com/*'],
+              css: '.promo-strip {\n  display: none;\n}\n\nheader.site-header {\n  display: flex;\n  align-items: center;\n  gap: 24px;\n  height: 56px;\n  padding: 0 24px;\n}\n\nheader.site-header .search {\n  flex: 1;\n  max-width: 560px;\n  margin: 0 auto;\n}',
+            }),
+          ),
+          answers(applied('th2', 'mod_sl1mHd')),
+          said('The header is one 56px row now: logo on the left, search in the middle. The promo strip above it is hidden.'),
+        ],
+      },
+      {
+        id: 'aic_d3mo7Tidy',
+        at: ago(9 * DAY + 4 * HOUR),
+        site: 'app.example.com',
+        models: ['claude-sonnet-5-5', 'claude-sonnet-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'],
+        via: ['credits', 'credits', 'credits', 'own_key'],
+        trimmed: true,
+        messages: [
+          {
+            role: 'user',
+            parts: [
+              { type: 'page', url: APP, title: 'Weekly report · Example App' },
+              { type: 'context', text: '', trimmed: true },
+              { type: 'text', text: 'Tidy up this dashboard: a narrower sidebar, wider charts and smaller table rows.' },
+            ],
+          },
+          said(call('tt1', 'query_page', { selector: 'aside.sidebar, .chart-card, table.data' })),
+          answers({ type: 'tool_result', id: 'tt1', name: 'query_page', text: '', error: false, trimmed: true }),
+          said(
+            call('tt2', 'save_mod', {
+              name: 'Tidy dashboard',
+              matches: ['https://app.example.com/*'],
+              css: 'aside.sidebar {\n  width: 200px;\n}\n\n.chart-card {\n  grid-column: span 2;\n}\n\ntable.data td {\n  padding-block: 6px;\n}',
+            }),
+          ),
+          answers(applied('tt2', 'mod_t1dyDb')),
+          said('Done: the sidebar is 200px wide, charts span two columns and table rows are tighter.'),
+          askedAgain(APP, 'Weekly report · Example App', 'The charts cover the filters now when the window is small.', saved([{ id: 'mod_t1dyDb', name: 'Tidy dashboard', site: 'app.example.com' }])),
+          said(
+            call('tt3', 'save_mod', {
+              id: 'mod_t1dyDb',
+              name: 'Tidy dashboard',
+              matches: ['https://app.example.com/*'],
+              css: 'aside.sidebar {\n  width: 200px;\n}\n\n.chart-card {\n  grid-column: span 2;\n}\n\n@media (max-width: 900px) {\n  .chart-card {\n    grid-column: auto;\n  }\n}\n\ntable.data td {\n  padding-block: 6px;\n}',
+            }),
+          ),
+          answers(applied('tt3', 'mod_t1dyDb')),
+          said('Fixed: below 900px wide the charts go back to one column, so the filters have room again.'),
+        ],
+      },
+      {
+        id: 'aic_d3mo8Subs',
+        at: ago(12 * DAY + 7 * HOUR),
+        site: 'video.example.com',
+        models: ['claude-haiku-5-5'],
+        via: ['credits'],
+        messages: [
+          asked('https://video.example.com/watch?v=demo-stretch', 'Morning stretch, 8 minutes · Example Video', VIDEO_OUTLINE, 'Bigger subtitles'),
+          said(call('tb1', 'save_mod', { name: 'Bigger subtitles', matches: ['video.example.com/*'], css: '.caption-window {\n  font-size: 28px !important;\n}' })),
+          answers(answer('tb1', 'save_mod', 'Invalid match pattern: Missing scheme separator', true)),
+          said(call('tb2', 'save_mod', { name: 'Bigger subtitles', matches: ['https://video.example.com/*'], css: '.caption-window {\n  font-size: 28px !important;\n  line-height: 1.3;\n}' })),
+          answers(applied('tb2', 'mod_sUbt1t')),
+          said('Subtitles are 28px now, on every video.'),
+        ],
+      },
+    ]
+
+type PricedRequest = AiRequest & { price: AiModel['price'] }
+
+/** A chat's requests: one per assistant message, a few seconds apart, and a later one per follow-up question. */
+function chatRequests(c: DemoChat, rand: () => number): PricedRequest[] {
+  const out: PricedRequest[] = []
+  let t = c.at
+  let asks = 0
+  const add = (ok: boolean) => {
+    const k = out.length
+    const m = AI_MODELS.find((x) => x.id === c.models[Math.min(k, c.models.length - 1)]) ?? AI_MODELS[1]
+    const via = c.via[Math.min(k, c.via.length - 1)]
+    t += 3000 + Math.floor(rand() * 12000)
+    out.push({
+      id: `air_${c.id.slice(4)}_${k}`,
+      at: t,
+      model: m.id,
+      label: m.label,
+      via,
+      input_tokens: 5200 + k * 2600 + Math.floor(rand() * 1800),
+      output_tokens: ok ? 120 + Math.floor(rand() * 700) : 40,
+      usd: 0,
+      ok,
+      ms: ok ? 1800 + Math.floor(rand() * 9000) : 60_000,
+      error: ok ? null : (c.fail ?? null),
+      chat_id: c.id,
+      site: c.site,
+      price: via === 'own_key' ? { ...m.price, input: listPrice(m.price.input), output: listPrice(m.price.output) } : m.price,
+    })
+  }
+  for (const m of c.messages) {
+    if (m.role === 'assistant') add(true)
+    else if (m.parts.some((p) => p.type === 'text') && asks++) t += 120_000 + Math.floor(rand() * 180_000)
+  }
+  if (c.fail) add(false)
+  return out
+}
+
+/** 30 days of requests, the same on every load, scaled so the credits' ones add up to what the credits used. */
 function aiHistory(): AiRequest[] {
   if (!AI_HAS_USAGE) return []
   let s = 7
@@ -674,16 +967,17 @@ function aiHistory(): AiRequest[] {
   }
   const today = new Date(NOW)
   const midnight = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate())
-  const raw: (AiRequest & { price: AiModel['price'] })[] = []
-  for (let d = 29; d >= 0; d--) {
+  const raw: PricedRequest[] = []
+  // Before the kept chats: requests from chats that weren't kept yet.
+  for (let d = 29; d >= 14; d--) {
     const start = midnight - d * DAY
-    const quiet = rand() < 0.3 && d > 0
+    const quiet = rand() < 0.3
     const n = quiet ? 0 : 1 + Math.floor(rand() * 7)
     for (let i = 0; i < n; i++) {
       const m = pick()
       raw.push({
         id: `air_${d}_${i}`,
-        at: start + Math.floor(rand() * Math.max(0, Math.min(DAY, NOW - start - MIN))),
+        at: start + Math.floor(rand() * DAY),
         model: m.id,
         label: m.label,
         via: 'credits',
@@ -693,18 +987,16 @@ function aiHistory(): AiRequest[] {
         ok: true,
         ms: 900 + Math.floor(rand() * 14000),
         error: null,
+        chat_id: null,
+        site: null,
         price: m.price,
       })
     }
   }
+  for (const c of DEMO_CHATS) raw.push(...chatRequests(c, rand))
   raw.sort((a, b) => b.at - a.at)
-  // The third newest was cut off partway.
-  const cut = raw[2]
-  cut.ok = false
-  cut.error = 'The request was cut off.'
-  cut.output_tokens = Math.round(cut.output_tokens / 4)
   const cost = (r: { input_tokens: number; output_tokens: number; price: AiModel['price'] }) => (r.input_tokens * r.price.input + r.output_tokens * r.price.output) / 1e6
-  const scale = AI_USED / raw.reduce((n, r) => n + cost(r), 0)
+  const scale = AI_USED / raw.filter((r) => r.via === 'credits').reduce((n, r) => n + cost(r), 0)
   return raw.map(({ price, ...r }) => {
     const input_tokens = Math.round(r.input_tokens * scale)
     const output_tokens = Math.round(r.output_tokens * scale)
@@ -714,6 +1006,56 @@ function aiHistory(): AiRequest[] {
 
 const aiRequests = aiHistory()
 const aiUsed = aiRequests.reduce((n, r) => n + r.usd, 0)
+const creditsUsed = aiRequests.reduce((n, r) => n + (r.via === 'credits' ? r.usd : 0), 0)
+
+type KeptChat = AiChatDetail['chat']
+
+/** The demo chats as the server lists them, totals counted from their requests. Deleting one takes it out. */
+let aiChats: KeptChat[] = DEMO_CHATS.map((c) => {
+  const rows = aiRequests.filter((r) => r.chat_id === c.id).sort((a, b) => a.at - b.at)
+  const last = rows[rows.length - 1]
+  const vias = new Set(rows.map((r) => r.via))
+  const models = [...new Set(rows.map((r) => r.model))]
+  const first = c.messages[0]?.parts.find((p) => p.type === 'text')
+  return {
+    id: c.id,
+    title: first?.type === 'text' ? first.text : 'Chat',
+    site: c.site,
+    models: models.map((id) => ({ id, label: AI_MODELS.find((m) => m.id === id)?.label ?? id })),
+    via: vias.size > 1 ? 'both' : rows[0].via,
+    created_at: rows[0].at,
+    updated_at: last.at,
+    requests: rows.length,
+    input_tokens: rows.reduce((n, r) => n + r.input_tokens, 0),
+    output_tokens: rows.reduce((n, r) => n + r.output_tokens, 0),
+    usd: rows.reduce((n, r) => n + r.usd, 0),
+    ok: last.ok,
+    error: last.error,
+    messages: c.messages,
+    trimmed: Boolean(c.trimmed),
+  }
+})
+
+// The demo hands out six chats at a time, so "Load more" shows.
+const CHAT_PAGE = 6
+
+function aiChatPage(cursor: string | null, limit: number): AiChatPage {
+  const n = Math.min(Math.max(Math.floor(limit) || 20, 1), 50, CHAT_PAGE)
+  const sorted = [...aiChats].sort((a, b) => b.updated_at - a.updated_at || (a.id < b.id ? 1 : -1))
+  const at = cursor ? sorted.findIndex((c) => `${c.updated_at}.${c.id}` === cursor) + 1 : 0
+  const page = sorted.slice(at, at + n)
+  const more = at + n < sorted.length
+  return {
+    chats: page.map(({ messages, trimmed, ...c }) => c),
+    next: more ? `${page[page.length - 1].updated_at}.${page[page.length - 1].id}` : null,
+    total: sorted.length,
+  }
+}
+
+/** A deleted chat's requests stay in the ledger, without it. */
+function forgetChats(ids: Set<string>) {
+  for (const r of aiRequests) if (r.chat_id && ids.has(r.chat_id)) r.chat_id = null
+}
 
 function aiBalance(): AiBalance {
   const granted = AI_HAS_USAGE
@@ -725,9 +1067,9 @@ function aiBalance(): AiBalance {
     credits: {
       granted,
       grant_usd: AI_GRANT,
-      used_usd: granted ? Math.min(AI_GRANT, aiUsed) : 0,
+      used_usd: granted ? Math.min(AI_GRANT, creditsUsed) : 0,
       reserved_usd: reserved,
-      left_usd: granted && CREDITS !== 'out' ? Math.max(0, AI_GRANT - aiUsed - reserved) : 0,
+      left_usd: granted && CREDITS !== 'out' ? Math.max(0, AI_GRANT - creditsUsed - reserved) : 0,
       granted_at: granted ? (aiRequests[aiRequests.length - 1]?.at ?? NOW) : null,
       spots_left: CREDITS === 'gone' ? 0 : 37,
     },
@@ -1249,6 +1591,39 @@ const routes: Route[] = [
   ],
   ['GET', /^\/api\/ai\/balance$/, () => ok(aiBalance())],
   ['GET', /^\/api\/ai\/usage$/, (_m, _b, q) => ok(aiUsage(Math.min(Math.max(Number(q.get('days')) || 30, 1), 90)))],
+  ['GET', /^\/api\/ai\/chats$/, (_m, _b, q) => ok(aiChatPage(q.get('cursor'), Number(q.get('limit'))))],
+  [
+    'GET',
+    /^\/api\/ai\/chats\/([^/]+)$/,
+    (m) => {
+      const chat = aiChats.find((c) => c.id === decodeURIComponent(m[1]))
+      if (!chat) return fail(404, 'No such chat.', 'not_found')
+      return ok({ chat, requests: aiRequests.filter((r) => r.chat_id === chat.id).toReversed() } satisfies AiChatDetail)
+    },
+  ],
+  [
+    'DELETE',
+    /^\/api\/ai\/chats\/([^/]+)$/,
+    (m) => {
+      const chat = aiChats.find((c) => c.id === decodeURIComponent(m[1]))
+      if (!chat) return fail(404, 'No such chat.', 'not_found')
+      aiChats = aiChats.filter((c) => c !== chat)
+      forgetChats(new Set([chat.id]))
+      record('security', 'ai_chat_deleted', null, { requests: chat.requests })
+      return ok()
+    },
+  ],
+  [
+    'DELETE',
+    /^\/api\/ai\/chats$/,
+    () => {
+      const deleted = aiChats.length
+      forgetChats(new Set(aiChats.map((c) => c.id)))
+      aiChats = []
+      record('security', 'ai_chats_deleted', null, { count: deleted })
+      return ok({ ok: true, deleted })
+    },
+  ],
   [
     'POST',
     /^\/api\/ai\/keys$/,

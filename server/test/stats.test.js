@@ -40,12 +40,11 @@ test('a new account has done nothing yet', () => {
   assert.equal(s.sites, 0);
   assert.equal(s.apps, null);
   assert.deepEqual(s.requests, { total: 0, week: 0, agents: 0 });
-  assert.equal(s.first_change, null);
-  assert.equal(s.top_site, null);
+  assert.ok(!('first_change' in s) && !('top_site' in s), 'Home no longer shows the first change or the most-changed site');
   assert.ok(s.since >= user.created_at);
 });
 
-test('counts changes kept and deleted, sites, the week, the first change and the most-changed site', () => {
+test('counts changes kept and deleted, sites and the week', () => {
   const { stats, addUser, addMod, event } = setup();
   const now = Date.now();
   const user = addUser('usr_a', now - 60 * DAY);
@@ -57,7 +56,7 @@ test('counts changes kept and deleted, sites, the week, the first change and the
   addMod(user.id, 'm2', 'news.example.com', now - 20 * DAY, now - 2 * DAY, 0); // edited this week, switched off
   addMod(user.id, 'm3', 'mail.example.com', now - 3 * DAY);
   addMod(user.id, 'm4', 'all sites', now - 10 * DAY);
-  // Saved and later deleted: still a change made, on a third site, and the account's first.
+  // Saved and later deleted: still a change made, on a third site.
   event(user.id, now - 50 * DAY, { action: 'mod_saved', actor: browser, target: 'shop.example.com', detail: { id: 'gone', name: 'Hide banners' } });
   event(user.id, now - 49 * DAY, { action: 'mod_deleted', actor: browser, target: 'shop.example.com', detail: { id: 'gone', name: 'Hide banners' } });
   // Saves of changes that are still kept don't count twice.
@@ -76,17 +75,7 @@ test('counts changes kept and deleted, sites, the week, the first change and the
   assert.deepEqual(s.changes, { made: 5, saved: 4, on: 3, week: 2 });
   assert.equal(s.sites, 3, 'news, mail and shop; "all sites" is not one site');
   assert.deepEqual(s.requests, { total: 3, week: 2, agents: 2 });
-  assert.deepEqual(s.first_change, { at: now - 50 * DAY, name: 'Hide banners', domain: 'shop.example.com' });
-  assert.deepEqual(s.top_site, { domain: 'news.example.com', changes: 2 });
   assert.equal(s.since, user.created_at);
-});
-
-test('a tie for the most-changed site goes to the one changed last', () => {
-  const { stats, addUser, addMod } = setup();
-  const user = addUser('usr_t', T - 10 * DAY);
-  addMod(user.id, 'a', 'one.example.com', T - 5 * DAY);
-  addMod(user.id, 'b', 'two.example.com', T - 4 * DAY);
-  assert.equal(stats({ me: { user } }).top_site.domain, 'two.example.com');
 });
 
 test('signed out gets 401', () => {

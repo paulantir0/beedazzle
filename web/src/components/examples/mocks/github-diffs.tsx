@@ -1,7 +1,7 @@
-// Example mock: a GitHub pull request on "Files changed", at its real size in a 720px window, scrolled
-// down so the pull request's sticky header sits on top. Before, the first file's long diff fills the
-// window. After, every long file is folded to its header with a "Load diff" line, and the short file
-// between them stays open. The repository, the person and the code are invented.
+// Example mock: a GitHub pull request's "Files changed" page in a 720px window, scrolled to the files so
+// the diff toolbar is stuck on top (at this width GitHub keeps only the toolbar there, not the title).
+// Before, the first file's long diff fills the window. After, the long file is collapsed to its header and
+// GitHub's own "Load diff" box, and the short file after it stays open. Repository, person and code are invented.
 
 import type { ExampleMeta } from '../types'
 import './github-diffs.css'
@@ -11,41 +11,42 @@ export const meta: ExampleMeta = {
   order: 14,
   site: 'github.com',
   ask: 'collapse long diffs by default',
-  what: 'Files with over 300 changed lines start folded in pull requests.',
+  what: 'Files with over 300 changed lines start collapsed in pull requests.',
   kind: ['JS'],
 }
 
-// One diff line: what it is (' ' unchanged, '+' added, '-' removed), its number on the old side and
-// on the new side, and the code. In the code, {k:export} is a colored word: k keyword, e function or
-// interface name, v type, c constant or built-in type, s string; a and d mark the words that changed
-// within a line (green and red), and combine with the others ({ca:number}).
+// One diff line: what it is (' ' unchanged, '+' added, '-' removed), its number on the old side and on
+// the new side, and the code. In the code, {k:export} is a colored word, in GitHub's colors for
+// TypeScript: k keyword (red), c property, operator or constant (blue), v imported name (orange),
+// s string (navy); type names stay black. a and d mark the words that changed within a line (green and
+// red) and combine with the others ({ca:subtotalCents}).
 type Line = [' ' | '+' | '-', string, string, string]
 
-const SCHEMA_HUNK = '@@ -118,24 +118,37 @@ export type InvoiceStatus = "draft" | "open" | "paid";'
+const SCHEMA_HUNK = '@@ -118,24 +118,37 @@ export type InvoiceStatus = "draft" | "open";'
 const SCHEMA: Line[] = [
-  [' ', '118', '118', '{k:export} {k:interface} {e:Invoice} {'],
-  ['-', '119', '', '  id: {cd:string};'],
-  ['-', '120', '', '  {d:total}: {c:number};'],
-  ['-', '121', '', '  customer: {v:CustomerRef};'],
-  ['+', '', '119', '  id: {va:InvoiceId};'],
-  ['+', '', '120', '  {a:subtotalCents}: {c:number};'],
-  ['+', '', '121', '  taxCents: {c:number};'],
-  ['+', '', '122', '  currency: {v:CurrencyCode};'],
-  ['+', '', '123', '  customer: {v:CustomerRef}{a: | {c:null}};'],
-  [' ', '122', '124', '  createdAt: {c:string};'],
-  [' ', '123', '125', '  dueAt: {c:string};'],
+  [' ', '118', '118', '{k:export} {k:interface} Invoice {'],
+  ['-', '119', '', '  {c:id}: {d:string};'],
+  ['-', '120', '', '  {cd:total}: number;'],
+  ['+', '', '119', '  {c:id}: {a:InvoiceId};'],
+  ['+', '', '120', '  {ca:subtotalCents}: number;'],
+  [' ', '121', '121', '  {c:customer}: CustomerRef;'],
+  ['+', '', '122', '  {c:taxCents}: number;'],
+  ['+', '', '123', '  {c:currency}: CurrencyCode;'],
+  [' ', '122', '124', '  {c:createdAt}: string;'],
+  ['-', '123', '', '  {c:dueAt}: string;'],
+  ['+', '', '125', '  {c:dueAt}: string{a: {c:|} {c:null}};'],
   [' ', '124', '126', '}'],
   [' ', '125', '127', ''],
-  ['-', '126', '', '{k:export} {k:interface} {e:Line{d:Item}} {'],
-  ['+', '', '128', '{k:export} {k:interface} {e:{a:Invoice}Line} {'],
+  ['-', '126', '', '{k:export} {k:interface} {d:LineItem} {'],
+  ['+', '', '128', '{k:export} {k:interface} {a:InvoiceLine} {'],
 ]
 
 const INDEX_HUNK = '@@ -1,3 +1,3 @@'
 const INDEX: Line[] = [
-  [' ', '1', '1', '{k:export} { {v:InvoiceService} } {k:from} {s:"./invoice-service"};'],
-  ['-', '2', '', '{k:export} {k:type} { {v:Invoice} } {k:from} {s:"./types"};'],
-  ['+', '', '2', '{k:export} {k:type} { {v:Invoice}{a:, {v:InvoiceDraft}} } {k:from} {s:"./types"};'],
-  [' ', '3', '3', '{k:export} { {e:formatMoney} } {k:from} {s:"./format"};'],
+  ['-', '1', '', '{k:export} {k:type} { {v:Invoice} } {k:from} {s:"./types"};'],
+  ['+', '', '1', '{k:export} {k:type} { {v:Invoice}{a:, {v:InvoiceDraft}} } {k:from} {s:"./types"};'],
+  [' ', '2', '2', '{k:export} { {v:InvoiceService} } {k:from} {s:"./invoice-service"};'],
+  [' ', '3', '3', '{k:export} { formatMoney } {k:from} {s:"./format"};'],
 ]
 
 const KIND = { ' ': '', '+': 'xm-github-diffs-add', '-': 'xm-github-diffs-del' }
@@ -65,30 +66,35 @@ function code(text: string) {
 
 interface FileProps {
   path: string
-  added: string
-  removed: string
+  /** Lines changed, as GitHub prints it next to the squares. */
+  changes: string
   /** Five letters for the squares: g added, r removed, n neither. */
   squares: string
+  /** A file with lines above or below its ranges gets the "Expand all" button in its header. */
+  expandable?: boolean
   hunk: string
   lines: Line[]
-  /** Folded by the mod: the header, then a "Load diff" line saying how long it is. */
-  folded?: string
+  /** Collapsed by the mod: the header, then the "Load diff" box in place of the diff. */
+  collapsed?: boolean
 }
 
-function File({ path, added, removed, squares, hunk, lines, folded }: FileProps) {
+function File({ path, changes, squares, expandable, hunk, lines, collapsed }: FileProps) {
   return (
     <div className="xm-github-diffs-file">
-      <div className={`xm-github-diffs-fh ${folded ? 'xm-github-diffs-shut' : ''}`}>
-        <span className="xm-github-diffs-path">{path}</span>
-        <span className="xm-github-diffs-plus">+{added}</span>
-        <span className="xm-github-diffs-minus">−{removed}</span>
-        <span className={`xm-github-diffs-sq xm-github-diffs-sq-${squares}`} />
-        <span className="xm-github-diffs-viewed">Viewed</span>
+      <div className="xm-github-diffs-fh">
+        <div className={`xm-github-diffs-info ${expandable ? 'xm-github-diffs-more' : ''}`}>
+          <span className="xm-github-diffs-count">{changes}</span>
+          <span className={`xm-github-diffs-sq xm-github-diffs-sq-${squares}`} />
+          <span className="xm-github-diffs-path">{path}</span>
+        </div>
+        <div className="xm-github-diffs-acts">
+          <span className="xm-github-diffs-viewed">Viewed</span>
+        </div>
       </div>
-      {folded ? (
-        <div className="xm-github-diffs-fold">
-          <b>Load diff</b>
-          {folded} lines changed. Long diffs start collapsed.
+      {collapsed ? (
+        <div className="xm-github-diffs-load">
+          <span className="xm-github-diffs-loadbtn">Load diff</span>
+          <span className="xm-github-diffs-why">Long diffs are collapsed by default.</span>
         </div>
       ) : (
         <>
@@ -108,52 +114,27 @@ function File({ path, added, removed, squares, hunk, lines, folded }: FileProps)
 export default function GithubDiffs({ after }: { after: boolean }) {
   return (
     <div className={`xm xm-github-diffs ${after ? 'on' : ''}`}>
-      <div className="xm-github-diffs-sticky">
-        <div className="xm-github-diffs-head">
-          <span className="xm-github-diffs-state">Open</span>
-          <div className="xm-github-diffs-title">
-            Switch billing to the v2 API schema <span>#482</span>
-          </div>
-          <div className="xm-github-diffs-meta">
-            <b>quillfern</b> wants to merge 4 commits into <code>main</code> from <code>billing-v2-schema</code>
-          </div>
-        </div>
-        <div className="xm-github-diffs-bar">
-          <span className="xm-github-diffs-dd">
-            Changes from <b>all commits</b>
-          </span>
-          <span className="xm-github-diffs-dd">File filter</span>
-          <span className="xm-github-diffs-dd">Conversations</span>
-          <span className="xm-github-diffs-dd xm-github-diffs-gear" />
-          <span className="xm-github-diffs-count">0 / 3 files viewed</span>
-          <span className="xm-github-diffs-review">Review changes</span>
-        </div>
+      <div className="xm-github-diffs-bar">
+        <span className="xm-github-diffs-dd">
+          Changes from <b>all commits</b>
+        </span>
+        <b className="xm-github-diffs-dd">File filter</b>
+        <b className="xm-github-diffs-dd">Conversations</b>
+        <b className="xm-github-diffs-dd">Jump to</b>
+        <span className="xm-github-diffs-dd xm-github-diffs-gear" />
       </div>
 
       <div className="xm-github-diffs-files">
         <File
           path="src/api/schema.ts"
-          added="1,912"
-          removed="280"
-          squares="ggggr"
+          changes="2,192"
+          squares="ggggn"
+          expandable
           hunk={SCHEMA_HUNK}
           lines={SCHEMA}
-          folded={after ? '2,192' : undefined}
+          collapsed={after}
         />
-        {after && (
-          <>
-            <File path="src/billing/index.ts" added="1" removed="1" squares="grnnn" hunk={INDEX_HUNK} lines={INDEX} />
-            <File
-              path="src/billing/invoice-service.ts"
-              added="318"
-              removed="204"
-              squares="gggrr"
-              hunk=""
-              lines={[]}
-              folded="522"
-            />
-          </>
-        )}
+        {after && <File path="src/billing/index.ts" changes="2" squares="ggrrn" hunk={INDEX_HUNK} lines={INDEX} />}
       </div>
     </div>
   )

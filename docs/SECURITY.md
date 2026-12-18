@@ -94,10 +94,35 @@ account. server/src/ai.js; the contract is in docs/API.md.
   sign-ups can be closed with `SIGNUPS=closed`, and `FREE_CREDIT_ACCOUNTS` caps the total given away
   at $1,000 by default. To stop BeeDazzle AI on credits at once, set `AI_DAILY_LIMIT_USD=0` (or remove the AWS
   keys) and restart: requests with people's own keys keep working.
-- Prompts and answers pass through memory only. They are never logged or stored: the ledger
-  (`ai_usage`) keeps the model, token counts, cost, time and whether it finished, for 400 days, and
-  Bedrock's error messages are logged as a status and a type only. Bedrock doesn't store prompts or
-  answers or use them for training; keep its model invocation logging off in the AWS account.
+- Prompts and answers are never logged: the ledger (`ai_usage`) keeps the model, token counts, cost,
+  time and whether it finished, for 400 days, and Bedrock's error messages are logged as a status and a
+  type only. Bedrock doesn't store prompts or answers or use them for training; keep its model
+  invocation logging off in the AWS account.
+
+### Chat history (ai-chats.js)
+- The text of every chat that goes through BeeDazzle AI (on credits, or with an own key saved on the
+  dashboard) is kept in `ai_chats` so its owner can read it on the Usage page, until they delete that
+  chat, all of them (`DELETE /api/ai/chats`), or the account (the rows cascade from `users`). Chats with
+  a key kept only in the extension, and the BeeDazzle app's chats, never reach the server.
+- Kept: the person's messages with what the extension sent along (page address, title and outline,
+  the site's saved changes), the answers, tool calls and what the tools returned, which can quote the
+  page: it is the person's own chat. Not kept: pictures and files (a placeholder stands in), model
+  thinking, the system prompt and tool definitions, and nothing from the request's headers, so never a
+  token or a key. A chat is capped at 1 MB (`LIMITS.aiChatBytes`), dropping the oldest tool answers
+  first, then what was sent along with the oldest messages, then the oldest messages.
+- The extension sends no chat id, so the server groups requests by their messages: each message is
+  hashed over the ones before it (the first one with the account id and the system prompt), and a
+  request that continues a chat's last request, or shares its first two messages, joins that chat.
+  The hashes are per account, so requests can only ever join their own account's chats.
+- Owner-only: every read and delete is `WHERE user_id = ?` with the signed-in account, and anyone
+  else's chat id answers 404 like a deleted one. Reads are limited to 120 a minute per account; deletes
+  go through the website's Origin check and write limit. Deleting is in the activity log
+  (`ai_chat_deleted` with the request count, `ai_chats_deleted` with how many), never with the chat's
+  title, site or words. Deleting a chat keeps its requests in the ledger (without the chat), so credits
+  and usage still add up. Daily backups that still hold a deleted chat are gone within `BACKUP_KEEP`
+  (14) days.
+- Usage analytics never carry a chat's text (below): the Usage page marks chat titles, sites and the
+  opened chat `ph-no-capture`, so replays show empty boxes there and clicks carry no chat words.
 
 ### Own keys
 - Someone can add an Anthropic and/or OpenAI key on the dashboard (Usage). It is checked with a free
@@ -165,7 +190,7 @@ same in plain words.
   which turns email addresses, IPv4 and IPv6 addresses, BeeDazzle tokens (any `bd_…_`), other providers'
   API keys (Anthropic, OpenAI, OpenRouter, Google, GitHub, Slack), 6-digit sign-in codes and link codes
   into asterisks; elements marked `ph-no-capture` (a new token's secret and config snippets, the setup
-  prompt, the code of a change) are recorded as empty boxes. Every event, replay console and network entries included,
+  prompt, the code of a change, BeeDazzle AI chats on the Usage page) are recorded as empty boxes. Every event, replay console and network entries included,
   goes through the same scrubber before it is sent, and the `token`, `email`, `code`, `state` and
   `request` URL parameters are replaced. Network bodies and headers are never recorded. The one personal
   value sent on purpose is a signed-in account's email, as a person property.
