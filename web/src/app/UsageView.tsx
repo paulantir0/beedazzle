@@ -1,25 +1,25 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { api, ApiError, type AiBalance, type AiKey, type AiKeys, type AiProvider, type AiRequest, type AiUsage, type AiUsageDay, type AiUsageModel } from '../api'
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { Link } from 'react-router'
+import { api, ApiError, type AiBalance, type AiChat, type AiKey, type AiKeys, type AiProvider, type AiRequest, type AiUsage, type AiUsageDay, type AiUsageModel } from '../api'
 import { track } from '../lib/analytics'
 import { Ago } from '../components/Ago'
 import { ConfirmButton } from '../components/Confirm'
 import { Empty } from '../components/Empty'
-import { Icon } from '../components/Icon'
 import { Loadable } from '../components/Loader'
 import { fullDate, shortDate } from '../lib/time'
 import { usePoll, type Poll } from '../lib/usePoll'
-import { reducedMotion } from './motion'
+import { reducedMotion, TLink } from './motion'
+import { cost, countFmt, plural, RequestsTable, Section, tokenFmt, usdFmt, VIA } from './UsageParts'
 import { ViewHeader } from './ViewHeader'
 import '../styles/app/usage.css'
 
 const DAYS = 30
 /** The first this many accounts that use BeeDazzle AI get the free credits. */
 const FREE_SPOTS = 100
+/** Chats are checked for new ones this often while the page is open. */
+const CHATS_POLL_MS = 60_000
 
-const usdFmt = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
 const wholeUsdFmt = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })
-const countFmt = new Intl.NumberFormat()
-const tokenFmt = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 })
 // Usage days and the price date are UTC dates.
 const dayFmt = new Intl.DateTimeFormat(undefined, { timeZone: 'UTC', month: 'short', day: 'numeric' })
 const dateFmt = new Intl.DateTimeFormat(undefined, { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' })
@@ -35,17 +35,8 @@ function grant(n: number): string {
   return Number.isInteger(n) ? wholeUsdFmt.format(n) : usdFmt.format(n)
 }
 
-/** What a request, a day or a model cost: "$0.03", or the fraction of a cent most requests cost ("0.4¢"). */
-function cost(n: number): string {
-  if (n <= 0) return '$0.00'
-  if (n >= 0.01) return usdFmt.format(n)
-  return n < 0.001 ? '<0.1¢' : `${(n * 100).toFixed(1)}¢`
-}
-
 /** Price per million tokens. */
 const price = (n: number) => usdFmt.format(n)
-
-const plural = (n: number, word: string) => `${countFmt.format(n)} ${word}${n === 1 ? '' : 's'}`
 
 /** Axis amounts: "$0.025", "$0.50", "$2". */
 function tick(n: number): string {
@@ -73,6 +64,8 @@ export function UsageView() {
   const usage = usePoll(() => api.aiUsage(DAYS), [], 60_000)
   const b = balance.data
   const ready = Boolean(b)
+  // A server without BeeDazzle AI has no chats to list.
+  const chats = useChats(Boolean(b && (b.available || b.requests > 0)))
 
   // Once per visit, how far along the free credits are (a bucket, not the amount).
   const viewed = useRef(false)
@@ -82,10 +75,11 @@ export function UsageView() {
     track('usage_viewed', { granted: b.credits.granted, left_bucket: leftBucket(b.credits.granted ? b.credits.left_usd : 0) })
   }, [b])
 
-  // The extension's side panel links here with #keys once the credits run out.
+  // The extension's side panel links here with #keys once the credits run out; an opened chat goes back to #chats.
   useEffect(() => {
-    if (!ready || window.location.hash !== '#keys') return
-    const frame = requestAnimationFrame(() => document.getElementById('keys')?.scrollIntoView({ block: 'start' }))
+    const hash = window.location.hash
+    if (!ready || (hash !== '#keys' && hash !== '#chats')) return
+    const frame = requestAnimationFrame(() => document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'start' }))
     return () => cancelAnimationFrame(frame)
   }, [ready])
 
@@ -116,30 +110,19 @@ export function UsageView() {
         ) : (
           <div className="page page-wide usage">
             <Credits balance={b} />
-            {b.requests > 0 ? <Spend usage={usage} /> : null}
+            {b.requests > 0 ? (
+              <Spend usage={usage} chats={chats}>
+                <Chats chats={chats} />
+              </Spend>
+            ) : b.available ? (
+              <Chats chats={chats} />
+            ) : null}
             {b.available ? <HowItWorks balance={b} /> : null}
             <OwnKeys keys={b.keys} onKeys={setKeys} />
           </div>
         )}
       </Loadable>
     </div>
-  )
-}
-
-function Section({ id, anchor, title, lede, action, children }: { id: string; anchor?: string; title: ReactNode; lede?: ReactNode; action?: ReactNode; children: ReactNode }) {
-  return (
-    <section id={anchor} aria-labelledby={id} className="sec">
-      <div className="sec-head">
-        <div className="section-head">
-          <h2 id={id} className="section-title">
-            {title}
-          </h2>
-          {lede ? <p className="section-lede">{lede}</p> : null}
-        </div>
-        {action ? <div className="sec-action">{action}</div> : null}
-      </div>
-      {children}
-    </section>
   )
 }
 
@@ -246,33 +229,262 @@ function OutOfCredits({ title, keys, never }: { title?: string; keys: AiKeys; ne
   )
 }
 
-/** Spend by day, by model and request by request. Shown once the account has used BeeDazzle AI. */
-function Spend({ usage }: { usage: Poll<AiUsage> }) {
+/**
+ * Spend by day, then `children` (the chats), by model and request by request. Shown once the account
+ * has used BeeDazzle AI.
+ */
+function Spend({ usage, chats, children }: { usage: Poll<AiUsage>; chats: ChatList; children: ReactNode }) {
   const u = usage.data
   if (!u) {
     return (
-      <Section id="spend-title" title="Spend by day">
-        <Loadable ready={Boolean(usage.error)} label="Loading usage…" className="loadable-inline">
-          <Empty
-            compact
-            title="Could not load your usage"
-            hint={usage.error?.message}
-            action={
-              <button className="btn btn-sm" onClick={() => void usage.reload()}>
-                Retry
-              </button>
-            }
-          />
-        </Loadable>
-      </Section>
+      <>
+        <Section id="spend-title" title="Spend by day">
+          <Loadable ready={Boolean(usage.error)} label="Loading usage…" className="loadable-inline">
+            <Empty
+              compact
+              title="Could not load your usage"
+              hint={usage.error?.message}
+              action={
+                <button className="btn btn-sm" onClick={() => void usage.reload()}>
+                  Retry
+                </button>
+              }
+            />
+          </Loadable>
+        </Section>
+        {children}
+      </>
     )
   }
   return (
     <>
       <SpendByDay days={u.days} />
+      {children}
       {u.models.length ? <ByModel models={u.models} /> : null}
-      <Recent recent={u.recent} />
+      <Recent recent={u.recent} chats={chats.list} />
     </>
+  )
+}
+
+interface ChatList {
+  /** Newest first; undefined until the first page answers. */
+  list: AiChat[] | undefined
+  total: number
+  /** Where the next page starts; null when every chat is loaded. */
+  next: string | null
+  error: Error | undefined
+  reload: () => Promise<void>
+  loadMore: () => Promise<void>
+  more: { busy: boolean; error: string }
+  deleteAll: () => Promise<void>
+}
+
+/**
+ * The kept chats, a page at a time. The first page is fetched again every minute while the page is
+ * open: new and newly used chats go to the top, and pages loaded with "Load more" stay below them.
+ */
+function useChats(enabled: boolean): ChatList {
+  const [state, setState] = useState<{ chats: AiChat[]; next: string | null; total: number; paged: boolean } | null>(null)
+  const [error, setError] = useState<Error | undefined>(undefined)
+  const [more, setMore] = useState({ busy: false, error: '' })
+  const seq = useRef(0)
+
+  const reload = useCallback(async () => {
+    const mine = ++seq.current
+    try {
+      const fresh = await api.aiChats()
+      if (mine !== seq.current) return
+      setError(undefined)
+      setState((prev) => {
+        if (!prev?.paged) return { ...fresh, paged: false }
+        const seen = new Set(fresh.chats.map((c) => c.id))
+        return { chats: [...fresh.chats, ...prev.chats.filter((c) => !seen.has(c.id))], next: prev.next, total: fresh.total, paged: true }
+      })
+    } catch (e) {
+      if (mine === seq.current) setError(e instanceof Error ? e : new Error(String(e)))
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!enabled) return
+    void reload()
+    const again = () => {
+      if (document.visibilityState === 'visible') void reload()
+    }
+    const timer = window.setInterval(again, CHATS_POLL_MS)
+    document.addEventListener('visibilitychange', again)
+    return () => {
+      seq.current++
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', again)
+    }
+  }, [enabled, reload])
+
+  const next = state?.next ?? null
+  const loadMore = async () => {
+    if (!next || more.busy) return
+    setMore({ busy: true, error: '' })
+    try {
+      const page = await api.aiChats(next)
+      setState((prev) => {
+        if (!prev) return prev
+        const seen = new Set(prev.chats.map((c) => c.id))
+        return { chats: [...prev.chats, ...page.chats.filter((c) => !seen.has(c.id))], next: page.next, total: page.total, paged: true }
+      })
+      setMore({ busy: false, error: '' })
+    } catch (e) {
+      setMore({ busy: false, error: e instanceof Error ? e.message : 'Could not load more chats.' })
+    }
+  }
+
+  const deleteAll = async () => {
+    await api.deleteAiChats()
+    seq.current++
+    setState({ chats: [], next: null, total: 0, paged: false })
+  }
+
+  return { list: state?.chats, total: state?.total ?? 0, next, error: state ? undefined : error, reload, loadMore, more, deleteAll }
+}
+
+const chatPath = (id: string) => `/dashboard/usage/chats/${encodeURIComponent(id)}`
+
+/** Every model a chat used, by name. */
+const modelNames = (c: AiChat) => c.models.map((m) => m.label || m.id).join(', ')
+
+/**
+ * The kept chats, newest first; each opens on its own page. Titles and sites are the person's own
+ * words, so session replays and click capture leave them out (ph-no-capture).
+ */
+function Chats({ chats }: { chats: ChatList }) {
+  const list = chats.list
+  const [error, setError] = useState('')
+
+  const deleteAll = async () => {
+    setError('')
+    try {
+      await chats.deleteAll()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not delete your chats. Try again.')
+    }
+  }
+
+  return (
+    <Section
+      id="chats-title"
+      anchor="chats"
+      className="chats-sec"
+      title={
+        <>
+          Chats
+          {list?.length ? <span className="section-count">{plural(chats.total, 'chat')}</span> : null}
+        </>
+      }
+      lede={
+        <>
+          BeeDazzle keeps the text of your BeeDazzle AI chats so you can read them here, until you delete them. Chats that use a key kept only in the extension, and chats in the
+          BeeDazzle app, never reach BeeDazzle. See the <Link to="/privacy">privacy policy</Link>.
+        </>
+      }
+      action={
+        list?.length ? (
+          <ConfirmButton
+            className="btn btn-sm"
+            question="Delete the text of every chat? Your credits and request totals stay."
+            confirmLabel="Delete all"
+            danger
+            onConfirm={deleteAll}
+          >
+            Delete all chats
+          </ConfirmButton>
+        ) : null
+      }
+    >
+      {error ? (
+        <p className="form-note bad chats-note" role="alert">
+          {error}
+        </p>
+      ) : null}
+      <Loadable ready={Boolean(list) || Boolean(chats.error)} label="Loading chats…" className="loadable-inline">
+        {!list ? (
+          <Empty
+            compact
+            title="Could not load your chats"
+            hint={chats.error?.message}
+            action={
+              <button className="btn btn-sm" onClick={() => void chats.reload()}>
+                Retry
+              </button>
+            }
+          />
+        ) : !list.length ? (
+          <Empty compact title="No chats yet." hint="Your chats with BeeDazzle AI in the BeeDazzle panel show up here." />
+        ) : (
+          <>
+            <table className="settings-table usage-table chats-table">
+              <thead>
+                <tr>
+                  <th scope="col">Chat</th>
+                  <th scope="col" className="c-num hide-sm">
+                    Requests
+                  </th>
+                  <th scope="col" className="c-num c-tokens hide-sm">
+                    Tokens in / out
+                  </th>
+                  <th scope="col" className="c-num">
+                    Cost
+                  </th>
+                  <th scope="col" className="c-when">
+                    When
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {list.map((c) => (
+                  <tr key={c.id} className={c.ok ? undefined : 'failed'}>
+                    <td className="c-chat ph-no-capture">
+                      <TLink className="chat-link" to={chatPath(c.id)}>
+                        {c.title}
+                      </TLink>
+                      <span className="cell-sub chat-meta">
+                        {c.site ? <span className="mono">{c.site}</span> : null}
+                        <span>{modelNames(c)}</span>
+                        <span>{VIA[c.via]}</span>
+                      </span>
+                      {c.ok ? null : <span className="cell-sub usage-error">{c.error ?? 'Its last request failed.'}</span>}
+                    </td>
+                    <td className="c-num hide-sm">{countFmt.format(c.requests)}</td>
+                    <td className="c-num c-tokens hide-sm" title={`${countFmt.format(c.input_tokens)} in / ${countFmt.format(c.output_tokens)} out`}>
+                      {tokenFmt.format(c.input_tokens)} / {tokenFmt.format(c.output_tokens)}
+                    </td>
+                    <td className="c-num">{cost(c.usd)}</td>
+                    <td className="c-when">
+                      <Ago ts={c.updated_at} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {chats.next || chats.more.error ? (
+              <div className="chats-more">
+                {chats.next ? (
+                  <button className="btn btn-sm" onClick={() => void chats.loadMore()} disabled={chats.more.busy}>
+                    {chats.more.busy ? 'Loading…' : 'Load more'}
+                  </button>
+                ) : null}
+                <span className="muted">
+                  {countFmt.format(list.length)} of {plural(chats.total, 'chat')}
+                </span>
+                {chats.more.error ? (
+                  <span className="error-text" role="alert">
+                    {chats.more.error}
+                  </span>
+                ) : null}
+              </div>
+            ) : null}
+          </>
+        )}
+      </Loadable>
+    </Section>
   )
 }
 
@@ -375,68 +587,24 @@ function ByModel({ models }: { models: AiUsageModel[] }) {
   )
 }
 
-const VIA = { credits: 'Credits', own_key: 'Your key' } as const
-
-function Recent({ recent }: { recent: AiRequest[] }) {
+/** The newest requests; one from a kept chat links to it, by the chat's title once the list has it. */
+function Recent({ recent, chats }: { recent: AiRequest[]; chats: AiChat[] | undefined }) {
+  const byId = new Map(chats?.map((c) => [c.id, c]))
+  const chatLink = (r: AiRequest) => {
+    if (!r.chat_id) return null
+    const c = byId.get(r.chat_id)
+    const site = c?.site ?? r.site
+    return (
+      <span className="cell-sub recent-chat ph-no-capture">
+        <TLink to={chatPath(r.chat_id)} title="Open this chat">
+          {c ? c.title : site ? <span className="mono">{site}</span> : 'Open the chat'}
+        </TLink>
+      </span>
+    )
+  }
   return (
     <Section id="recent-title" title="Recent requests">
-      {recent.length ? (
-        <table className="settings-table usage-table recent-table">
-          <thead>
-            <tr>
-              <th scope="col" className="c-when">
-                When
-              </th>
-              <th scope="col">Model</th>
-              <th scope="col" className="c-via hide-sm">
-                Paid with
-              </th>
-              <th scope="col" className="c-num c-tokens hide-sm">
-                Tokens in / out
-              </th>
-              <th scope="col" className="c-num">
-                Cost
-              </th>
-              <th scope="col" className="c-status">
-                <span className="visually-hidden">Result</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {recent.map((r) => (
-              <tr key={r.id} className={r.ok ? undefined : 'failed'}>
-                <td className="c-when">
-                  <Ago ts={r.at} />
-                </td>
-                <td>
-                  <span className="cell-text">{r.label || r.model}</span>
-                  {r.ok ? null : <span className="cell-sub usage-error">{r.error ?? 'The request failed.'}</span>}
-                  <span className="cell-sub show-sm">
-                    {VIA[r.via]} · {tokenFmt.format(r.input_tokens)} in / {tokenFmt.format(r.output_tokens)} out
-                  </span>
-                </td>
-                <td className="c-via hide-sm">{VIA[r.via]}</td>
-                <td className="c-num c-tokens hide-sm">
-                  {tokenFmt.format(r.input_tokens)} / {tokenFmt.format(r.output_tokens)}
-                </td>
-                <td className="c-num">{cost(r.usd)}</td>
-                <td className="c-status">
-                  {r.ok ? (
-                    <>
-                      <Icon name="check" size={14} />
-                      <span className="visually-hidden">Done</span>
-                    </>
-                  ) : (
-                    <span className="tag tag-danger">Failed</span>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      ) : (
-        <Empty compact title="No requests yet." />
-      )}
+      {recent.length ? <RequestsTable requests={recent} sub={chatLink} /> : <Empty compact title="No requests yet." />}
     </Section>
   )
 }

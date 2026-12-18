@@ -5,7 +5,7 @@ import { DashboardButton } from '../components/DashboardButton'
 import { setTitle } from '../lib/title'
 import '../styles/doc.css'
 
-const UPDATED = '17 December 2026'
+const UPDATED = '18 December 2026'
 const CONTACT = 'support@beedazzle.app'
 
 /** The privacy policy. Linked from the Chrome Web Store listing, the site footer and Settings. */
@@ -40,8 +40,10 @@ export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
           <li>With the BeeDazzle app, page content goes from Chrome to the app on your own computer, and from there only to the agent you use.</li>
           <li>Through your BeeDazzle account, page content, screenshots, network and console logs pass through our servers only on their way to an agent you connected, and are not stored.</li>
           <li>
-            If you use BeeDazzle AI, your conversation and the page content it needs go through our server to Amazon Bedrock (Amazon Web Services), which runs
-            the Claude or GPT model. Neither we nor Amazon keep it; we keep only what each request cost.
+            If you use BeeDazzle AI (on your free credits, or with your own key added on the dashboard), your conversation and the page content it needs go through
+            our server to Amazon Bedrock (Amazon Web Services), or to Anthropic or OpenAI with your key. Amazon doesn't keep it. We keep the text of those chats so
+            you can read them on your dashboard's Usage page, until you delete them or your account. Chats with a key kept only in the extension, or with the
+            BeeDazzle app, never reach us.
           </li>
           <li>We store your email address, the changes you save, your linked browsers and tokens, and an activity log of what agents did and from which IP address.</li>
           <li>
@@ -85,15 +87,15 @@ export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
             <strong>A model with your own API key.</strong> The panel and the menu send your conversation and the page content needed for it straight to the
             provider you picked, with the key you entered: Anthropic (api.anthropic.com), OpenAI (api.openai.com), Google (generativelanguage.googleapis.com) or
             OpenRouter (openrouter.ai, which passes it on to the model you chose). Your keys stay in the extension's local storage, and each is sent only to its own
-            provider. That provider's terms and privacy policy apply to that data.
+            provider. These chats never reach us. That provider's terms and privacy policy apply to that data.
           </li>
           <li>
             <strong>BeeDazzle AI</strong>, when you're signed in to your BeeDazzle account. The panel and the menu send your conversation and the page content
             needed for it to api.beedazzle.app, which passes it to Amazon Bedrock, Amazon Web Services' AI service in the United States, where Anthropic's Claude or
             OpenAI's GPT model you picked answers. Amazon runs the models itself: it doesn't store your requests or answers, doesn't share them with Anthropic or
-            OpenAI, and doesn't use them to train models. We don't store them or write them to our logs either. If you add your own Anthropic or OpenAI key on the
-            dashboard's Usage page, that provider's requests go from our server to Anthropic (api.anthropic.com) or OpenAI (api.openai.com) with your key instead,
-            and that provider's terms and privacy policy apply to them.
+            OpenAI, and doesn't use them to train models. If you add your own Anthropic or OpenAI key on the dashboard's Usage page, that provider's requests go from
+            our server to Anthropic (api.anthropic.com) or OpenAI (api.openai.com) with your key instead, and that provider's terms and privacy policy apply to them.
+            Either way we keep the text of the chat so you can read it on the Usage page (see “What we store”), and never write it to our logs.
           </li>
           <li>
             <strong>Local bridge.</strong> For development, the extension talks to a program on your own computer (127.0.0.1) and nothing leaves your machine through
@@ -133,8 +135,14 @@ export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
           </li>
           <li>
             <strong>BeeDazzle AI:</strong> for each request, the model, how many tokens it read and wrote, what it cost, when, how long it took and whether it
-            finished, for your credits and the dashboard's Usage page. Kept for 400 days. Never the request or the answer. Your free credits: when you got them and
-            how much is used.
+            finished, for your credits and the dashboard's Usage page. Kept for 400 days. Your free credits: when you got them and how much is used.
+          </li>
+          <li>
+            <strong>BeeDazzle AI chats:</strong> the text of each chat that went through BeeDazzle AI, on your free credits or with your own key added on the
+            dashboard, so you can read it back on the Usage page: your messages with what the extension sent along with them (the page's address, title and
+            outline, and the site's saved changes), the answers, and the steps the AI took with what they returned, which can include text from the page. Pictures
+            and files are left out, and a very long chat is shortened to about a megabyte, oldest steps first. Kept until you delete the chat, or all of them, on the Usage page, or
+            delete your account. Chats with a key kept only in the extension, or with the BeeDazzle app, never reach us and aren't stored.
           </li>
           <li>
             <strong>Your own AI keys:</strong> an Anthropic or OpenAI key you add on the Usage page, encrypted with a key that only our server holds. We show you
@@ -229,6 +237,10 @@ export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
             one-way hash of your email address (not the address) with what was used of them, so the same email can't get free credits twice.
           </li>
           <li>Remove your own AI key on the dashboard's Usage page.</li>
+          <li>
+            Delete a BeeDazzle AI chat, or all of them, on the dashboard's Usage page. Its text is gone right away; daily database backups that still contain it
+            are deleted within 14 days. What each request cost stays in your usage, without the chat.
+          </li>
           <li>Removing the extension from Chrome deletes the changes, settings and API key it kept in your browser.</li>
         </ul>
         <p>

@@ -428,6 +428,42 @@ export const MIGRATIONS = [
   -- Where a synced mod came from, when it was installed from the hub: { repo_id, handle, slug, version }.
   ALTER TABLE mods ADD COLUMN source TEXT;
   `,
+  // 7: BeeDazzle AI chat history (ai-chats.js): the text of each chat that went through BeeDazzle AI
+  // (credits or a key saved on the dashboard), kept until its owner deletes it or the account. `head`
+  // hashes the system prompt and the first message, `chain` each message of the last request over the
+  // ones before it: that is how requests are grouped into chats. Messages are JSON in the kept form
+  // (text, tool calls and answers; no pictures), at most LIMITS.aiChatBytes. Ledger rows point at
+  // their chat, and keep their counts when it is deleted.
+  `
+  CREATE TABLE ai_chats (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    client_id TEXT,
+    head TEXT NOT NULL,
+    chain TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    site TEXT,
+    models TEXT NOT NULL,
+    via TEXT NOT NULL CHECK (via IN ('credits', 'own_key', 'both')),
+    messages TEXT NOT NULL,
+    bytes INTEGER NOT NULL DEFAULT 0,
+    trimmed INTEGER NOT NULL DEFAULT 0,
+    requests INTEGER NOT NULL DEFAULT 0,
+    input_tokens INTEGER NOT NULL DEFAULT 0,
+    output_tokens INTEGER NOT NULL DEFAULT 0,
+    cost_micros INTEGER NOT NULL DEFAULT 0,
+    ok INTEGER NOT NULL DEFAULT 1,
+    error TEXT
+  );
+  CREATE INDEX ai_chats_user ON ai_chats(user_id, updated_at DESC, id DESC);
+  CREATE INDEX ai_chats_head ON ai_chats(user_id, head, updated_at DESC);
+  CREATE UNIQUE INDEX ai_chats_client ON ai_chats(user_id, client_id) WHERE client_id IS NOT NULL;
+
+  ALTER TABLE ai_usage ADD COLUMN chat_id TEXT REFERENCES ai_chats(id) ON DELETE SET NULL;
+  CREATE INDEX ai_usage_chat ON ai_usage(chat_id);
+  `,
 ];
 
 export function openDb(file = path.join(config.dataDir, 'beedazzle.db')) {
