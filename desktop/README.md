@@ -1,4 +1,4 @@
-# BeeDazzle for macOS · 0.19.2 preview
+# BeeDazzle for macOS · 0.19.3 preview
 
 > This page is about the Mac app. The same companion (`*.mjs` here) also runs on Linux and Windows inside a Node shell: see [host/PLATFORMS.md](host/PLATFORMS.md).
 > On Linux and Windows the app also updates itself: its window says **Latest** next to the version or offers **Update to …**, which downloads the release, checks it against its published SHA-256 and installs it in place with the installer the app carries (`installer/`, the website's own). With **Update BeeDazzle by itself** on (the default) it does that while you aren't using it. It never quits under a working agent, keeps the previous copy as `BeeDazzle-backup-*` (only the newest one), and starts again the way it was running. See [host/PLATFORMS.md](host/PLATFORMS.md#updates).
