@@ -23,7 +23,8 @@ unset STRIPE_SECRET_KEY
   per plan and pack. Prices are found again by lookup key (`beedazzle_plus_1500_usd_month`: the amount is part of the
   key), so running it again makes nothing twice, and a changed amount in plans.js makes a new price.
 - The customer portal configuration: invoices, card, email and address; cancel at the end of the period; change
-  between the plans for sale, prorated. Links to beedazzle.app/terms and /privacy; returns to /dashboard/plan.
+  between the plans for sale. A dearer plan starts now and its prorated difference is charged at once; a cheaper one
+  starts when the period ends, so nobody spends Pro's monthly credits at Plus's price. Links to beedazzle.app/terms and /privacy; returns to /dashboard/plan.
 - The webhook endpoint `https://api.beedazzle.app/v1/stripe/webhook` with exactly the events billing.js handles.
 - Writes the env lines (price ids, portal configuration id, and the webhook signing secret when it made the endpoint)
   to `--out`, readable only by you (0600). It never prints the key or the webhook secret, and refuses a key passed as
@@ -46,7 +47,7 @@ Stripe's test mode never moves money. Do this before anything touches the live a
 3. Forward Stripe's test events to a local server with the Stripe CLI (it prints a `whsec_…` for this session):
    ```
    stripe listen --forward-to http://127.0.0.1:8787/v1/stripe/webhook \
-     --events checkout.session.completed,checkout.session.async_payment_succeeded,customer.subscription.created,customer.subscription.updated,customer.subscription.deleted,invoice.paid,invoice.payment_failed,charge.refunded
+     --events checkout.session.completed,checkout.session.async_payment_succeeded,customer.subscription.created,customer.subscription.updated,customer.subscription.deleted,invoice.paid,invoice.payment_failed,charge.refunded,charge.dispute.funds_withdrawn,charge.dispute.funds_reinstated
    ```
 4. Run the server and the website locally (BeeDazzle AI also needs the AWS lines from ops/ai/README.md to answer):
    ```
@@ -60,7 +61,8 @@ Stripe's test mode never moves money. Do this before anything touches the live a
    - **Choose Plus**: monthly credits appear, and the plan says when it renews.
    - Use BeeDazzle AI from the extension: Usage says which credits paid each request (free, then monthly, then
      prepaid).
-   - **Change plan or cancel** opens the portal: switch to Pro, then cancel; the Plan page follows.
+   - **Change plan or cancel** opens the portal: switch to Pro (the difference is charged at once), back to Plus (it
+     waits for the end of the period), then cancel; the Plan page follows.
    - A failing card: `4000 0000 0000 0341` attaches but fails the next charge. In the portal, set it as the card, then
      `stripe trigger invoice.payment_failed`, or advance a test clock: the Plan page shows the payment problem and
      the monthly credits pause.

@@ -157,7 +157,7 @@ charged.
 - Deleting the account (`DELETE /api/account`) cancels its plan at Stripe first, at once and without a refund; if Stripe
   can't be reached the account isn't deleted (502 `stripe_error`). Prepaid credits are lost with the account.
 - Audit events: `plan_started`, `plan_changed`, `plan_ended` (detail `{ plan, status }`), `payment_failed`
-  (detail `{ usd }`), `credits_bought` (detail `{ pack, usd }`), `credits_refunded` (detail `{ usd }`).
+  (detail `{ usd }`), `credits_bought` (detail `{ pack, usd }`), `credits_refunded`, `credits_disputed`, `credits_restored` (detail `{ usd }`).
 - For the agent servers (server code, not HTTP): `planLimits(userId)` from server/src/billing.js →
   `{ plan, name, active, period_start, period_end, servers: { max, hours_per_month, storage_gb, extra_hour_usd, sizes } | null, prepaid_left_usd }`
   (servers only while a plan that has them is active), and `chargeServerHours(userId, hours, { ref })` →
@@ -246,7 +246,8 @@ Git: `git clone https://beedazzle.app/mods/<handle>/<slug>.git` (or without `.gi
 `checkout.session.completed` and `checkout.session.async_payment_succeeded` (a plan starts; a pack's credits are added once it
 is paid), `customer.subscription.created|updated|deleted` (the plan, its status and billing period, fetched from Stripe as they
 are now), `invoice.paid` (kept for the Plan page; a new period starts the monthly credits again), `invoice.payment_failed`
-(the plan pauses), `charge.refunded` (a pack's refunded share of credits is taken back). Answers: 200 `{ received: true }`
+(the plan pauses), `charge.refunded` (a pack's refunded share of credits is taken back),
+`charge.dispute.funds_withdrawn|funds_reinstated` (a disputed pack's credits are taken back, and returned if the dispute is won). Answers: 200 `{ received: true }`
 (also for an event already handled, with `duplicate: true`, and for one from the other mode, with `ignored: "livemode"`),
 400 `bad_signature` / `bad_json` / `bad_event`, 404 `billing_unavailable` while billing is off, 500 `retry` when the event
 couldn't be handled yet (nothing was kept; Stripe sends it again).
@@ -316,7 +317,7 @@ shipped code): `phc_AVpS3qKN2wW4hbGZG6dvrNxhbPszsH6sme4VkZBpZec3`. Rules: [SECUR
   `ai_credits_granted` { n, usd } once the grant is kept, `ai_out_of_credits` { model, reason: out_of_credits|no_credits }
   on each refusal, `ai_key_added` / `ai_key_removed` { provider }. Paid plans (server/src/billing.js): `checkout_started`
   { kind: plan|credits, id }, `plan_started` / `plan_changed` / `plan_ended` { plan, status }, `payment_failed` { usd },
-  `credits_bought` { pack, usd }, `credits_refunded` { usd }.
+  `credits_bought` { pack, usd }, `credits_refunded` { usd }, `credits_disputed` { usd }, `credits_restored` { usd }.
   The mod hub (hub.js), each with `target` (`site`|`app`): `mod_published` { runs_code, from: draft|dashboard|scratch, public },
   `mod_version_published` { version, from }, `suggestion_opened` { files }, `suggestion_accepted` { version, merged },
   `mod_remixed`, `mod_starred`, `mod_installed` { version, latest, own, via: website|extension|app|app_queue }, `mod_reported` { reason },

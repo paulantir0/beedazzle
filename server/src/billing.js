@@ -189,7 +189,7 @@ export function createBilling({ h, sec, limit }) {
       payment_problem: !!(plan && PAYMENT_PROBLEM.includes(sub.status)),
       can_manage: !!customerOf(userId),
       purchases: h.all('SELECT * FROM billing_credits WHERE user_id = ? ORDER BY at DESC LIMIT 20', userId).map((c) => ({
-        id: c.id, at: c.at, pack: c.pack, usd: c.paid_cents / 100, credit_usd: usd(c.credit_micros), refunded_usd: usd(c.refunded_micros),
+        id: c.id, at: c.at, pack: c.pack, usd: c.paid_cents / 100, credit_usd: usd(c.credit_micros), refunded_usd: usd(c.refunded_micros + c.disputed_micros),
       })),
       invoices: h.all('SELECT * FROM billing_invoices WHERE user_id = ? ORDER BY at DESC LIMIT 12', userId).map((i) => ({
         id: i.id, at: i.at, number: i.number, usd: i.amount_cents / 100, status: i.status, kind: i.subscription_id ? 'plan' : 'credits', url: i.url,
@@ -387,6 +387,9 @@ export function createBilling({ h, sec, limit }) {
       }
       case 'charge.refunded':
         return apply(() => refundCredits(o));
+      case 'charge.dispute.funds_withdrawn':
+      case 'charge.dispute.funds_reinstated':
+        return apply(() => disputeCredits(o, event.type === 'charge.dispute.funds_withdrawn'));
       default:
         return apply(() => {});
     }
@@ -472,13 +475,30 @@ export function createBilling({ h, sec, limit }) {
     const pi = subId(charge.payment_intent);
     const row = pi ? h.get('SELECT * FROM billing_credits WHERE payment_intent = ?', pi) : null;
     if (!row || !charge.amount) return;
-    const refunded = Math.round(row.credit_micros * Math.min(1, (charge.amount_refunded ?? 0) / charge.amount));
+    const refunded = Math.min(row.credit_micros - row.disputed_micros, Math.round(row.credit_micros * Math.min(1, (charge.amount_refunded ?? 0) / charge.amount)));
     const more = refunded - row.refunded_micros;
     if (more <= 0) return;
     h.run('UPDATE billing_credits SET refunded_micros = ? WHERE id = ?', refunded, row.id);
     wallet.addPrepaid(row.user_id, -more);
     sec.record(row.user_id, { action: 'credits_refunded', actor: STRIPE, detail: { usd: usd(more) } });
     capture(row.user_id, 'credits_refunded', { usd: usd(more) });
+  }
+
+  // A disputed credit pack: once the bank takes the payment back, what is left of the pack's credits goes
+  // (spent ones leave the balance below zero, so the next pack makes them up); they come back if Stripe
+  // returns the money. Disputes of a plan's invoice change nothing here (Stripe can cancel the plan).
+  function disputeCredits(dispute, withdrawn) {
+    const pi = subId(dispute.payment_intent);
+    const row = pi ? h.get('SELECT * FROM billing_credits WHERE payment_intent = ?', pi) : null;
+    if (!row) return;
+    const disputed = withdrawn ? row.credit_micros - row.refunded_micros : 0;
+    const change = row.disputed_micros - disputed; // below zero: credits taken back
+    if (!change) return;
+    h.run('UPDATE billing_credits SET disputed_micros = ? WHERE id = ?', disputed, row.id);
+    wallet.addPrepaid(row.user_id, change);
+    const action = change < 0 ? 'credits_disputed' : 'credits_restored';
+    sec.record(row.user_id, { action, actor: STRIPE, detail: { usd: usd(Math.abs(change)) } });
+    capture(row.user_id, action, { usd: usd(Math.abs(change)) });
   }
 
   // ---------- routes ----------

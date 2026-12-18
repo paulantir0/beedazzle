@@ -116,6 +116,8 @@ export const ACTION_TEXT: Record<string, string> = {
   payment_failed: 'A payment didn’t go through',
   credits_bought: 'Bought credits',
   credits_refunded: 'Credits refunded',
+  credits_disputed: 'Credits taken back after a disputed payment',
+  credits_restored: 'Credits returned after a dispute',
 }
 
 export function actionText(action: string | null | undefined): string {

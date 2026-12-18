@@ -592,6 +592,7 @@ export const MIGRATIONS = [
     paid_cents INTEGER NOT NULL,
     credit_micros INTEGER NOT NULL,
     refunded_micros INTEGER NOT NULL DEFAULT 0,
+    disputed_micros INTEGER NOT NULL DEFAULT 0,
     session_id TEXT NOT NULL UNIQUE,
     payment_intent TEXT
   );

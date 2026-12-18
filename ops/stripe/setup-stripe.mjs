@@ -80,8 +80,10 @@ if (CREDIT_PACKS.length) await product('beedazzle_credits', 'BeeDazzle credits',
 const prices = {};
 for (const item of SOLD) prices[item.id] = await price(item);
 
-// The customer portal: change plan (between the plans for sale, prorated), cancel at the end of the
-// period, update the card, see invoices. Found again by its metadata.
+// The customer portal: change plan (between the plans for sale), cancel at the end of the period, update
+// the card, see invoices. A dearer plan is charged (prorated) at once and a cheaper one waits for the end of
+// the period: otherwise someone could switch up, spend the dearer plan's monthly credits and switch back
+// before paying for them. Found again by its metadata.
 console.log('Customer portal');
 const portalParams = {
   business_profile: { headline: 'BeeDazzle: change your plan, your card, or cancel.', privacy_policy_url: `${SITE}/privacy`, terms_of_service_url: `${SITE}/terms` },
@@ -92,7 +94,8 @@ const portalParams = {
     payment_method_update: { enabled: true },
     subscription_cancel: { enabled: true, mode: 'at_period_end', cancellation_reason: { enabled: true, options: ['too_expensive', 'missing_features', 'switched_service', 'unused', 'other'] } },
     subscription_update: {
-      enabled: true, default_allowed_updates: ['price'], proration_behavior: 'create_prorations',
+      enabled: true, default_allowed_updates: ['price'], proration_behavior: 'always_invoice',
+      schedule_at_period_end: { conditions: [{ type: 'decreasing_item_amount' }] },
       products: PLANS.filter((p) => !p.retired).map((p) => ({ product: productId(p), prices: [prices[p.id]] })),
     },
   },

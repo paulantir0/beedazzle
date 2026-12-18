@@ -379,6 +379,34 @@ test('credit packs: added once per payment, only when paid, taken back when refu
   assert.equal((await p.api('GET', '/api/billing')).body.prepaid.left_usd, CREDIT_PACKS[0].usd);
 });
 
+test('a disputed credit pack: its credits go once the bank takes the money, and come back if the dispute is won', async () => {
+  turnOn();
+  const p = await person('dispute@example.com');
+  const [small, pack] = CREDIT_PACKS;
+  const session = await buy(p, { pack: pack.id });
+  await buy(p, { pack: small.id });
+  const left = async () => (await p.api('GET', '/api/billing')).body.prepaid.left_usd;
+  const both = pack.usd + small.usd;
+  assert.equal(await left(), both);
+  // Part of it was refunded before: only the rest is taken back.
+  await deliver(stripe.event('charge.refunded', { id: 'ch_d', payment_intent: session.payment_intent, amount: pack.usd * 100, amount_refunded: pack.usd * 20 }));
+  const dispute = { id: 'dp_1', object: 'dispute', charge: 'ch_d', payment_intent: session.payment_intent, amount: pack.usd * 80, status: 'needs_response' };
+  const taken = stripe.event('charge.dispute.funds_withdrawn', dispute);
+  await deliver(taken);
+  assert.equal(await left(), small.usd);
+  assert.equal((await p.api('GET', '/api/billing')).body.purchases.find((x) => x.pack === pack.id).refunded_usd, pack.usd);
+  await deliver(taken); // replayed
+  await deliver(stripe.event('charge.dispute.funds_withdrawn', dispute)); // resent as a new event
+  assert.equal(await left(), small.usd);
+  await deliver(stripe.event('charge.dispute.funds_reinstated', { ...dispute, status: 'won' }));
+  assert.equal(await left(), both - pack.usd * 0.2);
+  assert.equal(events(p.id, 'credits_disputed').length, 1);
+  assert.equal(events(p.id, 'credits_restored').length, 1);
+  // A dispute of something else (a plan's invoice) changes no credits.
+  await deliver(stripe.event('charge.dispute.funds_withdrawn', { ...dispute, id: 'dp_2', payment_intent: 'pi_other' }));
+  assert.equal(await left(), both - pack.usd * 0.2);
+});
+
 test('invoices are kept with their links; a failed payment pauses the plan until it is paid', async () => {
   turnOn();
   const p = await person('invoices@example.com');
@@ -680,6 +708,9 @@ test('ops/stripe/setup-stripe.mjs makes products, prices, the portal and the web
     const portal = [...fresh.portalConfigs.values()][0];
     assert.equal(portal.features.subscription_update.enabled, 'true');
     assert.equal(portal.features.subscription_cancel.mode, 'at_period_end');
+    // Switching up is paid for at once and switching down waits, so Pro's credits can't be had at Plus's price.
+    assert.equal(portal.features.subscription_update.proration_behavior, 'always_invoice');
+    assert.equal(Object.values(portal.features.subscription_update.schedule_at_period_end.conditions)[0].type, 'decreasing_item_amount');
     const env = fs.readFileSync(out, 'utf8');
     assert.equal(fs.statSync(out).mode & 0o777, 0o600);
     for (const item of SOLD) assert.match(env, new RegExp(`^${priceEnv(item)}=price_`, 'm'));

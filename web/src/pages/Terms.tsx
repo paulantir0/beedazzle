@@ -67,7 +67,7 @@ export function Terms() {
             If your plan includes agent servers, the hours they run past the ones it includes are paid from your prepaid credits, at the price on the pricing
             page.
           </li>
-          <li>You can change your plan at any time from the Plan page.</li>
+          <li>You can change your plan at any time from the Plan page. A higher plan starts right away, and you pay the difference for the rest of the month then. A lower plan starts when your current month ends.</li>
         </ul>
 
         <h2>Credits</h2>
