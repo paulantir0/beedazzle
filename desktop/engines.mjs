@@ -16,7 +16,7 @@ export class SharedEngines {
     if (isMacApp(app)) return this.macApps.assert(app);
     // app:<slug>: Linux/Windows only, and only while enabled in BeeDazzle.
     if (isGenericAppId(app) && !isGenericApp(app, this.platform)) throw new Error(GENERIC_ON_MAC);
-    if (isGenericApp(app, this.platform)) { if (!this.state.installed?.[app]?.enabled) throw new Error('Enable this app in BeeDazzle first.'); return; }
+    if (isGenericApp(app, this.platform)) { if (!this.state.installed?.[app]?.enabled) throw new Error('Turn on BeeDazzle for this app first.'); return; }
     if (!['discord', 'notion'].includes(app) || !this.state.installed?.[app]?.enabled) throw new Error('Enable this app from BeeDazzle first.');
   }
   async discover(app) {

@@ -7,7 +7,7 @@ const labels = {
   find: 'Looking for something on the page', act: 'Trying the page', reload_tab: 'Reloading the page',
   navigate: 'Opening another page', console_log: 'Checking the page for errors', network_log: 'Checking the page’s requests',
   discover_app: 'Checking the app connection', save_mapping: 'Connecting app controls',
-  save_surface: 'Saving the reconstructed interface', inspect_surface: 'Checking the reconstructed interface',
+  save_surface: 'Saving the rebuilt part of the app', inspect_surface: 'Checking the rebuilt part of the app',
   list_windows: 'Finding the app’s windows', focus_app: 'Bringing the app forward', inspect_app: 'Reading the app’s screen',
   perform_action: 'Using the app', set_value: 'Typing in the app', run_runtime_code: 'Running code inside the app',
   run_native_code: 'Running code inside the app', attach_runtime: 'Connecting inside the app', save_runtime_mod: 'Saving your change',
@@ -38,7 +38,7 @@ function inputSentence(actions, p, now = false) {
 }
 // The same step while it runs: “Looked inside Discord” is “Looking inside Discord”. Only the first
 // word changes; a step built from several verbs says its running form itself (now).
-const NOW = { Looked: 'Looking', Read: 'Reading', Tried: 'Trying', Took: 'Taking', Found: 'Finding', Brought: 'Bringing', Checked: 'Checking', Saved: 'Saving', Ran: 'Running', Used: 'Using', Opened: 'Opening', Reloaded: 'Reloading', Pressed: 'Pressing', Set: 'Setting', Removed: 'Removing', Undid: 'Undoing', Restored: 'Restoring', Turned: 'Turning', Went: 'Going', Connected: 'Connecting', Disconnected: 'Disconnecting', Listed: 'Listing', Rebuilt: 'Rebuilding', Picked: 'Picking', Finished: 'Finishing', Measured: 'Measuring', Typed: 'Typing' };
+const NOW = { Looked: 'Looking', Read: 'Reading', Tried: 'Trying', Took: 'Taking', Found: 'Finding', Brought: 'Bringing', Checked: 'Checking', Saved: 'Saving', Ran: 'Running', Used: 'Using', Opened: 'Opening', Reloaded: 'Reloading', Pressed: 'Pressing', Set: 'Setting', Removed: 'Removing', Deleted: 'Deleting', Undid: 'Undoing', Restored: 'Restoring', Turned: 'Turning', Went: 'Going', Connected: 'Connecting', Disconnected: 'Disconnecting', Listed: 'Listing', Rebuilt: 'Rebuilding', Picked: 'Picking', Finished: 'Finishing', Measured: 'Measuring', Typed: 'Typing' };
 const doing = what => { const i = what.indexOf(' '), first = i < 0 ? what : what.slice(0, i); return NOW[first] ? NOW[first] + (i < 0 ? '' : what.slice(i)) : what; };
 // What a tool gave back, cut short, to look at under a finished step.
 const resultOf = value => {
@@ -72,7 +72,7 @@ const steps = {
   list_mods: () => ({ what: 'Checked your saved changes' }),
   save_mod: a => ({ what: `Saved the change ${quote(a.name, 'Untitled')}`, detail: code(a.css, a.js) }),
   toggle_mod: a => ({ what: a.enabled ? 'Turned a saved change on' : 'Turned a saved change off' }),
-  delete_mod: () => ({ what: 'Removed a saved change' }),
+  delete_mod: () => ({ what: 'Deleted a change' }),
   undo: () => ({ what: 'Undid the last saved change' }),
   restore_original: (a, p) => ({ what: `Restored ${p.of} original look` }),
   save_image_background: a => ({ what: `Set your image as the background (${quote(a.name, 'Background')})`, detail: code(a.css) }),
@@ -111,8 +111,8 @@ const steps = {
   run_runtime_code: (a, p) => ({ what: `Ran code inside ${p.inside}`, detail: code(a.code) }),
   run_native_code: (a, p) => ({ what: `Ran code inside ${p.inside}`, detail: code(a.code) }),
   save_runtime_mod: a => ({ what: `Saved the change ${quote(a.name, 'Untitled')}`, detail: code(a.code) }),
-  remove_runtime_mod: a => ({ what: `Removed the change ${quote(a.name, 'Untitled')}` }),
-  undo_runtime_mod: () => ({ what: 'Went back to the previous saved changes' }),
+  remove_runtime_mod: a => ({ what: `Deleted the change ${quote(a.name, 'Untitled')}` }),
+  undo_runtime_mod: () => ({ what: 'Undid the last saved change' }),
 };
 // The agent's own words for a step, kept to one short line.
 const summaryOf = v => typeof v === 'string' ? cap(v.replace(/\s+/g, ' ').trim().replace(/\.$/, '').slice(0, 100)) : '';

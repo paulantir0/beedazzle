@@ -7,7 +7,7 @@ import { clip, newId, newSecret, now, sha256 } from './util.js';
 export const SCOPES = {
   read: 'Read pages and tabs, take screenshots, chat',
   act: 'Click, type, navigate, open and close tabs',
-  mods: 'Save, change and delete mods',
+  mods: 'Save, turn on or off and delete changes',
   code: 'Run JavaScript and raw DevTools commands',
   network: 'Read network and console logs',
   sensitive: 'Read cookies',
@@ -55,7 +55,7 @@ function agentPrompt(url, secret) {
     `   - Any other agent: it is a Streamable HTTP MCP server at ${url} with the header Authorization: Bearer ${secret}`,
     '   The token is a secret. Don\'t repeat it back to me or commit it anywhere.',
     '',
-    '2. Install the BeeDazzle launcher, so what I type in the BeeDazzle menu or side panel gets answered even when no agent session is open. It is one file that starts an agent on this machine in the background for each message, with only BeeDazzle\'s tools.',
+    '2. Install the BeeDazzle launcher, so what I type in the BeeDazzle menu or panel gets answered even when no agent session is open. It is one file that starts an agent on this machine in the background for each message, with only BeeDazzle\'s tools.',
     `   - Download it: mkdir -p ~/.beedazzle && curl -fsSLo ~/.beedazzle/beedazzle-launcher.mjs ${config.webUrl}/download/beedazzle-launcher.mjs`,
     '   - Put the token in ~/.beedazzle/token, alone on one line, and make the file private: chmod 600 ~/.beedazzle/token',
     '   - Make it start at login and restart if it stops. Run it with the absolute path to node (version 18 or later) and a PATH that includes the folders of node and of your own command-line tool:\n     macOS: a LaunchAgent at ~/Library/LaunchAgents/app.beedazzle.launcher.plist with RunAtLoad and KeepAlive, loaded with launchctl\n     Linux: a systemd user service at ~/.config/systemd/user/beedazzle-launcher.service with Restart=always, then systemctl --user enable --now beedazzle-launcher',
@@ -71,7 +71,7 @@ function agentPrompt(url, secret) {
 export function createTokens({ h, sec }) {
   function create(userId, { kind, name, scopes, ip, ua }) {
     const count = h.get('SELECT COUNT(*) AS n FROM tokens WHERE user_id = ? AND revoked_at IS NULL', userId).n;
-    if (count >= LIMITS.maxTokensPerUser) fail(400, 'too_many_tokens', 'You have too many active tokens. Revoke some first.');
+    if (count >= LIMITS.maxTokensPerUser) fail(400, 'too_many_tokens', 'You have too many agent tokens, browsers and dictation sign-ins. Revoke, unlink or sign out some first.');
     const k = Object.hasOwn(KINDS, kind) ? KINDS[kind] : fail(500, 'server_error', 'Unknown token kind.');
     const secret = newSecret(k.secret);
     const id = newId(k.id);

@@ -316,7 +316,7 @@ function renderSide() {
   };
   // Working now: every request in flight, to watch or open.
   const runRow = r => {
-    const a = appById(r.app), name = r.site ? `${r.site}${r.panel ? ' · Chrome panel' : ''}` : a?.name || 'An app';
+    const a = appById(r.app), name = r.site ? `${r.site}${r.panel ? ' · BeeDazzle panel' : ''}` : a?.name || 'An app';
     return el('button', { class: 'row run', type: 'button', 'data-id': r.app, 'aria-current': 'false', title: `${name}: ${r.text}`, onclick: () => pick(r.app, r.chat) },
       a ? appIcon(a) : el('span', { class: 'row-icon' }), el('span', { class: 'name', text: name }), el('time', { class: 'run-time', 'data-since': String(r.since) }), el('span', { class: 'spin', 'aria-hidden': 'true' }));
   };
@@ -772,7 +772,7 @@ function renderComposer(app, another) {
   if (elsewhere) note = 'Working in another chat about this app';
   else if (!anyReady) note = 'Sign in to Claude Code or Codex first (Settings)';
   else if (!agent?.ready) note = `${agent?.label || 'This agent'} isn’t signed in`;
-  else if (!usable && app?.state === 'enable') note = `Enable ${app.name} first`;
+  else if (!usable && app?.state === 'enable') note = app.native ? `Turn on BeeDazzle for ${app.name} first` : `Restart ${app.name} first`;
   else if (!usable && app?.state === 'closed') note = `Open ${app.name} first`;
   $('composer-note').textContent = dict.on ? '' : note;
   const blocked = !anyReady || !agent?.ready || !usable;
@@ -1143,7 +1143,7 @@ function renderDictateCard() {
   const actions = [];
   if (account.linking) {
     $('dictate-title').textContent = 'Approve this computer';
-    $('dictate-text').replaceChildren(document.createTextNode('Your browser opened BeeDazzle. Sign in there and check that it shows this code:'), el('span', { class: 'code', text: account.linking.code }));
+    $('dictate-text').replaceChildren(document.createTextNode('Your browser opened beedazzle.app. Sign in there, then approve it if it shows this code:'), el('span', { class: 'code', text: account.linking.code }));
     actions.push(el('button', { class: 'button small quiet', type: 'button', text: 'Cancel', onclick: () => act('account-cancel') }),
       el('button', { class: 'button small', type: 'button', text: 'Open the page again', onclick: () => act('account-open') }));
   } else {
@@ -1235,7 +1235,7 @@ function renderHome() {
   };
   const web = state.apps.find(a => a.group === 'web');
   const sites = !one && web ? el('p', { class: 'home-sites' }, svg(ICONS.globe), document.createTextNode(state.browserConnected
-    ? 'Website changes live in Chrome: open the site and click BeeDazzle in the toolbar to switch them.'
+    ? 'Website changes live in Chrome: open the site and click BeeDazzle in the toolbar to turn them on or off.'
     : 'Website changes live in Chrome once the BeeDazzle extension is connected.')) : null;
   const empty = !mods.length ? el('div', { class: 'welcome home-empty' }, el('img', { src: '/icon.png', alt: '', width: 52, height: 52, class: 'mark' }),
     el('h2', { text: one ? `No saved changes in ${one.name}` : 'No saved changes yet' }),
@@ -1504,13 +1504,13 @@ function openSettings() { if (dict.on) finishDictation(); saveDraft(); closeMenu
 function renderSettings() {
   showSection('settings');
   const account = state.account || {};
-  $('account-state').replaceChildren(el('i', { class: account.signedIn ? 'on' : '' }), document.createTextNode(account.signedIn ? `Signed in${account.email ? ` as ${account.email}` : ''}` : account.linking ? `Waiting for you to approve code ${account.linking.code} in your browser` : account.message || 'Not signed in'));
+  $('account-state').replaceChildren(el('i', { class: account.signedIn ? 'on' : '' }), document.createTextNode(account.signedIn ? `Signed in${account.email ? ` as ${account.email}` : ''}` : account.linking ? `Waiting for you to approve ${account.linking.code} on beedazzle.app` : account.message || 'Not signed in'));
   keyed($('account-actions'), [!!account.signedIn, !!account.linking], () => $('account-actions').replaceChildren(
     account.signedIn ? el('button', { class: 'button small', type: 'button', text: 'Sign out', onclick: () => act('account-signout') })
       : account.linking ? el('button', { class: 'button small quiet', type: 'button', text: 'Cancel', onclick: () => act('account-cancel') })
       : el('button', { class: 'button small primary', type: 'button', text: 'Sign in', onclick: () => act('account-link') })));
   $('ext-state').replaceChildren(linkRow({ name: 'Chrome', on: state.browserConnected, status: state.browserConnected ? 'Connected' : 'Not connected',
-    detail: state.browserConnected ? 'The BeeDazzle extension is paired with this app' : 'Follow the steps below to add the extension' }));
+    detail: state.browserConnected ? 'The BeeDazzle extension is connected to this app' : 'Follow the steps below to add the extension' }));
   $('ext-steps').hidden = state.browserConnected;
   $('agent-list').replaceChildren(...state.agents.map(a => {
     const n = (a.models || []).length - 1;

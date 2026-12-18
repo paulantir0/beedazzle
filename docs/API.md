@@ -6,8 +6,8 @@ One Node server (`server/`) behind Caddy serves three audiences:
 |---|---|---|
 | The website and dashboard | `https://beedazzle.app/api/*` (Caddy proxies `/api/*` to the server, so cookies are first-party) | `bd_session` cookie, plus an `Origin` check on every non-GET |
 | The Chrome extension | `wss://api.beedazzle.app/v1/browser`, `https://api.beedazzle.app/v1/device/*` | browser token `bd_browser_…` sent in the first WebSocket message |
-| The Chrome extension's dictation (side panel "Sign in") | `https://api.beedazzle.app/v1/device/*`, `https://api.beedazzle.app/v1/dictation/ticket`, then `wss://api.beedazzle.app/v1/dictation?ticket=…` | its own desktop token `bd_desktop_…` (device flow with `client: "desktop"`) in `Authorization: Bearer` on the ticket request |
-| The BeeDazzle desktop app (Linux/Windows) | `wss://api.beedazzle.app/v1/dictation`, `https://api.beedazzle.app/v1/device/*` | desktop token `bd_desktop_…` in `Authorization: Bearer` on the upgrade request |
+| The Chrome extension's dictation (the panel's "Sign in") | `https://api.beedazzle.app/v1/device/*`, `https://api.beedazzle.app/v1/dictation/ticket`, then `wss://api.beedazzle.app/v1/dictation?ticket=…` | its own desktop token `bd_desktop_…` (device flow with `client: "desktop"`) in `Authorization: Bearer` on the ticket request |
+| The BeeDazzle app (Linux/Windows) | `wss://api.beedazzle.app/v1/dictation`, `https://api.beedazzle.app/v1/device/*` | desktop token `bd_desktop_…` in `Authorization: Bearer` on the upgrade request |
 | Agents (Claude Code, Codex, Gemini CLI, Cursor, Claude.ai, ChatGPT…) | `https://api.beedazzle.app/mcp` (MCP Streamable HTTP) | `Authorization: Bearer bd_agent_…`, or an OAuth 2.1 access token `bd_oauth_…` |
 | BeeDazzle AI (the extension's "BeeDazzle" model choice, and any client of the app's) | `https://api.beedazzle.app/v1/ai/*` | the browser token `bd_browser_…` or the desktop token `bd_desktop_…` as `Authorization: Bearer` or `x-api-key` |
 
@@ -56,15 +56,15 @@ accounts get 404 and an unavailable report returns 503. See [deployment](WEBSITE
   - `Event = { id, at, kind, action, ip, location: string | null, actor: { type: "web"|"agent"|"oauth"|"browser"|"desktop"|"system", id, name }, target: string | null, detail: object, ok: bool }`
   - examples of `action`: `signin`, `signin_failed`, `token_created`, `token_revoked`, `session_revoked`, `browser_linked`, `browser_connected`, `browser_disconnected`, `oauth_authorized`, `tool_call` (detail: `{ tool, tab_domain, ms }`), `mod_saved`, `mod_deleted`, `new_ip_alert`, `desktop_linked`, `desktop_link_denied`, `desktop_unlinked`, `dictation.start` (detail: `{ language }`), `dictation.end` (detail: `{ seconds, language, reason }`), `ai_credits_granted` (detail: `{ usd, n }`), `ai_key_added`, `ai_key_removed`.
 - `GET /api/ips` → `{ ips: [ { ip, first_seen, last_seen, count, actors: [ { type, id, name } ], last_action, trusted: bool } ] }`, sorted by `last_seen`.
-- `POST /api/ips/trust` `{ ip }` → marks an IP as known so it stops alerting.
+- `POST /api/ips/trust` `{ ip }` → marks an IP address as known so it stops alerting.
 
 ### Sessions, browsers, tokens (security)
 - `GET /api/sessions` → `{ sessions: [ { id, current: bool, ip, user_agent, created_at, last_seen_at } ] }`
 - `DELETE /api/sessions/:id` → revoke one. `POST /api/sessions/revoke-others` → revoke every session but this one.
 - `GET /api/browsers` → `{ browsers: [ { id, name, user_agent, connected: bool, version, user_scripts: bool | null, last_ip, last_seen_at, created_at } ] }`
 - `DELETE /api/browsers/:id` → unlink a browser (its token dies and its socket is closed).
-- `GET /api/desktops` → `{ desktops: [ { id: "dsk_…", name, user_agent, dictating: bool, last_ip, last_used_at, created_at } ], dictation: { day: "YYYY-MM-DD" (UTC), seconds, streams, limit_seconds } }` (dictation sign-ins: the BeeDazzle app on a computer, or the extension's side panel; `dictation` is the whole account's use today)
-- `DELETE /api/desktops/:id` → unlink one (its token dies and an open dictation stream is closed).
+- `GET /api/desktops` → `{ desktops: [ { id: "dsk_…", name, user_agent, dictating: bool, last_ip, last_used_at, created_at } ], dictation: { day: "YYYY-MM-DD" (UTC), seconds, streams, limit_seconds } }` (dictation sign-ins: the BeeDazzle app on a computer, or the extension's panel; `dictation` is the whole account's use today)
+- `DELETE /api/desktops/:id` → sign one out (its token dies and an open dictation stream is closed).
 - `GET /api/tokens` → `{ tokens: [ { id, name, prefix, kind: "agent"|"oauth", client: string | null, scopes: string[], created_at, last_used_at, last_ip, expires_at } ] }` (active only)
 - `POST /api/tokens` `{ name, scopes?: string[] }` → `{ token: { …above }, secret: "bd_agent_…", setup: { claude_code, codex, gemini, cursor, generic_url, agent_prompt } }` (secret shown once). `agent_prompt` is one prompt to paste into any agent: it adds the MCP server to that agent's config, installs the launcher (`launcher/beedazzle-launcher.mjs`) as a login service so panel and menu messages are answered with no session open, asks for a restart, then calls `status`.
 - `DELETE /api/tokens/:id` → revoke (browsers and dictation sign-ins are refused here: 400 `use_browsers` / `use_desktops`). `POST /api/panic` → revoke every agent and OAuth token, unlink every browser and every dictation sign-in (their tokens die and open streams close; link or sign in again from the extension or the app).
@@ -138,23 +138,23 @@ extension's mods, with `source: { repo_id, handle, slug, version, sha, url }`.
 Git: `git clone https://beedazzle.app/mods/<handle>/<slug>.git` (or without `.git`), read-only over git's dumb HTTP protocol: `info/refs`,
 `HEAD` and loose objects, one commit per version on `main` with the same ids as `commit`. Authors are `<handle> <<handle>@users.beedazzle.app>`.
 
-## Extension and desktop-app endpoints (api.beedazzle.app)
+## Extension and BeeDazzle app endpoints (api.beedazzle.app)
 - `POST /v1/device/start`
   - the extension linking its browser: `{ browser_name }`
-  - a dictation sign-in (the desktop app, or the extension's side panel): `{ client: "desktop", name: "BeeDazzle on Linux" }` (`name` up to 60 characters; default "BeeDazzle app"; the panel sends "BeeDazzle in Chrome on …")
+  - a dictation sign-in (the BeeDazzle app, or the extension's panel): `{ client: "desktop", name: "BeeDazzle on Linux" }` (`name` up to 60 characters; default "BeeDazzle app"; the panel sends "BeeDazzle extension in Chrome on …")
   - → `{ device_code, user_code: "ABCD-EFGH", verification_uri: "https://beedazzle.app/link?code=ABCD-EFGH", interval: 3, expires_in: 900 }`. Show `user_code` and open `verification_uri` in the user's browser.
-  - errors: 400 `{ code: "bad_client" }` (client isn't "browser" or "desktop"), 429 `{ code: "rate_limited" }` (10 starts per hour per address).
+  - errors: 400 `{ code: "bad_client" }` (client isn't "browser" or "desktop"), 429 `{ code: "rate_limited" }` (10 starts per hour per IP address).
 - `POST /v1/device/poll` `{ device_code }`, every `interval` seconds →
   - `{ status: "pending" }`: keep polling.
   - `{ status: "denied" }` or `{ status: "expired" }`: stop; start again for a new code. `expired` also answers every poll after the token was handed out.
   - `{ status: "approved", token: "bd_browser_…", browser_id }` (browser link) or `{ status: "approved", token: "bd_desktop_…", desktop_id: "dsk_…" }` (dictation sign-in). The token is returned to exactly one poll; store it.
-  - errors: 404 `{ code: "not_found" }` (unknown device code), 429 `{ code: "slow_down" }` (over 600 polls per 10 minutes per address).
+  - errors: 404 `{ code: "not_found" }` (unknown device code), 429 `{ code: "slow_down" }` (over 600 polls per 10 minutes per IP address).
 - `GET /v1/me` with `Authorization: Bearer bd_browser_…` (a linked browser) or `bd_desktop_…` (a dictation sign-in: the app, or the extension's panel) → `{ user_id: "usr_…", share_analytics: bool }`. Only for usage analytics (docs/ANALYTICS.md): the extension and the app ask once per sign-in, so their events join the website's under the account id, and turn their own "Share usage analytics" off when the account's is off. 401 `{ code: "unauthorized" }` for a missing, revoked or other kind of token. Clients treat 404 (a server from before this endpoint) as "not known yet".
 - `GET wss://api.beedazzle.app/v1/browser` messages (JSON text frames):
   - extension → server: `{ type: "hello", token, version, browser_name, user_scripts }` (first message, within 10 s), `{ type: "state", user_scripts }` (when Allow User Scripts changes), `{ type: "result", id, content, isError, image? }`, `{ type: "chat", text, url, title, mods, errors }`, `{ type: "mods", mods: [ Mod ] }` (full list on connect and after each change), `{ type: "pong" }`
   - server → extension: `{ type: "ready", browser_id, user_email }`, `{ type: "call", id, tool, input }`, `{ type: "reply", id, text }`, `{ type: "agent", listening: bool }`, `{ type: "ping" }`, `{ type: "bye", reason }`
 
-## Dictation (desktop app and extension)
+## Dictation (the BeeDazzle app and the extension)
 `GET wss://api.beedazzle.app/v1/dictation?language=<lang>`, a WebSocket. The app streams MediaRecorder audio (WebM/Opus) and gets live transcripts; the server relays to Deepgram (Nova-3) with its own key, which never reaches the app.
 
 Upgrade request: header `Authorization: Bearer bd_desktop_…`. `language` is one of `multi` (default: code-switching English, Spanish, French, German, Hindi, Russian, Portuguese, Japanese, Italian, Dutch), `en`, `es`, `fr`, `de`, `it`, `pt`, `nl`, `ja`, `hi`, `ru`. Refusals are plain HTTP responses before the upgrade, with a JSON body `{ error, code }` (Node `ws` emits them as `unexpected-response`):
@@ -166,7 +166,7 @@ Upgrade request: header `Authorization: Bearer bd_desktop_…`. `language` is on
 | 400 | `bad_language` | `language` isn't in the list above |
 | 409 | `busy` | another computer on the account is dictating (one stream per account; the same computer connecting again replaces its own old stream) |
 | 429 | `daily_limit` | the account used its 120 minutes today (UTC), or has less than a second left |
-| 429 | `rate_limited` | over 120 new streams in 10 minutes per token or per address, or 30 wrong tokens per address |
+| 429 | `rate_limited` | over 120 new streams in 10 minutes per token or per IP address, or 30 wrong tokens per IP address |
 
 A plain GET without the upgrade answers 426 `upgrade_required`.
 
@@ -208,7 +208,7 @@ shipped code): `phc_AVpS3qKN2wW4hbGZG6dvrNxhbPszsH6sme4VkZBpZec3`. Rules: [SECUR
   `token_revoked` { kind }, `browser_unlinked`, `app_unlinked`, `disconnected_everything`, `docs_section_read`
   { section, page }, `examples_dragged`, `theme_changed` { theme }, `usage_viewed` { granted, left_bucket:
   none|under_1|1_to_5|5_to_10|10_plus } (the Usage page, once a visit); `mod_toggled` { on } and `mod_deleted` are
-  reserved for when the dashboard can change mods. Plus posthog-js's own `$pageview`, `$pageleave`,
+  reserved for when the dashboard can turn changes on and off and delete them. Plus posthog-js's own `$pageview`, `$pageleave`,
   `$autocapture`, `$$heatmap`, `$web_vitals`, `$exception`, `$dead_click` and replays.
 - **Server events** (server/src/analytics.js): `signed_up` { method }, `signed_in` { method }, `browser_linked`,
   `app_linked`, `agent_token_created` { scopes, scope_count }, `connector_authorized` { client },
@@ -259,7 +259,7 @@ Auth: a browser token (`bd_browser_…`) or desktop token (`bd_desktop_…`) as 
 
 | Status | code | When |
 |---|---|---|
-| 401 | `unauthorized` | no token, or a wrong or revoked one (after 30 wrong tries from one address in 10 minutes: 429) |
+| 401 | `unauthorized` | no token, or a wrong or revoked one (after 30 wrong tries from one IP address in 10 minutes: 429) |
 | 403 | `not_allowed` | an agent or OAuth token |
 | 400 | `invalid_request_error` | a bad body, an unknown model, a server tool, or Bedrock/the provider found the request invalid (its message) |
 | 400 | `own_key_rejected` / `own_key_unreadable` | the provider refused the key added on the dashboard / it can't be unsealed (add it again) |

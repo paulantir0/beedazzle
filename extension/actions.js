@@ -90,7 +90,7 @@ async function saveModLocked(input, tab) {
   const existing = input.id ? mods[input.id] : null;
   if (input.id && !existing) return { content: `No saved mod has id "${input.id}". Leave out id to create a new mod.`, isError: true };
   if (!input.name?.trim() || !Array.isArray(input.matches) || !input.matches.length) return { content: 'A name and at least one site match are required.', isError: true };
-  if (input.js?.trim() && !userScriptsOn()) return { content: 'Enable Allow User Scripts in Chrome → Extensions → BeeDazzle → Details for JavaScript reconstruction. CSS works immediately.', isError: true };
+  if (input.js?.trim() && !userScriptsOn()) return { content: 'Turn on Allow User Scripts in Chrome → Extensions → BeeDazzle → Details to save JavaScript. CSS works without it.', isError: true };
   const now = Date.now();
   const mod = {
     id: existing?.id ?? newModId(),
@@ -176,8 +176,8 @@ export async function setEnabled(id, enabled, tab) {
   return navigator.locks.request('beedazzle-mod-edit', async () => {
     const mods = await getMods(), before = mods[id];
     if (!before) return null;
-    if (enabled && before.source?.removed) throw new Error('BeeDazzle took this mod down from the hub, so it stays off. You can remove it.');
-    if (enabled && before.js?.trim() && !userScriptsOn()) throw new Error('Enable Allow User Scripts before enabling this JavaScript change.');
+    if (enabled && before.source?.removed) throw new Error('BeeDazzle took this mod down from the hub, so it stays off. You can delete it.');
+    if (enabled && before.js?.trim() && !userScriptsOn()) throw new Error('Turn on Allow User Scripts first: this change uses JavaScript.');
     const mod = { ...before, enabled, updatedAt: Date.now() };
     mods[id] = mod; await putMods(mods);
     const registrationErrors = await registerAll();
@@ -362,7 +362,7 @@ const LABELS = {
   activate_tab: () => ['Switching tabs', 'Switched tabs'],
   close_tab: () => ['Closing a tab', 'Closed a tab'],
   reload_tab: () => ['Reloading the page', 'Reloaded the page'],
-  run_js: () => ['Running a script on the page', 'Ran a script on the page'],
+  run_js: () => ['Running JavaScript on the page', 'Ran JavaScript on the page'],
   screenshot: () => ['Taking a screenshot', 'Took a screenshot'],
   act: (i) => [`Doing ${i.steps?.length ?? 0} step${i.steps?.length === 1 ? '' : 's'} on the page`, `Did ${i.steps?.length ?? 0} step${i.steps?.length === 1 ? '' : 's'} on the page`],
   network_log: () => ['Reading network requests', 'Read network requests'],
@@ -370,7 +370,7 @@ const LABELS = {
   cdp: (i) => [`Running ${i.method}`, `Ran ${i.method}`],
   cookies: () => ['Reading cookies', 'Read cookies'],
   toggle_mod: (i) => [i.enabled ? 'Turning a change on' : 'Turning a change off', i.enabled ? 'Turned a change on' : 'Turned a change off'],
-  delete_mod: () => ['Removing a change', 'Removed a change'],
+  delete_mod: () => ['Deleting a change', 'Deleted a change'],
 };
 
 export function describeTool(name, input) {
@@ -391,7 +391,7 @@ export function describeResult(name, input, content, isError) {
   if (isError) return `${describeTool(name, input)} failed: ${String(data.error ?? content).split('\n')[0].slice(0, 160)}`;
   if (name === 'query_page' || name === 'find') return `${LABELS[name](input)[1]} (${data.count ?? 0})`;
   if (name === 'list_mods') return `Checked saved changes (${Array.isArray(data) ? data.length : 0})`;
-  if (name === 'delete_mod') return `Removed “${data.name ?? 'change'}”`;
+  if (name === 'delete_mod') return `Deleted “${data.name ?? 'change'}”`;
   return (LABELS[name]?.(input) ?? [name, name])[1];
 }
 

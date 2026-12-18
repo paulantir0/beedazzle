@@ -5,9 +5,9 @@ import { isGenericApp, isGenericAppId, displayName, GENERIC_ON_MAC } from './gen
 import { gameRefusal } from './games.mjs';
 
 const NAMES = { discord: 'Discord', notion: 'Notion' };
-const DISABLED = 'Disabled. Saved changes are kept. Quit and reopen the app to close its local connection.';
+const DISABLED = 'Turned off. Saved changes are kept. Quit and reopen the app to close its local connection.';
 const PAUSED = 'Open without BeeDazzle. Restart it from BeeDazzle to bring your changes back.';
-const DISABLED_NATIVE = 'Disabled. Saved changes are kept and no longer applied.';
+const DISABLED_NATIVE = 'Turned off. Saved changes are kept and no longer applied.';
 
 // Launch lifecycle is deliberately separate from renderer editing. A normal app
 // launch gets one graceful restart with the connection enabled. Quitting an app

@@ -135,6 +135,8 @@ docs/API.md is the contract between the parts; docs/SECURITY.md is the security 
   privacy policy's and the Chrome Web Store's contact) is a Porkbun email forward: keep the apex MX and SPF (see ops/email/dns-records.json).
 
 ## Working on it
+- Any text people read (site, dashboard, extension, app, emails, docs) uses the words in docs/WORDS.md: one name for
+  each thing, the dashboard's words as the reference.
 - `npm test` at the root runs everything: the local-bridge test, the cloud end-to-end test (real
   server + real extension background against a fake `chrome`, driven by an MCP client) and the
   server's API tests. Run it after any change to extension/, server/ or tool shapes.

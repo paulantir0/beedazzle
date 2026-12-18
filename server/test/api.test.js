@@ -216,9 +216,11 @@ test('a token used from a new address triggers an email alert', async () => {
   await c.callTool({ name: 'list_tabs', arguments: {} });
   await c.close();
   await new Promise((r) => setTimeout(r, 50));
-  const alert = sentForTests.slice(before).find((m) => /New address/.test(m.subject));
+  const alert = sentForTests.slice(before).find((m) => /New IP address/.test(m.subject));
   assert.ok(alert, 'alert emailed');
   assert.match(alert.text, /203\.0\.113\.99/);
+  assert.match(alert.text, /By: the agent token "[^"]+", using a tool/);
+  assert.match(alert.text, /mark the IP address as known\. If it wasn't, revoke it in Security/);
   const ips = (await web('GET', '/api/ips')).body.ips.map((i) => i.ip);
   assert.ok(ips.includes('203.0.113.99') && ips.includes('198.51.100.10'));
   const acts = (await web('GET', '/api/activity?kind=agents')).body.events;

@@ -50,9 +50,19 @@ export function createSecurity(h) {
     actor.type === 'agent' ? `the agent token "${actor.name}"`
     : actor.type === 'oauth' ? `the connector "${actor.name}"`
     : actor.type === 'browser' ? `the browser "${actor.name}"`
-    : actor.type === 'desktop' ? `the BeeDazzle app "${actor.name}"`
-    : actor.type === 'web' ? 'a dashboard session'
+    : actor.type === 'desktop' ? `the dictation sign-in "${actor.name}"`
+    : actor.type === 'web' ? 'a signed-in session on beedazzle.app'
     : 'your account';
+
+  // The new-IP email's words for what was being done (the dashboard's in web/src/lib/labels.ts), and
+  // the Security button that ends each kind of sign-in.
+  const DOING = {
+    mcp: 'using a tool', tool_call: 'using a tool', me: 'checking its sign-in', dashboard: 'opening the dashboard',
+    browser_connected: 'connecting to BeeDazzle', browser_linked: 'linking to your account', desktop_linked: 'signing in for dictation',
+    dictation: 'starting dictation', ai: 'using BeeDazzle AI', oauth_token: 'connecting', oauth_refresh: 'renewing its access',
+  };
+  const doing = (action) => DOING[action] ?? `doing "${action.replace(/_/g, ' ')}"`;
+  const END = { agent: 'revoke it', oauth: 'disconnect it', browser: 'unlink it', desktop: 'sign it out', web: 'sign it out' };
 
   // Call on every authenticated action. Tracks the address and emails the owner the first time
   // an address they haven't used before shows up, unless it's the account's first ever address
@@ -78,14 +88,14 @@ export function createSecurity(h) {
     if (!user?.alert_new_ip) return;
     h.run('UPDATE known_ips SET alerted_at = ? WHERE user_id = ? AND ip_key = ?', t, userId, key);
     record(userId, { action: 'new_ip_alert', ip, actor, detail: { by: action }, ua });
-    alert(user, `New address used your BeeDazzle account: ${ip}`, [
-      { text: `Your BeeDazzle account was just used from an address it hasn't seen before.` },
-      { text: `Address: ${ip}` },
-      { text: `By: ${describe(actor)}, doing "${action.replace(/_/g, ' ')}"` },
+    alert(user, `New IP address used your BeeDazzle account: ${ip}`, [
+      { text: `Your BeeDazzle account was just used from an IP address it hasn't seen before.` },
+      { text: `IP address: ${ip}` },
+      { text: `By: ${describe(actor)}, ${doing(action)}` },
       { text: `When: ${new Date(t).toUTCString()}` },
       ...(ua ? [{ text: `Client: ${clip(ua, 160)}` }] : []),
-      { text: 'If this was you, mark the address as trusted. If it wasn\'t, revoke the token or session right away, or disconnect everything.' },
-      { link: `${config.webUrl}/dashboard/security`, label: 'Review security' },
+      { text: `If this was you, mark the IP address as known. If it wasn't, ${END[actor.type] ?? 'review it'} in Security right away, or disconnect everything.` },
+      { link: `${config.webUrl}/dashboard/security#ips`, label: 'Review IP addresses' },
       { muted: 'You can turn these emails off in Settings.' },
     ], 'new_ip').catch(() => {});
   }

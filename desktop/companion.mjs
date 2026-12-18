@@ -196,7 +196,7 @@ async function ask(target, text, agentName, files = [], model, effort, from = 'm
   if ([...jobs].some(j => runKey(j.target) === runKey(target))) throw new Error('This chat is still working. Stop it or wait for it to finish.');
   if (typeof text !== 'string' || !text.trim() || text.length > 8000) throw new Error('Write a request up to 8,000 characters.');
   const agent = agentName ? agents.find(a => a.name === agentName && a.ready) : agents.find(a => a.name === state.agent && a.ready) || agents.find(a => a.ready);
-  if (!agent) { if (from !== 'panel') analytics.track('error', { type: 'request', message: 'no agent signed in' }); throw new Error('Sign in to Claude Code or Codex, then click Refresh agents in BeeDazzle.'); }
+  if (!agent) { if (from !== 'panel') analytics.track('error', { type: 'request', message: 'no agent signed in' }); throw new Error(`Sign in to Claude Code or Codex, then click ${process.platform === 'darwin' ? 'Refresh agents' : 'Check again'} in the BeeDazzle app.`); }
   const token = secret(), controller = new AbortController();
   const current = { id: randomUUID(), token, target, controller, started: Date.now(), progress: new RunProgress({ target: target.displayKey || target.key, app: appName(target), page: target.kind === 'browser', notify: emitStatus, saveImage: keepShot }) }; jobs.add(current); emitStatus();
   current.about = from === 'panel' ? null : requestAbout(target, agent, files, model, effort, from);
@@ -238,7 +238,7 @@ async function readJSON(req, limit = 2_000_000) {
 const json = (res, code, body) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(body == null ? '' : JSON.stringify(body)); };
 const server = http.createServer(async (req, res) => {
   const origin = req.headers.origin;
-  if (!validHost(req.headers.host) || !allowedOrigin(origin)) return json(res, 403, { error: 'Local companion access only.' });
+  if (!validHost(req.headers.host) || !allowedOrigin(origin)) return json(res, 403, { error: 'Only the BeeDazzle extension and agents on this computer can use the BeeDazzle app.' });
   try {
     const url = new URL(req.url, `http://127.0.0.1:${PORT}`);
     if (url.pathname === '/health' && req.method === 'GET') return json(res, 200, HEALTH);
@@ -252,7 +252,7 @@ const server = http.createServer(async (req, res) => {
     }
     const extensionOrigin = origin || (/^[a-p]{32}$/.test(req.headers['x-beedazzle-extension'] || '') ? 'chrome-extension://' + req.headers['x-beedazzle-extension'] : null);
     if (url.pathname.startsWith('/pair/')) {
-      if (!extensionOrigin || req.method !== 'POST' || req.headers['x-beedazzle'] !== '1') return json(res, 403, { error: 'Use the BeeDazzle extension to pair.' });
+      if (!extensionOrigin || req.method !== 'POST' || req.headers['x-beedazzle'] !== '1') return json(res, 403, { error: 'Use the BeeDazzle extension to connect.' });
       const body = await readJSON(req);
       if (url.pathname === '/pair/start') {
         // Only the real Origin header counts here: x-beedazzle-extension is the extension's own claim.
@@ -279,7 +279,7 @@ const server = http.createServer(async (req, res) => {
         : isMacApp(active.target.key) ? { tools: pinnedMacTools(active.nativeContext?.runtime), instructions: active.nativeContext?.runtime === 'jvm' ? active.nativeContext.instructions + ' ' + ATTACHMENT_INSTRUCTIONS : CONNECTED_INSTRUCTIONS } : isGenericApp(active.target.key) || active.target.key.endsWith(':installed') ? { tools: pinnedGenericTools(active.nativeContext?.runtime), instructions: active.nativeContext?.runtime === 'native' ? active.nativeContext.instructions + ' ' + ATTACHMENT_INSTRUCTIONS : CONNECTED_INSTRUCTIONS } : { tools: [...TOOLS, ...(active.target.kind === 'browser' ? BROWSER_TOOLS : []), ...ATTACHMENT_TOOLS, ...(active.target.kind === 'browser' ? [] : [IMAGE_BACKGROUND_TOOL])], instructions: ATTACHMENT_INSTRUCTIONS });
       return json(res, result ? 200 : 202, result);
     }
-    if (!extensionOrigin || extensionOrigin !== state.browser?.origin || !equalSecret(req.headers.authorization, `Bearer ${state.browser?.token}`)) return json(res, 401, { error: 'Pair the extension with BeeDazzle.' });
+    if (!extensionOrigin || extensionOrigin !== state.browser?.origin || !equalSecret(req.headers.authorization, `Bearer ${state.browser?.token}`)) return json(res, 401, { error: 'Connect the BeeDazzle extension to the BeeDazzle app.' });
     browserSeen = Date.now();
     if (url.pathname === '/ext/poll' && req.method === 'GET') { await loadCatalog(); return json(res, 200, { commands: relay.poll(), busy: jobs.size > 0, browserBusy: [...jobs].some(j => isExtension(j.target)), runs: [...jobs].filter(j => isExtension(j.target)).map(runInfo), agentReady: agents.some(a => a.ready), agent: state.agent, agents: extAgents() }); }
     if (req.method !== 'POST') return json(res, 405, { error: 'POST required.' });
@@ -289,9 +289,9 @@ const server = http.createServer(async (req, res) => {
     // back. The host keeps the first one (a Mac host without accounts says so and the extension signs in itself).
     if (url.pathname === '/ext/account') return json(res, 200, await requestHost('host', { name: 'account-share', input: { token: typeof body.token === 'string' ? body.token : null } }));
     if (url.pathname === '/ext/chat') {
-      if (!Number.isInteger(body.tab_id)) throw new Error('Choose a browser tab first.');
+      if (!Number.isInteger(body.tab_id)) throw new Error('Choose a Chrome tab first.');
       const origin = targetOrigin(body.url);
-      if (origin === 'null') throw new Error('The companion currently supports HTTP and HTTPS websites.');
+      if (origin === 'null') throw new Error('The BeeDazzle app only changes HTTP and HTTPS websites.');
       // The agent picked in the extension, with the model and thinking level picked for it there.
       const agent = agents.find(a => a.name === state.agent && a.ready) || agents.find(a => a.ready), choice = agent ? choiceOf(agent.name) : {};
       // Each of the panel's chats has its own memory of earlier requests; an older extension sends no chat.
@@ -380,10 +380,10 @@ lines.on('line', async line => {
     else if (m.type === 'disable-mac-app') { try { if (state.installed[m.app]?.enabled) await installed.disable(m.app); } finally { await macApps.disable(m.app); requests.cancelTarget(m.app); for (const j of jobs) if (j.target.key === m.app) j.controller.abort(); } }
     else if (m.type === 'enable-engine') { if (runningOn(m.app)) throw new Error('Stop the request working on this app first.'); await macApps.enable(m.app, m.name); await installed.enable(m.app); }
     else if (m.type === 'mac-apps') { macApps.status(); await macApps.sync(); }
-    else if (m.type === 'undo-runtime') { await engines.invoke('undo_runtime_mod', { app: m.app }); noteChange(m.app, 'undo_runtime_mod'); emit('reply', { target: m.app, text: 'Restored the previous in-app change.' }); }
-    else if (m.type === 'undo-panel') { await macApps.invoke('undo_panel', { app: m.app }); noteChange(m.app, 'undo_panel'); emit('reply', { target: m.app, text: 'Restored the previous panel.' }); }
-    else if (m.type === 'undo-engine') { await engines.invoke('undo', { app: m.app }); noteChange(m.app, 'undo'); emit('reply', { target: m.app, text: 'Restored the previous frontend.' }); }
-    else if (m.type === 'remove-panel') { await macApps.invoke('remove_panel', { app: m.app }); noteChange(m.app, 'remove_panel'); emit('reply', { target: m.app, text: 'Removed the panel. Undo can restore it.' }); }
+    else if (m.type === 'undo-runtime') { await engines.invoke('undo_runtime_mod', { app: m.app }); noteChange(m.app, 'undo_runtime_mod'); emit('reply', { target: m.app, text: 'Undid the last change.' }); }
+    else if (m.type === 'undo-panel') { await macApps.invoke('undo_panel', { app: m.app }); noteChange(m.app, 'undo_panel'); emit('reply', { target: m.app, text: 'Brought back the previous panel.' }); }
+    else if (m.type === 'undo-engine') { await engines.invoke('undo', { app: m.app }); noteChange(m.app, 'undo'); emit('reply', { target: m.app, text: 'Undid the last change.' }); }
+    else if (m.type === 'remove-panel') { await macApps.invoke('remove_panel', { app: m.app }); noteChange(m.app, 'remove_panel'); emit('reply', { target: m.app, text: 'Removed the panel. Undo brings it back.' }); }
     else if (m.type === 'sample-panel') {
       await macApps.enable(m.app, m.name);
       const current = macApps.get(m.app);
@@ -401,7 +401,7 @@ lines.on('line', async line => {
       assertTarget(m.target);
       if (!['toggle_mod', 'delete_mod'].includes(m.name) || typeof m.id !== 'string') throw new Error('Unknown change.');
       const key = modsTarget(m.target), app = key.replace(/:installed$/, '');
-      if (!mods.list(key).some(x => x.id === m.id)) throw new Error('This change was already removed.');
+      if (!mods.list(key).some(x => x.id === m.id)) throw new Error('This change was already deleted.');
       const live = installed.info[app]?.status === 'ready';
       const result = await mods.change(key, m.name, m.name === 'toggle_mod' ? { id: m.id, enabled: !!m.enabled } : { id: m.id }, live ? undefined : async () => ({ content: 'Saved for the next start.' }));
       if (result?.isError) throw new Error(result.content);
@@ -411,8 +411,8 @@ lines.on('line', async line => {
     }
     else if (['hub-files', 'hub-install', 'hub-shared'].includes(m.type)) { const value = await hub.handle(m, assertTarget); if (m.requestID) emit('request-result', { id: m.requestID, value }); }
     else if (m.type === 'undo') { assertTarget(m.target); if (installed.isNative(m.target)) await injection.serial(() => injection.undoMods(m.target)); else await mods.undo(modsTarget(m.target)); noteChange(m.target, 'undo'); emit('reply', { target: m.target, text: 'Undid the last change.' }); }
-    else if (m.type === 'preset') { assertDemoTarget(m.target); await mods.change(m.target, 'save_mod', preset(m.target, m.name)); emit('reply', { target: m.target, text: 'Applied. Use Undo to restore the previous interface.' }); }
-    else if (m.type === 'reset') { assertTarget(m.target); if (installed.isNative(m.target)) await injection.clearMods(m.target); else await mods.reset(modsTarget(m.target)); noteChange(m.target, 'reset'); emit('reply', { target: m.target, text: 'Restored the original interface. Undo can bring your changes back.' }); }
+    else if (m.type === 'preset') { assertDemoTarget(m.target); await mods.change(m.target, 'save_mod', preset(m.target, m.name)); emit('reply', { target: m.target, text: 'Applied. Undo brings back the previous look.' }); }
+    else if (m.type === 'reset') { assertTarget(m.target); if (installed.isNative(m.target)) await injection.clearMods(m.target); else await mods.reset(modsTarget(m.target)); noteChange(m.target, 'reset'); emit('reply', { target: m.target, text: 'Restored the original look. Undo brings your changes back.' }); }
     else if (m.type === 'cancel') { for (const j of jobs) if (m.runID ? j.id === m.runID : !m.target || (j.target.displayKey || j.target.key) === m.target) j.controller.abort(); } // one app's request, or (no target) all
   } catch (e) {
     // Only the message's type: the error can name apps or paths. A request counts its own failures (ask).

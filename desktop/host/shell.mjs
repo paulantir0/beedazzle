@@ -258,7 +258,7 @@ export class Shell {
     }
     const rank = a => a.group !== 'ready' ? 3 : ['ready', 'connecting', 'closed'].includes(a.state) || a.changes ? 0 : a.state === 'missing' ? 2 : 1;
     out.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }));
-    const web = { id: WEB, name: 'Websites in Chrome', group: 'web', state: this.state.browserConnected ? 'ready' : 'enable', changes: 0, note: this.state.browserConnected ? 'The tab you have open' : 'Connect the Chrome extension' };
+    const web = { id: WEB, name: 'Websites in Chrome', group: 'web', state: this.state.browserConnected ? 'ready' : 'enable', changes: 0, note: this.state.browserConnected ? 'The tab you have open' : 'Connect the BeeDazzle extension' };
     const firstOther = out.findIndex(a => a.group === 'other');
     out.splice(firstOther < 0 ? out.length : firstOther, 0, web);
     return out;
@@ -420,25 +420,25 @@ export class Shell {
     });
     child.stderr.on('data', b => { this.stderr = (this.stderr + b).slice(-2000); });
     child.stdin.on('error', () => {});
-    child.on('error', e => this.change({ companion: 'stopped', error: `Could not start the bundled runtime: ${e.message}` }));
+    child.on('error', e => this.change({ companion: 'stopped', error: `BeeDazzle couldn’t start: ${e.message}` }));
     child.on('exit', code => {
       if (this.child !== child) return;
       this.child = null;
-      for (const [id, p] of this.pending) { clearTimeout(p.timer); p.reject(fail('The companion stopped before answering.')); this.pending.delete(id); }
-      this.endAsks('The companion stopped before answering.');
+      for (const [id, p] of this.pending) { clearTimeout(p.timer); p.reject(fail('BeeDazzle stopped before answering.')); this.pending.delete(id); }
+      this.endAsks('BeeDazzle stopped before answering.');
       if (this.stopping) return;
       this.analytics.track('error', { type: 'companion', message: `the companion stopped (exit ${code})` });
       const recent = this.restarts.filter(t => Date.now() - t < 60000);
       const detail = this.stderr.trim().split('\n').slice(-3).join(' ').slice(-600);
       if (recent.length < 3) {
         this.restarts = [...recent, Date.now()];
-        this.change({ companion: 'starting', runs: [], error: `The companion stopped (exit ${code}) and is restarting.${detail ? ' ' + detail : ''}` });
+        this.change({ companion: 'starting', runs: [], error: `BeeDazzle stopped (exit ${code}) and is restarting.${detail ? ' ' + detail : ''}` });
         setTimeout(() => { if (!this.stopping) this.startCompanion().catch(e => this.change({ companion: 'stopped', error: e.message })); }, 1000).unref?.();
-      } else this.change({ companion: 'stopped', runs: [], error: `The companion keeps stopping. Quit BeeDazzle and open it again.${detail ? ' ' + detail : ''}` });
+      } else this.change({ companion: 'stopped', runs: [], error: `BeeDazzle keeps stopping. Quit it and open it again.${detail ? ' ' + detail : ''}` });
     });
   }
   send(message) {
-    if (!this.child?.stdin?.writable) throw fail('The companion is not running. Quit BeeDazzle and open it again.');
+    if (!this.child?.stdin?.writable) throw fail('BeeDazzle isn’t running. Quit it and open it again.');
     this.child.stdin.write(JSON.stringify(message) + '\n');
   }
   submit(message, timeout = 30000) {
@@ -466,7 +466,7 @@ export class Shell {
       }
       case 'pair': this.change({ pairing: { id: String(m.id || ''), code: String(m.code || ''), origin: String(m.origin || '') } }); break;
       case 'paired': this.change({ pairing: null }); break;
-      case 'browser-setup': this.change({ error: 'Connect the BeeDazzle Chrome extension first: add it in Chrome, click the bee, then Connect.' }); break;
+      case 'browser-setup': this.change({ error: 'Connect the BeeDazzle extension first: add it to Chrome, click the bee, then Connect.' }); break;
       case 'connections': {
         const connections = (m.connections || []).filter(c => !c.revoked).map(c => ({ id: String(c.id), name: String(c.name || 'Agent'), apps: Array.isArray(c.apps) ? c.apps.map(String) : [] }));
         this.change({ connections, connectionExport: connections.some(c => c.id === this.state.connectionExport?.id) ? this.state.connectionExport : null });
@@ -614,7 +614,7 @@ export class Shell {
         this.send({ type: 'select-agent', name: body.name });
         this.publish(); return;
       }
-      case 'approve-pair': if (!this.state.pairing || id() !== this.state.pairing.id) throw fail('This pairing request has ended. Click Connect in the extension again.'); this.send({ type: 'approve-pair', id: body.id }); return;
+      case 'approve-pair': if (!this.state.pairing || id() !== this.state.pairing.id) throw fail('This request to connect has ended. Click Connect in the BeeDazzle extension again.'); this.send({ type: 'approve-pair', id: body.id }); return;
       case 'deny-pair': this.change({ pairing: null }); return;
       case 'create-connection': {
         const name = typeof body.name === 'string' ? body.name.trim() : '';
@@ -645,7 +645,7 @@ export class Shell {
       // A saved change switched on or off, or removed, from the home page or an app's Changes.
       case 'toggle-mod': case 'delete-mod': {
         const a = app(), mod = this.installed.get(a)?.mods.find(m => m.id === body.id);
-        if (!mod) throw fail('This change was already removed.');
+        if (!mod) throw fail('This change was already deleted.');
         if (body.type === 'delete-mod' && (this.asking.has(a) || this.state.runs.some(r => r.app === a))) throw fail('Wait for the request working on this app to finish.');
         await this.submit({ type: 'mod', target: targetOf(a), name: body.type === 'toggle-mod' ? 'toggle_mod' : 'delete_mod', id: mod.id, ...(body.type === 'toggle-mod' ? { enabled: body.on === true } : {}) });
         return;
@@ -724,7 +724,7 @@ export class Shell {
         if (!url) throw fail('Unknown link.'); await this.adapter.openExternal(url); return;
       }
       case 'dismiss-error': this.change({ error: '' }); return;
-      case 'restart-companion': if (this.child) throw fail('The companion is running.'); this.restarts = []; await this.startCompanion(); return;
+      case 'restart-companion': if (this.child) throw fail('BeeDazzle is already running.'); this.restarts = []; await this.startCompanion(); return;
       case 'account-link': await this.account.link(); return;
       case 'account-open': await this.account.open(); return;
       case 'account-cancel': this.account.cancel(); return;

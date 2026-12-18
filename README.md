@@ -7,10 +7,10 @@ you see, in your own signed-in browser and apps, with every change saved and und
 ![The beedazzle.app homepage: the BeeDazzle title between two bee-cats, above before-and-after cards of Discord, ChatGPT and a government form](docs/screenshots/landing.png)
 
 - **Ask from anywhere.** Press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd> on any page for a small
-  menu: ask for a change, or switch this site's changes on and off. The side panel has the full
-  conversation, and the app's window keeps a chat per app. Type or dictate.
-- **Changes stick.** Each change is a *mod*: CSS and/or JavaScript that runs on that site, or in
-  that app, every time until you turn it off. **Undo** steps back.
+  menu: ask for a change, or turn this site's changes on and off. The panel has the whole chat,
+  and the app's window keeps a chat per app. Type or dictate.
+- **Changes stick.** Each change is CSS and/or JavaScript that runs on that site, or in that app,
+  every time until you turn it off. **Undo** steps back.
 - **Your agent, your subscription.** The BeeDazzle app runs your signed-in Claude Code or Codex
   CLI. No API key, and no BeeDazzle account unless you want dictation.
 - **Share them.** [beedazzle.app/mods](https://beedazzle.app/mods) is a public hub of mods for sites and
@@ -18,8 +18,9 @@ you see, in your own signed-in browser and apps, with every change saved and und
   author can accept, remixes, and `git clone`. Install in one click, after seeing the code.
 - **Real control, for debugging too.** Agents can read pages, click and type with real input
   events, take screenshots, read network requests and console errors, and send DevTools commands.
-- **Locked down.** Local pairing codes and per-connection tokens. The hosted mode adds email sign-in,
-  per-token permissions, an activity log with the IP address of every action and one-click revocation.
+- **Locked down.** Codes to approve local connections, and per-connection tokens. A BeeDazzle account
+  adds email sign-in, per-token permissions, an activity log with the IP address of every action and
+  one-click revocation.
 
 ## Get it
 
@@ -41,16 +42,16 @@ on (Node.js on macOS, Electron on Linux and Windows), so there is nothing else t
 (Safari settings → Developer, or Chrome → View → Developer), click the bee on a website and approve
 BeeDazzle's Automation request. See [browser setup and permissions](desktop/README.md#safari-and-chrome).
 
-**The Chrome extension:** with the BeeDazzle app open, click **Add to Chrome** on
+**The BeeDazzle extension:** with the BeeDazzle app open, click **Add to Chrome** on
 [BeeDazzle in the Chrome Web Store](https://chromewebstore.google.com/detail/beedazzle/jmoopafffmkmfelghfnokdpeinhifgba).
 The setup page Chrome opens connects to the app by itself (a copy not from the store shows a code to
-allow in the app). For JavaScript changes, also turn on **Allow User Scripts**; the setup page has the button.
+approve in the app). For JavaScript changes, also turn on **Allow User Scripts**; the setup page has the button.
 
 ### What works where
 
 | | macOS | Linux | Windows |
 |---|:-:|:-:|:-:|
-| Website styles in Safari and Chrome without an extension | ✓ | – | – |
+| CSS changes to websites in Safari and Chrome, without the extension | ✓ | – | – |
 | Websites, through the Chrome extension | ✓ | ✓ | ✓ |
 | The installed Discord app | ✓ | ✓ (deb, tar and snap; Flatpak not yet tested) | ✓ |
 | The installed Notion app | ✓ | Notion has no Linux app | ✓ |
@@ -84,7 +85,7 @@ runs inside the Swift app (`desktop/*.swift`); on Linux and Windows inside a sma
 [desktop/README.md](desktop/README.md) for the Mac app and
 [desktop/host/PLATFORMS.md](desktop/host/PLATFORMS.md) for Linux and Windows.
 
-### BeeDazzle Cloud (hosted mode)
+### Your BeeDazzle account (hosted mode)
 
 The extension can also connect to the hosted API instead of the app, for agents that can't run on
 your computer (Claude.ai, ChatGPT) or several agents at once:
@@ -100,7 +101,7 @@ your computer (Claude.ai, ChatGPT) or several agents at once:
 Sign in at [beedazzle.app](https://beedazzle.app) with your email or Google (every page of the
 site has a **Go to dashboard** button once you're signed in). The dashboard's **Home** shows what
 you've done so far: changes made, sites changed, the requests your agents ran. Its
-**Setup** checklist links the extension to your account, and **Copy setup prompt** creates a token
+**Setup** checklist links your browser to your account, and **Copy setup prompt** creates an agent token
 and a prompt that tells Claude Code, Codex, Gemini CLI or Cursor how to add BeeDazzle to its config.
 Claude.ai and ChatGPT add a custom connector with the URL `https://api.beedazzle.app/mcp` and sign in
 with OAuth.
@@ -116,11 +117,11 @@ with OAuth.
   beedazzle.app/ph, with what you type and anything secret masked; **Share usage analytics** in
   Settings turns it off ([what is sent](docs/SECURITY.md#usage-analytics-posthog)).
 - **The mod hub** (`server/src/hub.js`, pages in `web/src/hub/`): "Share publicly" on a mod (dashboard Sites,
-  or the side panel's list of changes) publishes it as a repo at `beedazzle.app/mods/<handle>/<slug>`. Others
+  or the panel's list of changes) publishes it as a repo at `beedazzle.app/mods/<handle>/<slug>`. Others
   read the code and history, suggest changes, remix it or install it: the extension shows the code and the
   sites it runs on in its own window before anything is saved, and offers later versions without applying
   them. App mods install through the BeeDazzle app the same way. The API is in docs/API.md, "Mod hub".
-- The extension's settings also offer **your own API key** (Anthropic, OpenAI, Google Gemini or
+- The extension's **Advanced settings** also offer **your own API key** (Anthropic, OpenAI, Google Gemini or
   OpenRouter, called straight from the panel) and a **local bridge** for offline development.
 
 | What you've done | Sites you've changed |
@@ -128,10 +129,10 @@ with OAuth.
 | ![Home](docs/screenshots/home.png) | ![Sites](docs/screenshots/sites.png) |
 | **Security: sessions, browsers and agents** | **…and every IP address that used your account** |
 | ![Security](docs/screenshots/security.png) | ![IP addresses in Security](docs/screenshots/ips.png) |
-| **Activity, with addresses** | |
+| **Activity, with IP addresses** | |
 | ![Activity](docs/screenshots/activity.png) | |
-| **Connect any agent** | **The keybind menu** |
-| ![Connect](docs/screenshots/connect.png) | ![The keybind menu](docs/screenshots/menu.png) |
+| **Connect any agent** | **The menu (Ctrl+Shift+K)** |
+| ![Connect](docs/screenshots/connect.png) | ![The Ctrl+Shift+K menu](docs/screenshots/menu.png) |
 
 ## Tools agents get
 
@@ -141,7 +142,7 @@ with OAuth.
 | Tabs | `list_tabs`, `open_tab`, `navigate` (also back/forward), `activate_tab`, `close_tab`, `reload_tab` |
 | Reading | `get_page` (outline or text, scoped by selector), `query_page`, `find`, `screenshot` (visible, full page, one element, background tabs) |
 | Acting | `act` (click, type, fill, press, select, check, scroll, hover, wait for), `run_js` |
-| Mods | `list_mods`, `save_mod`, `toggle_mod`, `delete_mod` |
+| Changes | `list_mods`, `save_mod`, `toggle_mod`, `delete_mod` |
 | Debugging | `network_log`, `console_log`, `cdp` (any DevTools protocol command), `cookies` |
 | Efficiency | `batch` (several calls in one round trip), `status`, `browsers` |
 
@@ -158,7 +159,7 @@ never prompts, pages, files or keys) unless you turn off **Share usage analytics
 
 | | |
 |---|---|
-| `extension/` | The Chrome extension (Manifest V3): background worker, keybind menu, side panel, page tools |
+| `extension/` | The Chrome extension (Manifest V3): background worker, the menu (Ctrl+Shift+K), the panel, page tools |
 | `desktop/` | The BeeDazzle app: the shared companion (`*.mjs`), the macOS shell (`*.swift`) and the Linux/Windows shell (`host/`) |
 | `server/` | The hosted API: Node 24, SQLite via `node:sqlite`, MCP, OAuth 2.1, browser relay, audit log, BeeDazzle AI (Bedrock) |
 | `web/` | beedazzle.app, the docs and the dashboard (Vite + React) |

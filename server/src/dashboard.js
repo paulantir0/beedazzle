@@ -92,7 +92,7 @@ export function registerDashboard(r, { h, sec, auth, google, tokens, relay, dict
       site.mods.push({
         id: m.id, name: m.name, description: m.description, matches: JSON.parse(m.matches), enabled: !!m.enabled,
         kinds: [m.css.trim() && 'css', m.js.trim() && 'js'].filter(Boolean),
-        browser: m.browser_id ? { id: m.browser_id, name: names.get(m.browser_id) ?? 'Removed browser' } : null,
+        browser: m.browser_id ? { id: m.browser_id, name: names.get(m.browser_id) ?? 'Unlinked browser' } : null,
         source: m.source ? JSON.parse(m.source) : null,
         created_at: m.created_at, updated_at: m.updated_at,
       });
@@ -102,7 +102,7 @@ export function registerDashboard(r, { h, sec, auth, google, tokens, relay, dict
   });
   r.route('GET', '/api/mods/:id', (ctx) => {
     const { user } = need(ctx);
-    const m = h.get('SELECT * FROM mods WHERE user_id = ? AND id = ?', user.id, ctx.params.id) ?? fail(404, 'not_found', 'No such mod.');
+    const m = h.get('SELECT * FROM mods WHERE user_id = ? AND id = ?', user.id, ctx.params.id) ?? fail(404, 'not_found', 'No such change.');
     return { mod: { id: m.id, domain: m.domain, name: m.name, description: m.description, matches: JSON.parse(m.matches), enabled: !!m.enabled, css: m.css, js: m.js, source: m.source ? JSON.parse(m.source) : null, created_at: m.created_at, updated_at: m.updated_at } };
   });
 
@@ -138,7 +138,7 @@ export function registerDashboard(r, { h, sec, auth, google, tokens, relay, dict
   r.route('POST', '/api/ips/trust', (ctx) => {
     const { user } = need(ctx);
     const row = h.get('SELECT ip_key FROM known_ips WHERE user_id = ? AND (ip = ? OR ip_key = ?)', user.id, String(ctx.body.ip ?? ''), String(ctx.body.ip ?? ''));
-    if (!row) fail(404, 'not_found', 'That address hasn\'t been used with your account.');
+    if (!row) fail(404, 'not_found', 'That IP address hasn\'t been used with your account.');
     h.run('UPDATE known_ips SET trusted = 1 WHERE user_id = ? AND ip_key = ?', user.id, row.ip_key);
     sec.record(user.id, { action: 'ip_trusted', ip: ctx.ip, actor: actor(ctx), target: String(ctx.body.ip), ua: ctx.ua });
     return { ok: true };
@@ -184,7 +184,7 @@ export function registerDashboard(r, { h, sec, auth, google, tokens, relay, dict
   });
   r.route('DELETE', '/api/desktops/:id', (ctx) => {
     const { user } = need(ctx);
-    if (!ctx.params.id.startsWith('dsk_')) fail(404, 'not_found', 'No such computer.');
+    if (!ctx.params.id.startsWith('dsk_')) fail(404, 'not_found', 'No such dictation sign-in.');
     const t = tokens.revoke(user.id, ctx.params.id);
     dictation.stopToken(ctx.params.id);
     sec.record(user.id, { action: 'desktop_unlinked', ip: ctx.ip, actor: actor(ctx), target: t.name, ua: ctx.ua });
@@ -204,8 +204,8 @@ export function registerDashboard(r, { h, sec, auth, google, tokens, relay, dict
   });
   r.route('DELETE', '/api/tokens/:id', (ctx) => {
     const { user } = need(ctx);
-    if (ctx.params.id.startsWith('brw_')) fail(400, 'use_browsers', 'Unlink browsers from the browsers list.');
-    if (ctx.params.id.startsWith('dsk_')) fail(400, 'use_desktops', 'Unlink computers from the list of computers.');
+    if (ctx.params.id.startsWith('brw_')) fail(400, 'use_browsers', 'Unlink browsers in Security, under Browsers.');
+    if (ctx.params.id.startsWith('dsk_')) fail(400, 'use_desktops', 'Sign out dictation sign-ins in Security, under Dictation.');
     const t = tokens.revoke(user.id, ctx.params.id);
     sec.record(user.id, { action: 'token_revoked', ip: ctx.ip, actor: actor(ctx), target: t.name, detail: { kind: t.kind }, ua: ctx.ua });
     return { ok: true };

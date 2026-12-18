@@ -272,7 +272,7 @@ export function LinkBrowser() {
           <dd>{req.browser_name}</dd>
         </div>
         <div>
-          <dt>IP</dt>
+          <dt>IP address</dt>
           <dd className="mono">{req.ip}</dd>
         </div>
         <div>

@@ -69,7 +69,7 @@ export class Account {
       if (response.status === 429) { run.interval += 2; continue; }
       if (!response.ok) return this.end(run, data.error || 'Sign-in stopped. Click Sign in to try again.');
       if (data.status === 'pending') continue;
-      if (data.status === 'denied') return this.end(run, 'Sign-in was declined on the website.');
+      if (data.status === 'denied') return this.end(run, 'Sign-in was denied on beedazzle.app.');
       if (data.status === 'expired') return this.end(run, 'The sign-in code expired. Click Sign in to get a new one.');
       if (data.status === 'approved' && TOKEN.test(data.token || '')) {
         await this.save({ token: data.token, desktopId: String(data.desktop_id || ''), linkedAt: this.now() });

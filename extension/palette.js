@@ -187,9 +187,9 @@
     const s = state?.status ?? {};
     const dot = $('.dot');
     let label;
-    if (state?.mode === 'api') label = 'Claude answers with your API key';
-    else if (state?.mode === 'cloud' && !s.linked) label = 'Not linked: open the panel to link this browser';
-    else if (!s.connected) label = state?.mode === 'local' ? 'Local bridge not running' : 'Reconnecting to BeeDazzle…';
+    if (state?.mode === 'api') label = s.provider === 'BeeDazzle' ? 'Using BeeDazzle AI' : `Using your ${s.provider || 'own'} API key`;
+    else if (state?.mode === 'cloud' && !s.linked) label = 'Not linked: link this browser in Advanced settings';
+    else if (!s.connected) label = state?.mode === 'local' ? 'Local bridge not running' : state?.mode === 'cloud' ? 'Reconnecting to BeeDazzle…' : 'Not connected to the BeeDazzle app';
     else label = s.agentListening ? 'Your agent is listening' : 'Connected. No agent is listening right now; messages wait for it.';
     dot.className = `dot ${state?.mode === 'api' || (s.connected && s.agentListening) ? 'ok' : s.connected ? '' : 'bad'}`;
     $('.label').textContent = label;

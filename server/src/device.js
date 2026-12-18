@@ -22,7 +22,7 @@ export function createDevice({ h, sec, tokens, limit }) {
   // in for dictation with { client: 'desktop', name }.
   function start({ client = 'browser', name, browser_name }, ip, ua) {
     const c = typeof client === 'string' && Object.hasOwn(CLIENTS, client) ? CLIENTS[client] : fail(400, 'bad_client', 'client must be "browser" or "desktop".');
-    if (!limit(`device:start:${ip}`, 10, 3600_000)) fail(429, 'rate_limited', 'Too many link attempts from this address. Try again later.');
+    if (!limit(`device:start:${ip}`, 10, 3600_000)) fail(429, 'rate_limited', 'Too many new codes from this IP address. Try again later.');
     const deviceCode = newSecret('bd_device');
     const raw = randomString(8, USER_CODE_ALPHABET);
     const userCode = `${raw.slice(0, 4)}-${raw.slice(4)}`;
@@ -82,8 +82,8 @@ export function createDevice({ h, sec, tokens, limit }) {
     if (approve && user.alert_new_browser && !sameAddress(r.ip, ip)) {
       const lines = c.kind === 'desktop'
         ? [
-            { text: `"${r.browser_name}" (the BeeDazzle app or the extension's side panel) signed in to your account for dictation, approved from ${ip}. It asked from ${r.ip}.` },
-            { text: 'It can only use dictation: it can\'t see or control your browsers, mods or agents. If this wasn\'t you, unlink it now.' },
+            { text: `"${r.browser_name}" (the BeeDazzle app or the extension's panel) signed in to your account for dictation, approved from ${ip}. It asked from ${r.ip}.` },
+            { text: 'It can only use dictation: it can\'t see or control your browsers, changes or agents. If this wasn\'t you, sign it out in Security now.' },
             { link: `${config.webUrl}/dashboard/security`, label: 'Review dictation sign-ins' },
           ]
         : [
@@ -91,7 +91,7 @@ export function createDevice({ h, sec, tokens, limit }) {
             { text: 'If this wasn\'t you, unlink it now; agents with your tokens can control a linked browser.' },
             { link: `${config.webUrl}/dashboard/security`, label: 'Review linked browsers' },
           ];
-      const subject = c.kind === 'desktop' ? 'Dictation was signed in to your BeeDazzle account' : `${c.what} was linked to your BeeDazzle account`;
+      const subject = c.kind === 'desktop' ? 'A dictation sign-in was added to your BeeDazzle account' : `${c.what} was linked to your BeeDazzle account`;
       sec.alert(user, subject, lines, c.event).catch(() => {});
     }
     return { ok: true };

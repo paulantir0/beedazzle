@@ -63,16 +63,16 @@ export class Pairing {
   // `trusted`: the store extension, approved by the caller at once, so nobody is asked to allow it.
   start(origin, { trusted = false } = {}) {
     for (const [id, p] of this.pending) if (p.expires < this.now()) this.pending.delete(id);
-    if (this.pending.size >= 5) throw new Error('Too many pairing attempts. Wait a minute.');
+    if (this.pending.size >= 5) throw new Error('Too many tries to connect. Wait a minute.');
     const id = secret(), code = String(parseInt(randomBytes(3).toString('hex'), 16) % 1000000).padStart(6, '0');
     this.pending.set(id, { origin, code, expires: this.now() + 120000 });
     if (!trusted) this.onRequest({ id, code, origin });
     return { id, code };
   }
-  approve(id) { const p = this.pending.get(id); if (!p || p.expires < this.now()) throw new Error('Pairing expired.'); p.token = secret(); return { token: p.token, origin: p.origin }; }
+  approve(id) { const p = this.pending.get(id); if (!p || p.expires < this.now()) throw new Error('This code expired. Click Connect in the BeeDazzle extension again.'); p.token = secret(); return { token: p.token, origin: p.origin }; }
   poll(id, origin) {
     const p = this.pending.get(id);
-    if (!p || p.expires < this.now() || p.origin !== origin) throw new Error('Pairing expired.');
+    if (!p || p.expires < this.now() || p.origin !== origin) throw new Error('This code expired. Click Connect in the BeeDazzle extension again.');
     if (!p.token) return { pending: true };
     this.pending.delete(id); return { token: p.token };
   }
@@ -83,14 +83,14 @@ export class Relay {
   call(name, input, target, timeout = this.timeout) {
     const id = randomUUID();
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => { this.waiting.delete(id); this.commands = this.commands.filter(c => c.id !== id); reject(new Error('Target did not answer. Keep its window open and try again.')); }, timeout);
+      const timer = setTimeout(() => { this.waiting.delete(id); this.commands = this.commands.filter(c => c.id !== id); reject(new Error('Chrome did not answer. Keep its window open and try again.')); }, timeout);
       this.waiting.set(id, { resolve, reject, timer });
       this.commands.push({ id, name, input, target });
     });
   }
   poll() { this.lastPoll = Date.now(); return this.commands.splice(0); }
   result(id, result) { const w = this.waiting.get(id); if (!w) return false; clearTimeout(w.timer); this.waiting.delete(id); w.resolve(result); return true; }
-  close() { for (const w of this.waiting.values()) { clearTimeout(w.timer); w.reject(new Error('Companion closed.')); } this.waiting.clear(); this.commands = []; }
+  close() { for (const w of this.waiting.values()) { clearTimeout(w.timer); w.reject(new Error('The BeeDazzle app closed.')); } this.waiting.clear(); this.commands = []; }
 }
 
 export class NativeMods {
@@ -101,7 +101,7 @@ export class NativeMods {
       if (typeof input.css !== 'string' || !input.css.includes(IMAGE_MARKER)) throw new Error(`Include url("${IMAGE_MARKER}") in the background CSS.`);
       const record = imageRecord(image), previousImages = this.state.images;
       const total = Object.values(previousImages || {}).reduce((n, asset) => n + asset.data.length, 0);
-      if (!previousImages?.[record.id] && total + image.data.length > 140 * 1024 * 1024) throw new Error('Saved backgrounds and Undo history are full. Remove older image changes first.');
+      if (!previousImages?.[record.id] && total + image.data.length > 140 * 1024 * 1024) throw new Error('Saved backgrounds and Undo history are full. Delete older image changes first.');
       this.state.images = { ...previousImages, [record.id]: { mime: image.mime, data: image.data } };
       try { return await this.edit(target, 'save_mod', { ...input, image: record }); }
       catch (e) { if (previousImages) this.state.images = previousImages; else delete this.state.images; throw e; }
@@ -117,14 +117,14 @@ export class NativeMods {
     let after = structuredClone(before);
     if (name === 'save_mod') {
       const index = input.id ? after.findIndex(m => m.id === input.id) : -1;
-      if (input.id && index < 0) throw new Error('Unknown mod.');
+      if (input.id && index < 0) throw new Error('Unknown change.');
       const retainedImage = index >= 0 && input.css?.includes(IMAGE_MARKER) ? after[index].image : undefined;
       if (input.css?.includes(IMAGE_MARKER) && !input.image && !retainedImage) throw new Error('Use save_image_background with an attachment to create this background first.');
       const mod = { ...(retainedImage ? { image: retainedImage } : {}), ...input, id: input.id || randomUUID(), enabled: true, updatedAt: Date.now() };
       if (index < 0) after.push(mod); else after[index] = mod;
     } else {
       const mod = after.find(m => m.id === input.id);
-      if (!mod) throw new Error('Unknown mod.');
+      if (!mod) throw new Error('Unknown change.');
       if (name === 'delete_mod') after = after.filter(m => m.id !== input.id);
       else mod.enabled = input.enabled;
     }
@@ -153,7 +153,7 @@ export class NativeMods {
       this.state.history[target] = previousHistory;
       if (previousImages) this.state.images = previousImages;
       await invoke(target, 'apply_mods', { mods: materializeImages(before, this.state.images) });
-      throw new Error(`Could not save the change; it was rolled back: ${e.message}`);
+      throw new Error(`Could not save the change, so it was undone: ${e.message}`);
     }
 
   }

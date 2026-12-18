@@ -173,13 +173,13 @@ test('one sign-in for the app and the extension: the first one signed in keeps i
   await fs.rm(dir, { recursive: true, force: true });
 });
 
-test('signing in: a declined or unreachable sign-in says so', async () => {
+test('signing in: a denied or unreachable sign-in says so', async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bd-account-'));
   const fetch = async url => ({ ok: true, status: 200, json: async () => url.endsWith('/start') ? { device_code: 'd', user_code: 'C', verification_uri: 'https://beedazzle.app/link', interval: 0 } : { status: 'denied' } });
   const account = new Account({ dataDir: dir, fetch, minInterval: 0 });
   await account.link();
   for (let i = 0; i < 100 && account.view().linking; i++) await tick(50);
-  assert.match(account.view().message, /declined/);
+  assert.match(account.view().message, /denied/);
   const offline = new Account({ dataDir: dir, fetch: async () => { throw new Error('ENOTFOUND'); } });
   await assert.rejects(offline.link(), /can’t be reached/);
   await fs.rm(dir, { recursive: true, force: true });

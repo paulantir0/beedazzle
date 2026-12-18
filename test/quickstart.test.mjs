@@ -58,7 +58,7 @@ test('companion cannot follow focus to another tab, broaden matches, or edit ano
   reset();const target={kind:'browser',tabId:1,origin:'https://example.com'};
   await assert.rejects(scopedBrowserCall({name:'get_page',target,input:{tab_id:2}}),/fixed/);
   await assert.rejects(scopedBrowserCall({name:'save_mod',target,input:{name:'X',css:'a{}',matches:['<all_urls>']}}),/fixed/);
-  await assert.rejects(scopedBrowserCall({name:'cookies',target,input:{}}),/not available/);
+  await assert.rejects(scopedBrowserCall({name:'cookies',target,input:{}}),/isn’t available/);
   storage.mods={other:{id:'other',matches:['https://other.example/*']}};
   await assert.rejects(scopedBrowserCall({name:'delete_mod',target,input:{id:'other'}}),/different site/);
   tab.url='https://other.example';await assert.rejects(scopedBrowserCall({name:'get_page',target,input:{}}),/navigated/);

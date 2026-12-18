@@ -98,7 +98,7 @@ function renderHeader() {
 // BeeDazzle app is connected; a paired app that is closed can be opened from here, and is opened on its
 // own when a message is sent. Advanced settings can pick BeeDazzle Cloud, the local bridge or a model
 // with the person's own API key instead.
-const ELSEWHERE = { cloud: 'BeeDazzle Cloud', local: 'the local bridge' };
+const ELSEWHERE = { cloud: 'your BeeDazzle account', local: 'the local bridge' };
 function renderLink() {
   const mode = status.mode || 'companion';
   const companion = mode === 'companion';
@@ -157,8 +157,8 @@ async function renderMods() {
     toggle.addEventListener('change', () => setEnabled(mod.id, toggle.checked, current).then(refresh).catch(showError));
     const remove = el('button', 'remove');
     remove.type = 'button';
-    remove.title = 'Remove';
-    remove.setAttribute('aria-label', `Remove “${mod.name}”`);
+    remove.title = 'Delete';
+    remove.setAttribute('aria-label', `Delete “${mod.name}”`);
     remove.innerHTML = ICON.cross;
     remove.addEventListener('click', () => deleteMod(mod.id).then(refresh).catch(showError));
     row.append(toggle, el('span', 'name', mod.name));
@@ -345,7 +345,7 @@ function notReady(mode) {
   if (mode === 'api') return beeAI() ? '' : 'Add your API key in Advanced settings.';
   if (mode === 'local') return 'Start the local bridge (npm run bridge).';
   if (!status.linked) return 'Link this browser to your BeeDazzle account in Advanced settings.';
-  return status.connected ? 'Waiting for your agent to connect to BeeDazzle.' : status.notice || 'Reconnecting to BeeDazzle Cloud…';
+  return status.connected ? 'Waiting for your agent to connect to BeeDazzle.' : status.notice || 'Reconnecting to your BeeDazzle account…';
 }
 
 function renderDock() {
@@ -374,7 +374,7 @@ function renderDock() {
   $('sign-in').textContent = account.linking ? 'Reopen' : 'Sign in';
   $('row-app').classList.toggle('done', app || canOpen);
   const label = $('app-label');
-  label.firstChild.textContent = app ? 'BeeDazzle app connected ' : canOpen ? 'BeeDazzle app paired ' : ui.pairCode ? `Approve ${ui.pairCode} in the BeeDazzle app ` : 'BeeDazzle app ';
+  label.firstChild.textContent = app ? 'BeeDazzle app connected ' : canOpen ? 'BeeDazzle app closed ' : ui.pairCode ? `Approve ${ui.pairCode} in the BeeDazzle app ` : 'BeeDazzle app ';
   label.querySelector('a').hidden = !!ui.pairCode;
   $('connect').disabled = ui.connecting;
   // Chrome runs a mod's JavaScript only with this switch on; CSS works without it.
@@ -387,7 +387,7 @@ function renderDock() {
   // on. (Not again right under the chat's own note saying so.)
   const usedUp = beeAI() && !!ai.token && outOfCredits(balance, ai.model) && log.at(-1)?.action !== 'add-key';
   const hint = account.notice || (app && !status.agentListening ? status.notice || 'Sign in to Claude Code or Codex on this computer.' : !companion && !ready ? notReady(mode) : '')
-    || (usedUp ? (balance.credits.granted ? 'Your free BeeDazzle credits are used up.' : 'BeeDazzle’s free credits have all been given out.') : '');
+    || (usedUp ? (balance.credits.granted ? 'Your free credits are used up.' : 'BeeDazzle AI’s free credits have all been given out.') : '');
   $('hint').replaceChildren(hint, ...(usedUp && !account.notice ? [' ', offer('add-key', 'go')] : []));
   $('hint').hidden = !hint;
 

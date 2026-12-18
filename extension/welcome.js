@@ -38,7 +38,7 @@ function render() {
   step('step-app', st.running || st.connected, st.running || st.connected ? 'Running on this computer.' : st.opening ? 'Opening it…' : 'Install it and open it. It runs your agent and talks to Chrome.');
   $('get-app').hidden = st.running || st.connected;
   $('open-app').hidden = st.running || st.connected;
-  step('step-connect', st.paired, st.paired ? 'Connected.' : st.code ? `Allow code ${st.code} in the BeeDazzle app.` : st.pairing ? 'Connecting…' : st.running ? 'Click Connect.' : 'Happens by itself once the app is open.');
+  step('step-connect', st.paired, st.paired ? 'Connected.' : st.code ? `Approve ${st.code} in the BeeDazzle app.` : st.pairing ? 'Connecting…' : st.running ? 'Click Connect.' : 'Happens by itself once the app is open.');
   $('connect').hidden = st.paired || !st.running || st.pairing;
   if (st.agentReady) step('step-agent', true, 'Signed in. BeeDazzle uses it for your requests.');
   else if (st.connected) step('step-agent', false, st.notice || 'Sign in to Claude Code or Codex on this computer, then click Check again in the BeeDazzle app.');

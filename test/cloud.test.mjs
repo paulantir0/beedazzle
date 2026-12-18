@@ -315,7 +315,7 @@ try {
     assert.ok(code && opened.some((u) => u.endsWith(`/link?code=${code}`)), `the approval page opens (${opened.join(', ')})`);
     const asked = (await web('GET', `/api/device/${code}`)).body;
     assert.equal(asked.client, 'desktop', 'the website is told this is a dictation sign-in, not a browser link');
-    assert.match(asked.name, /^BeeDazzle in /);
+    assert.match(asked.name, /^BeeDazzle extension in /);
     assert.equal((await web('POST', '/api/device/approve', { user_code: code })).status, 200);
     assert.ok(await until(() => store.local.accountToken, 8000), `signed in (panel says: ${JSON.stringify(store.session.account)})`);
     assert.match(store.local.accountToken, /^bd_desktop_/);

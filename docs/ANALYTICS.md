@@ -41,7 +41,7 @@ every few seconds; a failed send is tried again later, and a queue never holds m
 
 ## Turning it off
 
-- "Share usage analytics" in the side panel's bee menu and in Advanced settings (extension), and in
+- "Share usage analytics" in the panel's bee menu and in Advanced settings (extension), and in
   the app window's Settings (Linux/Windows). On by default. Off means nothing is sent and the queue
   is emptied at once; the switch itself sends nothing either way.
 - The account's own "Share usage analytics" (the website's Settings) wins: when `/v1/me` answers
@@ -75,7 +75,7 @@ stopped }` to the reply it hands the extension); a request from the app's window
 | `extension_installed` | extension | `reason: "install"` |
 | `extension_updated` | extension | `reason: "update"`, `previous_version` |
 | `app_opened` | app | `shell` (`mac`, `linux`, `windows`) |
-| `panel_opened` | extension | `view`: `chat` (the side panel), `advanced settings` or `setup` (the page a new install opens) |
+| `panel_opened` | extension | `view`: `chat` (the panel), `advanced settings` or `setup` (the page a new install opens) |
 | `app_paired` | extension | `kind`: `store` (approved at once) or `code` (a copy that showed a code) |
 | `palette_opened` | extension | |
 | `window_opened` | app (Linux/Windows) | |
@@ -95,7 +95,7 @@ stopped }` to the reply it hands the extension); a request from the app's window
 | `dictation_used` | both | `seconds`, `language` |
 | `setting_changed` | both | `setting` (its name only, never its value) |
 | `ai_provider_chosen` | extension | `provider` (`beedazzle`, `anthropic`, `openai`, `google`, `openrouter`), when Advanced settings saves a different provider |
-| `use_beedazzle_ai_clicked` | extension | (the side panel's "Use BeeDazzle AI", offered while the app isn't ready; it switches to BeeDazzle AI) |
+| `use_beedazzle_ai_clicked` | extension | (the panel's "Use BeeDazzle AI", offered while the app isn't ready; it switches to BeeDazzle AI) |
 | `add_own_key_clicked` | extension | `from` (`panel`, `advanced settings`): "Add your own key" once BeeDazzle AI's free credits are gone |
 | `error` | both | `type` (a short machine word, like `request`, `pairing`, `dictation`, `update`, `hub`), `message` (our own words) |
 | `$identify` | both | `$anon_distinct_id`, `$set: { has_extension: true }` or `{ has_app: true }` |
@@ -111,5 +111,5 @@ The mod hub's server events (server/src/hub.js) use the same words: `mod_publish
 (docs/API.md lists their properties).
 
 The server sends some of the same names from its side (`mod_saved` when a linked browser syncs its
-mods to BeeDazzle Cloud, `dictation_used` when a dictation stream ends), without `surface`; count one
+changes to the BeeDazzle account, `dictation_used` when a dictation stream ends), without `surface`; count one
 or the other, filtering on `surface`.

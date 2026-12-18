@@ -588,7 +588,7 @@ function setupFor(secret: string) {
       `   - Any other agent: it is a Streamable HTTP MCP server at ${MCP_URL} with the header Authorization: Bearer ${secret}`,
       "   The token is a secret. Don't repeat it back to me or commit it anywhere.",
       '',
-      '2. Install the BeeDazzle launcher, so what I type in the BeeDazzle menu or side panel gets answered even when no agent session is open. It is one file that starts an agent on this machine in the background for each message, with only BeeDazzle\'s tools.',
+      '2. Install the BeeDazzle launcher, so what I type in the BeeDazzle menu or panel gets answered even when no agent session is open. It is one file that starts an agent on this machine in the background for each message, with only BeeDazzle\'s tools.',
       `   - Download it: mkdir -p ~/.beedazzle && curl -fsSLo ~/.beedazzle/beedazzle-launcher.mjs ${window.location.origin}/download/beedazzle-launcher.mjs`,
       '   - Put the token in ~/.beedazzle/token, alone on one line, and make the file private: chmod 600 ~/.beedazzle/token',
       '   - Make it start at login and restart if it stops. Run it with the absolute path to node (version 18 or later) and a PATH that includes the folders of node and of your own command-line tool:\n     macOS: a LaunchAgent at ~/Library/LaunchAgents/com.beedazzle.launcher.plist with RunAtLoad and KeepAlive, loaded with launchctl\n     Linux: a systemd user service at ~/.config/systemd/user/beedazzle-launcher.service with Restart=always, then systemctl --user enable --now beedazzle-launcher',
@@ -1068,8 +1068,8 @@ const routes: Route[] = [
       return ok({
         user_code: code,
         client: desktop ? 'desktop' : 'browser',
-        name: desktop ? 'BeeDazzle in Chrome on Linux' : 'Chrome on Linux',
-        browser_name: desktop ? 'BeeDazzle in Chrome on Linux' : 'Chrome on Linux',
+        name: desktop ? 'BeeDazzle extension in Chrome on Linux' : 'Chrome on Linux',
+        browser_name: desktop ? 'BeeDazzle extension in Chrome on Linux' : 'Chrome on Linux',
         created_at: ago(70 * 1000),
         expires_at: NOW + 14 * MIN,
         ip: WORK,
@@ -1084,7 +1084,7 @@ const routes: Route[] = [
       if (!code || usedDeviceCodes.has(code) || code.startsWith('ZZZZ')) return fail(404, 'This link code has expired or was already used.', 'not_found')
       usedDeviceCodes.add(code)
       if (code.startsWith('DESK')) {
-        const name = 'BeeDazzle in Chrome on Linux'
+        const name = 'BeeDazzle extension in Chrome on Linux'
         if (m[1] === 'approve') desktops = [{ id: newId('dsk'), name, user_agent: UA_LINUX, dictating: false, last_ip: WORK, last_used_at: Date.now(), created_at: Date.now() }, ...desktops]
         record('security', m[1] === 'approve' ? 'desktop_linked' : 'desktop_link_denied', name, { from_ip: WORK })
         return ok()

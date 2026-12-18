@@ -212,7 +212,7 @@ export function createRelay({ h, sec, tokens, limit }) {
       return Promise.resolve({
         content: linked
           ? `No linked browser is connected${browserId ? ` with id ${browserId}` : ''}. Ask the user to open Chrome (BeeDazzle reconnects on its own), then call status.`
-          : 'No browser is linked to this account yet. Ask the user to install the BeeDazzle extension and link it from its panel (Settings → Connect).',
+          : 'No browser is linked to this account yet. Ask the user to install the BeeDazzle extension, open Advanced settings from its panel and click Link this browser.',
         isError: true,
       });
     }
