@@ -16,7 +16,8 @@ ipcRenderer.on('bee:state', (event, next) => { state = { open: !!next?.open, nam
 window.addEventListener('DOMContentLoaded', () => {
   paint();
   const bee = document.getElementById('bee'), root = document.documentElement;
-  const at = e => ({ x: e.screenX, y: e.screenY });
+  // Where the pointer is on the screen, and where in the bee it is (BeeDazzle keeps that spot under it as it drags).
+  const at = e => ({ x: e.screenX, y: e.screenY, ox: e.clientX, oy: e.clientY });
   bee.addEventListener('pointerdown', e => {
     if (e.button !== 0) return;
     try { bee.setPointerCapture(e.pointerId); } catch {}
