@@ -6,7 +6,7 @@
   ],
   "mocks": {
     "canvas-whales": {
-      "hash": "758adbff4f028da8",
+      "hash": "301c6849a170d934",
       "meta": {
         "id": "canvas-whales",
         "order": 9,
@@ -20,7 +20,7 @@
       }
     },
     "cats-everywhere": {
-      "hash": "fd7d3e662e9f4aee",
+      "hash": "59d5ac7313777c53",
       "meta": {
         "id": "cats-everywhere",
         "order": 7,
@@ -33,7 +33,7 @@
       }
     },
     "chatgpt-lag": {
-      "hash": "411e77e87ab2c0a7",
+      "hash": "a7b4d1d6bf9ab45a",
       "meta": {
         "id": "chatgpt-lag",
         "order": 2,
@@ -46,7 +46,7 @@
       }
     },
     "discord-logger": {
-      "hash": "a04575de9ec00424",
+      "hash": "a6162a8aaf20b930",
       "meta": {
         "id": "discord-logger",
         "order": 13,
@@ -59,7 +59,7 @@
       }
     },
     "discord-themes": {
-      "hash": "799dd6c7517ea68a",
+      "hash": "ccc6e8e956e5333e",
       "meta": {
         "id": "discord-themes",
         "order": 1,
@@ -72,7 +72,7 @@
       }
     },
     "dmv-form": {
-      "hash": "08dea717740d4f38",
+      "hash": "16b8e23b51b10917",
       "meta": {
         "id": "dmv-form",
         "order": 4,
@@ -85,7 +85,7 @@
       }
     },
     "doodle-shooter": {
-      "hash": "e26fe61b9fdc5e95",
+      "hash": "73d8e3454e4be20b",
       "meta": {
         "id": "doodle-shooter",
         "order": 11,
@@ -99,7 +99,7 @@
       }
     },
     "github-diffs": {
-      "hash": "16c4089a110759e0",
+      "hash": "b7632dcfb0e451f1",
       "meta": {
         "id": "github-diffs",
         "order": 14,
@@ -112,7 +112,7 @@
       }
     },
     "instagram-reels": {
-      "hash": "4a38128f36d076a7",
+      "hash": "888373a868903d2f",
       "meta": {
         "id": "instagram-reels",
         "order": 8,
@@ -126,7 +126,7 @@
       }
     },
     "wiki-cats": {
-      "hash": "46d51ed38e2713ba",
+      "hash": "8fc2829cb71865ae",
       "meta": {
         "id": "wiki-cats",
         "order": 6,
@@ -139,7 +139,7 @@
       }
     },
     "x-account-info": {
-      "hash": "2552406a49ed9a65",
+      "hash": "9b2c8abef1df7df8",
       "meta": {
         "id": "x-account-info",
         "order": 10,
@@ -152,7 +152,7 @@
       }
     },
     "youtube-shorts": {
-      "hash": "5d5452e47a939096",
+      "hash": "fb0e9d21991251ec",
       "meta": {
         "id": "youtube-shorts",
         "order": 12,
