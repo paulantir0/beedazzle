@@ -1,7 +1,7 @@
 /* Example mock (wiki-cats.tsx): a Wikipedia article in its current skin, measured on the real site
    in a 720 x 450 window, logged out, light. With the mod on, two pixel cats walk along the bottom
-   edge, one sits on the infobox and one sleeps on the section heading's rule. Icons and the infobox
-   photo are SVG in data URIs, so they cost no elements. */
+   edge, one sits on the infobox and one sleeps on the section heading's rule. Icons, the infobox
+   photo and the cats are SVG in data URIs, so they cost no elements. */
 
 .xm-wiki-cats {
   --serif: 'Linux Libertine', Georgia, Times, 'Source Serif 4', serif;
@@ -26,68 +26,56 @@
   color: #6a60b0;
 }
 
-.xm-wiki-cats-head i,
-.xm-wiki-cats-titlebar i,
-.xm-wiki-cats-tabs i {
-  width: 20px;
-  height: 20px;
-  background-repeat: no-repeat;
-  background-size: 20px 20px;
-}
-
 /* ---- the header: menu, wordmark, then search, appearance and the account links ---- */
 
+/* The menu button is the header's own background. */
 .xm-wiki-cats-head {
   position: absolute;
   left: 0;
   right: 0;
   top: 0;
   height: 66px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%23404244'%3E%3Cpath d='M1 3v2h18V3zm0 8h18V9H1zm0 6h18v-2H1z'/%3E%3C/svg%3E") 24px 23px / 20px 20px no-repeat;
   white-space: nowrap;
-}
-
-.xm-wiki-cats-menu {
-  position: absolute;
-  left: 24px;
-  top: 23px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%23404244'%3E%3Cpath d='M1 3v2h18V3zm0 8h18V9H1zm0 6h18v-2H1z'/%3E%3C/svg%3E");
 }
 
 /* The wordmark as text: small capitals with a full-size W and A, the 25th-birthday tile, the tagline. */
 .xm-wiki-cats-mark {
   position: absolute;
-  left: 64px;
-  top: 12px;
+  left: 63.5px;
+  top: 12.5px;
   color: #000000;
-  font: 24px/22px var(--serif);
+  font: 24.75px/22px var(--serif);
   font-variant: small-caps;
-  letter-spacing: 2.1px;
+  letter-spacing: 1.82px;
 }
 
+/* A plain blue tile with "25" where the real wordmark has its birthday puzzle piece. */
 .xm-wiki-cats-badge {
-  display: inline-block;
-  width: 19px;
-  height: 19px;
-  margin-left: 1px;
-  border-radius: 3px;
+  position: absolute;
+  left: 119.5px;
+  top: 1.5px;
+  width: 17px;
+  height: 17px;
+  padding: 7px 0 0 6px;
+  box-sizing: border-box;
   background: #0e65c0;
   color: #ffffff;
-  font: italic 400 11px/19px var(--serif);
-  letter-spacing: -0.3px;
-  text-align: center;
-  vertical-align: 3px;
+  font: italic 400 11.5px/9px var(--serif);
+  letter-spacing: -0.7px;
 }
 
 .xm-wiki-cats-mark small {
   position: absolute;
-  left: 0;
-  top: 27px;
+  left: 1px;
+  top: 27.5px;
   color: #000000;
   font: 10.4px/14px var(--serif);
   font-variant: normal;
   letter-spacing: 0;
 }
 
+/* Search and appearance (a pair of reading glasses) sit on the padding, left of the links. */
 .xm-wiki-cats-user {
   position: absolute;
   right: 32px;
@@ -95,24 +83,18 @@
   display: flex;
   align-items: center;
   gap: 16px;
+  padding-left: 92px;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%23404244'%3E%3Cpath d='M13.6 12.2l5.1 5.1-1.4 1.4-5.1-5.1A7 7 0 1 1 13.6 12.2zM8 3a5 5 0 1 0 0 10A5 5 0 0 0 8 3z'/%3E%3C/svg%3E") 0 0 / 20px 20px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%23404244'%3E%3Cpath d='M5 11a4 4 0 1 1 0 8 4 4 0 1 1 0-8zm0 2a2 2 0 1 0 0 4 2 2 0 1 0 0-4zm10-2a4 4 0 1 1 0 8 4 4 0 1 1 0-8zm0 2a2 2 0 1 0 0 4 2 2 0 1 0 0-4zM1 15V4a3 3 0 0 1 6 0v2H5V4a1 1 0 0 0-2 0v11zm16 0V4a1 1 0 0 0-2 0v2h-2V4a3 3 0 0 1 6 0v11zM8.5 14h3v2h-3z'/%3E%3C/svg%3E") 48px 0 / 20px 20px no-repeat;
   height: 20px;
   font-size: 14px;
   line-height: 16px;
 }
 
-.xm-wiki-cats-find {
-  margin-right: 12px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%23404244'%3E%3Cpath d='M12.2 13.6a7 7 0 1 1 1.4-1.4l5.4 5.4-1.4 1.4zM3 8a5 5 0 1 0 10 0A5 5 0 0 0 3 8'/%3E%3C/svg%3E");
-}
-
-/* Appearance: a pair of reading glasses. */
-.xm-wiki-cats-look {
-  margin-right: 8px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23404244' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='5' cy='15' r='2.7'/%3E%3Ccircle cx='15' cy='15' r='2.7'/%3E%3Cpath d='M7.7 15h4.6M2.3 15V3.8a1.8 1.8 0 0 1 3.6 0v1M17.7 15V3.8a1.8 1.8 0 0 0-3.6 0v1'/%3E%3C/svg%3E");
-}
-
 /* ---- the title, with the contents button on its left and the languages on its right ---- */
 
+/* The contents button is the title bar's own background. */
 .xm-wiki-cats-titlebar {
   position: absolute;
   left: 24px;
@@ -120,14 +102,8 @@
   top: 66px;
   height: 44px;
   border-bottom: 1px solid #a2a9b1;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%23404244'%3E%3Cpath d='M1 3h2v2H1zm0 6h2v2H1zm0 6h2v2H1zM5 3h14v2H5zm0 6h14v2H5zm0 6h14v2H5z'/%3E%3C/svg%3E") 0 12px / 20px 20px no-repeat;
   white-space: nowrap;
-}
-
-.xm-wiki-cats-toc {
-  position: absolute;
-  left: 0;
-  top: 12px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%23404244'%3E%3Cpath d='M1 3h2v2H1zm0 6h2v2H1zm0 6h2v2H1zM5 3h14v2H5zm0 6h14v2H5zm0 6h14v2H5z'/%3E%3C/svg%3E");
 }
 
 .xm-wiki-cats-title {
@@ -145,9 +121,9 @@
   top: 12px;
   padding: 0 18px 0 26px;
   background:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%233366cc'%3E%3Cpath d='M20 18h-1.44a.6.6 0 0 1-.4-.12.8.8 0 0 1-.23-.31L17 15h-5l-1 2.54a.8.8 0 0 1-.22.3.6.6 0 0 1-.4.14H9l4.55-11.47h1.89zm-3.53-4.31L14.89 9.5a12 12 0 0 1-.39-1.24q-.09.37-.19.69l-.19.56-1.58 4.19zm-6.3-1.58a13.4 13.4 0 0 1-2.91-1.41 11.46 11.46 0 0 0 2.81-5.37H12V4H7.31a4 4 0 0 0-.2-.56C6.87 2.79 6.6 2 6.6 2l-1.47.5s.4.89.6 1.5H0v1.33h2.15A11.23 11.23 0 0 0 5 10.7a17.2 17.2 0 0 1-5 2.1q.56.82.87 1.38a23.3 23.3 0 0 0 5.22-2.51 15.6 15.6 0 0 0 3.56 1.77zM3.63 5.33h4.91a8.1 8.1 0 0 1-2.45 4.45 9.1 9.1 0 0 1-2.46-4.45'/%3E%3C/svg%3E")
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%2336c' stroke-width='2'%3E%3Cpath d='M0 4h12M5.4 1.15l1.1 2.2M3.1 5c.45 3 2.8 5.4 6.85 6.75M8.95 5c-.25 3.3-2.9 6.7-8.75 7.8'/%3E%3Cpath d='M9 19 13.5 8h2.2L20 19h-2.2l-1.2-3h-4.2l-1.2 3zM13.2 14h2.6l-1.3-3.1z' fill='%2336c' stroke='none' fill-rule='evenodd'/%3E%3C/svg%3E")
       0 0 / 20px 20px no-repeat,
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%233366cc' stroke-width='1.6'%3E%3Cpath d='M2.2 4.2 6 8l3.8-3.8'/%3E%3C/svg%3E")
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%2336c' stroke-width='1.4'%3E%3Cpath d='M2.6 4 6 7.4 9.4 4'/%3E%3C/svg%3E")
       100% 50% / 12px 12px no-repeat;
   color: #3366cc;
   font-size: 14px;
@@ -182,14 +158,18 @@
   margin-left: auto;
 }
 
-/* Save to a reading list, with the blue dot Wikipedia puts under a new button. */
-.xm-wiki-cats-save {
+/* Save to a reading list and the tools menu, with the blue dot Wikipedia puts under a new button. */
+.xm-wiki-cats-tools {
   position: relative;
-  margin-left: -2px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23404244' stroke-width='2'%3E%3Cpath d='M4 2h12v14.8l-6-5-6 5z'/%3E%3C/svg%3E");
+  width: 52px;
+  height: 20px;
+  margin: 0 -2px;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%23404244' fill-rule='evenodd'%3E%3Cpath d='M3 1h14v18h-2l-5-5-5 5H3zm2 2v13l5-5 5 5V3z'/%3E%3C/svg%3E") 0 0 / 20px 20px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%23404244'%3E%3Cpath d='M8.5 1h3v3h-3zm0 7.5h3v3h-3zm0 7.5h3v3h-3z'/%3E%3C/svg%3E") 32px 0 / 20px 20px no-repeat;
 }
 
-.xm-wiki-cats-save::after {
+.xm-wiki-cats-tools::after {
   content: '';
   position: absolute;
   left: 4px;
@@ -198,11 +178,6 @@
   height: 12px;
   border-radius: 50%;
   background: #3366cc;
-}
-
-.xm-wiki-cats-kebab {
-  margin: 0 -2px 0 -4px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%23404244'%3E%3Crect x='8.5' y='1.5' width='3' height='3' rx='.5'/%3E%3Crect x='8.5' y='8.5' width='3' height='3' rx='.5'/%3E%3Crect x='8.5' y='15.5' width='3' height='3' rx='.5'/%3E%3C/svg%3E");
 }
 
 /* ---- the article ---- */
@@ -232,8 +207,8 @@
 
 .xm-wiki-cats-geo {
   padding-left: 20px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 17 17'%3E%3Cdefs%3E%3CradialGradient id='g' cx='.34' cy='.3' r='.8'%3E%3Cstop offset='0' stop-color='%23eef7fd'/%3E%3Cstop offset='.5' stop-color='%2392c6ea'/%3E%3Cstop offset='1' stop-color='%23347fc0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='8' cy='7.5' r='7.5' fill='url(%23g)'/%3E%3Cpath d='M2.6 5.4c1.8-1.2 3.2-.2 4.2 1.4.7 1.2-.4 2.6-1.8 2.4M9.4 1.6c1.8.2 3.4 1.2 4 2.8-1.2.6-2.6.2-3.4-1' fill='none' stroke='%23d7ecd2' stroke-width='1.3' opacity='.8'/%3E%3Cpath d='M6.7 10.4h8.1l-4.05 6z' fill='%23202122'/%3E%3C/svg%3E")
-    0 50% / 17px 17px no-repeat;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 17 17'%3E%3Cdefs%3E%3CradialGradient id='g' cx='.56' cy='.36' r='.66'%3E%3Cstop offset='0' stop-color='%23d6ecee'/%3E%3Cstop offset='.4' stop-color='%23c8e4e5'/%3E%3Cstop offset='.72' stop-color='%23a3c8db'/%3E%3Cstop offset='1' stop-color='%237c9fc0'/%3E%3C/radialGradient%3E%3CradialGradient id='c'%3E%3Cstop offset='0' stop-color='%238ad8f6'/%3E%3Cstop offset='.6' stop-color='%238cd4f2' stop-opacity='.8'/%3E%3Cstop offset='1' stop-color='%238cd4f2' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='7.6' cy='7.6' r='7.6' fill='url(%23g)'/%3E%3Cellipse cx='4.3' cy='5' rx='3.4' ry='3.6' fill='url(%23c)'/%3E%3Cellipse cx='8' cy='1.8' rx='1.6' ry='1.4' fill='url(%23c)'/%3E%3Cpath d='M6.5 11.2h10.3l-5.8 5.5z' fill='%2321292f'/%3E%3C/svg%3E")
+    0 0.1px / 17px 17px no-repeat;
 }
 
 .xm-wiki-cats-note {
@@ -248,7 +223,7 @@
 
 /* A citation: small, raised, and not pushing its line apart. */
 .xm-wiki-cats-ref {
-  font-size: 11.264px;
+  font-size: 12.8px;
   line-height: 1;
   white-space: nowrap;
 }
@@ -323,6 +298,34 @@
 
 /* ---- the cats ---- */
 
+/* Each cat is drawn as rows of letters, one square per letter (o outline, X coat, w white, e eye,
+   s stripe, n nose, z the Zs), turned into an SVG with one path per colour. A walker is its body and
+   two frames of legs on ::before and ::after; the grey one is the ginger one's rows mirrored.
+
+   Walking, 20 x 13:          legs apart:             legs together:
+   ............o....o..       ..oXoooooooooXo.....    ..oooXoooooXooo.....
+   .oo........oXo..oXo.       .oXo..oo.oo..oXo....    ..oooXo...oXooo.....
+   oXXo.......oXXooXXo.       .ooo..oo.oo..ooo....    ..ooooo...ooooo.....
+   oXoo.......oXXXXXXo.
+   oXo........oXXXXXXo.       Sitting, 16 x 14:       Asleep, 28 x 17:
+   oXo.ooooooooXeXXeXo.       .o......o.......        ..........zzzzz.............
+   oXXoXoXoXoXoXXooXXo.       oXo....oXo......        .............z..............
+   .oXXXXXXXXXoXwwwwXo.       oXXo..oXXo......        ............z...............
+   ..oXXXXXXXXXooooooo.       oXXXooXXXo......        ...........z................
+   ..oXXXXXXXXXXXo.....       oXXXXXXXXo......        ..........zzzzz.............
+                              oXeXXXXeXo......        ............................
+                              oXXXwwXXXo......        ....o...o...................
+                              oXXwwwwXXo......        ...oXo.oXo..................
+                              .oXXXXXXo.......        ...oXXoXXo..oooooooooo......
+                              .oXXwwXXo..oo...        ..oXXXXXXXooXXsXXsXXsXXoo...
+                              oXXXwwXXXooXXo..        ..oXXXXXXXXXXXsXXsXXsXXXXo..
+                              oXXXwwXXXoXXo...        ..oXooXXooXXXXXXXXXXXXXXXXo.
+                              oXwXXXXwXXXo....        ..oXXXnnXXXXXXXXXXXXXXXXXXo.
+                              .oooooooooo.....        .owwwwwwwXXXXXXXXXXXXXXXXXXo
+                                                      .owwwoowwwXXXXXXXXXXXoooXXXo
+                                                      ..oooo.ooooooooooooooXXXXXo.
+                                                      .....................ooooo.. */
+
 .xm-wiki-cats-sit,
 .xm-wiki-cats-nap,
 .xm-wiki-cats-walk,
@@ -331,22 +334,24 @@
   background-size: 100% 100%;
 }
 
-/* On the box's top edge, right of the title. */
+/* On the box's top edge, right of the title: black with yellow eyes. */
 .xm-wiki-cats-sit {
   position: absolute;
   right: 3px;
   bottom: calc(100% + 1px);
   width: 48px;
   height: 42px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 14' shape-rendering='crispEdges'%3E%3Cpath fill='%230c0c11' d='M1 0h1v1h-1zM8 0h1v1h-1zM0 1h1v1h-1zM2 1h1v1h-1zM7 1h1v1h-1zM9 1h1v1h-1zM0 2h1v1h-1zM3 2h1v1h-1zM6 2h1v1h-1zM9 2h1v1h-1zM0 3h1v1h-1zM4 3h2v1h-2zM9 3h1v1h-1zM0 4h1v1h-1zM9 4h1v1h-1zM0 5h1v1h-1zM9 5h1v1h-1zM0 6h1v1h-1zM9 6h1v1h-1zM0 7h1v1h-1zM9 7h1v1h-1zM1 8h1v1h-1zM8 8h1v1h-1zM1 9h1v1h-1zM8 9h1v1h-1zM11 9h2v1h-2zM0 10h1v1h-1zM9 10h2v1h-2zM13 10h1v1h-1zM0 11h1v1h-1zM9 11h1v1h-1zM12 11h1v1h-1zM0 12h1v1h-1zM11 12h1v1h-1zM1 13h10v1h-10z'/%3E%3Cpath fill='%2334343e' d='M1 1h1v1h-1zM8 1h1v1h-1zM1 2h2v1h-2zM7 2h2v1h-2zM1 3h3v1h-3zM6 3h3v1h-3zM1 4h8v1h-8zM1 5h1v1h-1zM3 5h4v1h-4zM8 5h1v1h-1zM1 6h3v1h-3zM6 6h3v1h-3zM1 7h2v1h-2zM7 7h2v1h-2zM2 8h6v1h-6zM2 9h2v1h-2zM6 9h2v1h-2zM1 10h3v1h-3zM6 10h3v1h-3zM11 10h2v1h-2zM1 11h3v1h-3zM6 11h3v1h-3zM10 11h2v1h-2zM1 12h1v1h-1zM3 12h4v1h-4zM8 12h3v1h-3z'/%3E%3Cpath fill='%23f2e55c' d='M2 5h1v1h-1zM7 5h1v1h-1z'/%3E%3Cpath fill='%23ffffff' d='M4 6h2v1h-2zM3 7h4v1h-4zM4 9h2v1h-2zM4 10h2v1h-2zM4 11h2v1h-2zM2 12h1v1h-1zM7 12h1v1h-1z'/%3E%3C/svg%3E");
 }
 
-/* Asleep on the heading's rule, just short of the infobox. */
+/* Asleep on the heading's rule, just short of the infobox: a tabby. */
 .xm-wiki-cats-nap {
   position: absolute;
   right: 22px;
   bottom: 0;
   width: 84px;
   height: 51px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 17' shape-rendering='crispEdges'%3E%3Cpath fill='%2372777d' d='M10 0h5v1h-5zM13 1h1v1h-1zM12 2h1v1h-1zM11 3h1v1h-1zM10 4h5v1h-5z'/%3E%3Cpath fill='%234a3626' d='M4 6h1v1h-1zM8 6h1v1h-1zM3 7h1v1h-1zM5 7h1v1h-1zM7 7h1v1h-1zM9 7h1v1h-1zM3 8h1v1h-1zM6 8h1v1h-1zM9 8h1v1h-1zM12 8h10v1h-10zM2 9h1v1h-1zM10 9h2v1h-2zM23 9h2v1h-2zM2 10h1v1h-1zM25 10h1v1h-1zM2 11h1v1h-1zM4 11h2v1h-2zM8 11h2v1h-2zM26 11h1v1h-1zM2 12h1v1h-1zM26 12h1v1h-1zM1 13h1v1h-1zM27 13h1v1h-1zM1 14h1v1h-1zM5 14h2v1h-2zM21 14h3v1h-3zM27 14h1v1h-1zM2 15h4v1h-4zM7 15h14v1h-14zM26 15h1v1h-1zM21 16h5v1h-5z'/%3E%3Cpath fill='%23c9a27a' d='M4 7h1v1h-1zM8 7h1v1h-1zM4 8h2v1h-2zM7 8h2v1h-2zM3 9h7v1h-7zM12 9h2v1h-2zM15 9h2v1h-2zM18 9h2v1h-2zM21 9h2v1h-2zM3 10h11v1h-11zM15 10h2v1h-2zM18 10h2v1h-2zM21 10h4v1h-4zM3 11h1v1h-1zM6 11h2v1h-2zM10 11h16v1h-16zM3 12h3v1h-3zM8 12h18v1h-18zM9 13h18v1h-18zM10 14h11v1h-11zM24 14h3v1h-3zM21 15h5v1h-5z'/%3E%3Cpath fill='%238d6a4a' d='M14 9h1v1h-1zM17 9h1v1h-1zM20 9h1v1h-1zM14 10h1v1h-1zM17 10h1v1h-1zM20 10h1v1h-1z'/%3E%3Cpath fill='%23e8939a' d='M6 12h2v1h-2z'/%3E%3Cpath fill='%23fffaf2' d='M2 13h7v1h-7zM2 14h3v1h-3zM7 14h3v1h-3z'/%3E%3C/svg%3E");
 }
 
 .xm-wiki-cats-walk {
@@ -356,7 +361,6 @@
   z-index: 1;
   width: 60px;
   height: 39px;
-  background-image: var(--xm-wiki-cats-body);
 }
 
 .xm-wiki-cats-walk::before,
@@ -364,12 +368,10 @@
   content: '';
   position: absolute;
   inset: 0;
-  background-image: var(--xm-wiki-cats-a);
   animation: xm-wiki-cats-step 0.64s steps(1) infinite;
 }
 
 .xm-wiki-cats-walk::after {
-  background-image: var(--xm-wiki-cats-b);
   opacity: 0;
   animation-delay: -0.32s;
 }
@@ -377,12 +379,30 @@
 /* Where each walker stands when nothing moves; the walk carries it across the whole page. */
 .xm-wiki-cats-walk-right {
   transform: translateX(150px);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 13' shape-rendering='crispEdges'%3E%3Cpath fill='%237a3f0e' d='M12 0h1v1h-1zM17 0h1v1h-1zM1 1h2v1h-2zM11 1h1v1h-1zM13 1h1v1h-1zM16 1h1v1h-1zM18 1h1v1h-1zM0 2h1v1h-1zM3 2h1v1h-1zM11 2h1v1h-1zM14 2h2v1h-2zM18 2h1v1h-1zM0 3h1v1h-1zM2 3h2v1h-2zM11 3h1v1h-1zM18 3h1v1h-1zM0 4h1v1h-1zM2 4h1v1h-1zM11 4h1v1h-1zM18 4h1v1h-1zM0 5h1v1h-1zM2 5h1v1h-1zM4 5h8v1h-8zM13 5h1v1h-1zM16 5h1v1h-1zM18 5h1v1h-1zM0 6h1v1h-1zM3 6h1v1h-1zM5 6h1v1h-1zM7 6h1v1h-1zM9 6h1v1h-1zM11 6h1v1h-1zM14 6h2v1h-2zM18 6h1v1h-1zM1 7h1v1h-1zM11 7h1v1h-1zM18 7h1v1h-1zM2 8h1v1h-1zM12 8h7v1h-7zM2 9h1v1h-1zM14 9h1v1h-1z'/%3E%3Cpath fill='%23f6a544' d='M12 1h1v1h-1zM17 1h1v1h-1zM1 2h2v1h-2zM12 2h2v1h-2zM16 2h2v1h-2zM1 3h1v1h-1zM12 3h6v1h-6zM1 4h1v1h-1zM12 4h6v1h-6zM1 5h1v1h-1zM12 5h1v1h-1zM14 5h2v1h-2zM17 5h1v1h-1zM1 6h2v1h-2zM4 6h1v1h-1zM6 6h1v1h-1zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h2v1h-2zM16 6h2v1h-2zM2 7h9v1h-9zM12 7h1v1h-1zM17 7h1v1h-1zM3 8h9v1h-9zM3 9h11v1h-11z'/%3E%3Cpath fill='%23fff7ea' d='M13 7h4v1h-4z'/%3E%3C/svg%3E");
   animation: xm-wiki-cats-right 64s -22s linear infinite;
+}
+
+.xm-wiki-cats-walk-right::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 13' shape-rendering='crispEdges'%3E%3Cpath fill='%237a3f0e' d='M2 10h1v1h-1zM4 10h9v1h-9zM14 10h1v1h-1zM1 11h1v1h-1zM3 11h1v1h-1zM6 11h2v1h-2zM9 11h2v1h-2zM13 11h1v1h-1zM15 11h1v1h-1zM1 12h3v1h-3zM6 12h2v1h-2zM9 12h2v1h-2zM13 12h3v1h-3z'/%3E%3Cpath fill='%23f6a544' d='M3 10h1v1h-1zM13 10h1v1h-1zM2 11h1v1h-1zM14 11h1v1h-1z'/%3E%3C/svg%3E");
+}
+
+.xm-wiki-cats-walk-right::after {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 13' shape-rendering='crispEdges'%3E%3Cpath fill='%237a3f0e' d='M2 10h3v1h-3zM6 10h5v1h-5zM12 10h3v1h-3zM2 11h3v1h-3zM6 11h1v1h-1zM10 11h1v1h-1zM12 11h3v1h-3zM2 12h5v1h-5zM10 12h5v1h-5z'/%3E%3Cpath fill='%23f6a544' d='M5 10h1v1h-1zM11 10h1v1h-1zM5 11h1v1h-1zM11 11h1v1h-1z'/%3E%3C/svg%3E");
 }
 
 .xm-wiki-cats-walk-left {
   transform: translateX(470px);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 13' shape-rendering='crispEdges'%3E%3Cpath fill='%233f434c' d='M2 0h1v1h-1zM7 0h1v1h-1zM1 1h1v1h-1zM3 1h1v1h-1zM6 1h1v1h-1zM8 1h1v1h-1zM17 1h2v1h-2zM1 2h1v1h-1zM4 2h2v1h-2zM8 2h1v1h-1zM16 2h1v1h-1zM19 2h1v1h-1zM1 3h1v1h-1zM8 3h1v1h-1zM16 3h2v1h-2zM19 3h1v1h-1zM1 4h1v1h-1zM8 4h1v1h-1zM17 4h1v1h-1zM19 4h1v1h-1zM1 5h1v1h-1zM3 5h1v1h-1zM6 5h1v1h-1zM8 5h8v1h-8zM17 5h1v1h-1zM19 5h1v1h-1zM1 6h1v1h-1zM4 6h2v1h-2zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM14 6h1v1h-1zM16 6h1v1h-1zM19 6h1v1h-1zM1 7h1v1h-1zM8 7h1v1h-1zM18 7h1v1h-1zM1 8h7v1h-7zM17 8h1v1h-1zM5 9h1v1h-1zM17 9h1v1h-1z'/%3E%3Cpath fill='%23a9afba' d='M2 1h1v1h-1zM7 1h1v1h-1zM2 2h2v1h-2zM6 2h2v1h-2zM17 2h2v1h-2zM2 3h6v1h-6zM18 3h1v1h-1zM2 4h6v1h-6zM18 4h1v1h-1zM2 5h1v1h-1zM4 5h2v1h-2zM7 5h1v1h-1zM18 5h1v1h-1zM2 6h2v1h-2zM6 6h2v1h-2zM9 6h1v1h-1zM11 6h1v1h-1zM13 6h1v1h-1zM15 6h1v1h-1zM17 6h2v1h-2zM2 7h1v1h-1zM7 7h1v1h-1zM9 7h9v1h-9zM8 8h9v1h-9zM6 9h11v1h-11z'/%3E%3Cpath fill='%23ffffff' d='M3 7h4v1h-4z'/%3E%3C/svg%3E");
   animation: xm-wiki-cats-left 80s -16s linear infinite;
+}
+
+.xm-wiki-cats-walk-left::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 13' shape-rendering='crispEdges'%3E%3Cpath fill='%233f434c' d='M5 10h1v1h-1zM7 10h9v1h-9zM17 10h1v1h-1zM4 11h1v1h-1zM6 11h1v1h-1zM9 11h2v1h-2zM12 11h2v1h-2zM16 11h1v1h-1zM18 11h1v1h-1zM4 12h3v1h-3zM9 12h2v1h-2zM12 12h2v1h-2zM16 12h3v1h-3z'/%3E%3Cpath fill='%23a9afba' d='M6 10h1v1h-1zM16 10h1v1h-1zM5 11h1v1h-1zM17 11h1v1h-1z'/%3E%3C/svg%3E");
+}
+
+.xm-wiki-cats-walk-left::after {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 13' shape-rendering='crispEdges'%3E%3Cpath fill='%233f434c' d='M5 10h3v1h-3zM9 10h5v1h-5zM15 10h3v1h-3zM5 11h3v1h-3zM9 11h1v1h-1zM13 11h1v1h-1zM15 11h3v1h-3zM5 12h5v1h-5zM13 12h5v1h-5z'/%3E%3Cpath fill='%23a9afba' d='M8 10h1v1h-1zM14 10h1v1h-1zM8 11h1v1h-1zM14 11h1v1h-1z'/%3E%3C/svg%3E");
 }
 
 @keyframes xm-wiki-cats-right {
