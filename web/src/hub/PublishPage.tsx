@@ -274,6 +274,8 @@ function PublishForm({ source, handle }: { source: Source; handle: string }) {
     for (const [p, t] of Object.entries(code)) if (t.trim()) out[p] = t
     if (asUpdate && existing) {
       const head = existing.repo
+      // The extension and the app send only the code: a README written on the website stays.
+      if (existing.files['README.md'] && !out['README.md']) out['README.md'] = existing.files['README.md']
       out['mod.json'] = modJson(kind, { name: head.name, license: head.license, matches: kind === 'site' ? cleanMatches : [], app: head.app ?? app, app_name: head.app_name ?? appName })
     } else {
       out['mod.json'] = modJson(kind, { name: name.trim(), license, matches: cleanMatches, app, app_name: appName.trim() })
