@@ -385,7 +385,7 @@ test('mac-host.mjs runs the companion behind Swift: a request from the window sh
 
     const first = await view(v => v.agents.some(a => a.name === 'claude' && a.ready) && v.apps.some(a => a.id === 'discord'), 'Claude Code signed in and Discord listed');
     assert.equal(first.os, 'macOS'); assert.ok(first.mac); assert.match(first.version, /^\d+\.\d+\.\d+$/);
-    // Swift hears what the side bee needs: the companion's status, and the Mac apps it may change.
+    // Swift hears what the bee needs: the companion's status, and the Mac apps it may change.
     await wait(m => m.type === 'status', 'status for Swift');
     await wait(m => m.type === 'mac-apps', 'mac-apps for Swift');
     // Swift's state for Settings' Mac sections.

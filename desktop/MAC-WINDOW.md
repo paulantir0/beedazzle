@@ -46,7 +46,7 @@ pale honey tile with the cat-bee (`FloatingBee.swift`), that floats above every 
 gets live steps, screenshots, cost and dictation for Discord, Notion and Mac apps. The Mac's own parts stay in the box
 (from `desktop/host/ui/mac.js`):
 
-- **Choose an open app** when the box has no app: the box's switch button in its header, the menu bar's *Choose an open
+- **Your open apps** when the box has no app: the app's name in its head (the switch), the menu bar's *Choose an open
   app…*, or nothing in front yet. It lists the running apps (with their icons where BeeDazzle has them); choosing one
   brings it forward and opens the box for it. Safari and Chrome there open their own box, which is how websites are
   changed on a Mac.

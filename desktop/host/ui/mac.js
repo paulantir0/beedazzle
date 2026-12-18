@@ -158,7 +158,7 @@ function renderPicker(bee) {
   pickKey = next;
   // An app the window doesn't list yet (BeeDazzle just started): its Turn on card shows once it knows the app.
   const list = bee.app ? [el('p', { class: 'group-hint', text: 'Getting your apps ready…' })]
-    : [el('div', { class: 'group-title', text: 'Choose an open app' }),
+    : [el('div', { class: 'group-title', text: 'Your open apps' }),
       ...(running.length ? running.map(a => el('button', { class: 'row', type: 'button', 'data-id': a.id, title: `Change ${a.name}`, onclick: () => act('open-bee', { id: a.id }) },
         appTile(a.name, iconOf(a.id)), el('span', { class: 'name', text: a.name })))
         : [el('p', { class: 'group-hint', text: 'No app windows are open. Open an app, then choose it here.' })]),
