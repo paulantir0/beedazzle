@@ -1,8 +1,8 @@
 // The BeeDazzle window on Linux and Windows: your apps on the left, a conversation with your agent
 // about the one you pick on the right. Everything shown comes from the shell's state stream; app
 // names, replies and change titles come from apps and agents, so they are only ever set as text.
-// At /box the same page is the side bee's box (sidebee.mjs): one app's chat, compact, in a small window
-// beside that app, for the app the bee is at (the state's `bee`, or ?app= for a host that names it).
+// At /box the same page is the floating bee's box (sidebee.mjs): one app's chat, compact, in a small window
+// next to the bee, for the app the bee opened it for (the state's `bee`, or ?app= for a host that names it).
 const $ = id => document.getElementById(id);
 const boxMode = location.pathname === '/box';
 const boxQuery = new URLSearchParams(location.search);
@@ -1378,9 +1378,10 @@ function lineDiff(a, b) {
   return out;
 }
 
-// ---------- the side bee's box (/box) ----------
-// One app's chat in a small window beside it: its last request and everything after it (the rest is a
-// click away, in BeeDazzle's window), Undo, and the same composer as the window's.
+// ---------- the floating bee's box (/box) ----------
+// One app's chat in a small window next to the bee: its last request and everything after it (the rest is a
+// click away, in BeeDazzle's window), Undo, and the same composer as the window's. The app's name in its head
+// switches to another app or to websites.
 function lastExchange(chat) {
   const at = chat.findLastIndex(m => m.role === 'you');
   return at < 0 ? chat.slice(-3) : chat.slice(at);
@@ -1403,7 +1404,8 @@ function renderBox() {
   $('box-picker').hidden = !!app; $('thread').hidden = $('box-foot').hidden = !app;
   $('box-icon').replaceWith(Object.assign(app ? appIcon(app, 'large') : el('span', { class: 'app-icon large mark' }, el('img', { src: '/cat-bee.png', alt: '' })), { id: 'box-icon' }));
   $('box-name').textContent = app ? app.name : 'BeeDazzle';
-  $('box-note').textContent = app ? headNote(app) : bee?.app ? '' : 'Choose the app to change';
+  $('box-note').textContent = app ? headNote(app) : bee?.app ? '' : 'Choose what to change';
+  $('box-switch').disabled = !app;
   if (!app) { $('composer').hidden = true; return renderPicker(!!bee?.app); }
   renderThread(app, false);
   renderComposer(app, false);
@@ -1411,29 +1413,31 @@ function renderBox() {
   renderDictateCard();
   syncViewed();
 }
-// Where the bee can't tell which app is in front (Wayland), the box asks: the open apps it can change.
+// What the box can change instead: the open apps BeeDazzle can change, and websites. Where the bee can't tell
+// which app you were using (Wayland), the box starts here.
 let pickerKey = '';
 // loading: the bee is at an app the window's list doesn't have yet (BeeDazzle just started).
 function renderPicker(loading) {
-  const ids = state.bee?.running, list = loading ? null : Array.isArray(ids) ? ids.map(appById).filter(a => a?.group === 'ready') : null;
-  const key = JSON.stringify([loading, ids, list?.map(a => [a.id, a.name, a.state, a.icon ? 1 : 0])]);
+  if (state.mac) return; // [mac] mac.js lists the Mac's open apps here
+  const ids = state.bee?.running, list = loading ? null : Array.isArray(ids) ? ids.map(appById).filter(a => a?.group === 'ready') : null, web = appById('web');
+  const key = JSON.stringify([loading, ids, list?.map(a => [a.id, a.name, a.state, a.icon ? 1 : 0]), web?.state]);
   if (key === pickerKey) return;
   pickerKey = key;
   const box = $('box-picker');
   glide(box);
   if (loading) return fill(box, el('p', { class: 'group-hint', text: 'Getting your apps ready…' }));
-  fill(box, el('div', { class: 'group-title', text: 'Choose an open app' }), ...(!list ? [el('p', { class: 'group-hint', text: 'Looking for your open apps…' })]
+  const row = a => el('button', { class: 'row', type: 'button', 'data-id': a.id, onclick: () => act('bee', { op: 'pick', app: a.id }) },
+    appIcon(a), el('span', { class: 'name', text: a.name }), a.state === 'ready' ? null : el('span', { class: 'count', text: a.note }));
+  fill(box, el('div', { class: 'group-title', text: 'Choose what to change' }), ...(!list ? [el('p', { class: 'group-hint', text: 'Looking for your open apps…' })]
     : !list.length ? [el('p', { class: 'group-hint', text: 'None of the apps BeeDazzle can change is open. Open one, then click the bee again.' })]
-    : list.map(a => el('button', { class: 'row', type: 'button', 'data-id': a.id, onclick: () => act('bee', { op: 'pick', app: a.id }) },
-      appIcon(a), el('span', { class: 'name', text: a.name }), a.state === 'ready' ? null : el('span', { class: 'count', text: a.note })))));
+    : list.map(row)), ...(web ? [row(web)] : []));
 }
 function renderBoxFoot(app) {
-  keyed($('box-foot'), [app.id, app.name, app.group, app.changes, !!runFor(app.id), !!state.bee?.docked], () => boxFoot(app));
+  keyed($('box-foot'), [app.id, app.name, app.group, app.changes, !!runFor(app.id)], () => boxFoot(app));
 }
 function boxFoot(app) {
   const items = [];
   if (app.group === 'ready' && app.changes) items.push(el('button', { class: 'button small quiet', type: 'button', disabled: !!runFor(app.id), onclick: () => act('undo', { app: app.id }) }, svg(ICONS.undo), document.createTextNode('Undo')));
-  if (state.bee?.docked) items.push(el('button', { class: 'button small quiet', type: 'button', onclick: () => act('bee', { op: 'choose' }) }, document.createTextNode('Another app')));
   items.push(el('span', { class: 'spacer' }), el('button', { class: 'button small quiet', type: 'button', title: `${app.name}’s chat in BeeDazzle’s window`, onclick: openInMain }, svg(ICONS.open), document.createTextNode('Open in BeeDazzle')));
   $('box-foot').replaceChildren(...items);
 }
@@ -1529,14 +1533,14 @@ function renderSettings() {
     el('button', { class: 'button small quiet danger', type: 'button', text: 'Revoke', onclick: () => act('revoke-connection', { id: c.id }) })))));
   $('autostart').checked = !!state.autostart;
   renderUpdateSettings();
-  // The side bee, where this computer can tell which app is in front (sidebee.mjs).
+  // The floating bee, where this desktop lets BeeDazzle keep a small window above the others (sidebee.mjs).
   const bee = state.bee, beeOn = state.sideBee !== false;
   $('side-bee-row').hidden = !bee?.available;
   $('side-bee').checked = beeOn;
-  const beeNote = !bee?.available || !beeOn ? ''
-    : bee.mode === 'docked' ? 'Your desktop doesn’t tell other apps where its windows are, so the bee waits at the right edge of your screen. Click it, then choose the app.'
-    : bee.mode === 'unavailable' ? 'BeeDazzle can’t see which app is in front on this desktop, so the bee stays hidden.'
-    : 'A small bee waits at the right edge of the app you’re in. Click it to ask for a change without leaving the app.';
+  const beeNote = !bee?.available ? ''
+    : !beeOn ? 'The bee is hidden. Show it again here, from BeeDazzle’s icon in the tray, or by opening BeeDazzle again.'
+    : bee.mode === 'ask' ? 'A small bee floats above your apps. Drag it anywhere. Your desktop doesn’t tell BeeDazzle which app you’re using, so the bee asks when you click it.'
+    : 'A small bee floats above your apps. Drag it anywhere, and click it to change the app you were using. To hide it, click the x that shows when you point at it.';
   $('side-bee-note').hidden = !beeNote; $('side-bee-note').textContent = beeNote;
   // Usage analytics (desktop/analytics.mjs): the switch, and a copy that never sends says so.
   $('analytics').checked = state.analytics?.on !== false;
@@ -1639,6 +1643,7 @@ $('analytics').addEventListener('change', e => act('analytics', { on: e.target.c
 $('update-check').addEventListener('click', () => act('update-check'));
 $('update-pill').addEventListener('click', () => { const op = $('update-pill').dataset.op; if (op) act(`update-${op}`); });
 $('box-close').addEventListener('click', closeBox);
+$('box-switch').addEventListener('click', () => act('bee', { op: 'choose' }));
 if (boxMode) $('chat').setAttribute('aria-labelledby', 'box-name');
 $('quit').addEventListener('click', () => act('quit').then(() => gate('BeeDazzle has quit. Open it again from your apps menu.')));
 

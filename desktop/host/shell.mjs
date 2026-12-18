@@ -115,7 +115,7 @@ export class Shell {
   constructor({ adapter, desktopDir, bundleDir, dataDir, node = process.execPath, spawn = spawnChild, env = process.env, launcher, onQuit = () => {}, onActivity = () => {}, onWindow = null, onBee = null, onUpdate = null, api = env.BEEDAZZLE_API || API, fetch = globalThis.fetch, connect, analytics }) {
     // onActivity({ busy }) when work starts or stops, ({ done }) when a request is answered: the
     // app window shows them on the taskbar and as a notification. onWindow(op): the window's own
-    // minimise, maximise and close buttons (a frameless app window only). onBee({ op, … }): the side
+    // minimise, maximise and close buttons (a frameless app window only). onBee({ op, … }): the floating
     // bee (sidebee.mjs): its box's buttons and the setting. onUpdate({ op, … }): in-app updates (updater.mjs).
     Object.assign(this, { adapter, desktopDir, bundleDir, dataDir, node, spawn, env, launcher, onQuit, onActivity, onWindow, onBee, onUpdate });
     this.uploadsDir = path.join(dataDir, 'uploads');
@@ -128,7 +128,7 @@ export class Shell {
     this.subscribers = new Set(); this.pending = new Map(); this.uploads = new Map(); this.sending = new Set();
     this.child = null; this.stopping = false; this.restarts = []; this.stderr = '';
     this.listed = []; this.installed = new Map(); this.chats = {}; this.prefs = { models: {}, efforts: {}, sideBee: true, autoUpdate: true };
-    // The side bee's state for its box (sidebee.mjs publishes it), and a chat a window should open ("Open in BeeDazzle").
+    // The floating bee's state for its box (sidebee.mjs publishes it), and a chat a window should open ("Open in BeeDazzle").
     this.bee = null; this.show = null; this.appsLoaded = false;
     // In-app updates (updater.mjs): where this copy stands, for the window's version badge.
     this.update = null;
@@ -657,7 +657,8 @@ export class Shell {
         if (!['minimize', 'maximize', 'close'].includes(body.op)) throw fail('Unknown window action.');
         if (this.onWindow) this.onWindow(body.op); return;
       }
-      // "Show the side bee in my apps", kept with the window's other choices.
+      // "Show the floating bee", kept with the window's other choices (also the bee's own hide, the tray and a
+      // second launch: host.mjs).
       case 'side-bee': {
         this.prefs = { ...this.prefs, sideBee: body.on === true };
         await this.writeJson(this.prefsFile, this.prefs).catch(() => {});
@@ -665,12 +666,12 @@ export class Shell {
         this.publish();
         await this.onBee?.({ op: 'setting', on: body.on === true }); return;
       }
-      // The side bee's box: its tab (toggle), its X and Escape (close), an app chosen in it (pick), its
-      // "Another app" where the bee can't see which app is in front (choose).
+      // The floating bee's box: the bee clicked (toggle), its X and Escape (close), an app or websites chosen in
+      // it (pick), and its app's name, which goes back to the list to choose from (choose).
       case 'bee': {
-        if (!this.onBee) throw fail('The side bee isn’t available here.');
-        if (!['toggle', 'close', 'pick', 'choose'].includes(body.op)) throw fail('Unknown side bee action.');
-        await this.onBee({ op: body.op, ...(body.op === 'pick' ? { app: app() } : {}) }); return;
+        if (!this.onBee) throw fail('The bee isn’t available here.');
+        if (!['toggle', 'close', 'pick', 'choose'].includes(body.op)) throw fail('Unknown bee action.');
+        await this.onBee({ op: body.op, ...(body.op === 'pick' ? { app: appOrWeb() } : {}) }); return;
       }
       // In-app updates: check now, update now (or once the agent working is done), stop waiting for it,
       // "Update BeeDazzle by itself" (kept with the window's other choices), and "Updated to …" seen.
