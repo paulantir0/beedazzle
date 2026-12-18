@@ -1,14 +1,22 @@
-/* Example mock (canvas-whales.tsx): Canvas's student dashboard at its real size in a 720px window.
-   The global nav is 84px wide, the course cards 262px with a 146px picture, 36px apart. With the mod
-   on, the page behind them is a photo (one element, an SVG data URI set from the tsx). */
+/* Example mock (canvas-whales.tsx): Canvas's student dashboard in a 720px window, with the sizes of
+   Canvas's own stylesheets. Below 768px Canvas swaps the global nav for the mobile header (55px, the
+   nav's colour); the content has 12px sides; the dashboard header is a 72px strip; the course cards
+   are 262px with a 146px picture, 36px apart. With the mod on, the page behind them is a photo (one
+   element, an SVG data URI set from the tsx) and the strip's white goes. */
 
 .xm-canvas-whales {
   background: #ffffff;
-  color: #2d3b45;
+  color: #273540;
   font-family: 'Lato Extended', Lato, 'Helvetica Neue', Helvetica, Arial, sans-serif;
   font-size: 16px;
+  font-weight: 400;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+}
+
+.xm-canvas-whales svg {
+  position: absolute;
+  display: block;
 }
 
 .xm-canvas-whales-photo {
@@ -17,282 +25,179 @@
   background: #1678ae center / cover no-repeat;
 }
 
-.xm-canvas-whales-ic {
-  display: block;
-  flex: none;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.6;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
+/* ---- the mobile header: menu button, page title ---- */
 
-/* ---- the global nav ---- */
-
-.xm-canvas-whales-nav {
+.xm-canvas-whales-mhead {
   position: absolute;
   left: 0;
   top: 0;
-  bottom: 0;
-  width: 84px;
-  background: #394b58;
+  width: 720px;
+  height: 55px;
+  background: #334451;
   color: #ffffff;
 }
 
-/* The school's mark: a gold shield with a K. */
-.xm-canvas-whales-logo {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 85px;
+.xm-canvas-whales-burger {
+  left: 15.6px;
+  top: 19px;
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 1.2;
 }
 
-.xm-canvas-whales-logo span {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 52px;
-  box-sizing: border-box;
-  padding-bottom: 6px;
-  clip-path: polygon(0 0, 100% 0, 100% 58%, 50% 100%, 0 58%);
-  background:
-    linear-gradient(#394b58, #394b58) 50% 8px / 34px 2px no-repeat,
-    linear-gradient(180deg, #f2c64d, #d9a321);
-  color: #22313c;
-  font: 900 26px/1 Georgia, 'Times New Roman', serif;
-}
-
-.xm-canvas-whales-item {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  height: 60px;
-  box-sizing: border-box;
-  padding-top: 8px;
-  font-size: 12px;
-  line-height: 16px;
-  letter-spacing: 0.1px;
-}
-
-.xm-canvas-whales-item .xm-canvas-whales-ic {
-  margin-bottom: 3px;
-}
-
-.xm-canvas-whales-active {
-  background: #ffffff;
-  color: #0374b5;
-}
-
-.xm-canvas-whales-avatar {
-  display: block;
-  width: 26px;
-  height: 26px;
-  margin-bottom: 3px;
-  box-sizing: border-box;
-  border: 2px solid #ffffff;
-  border-radius: 50%;
-  background:
-    radial-gradient(ellipse 5px 6px at 50% 42%, #f0c3a0 0 92%, transparent 100%),
-    radial-gradient(ellipse 7px 8px at 50% 38%, #3b2a20 0 92%, transparent 100%),
-    radial-gradient(ellipse 11px 7px at 50% 100%, #c05746 0 92%, transparent 100%),
-    linear-gradient(180deg, #a9c7d8, #7ea5bc);
-}
-
-.xm-canvas-whales-badge {
+/* The unread-inbox badge, a white dot on the menu button. */
+.xm-canvas-whales-dot {
   position: absolute;
-  left: 47px;
-  top: 4px;
-  min-width: 18px;
-  height: 18px;
-  box-sizing: border-box;
-  padding: 0 4px;
-  border: 2px solid #394b58;
-  border-radius: 9px;
-  background: #0374b5;
-  color: #ffffff;
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 14px;
+  left: 31px;
+  top: 12px;
+  width: 12px;
+  height: 12px;
+  border-radius: 10px;
+  background: #ffffff;
+}
+
+.xm-canvas-whales-mtitle {
+  position: absolute;
+  left: 80.4px;
+  top: 15.6px;
+  width: 577.2px;
+  line-height: 24px;
   text-align: center;
 }
 
-/* ---- the heading ---- */
+/* ---- the dashboard header: the heading is hidden on phones, the options button stays ---- */
 
-.xm-canvas-whales-head {
+.xm-canvas-whales-dhead {
   position: absolute;
-  left: 108px;
-  top: 0;
-  width: 588px;
-  height: 63px;
+  left: 12px;
+  top: 67px;
+  width: 696px;
+  height: 72px;
   box-sizing: border-box;
-  border-bottom: 1px solid #c7cdd1;
+  border-bottom: 1px solid #e8eaec;
+  background: rgba(255, 255, 255, 0.95);
 }
 
-.xm-canvas-whales-head span {
-  position: absolute;
-  left: 0;
-  top: 13px;
-  font-size: 28px;
-  font-weight: 300;
-  line-height: 36px;
+.xm-canvas-whales.on .xm-canvas-whales-dhead {
+  background: transparent;
 }
 
-/* The dashboard's options button, a kebab in Canvas's light grey button. */
 .xm-canvas-whales-opts {
-  position: absolute;
-  right: 0;
-  top: 13px;
-  width: 38px;
-  height: 38px;
-  box-sizing: border-box;
-  border: 1px solid #c7cdd1;
-  border-radius: 4px;
-  background:
-    radial-gradient(circle, #2d3b45 1.6px, transparent 2.1px) 50% 50% / 6px 6px repeat-y,
-    #f5f5f5;
-  background-clip: content-box, padding-box;
-  padding: 10px 0;
-}
-
-.xm-canvas-whales.on .xm-canvas-whales-head {
-  border-bottom-color: rgba(255, 255, 255, 0.45);
-}
-
-.xm-canvas-whales.on .xm-canvas-whales-head span {
-  color: #ffffff;
-  font-weight: 400;
-  text-shadow:
-    0 1px 2px rgba(0, 24, 48, 0.55),
-    0 0 14px rgba(0, 24, 48, 0.35);
+  right: 9px;
+  top: 25.5px;
+  fill: #273540;
 }
 
 /* ---- the course cards ---- */
 
 .xm-canvas-whales-card {
   position: absolute;
-  left: 108px;
-  top: 87px;
+  left: 14px;
+  top: 163px;
   display: flex;
   flex-direction: column;
   width: 262px;
-  height: 263px;
+  height: 270px;
   overflow: hidden;
   border-radius: 4px;
   background: #ffffff;
-  box-shadow:
-    0 1px 3px rgba(0, 0, 0, 0.12),
-    0 2px 5px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.3);
   white-space: nowrap;
 }
 
 .xm-canvas-whales-calc {
-  left: 406px;
+  left: 312px;
 }
 
-.xm-canvas-whales-books {
-  top: 386px;
-}
-
+/* The picture: the course colour, or the course image under the colour at 0.6. */
 .xm-canvas-whales-hero {
   position: relative;
   flex: none;
   height: 146px;
-  margin-bottom: 12px;
+  margin-bottom: 14px;
+  background: center / cover no-repeat;
+}
+
+.xm-canvas-whales-hero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  background: var(--cc);
+}
+
+.xm-canvas-whales-img::before {
+  opacity: 0.6;
 }
 
 .xm-canvas-whales-kebab {
-  position: absolute;
-  right: 10px;
-  top: 10px;
-  width: 4px;
-  height: 18px;
-  background: radial-gradient(circle, #ffffff 1.7px, transparent 2.2px) 50% 0 / 4px 6px repeat-y;
+  right: 18px;
+  top: 18px;
+  fill: #ffffff;
 }
 
 .xm-canvas-whales-title,
 .xm-canvas-whales-code,
 .xm-canvas-whales-term {
-  margin: 0 16px;
+  margin: 0 20px;
   overflow: hidden;
+  line-height: 1.3;
   text-overflow: ellipsis;
 }
 
 .xm-canvas-whales-title {
-  font-size: 16px;
+  color: var(--cc);
+  font-size: 14px;
   font-weight: 700;
-  line-height: 21px;
 }
 
 .xm-canvas-whales-code {
-  font-size: 14px;
-  line-height: 19px;
+  margin-top: 4px;
+  color: #636d75;
 }
 
 .xm-canvas-whales-term {
-  color: #6b7780;
+  height: 16px;
+  color: #636d75;
   font-size: 12px;
-  line-height: 16px;
 }
 
+/* The links to the course's announcements, assignments, discussions and files: four equal slots. */
 .xm-canvas-whales-acts {
   display: flex;
-  justify-content: space-between;
-  margin-top: auto;
-  padding: 0 26px 12px;
-  color: #2d3b45;
+  height: 40px;
+  margin-top: 11px;
 }
 
 .xm-canvas-whales-acts span {
   position: relative;
-  padding: 8px;
+  flex: 0 0 25%;
 }
 
-.xm-canvas-whales-acts .xm-canvas-whales-ic {
-  stroke-width: 1.5;
+/* Canvas's icon font draws these 24px icons about 18px tall, 20px above the card's foot. */
+.xm-canvas-whales-ic {
+  left: 22.25px;
+  top: 2.6px;
+  fill: none;
+  stroke: #636d75;
+  stroke-width: 1.3;
+  stroke-linejoin: round;
+  stroke-linecap: round;
 }
 
-.xm-canvas-whales-unread {
+.xm-canvas-whales-badge {
   position: absolute;
-  right: -1px;
-  top: 0;
-  min-width: 17px;
-  height: 17px;
+  left: 37px;
+  top: -16px;
+  min-width: 18px;
+  height: 18px;
   box-sizing: border-box;
-  padding: 0 4px;
-  border: 1.5px solid #ffffff;
+  padding: 0 6px;
   border-radius: 9px;
-  background: #0374b5;
+  background: #2b7abc;
   color: #ffffff;
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 14px;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 18px;
   text-align: center;
-}
-
-/* Each course's colour, and its picture under a wash of that colour, as Canvas draws them. */
-
-.xm-canvas-whales-reef .xm-canvas-whales-title {
-  color: #1770ab;
-}
-
-.xm-canvas-whales-reef .xm-canvas-whales-hero {
-  background: linear-gradient(rgba(23, 112, 171, 0.62), rgba(23, 112, 171, 0.62)), var(--pic) center / cover;
-}
-
-.xm-canvas-whales-calc .xm-canvas-whales-title {
-  color: #d97900;
-}
-
-.xm-canvas-whales-calc .xm-canvas-whales-hero {
-  background: #d97900;
-}
-
-.xm-canvas-whales-books .xm-canvas-whales-title {
-  color: #8f3e97;
-}
-
-.xm-canvas-whales-books .xm-canvas-whales-hero {
-  background: linear-gradient(rgba(143, 62, 151, 0.62), rgba(143, 62, 151, 0.62)), var(--pic) center / cover;
 }
