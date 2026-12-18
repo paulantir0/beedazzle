@@ -1,40 +1,41 @@
 /* Example mock: Discord on a server (mocks/discord-themes.tsx), at its real size in a 720px window.
-   Before, the default dark look since the 2025 refresh: title bar and rail #121214, the channel list
-   the same with the content area's rounded corner and hairline border, chat #1a1a1e, rounded-square
-   server icons, the floating user panel. With `.on` the same boxes wear a home-made theme: a dusk
+   Before, the default "Dark" look since the 2025 refresh, with the sizes and colors of Discord's own
+   stylesheet: a 32px title bar and the 72px rail in #121214, the 268px channel list the same with the
+   content area's rounded corner and hairline border, the chat #1a1a1e (380px wide here, the member
+   list hidden), 40px rounded-square server icons, the user panel floating 8px in over rail and list. With `.on` the same boxes wear a home-made theme: a dusk
    wallpaper behind see-through panels and a pink accent. Every color that changes is a variable. */
 
 .xm-discord-themes {
   --frame: #121214;
   --side: #121214;
   --chat: #1a1a1e;
-  --line: rgba(255, 255, 255, 0.07);
-  --ink: #f2f3f5;
-  --text: #dbdee1;
-  --muted: #949ba4;
-  --chan: #8d8e96;
-  --icon: #b5bac1;
+  --line: rgba(151, 151, 159, 0.12);
+  --ink: #fbfbfb;
+  --text: #efeff1;
+  --muted: #96979e;
+  --chan: #81828a;
+  --icon: #abacb2;
   --sel: #29292e;
-  --pill: #f2f3f5;
-  --srv: #222226;
-  --srv-ink: #dbdee1;
+  --pill: #fbfbfb;
+  --srv: #242429;
+  --srv-ink: #efeff1;
   --search: #121214;
-  --field: #222227;
-  --field-line: #2c2c31;
-  --hint: #6d6f78;
-  --ping-bg: rgba(240, 177, 50, 0.08);
+  --field: #222327;
+  --field-line: rgba(151, 151, 159, 0.12);
+  --hint: #6c6d76;
+  --ping-bg: rgba(248, 163, 0, 0.08);
   --ping-bar: #f0b232;
-  --at-bg: rgba(88, 101, 242, 0.3);
-  --at: #c9cdfb;
-  --react: #222227;
-  --react-line: #2c2c31;
-  --mine: rgba(88, 101, 242, 0.15);
+  --at-bg: rgba(88, 101, 242, 0.24);
+  --at: #a9bbff;
+  --react: rgba(151, 151, 159, 0.12);
+  --react-line: rgba(151, 151, 159, 0.12);
+  --mine: rgba(88, 101, 242, 0.24);
   --mine-line: #5865f2;
-  --mine-ink: #dee0fc;
-  --panel: #1d1d21;
-  --panel-line: #2b2b30;
+  --mine-ink: #b9c8ff;
+  --panel: #202024;
+  --panel-line: rgba(151, 151, 159, 0.12);
   --shadow: none;
-  --red: #f23f43;
+  --red: #d22d39;
 
   background: var(--frame);
   color: var(--text);
@@ -134,7 +135,7 @@
   left: 0;
   top: 0;
   right: 0;
-  height: 36px;
+  height: 32px;
   background: var(--frame);
   color: var(--ink);
 }
@@ -147,7 +148,7 @@
   text-align: center;
   font-size: 14px;
   font-weight: 500;
-  line-height: 36px;
+  line-height: 32px;
 }
 
 .xm-discord-themes-mini {
@@ -162,7 +163,7 @@
 
 .xm-discord-themes-bar .xm-discord-themes-i {
   position: absolute;
-  top: 8px;
+  top: 6px;
   width: 20px;
   height: 20px;
   color: var(--icon);
@@ -180,7 +181,7 @@
 .xm-discord-themes-rail {
   position: absolute;
   left: 0;
-  top: 36px;
+  top: 32px;
   width: 72px;
   bottom: 0;
   display: flex;
@@ -238,8 +239,7 @@
 .xm-discord-themes-sep {
   flex: none;
   width: 32px;
-  height: 2px;
-  border-radius: 1px;
+  height: 1px;
   background: var(--line);
 }
 
@@ -331,7 +331,7 @@
 .xm-discord-themes-main {
   position: absolute;
   left: 72px;
-  top: 36px;
+  top: 32px;
   right: 0;
   bottom: 0;
   overflow: hidden;
@@ -345,7 +345,7 @@
   left: 0;
   top: 0;
   bottom: 0;
-  width: 239px;
+  width: 267px;
   background: var(--side);
   border-right: 1px solid var(--line);
 }
@@ -484,7 +484,7 @@
 /* Chat. */
 .xm-discord-themes-chat {
   position: absolute;
-  left: 240px;
+  left: 268px;
   right: 0;
   top: 0;
   bottom: 0;
@@ -518,8 +518,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  width: 120px;
-  height: 28px;
+  width: 128px;
+  height: 32px;
   padding: 0 6px 0 8px;
   box-sizing: border-box;
   border-radius: 8px;
@@ -671,6 +671,7 @@
   color: var(--hint);
   font-size: 16px;
   line-height: 22px;
+  white-space: nowrap;
 }
 
 .xm-discord-themes-box .xm-discord-themes-i {
@@ -681,7 +682,7 @@
   margin-right: 0;
 }
 
-.xm-discord-themes-box > .xm-discord-themes-i:nth-of-type(2) {
+.xm-discord-themes-gif {
   margin-left: auto;
 }
 
@@ -734,7 +735,7 @@
   position: absolute;
   left: 8px;
   bottom: 8px;
-  width: 296px;
+  width: 324px;
   height: 56px;
   display: flex;
   align-items: center;
@@ -760,8 +761,8 @@
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: #23a55a;
-  box-shadow: 0 0 0 3px var(--panel-solid, #1d1d21);
+  background: #3c9e5f;
+  box-shadow: 0 0 0 3px #202024;
 }
 
 .xm-discord-themes.on .xm-discord-themes-me > .xm-discord-themes-av::after {

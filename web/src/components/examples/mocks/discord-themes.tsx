@@ -33,7 +33,6 @@ const D = {
   help: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.6 9.4a2.5 2.5 0 1 1 3.4 2.4c-.6.3-1 .9-1 1.6v.4M12 17.2v.1',
   down: 'M7 10l5 5 5-5',
   plus: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM13 7h-2v4H7v2h4v4h2v-4h4v-2h-4z',
-  gift: 'M4.5 12.5H11V21H6.5a2 2 0 0 1-2-2zM13 12.5h6.5V19a2 2 0 0 1-2 2H13zM3 8.5C3 7.7 3.7 7 4.5 7H11v3.8H3zM13 7h6.5c.8 0 1.5.7 1.5 1.5v2.3h-8zM12 6.6C10.6 3.8 7.2 3.4 7.2 5.3c0 1.6 2.7 1.7 4.8 1.7 2.1 0 4.8-.1 4.8-1.7 0-1.9-3.4-1.5-4.8 1.3z',
   sticker:
     'M5 3h9v4.6a2.4 2.4 0 0 0 2.4 2.4H21v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM15.8 3.3l4.9 4.9h-3.9a1 1 0 0 1-1-1z',
   smile:
@@ -74,7 +73,7 @@ const LOG: Msg[] = [
     who: 'fern',
     name: 'fernbyte',
     time: 'Today at 9:12 AM',
-    lines: ['the tomato seedlings came up!!', 'first time none of them damped off'],
+    lines: ['the tomato seedlings came up!!', 'and none of them damped off'],
     reacts: true,
   },
   {
@@ -217,7 +216,6 @@ export default function DiscordThemes({ after }: { after: boolean }) {
           <div className={`${P}box`}>
             <I n="plus" c={`${P}box-plus`} />
             Message #general
-            <I n="gift" />
             <span className={`${P}gif`}>GIF</span>
             <I n="sticker" />
             <I n="smile" />

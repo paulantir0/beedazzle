@@ -1,11 +1,12 @@
-// Example mock: a very long ChatGPT thread in a 720px window, light theme, at real size: the
-// 260px sidebar with the chat list, the model picker, the thread and the composer. A frame-rate
-// readout sits in the top right of the thread. Before: 9 fps with all 912 messages on the page, a
-// scrollbar handle the size of a fingernail, and a scroll that moves in jerks. After: 60 fps with
-// only the 14 messages near the screen drawn, and the same scroll gone smooth. The chat titles, the
-// person and the conversation are invented.
+// Example mock: a very long ChatGPT thread in a 720px window, light theme, at real size. At this
+// width ChatGPT has no sidebar: two floating round buttons (the chat list, a new chat) over a 640px
+// thread on the #fcfcfc page, which fades out under them; the end of the answer before with its grey
+// actions, the blue bubble of what the person wrote, a plain-text answer with a heading and lists,
+// the round "scroll to bottom" button and the pill composer. A frame-rate readout sits in the top
+// right under the header. Before: 9 fps with all 912 messages on the page. After: 60 fps with only
+// the 14 messages near the screen drawn. The person and the conversation are invented.
 
-import type { CSSProperties } from 'react'
+import { Fragment, type CSSProperties } from 'react'
 import type { ExampleMeta } from '../types'
 import './chatgpt-lag.css'
 
@@ -13,47 +14,60 @@ export const meta: ExampleMeta = {
   id: 'chatgpt-lag',
   order: 2,
   site: 'chatgpt.com',
-  ask: 'long chatgpt threads lag, fix it',
+  ask: 'long chatgpt threads lag when i scroll, fix it',
   what: 'Draws only the messages near the screen, so a 900-message thread scrolls smoothly.',
   kind: ['JS'],
 }
 
-// ---- icons: 20 x 20 line icons in the site's style ----
+// ---- icons: line icons in the site's style, as data URLs so they cost no elements ----
 
 const svg = (w: number, h: number, body: string) =>
   `url("data:image/svg+xml,${encodeURIComponent(
     `<svg xmlns='http://www.w3.org/2000/svg' width='${w}' height='${h}' viewBox='0 0 ${w} ${h}'>${body}</svg>`,
   )}")`
 
-const line = (d: string, color = '#0d0d0d', w = 1.6) =>
-  svg(20, 20, `<g fill='none' stroke='${color}' stroke-width='${w}' stroke-linecap='round' stroke-linejoin='round'>${d}</g>`)
+const line = (size: number, d: string, color: string, w: number) =>
+  svg(
+    size,
+    size,
+    `<g fill='none' stroke='${color}' stroke-width='${w}' stroke-linecap='round' stroke-linejoin='round'>${d}</g>`,
+  )
+
+/** A thumb up: the hand, then the cuff at its left. Turned around, it is the thumb down. */
+const THUMB =
+  `<path d='M6.6 8.8 9.2 3.9c.3-.6 1-.9 1.6-.7 1.1.3 1.7 1.4 1.4 2.5l-.5 1.9H15c1.3 0 2.2 1.2 1.9 2.4l-1 5` +
+  `c-.2 1.1-1.1 1.8-2.2 1.8H6.6z'/><path d='M6.6 8.8h-2c-.8 0-1.4.6-1.4 1.4v5.2c0 .8.6 1.4 1.4 1.4h2'/>`
 
 const ICON = {
-  // A stand-in mark, not the real logo: a plain rounded hexagon.
-  mark: svg(24, 24, `<path d='M12 3.2l7.6 4.4v8.8L12 20.8l-7.6-4.4V7.6z' fill='none' stroke='#0d0d0d' stroke-width='1.9' stroke-linejoin='round'/><circle cx='12' cy='12' r='2.6' fill='#0d0d0d'/>`),
-  panel: line(`<rect x='2.8' y='3.8' width='14.4' height='12.4' rx='2.6'/><path d='M7.6 3.8v12.4'/>`, '#5d5d5d'),
-  newChat: line(`<path d='M9.2 3.6H6.4a2.8 2.8 0 0 0-2.8 2.8v7.2a2.8 2.8 0 0 0 2.8 2.8h7.2a2.8 2.8 0 0 0 2.8-2.8v-2.8'/><path d='M14.6 3.2a1.6 1.6 0 0 1 2.3 2.3l-6 6-3 .7.7-3z'/>`),
-  search: line(`<circle cx='9' cy='9' r='5.4'/><path d='M13 13l3.8 3.8'/>`),
-  library: line(`<rect x='2.8' y='3.8' width='14.4' height='12.4' rx='2.6'/><circle cx='7.4' cy='8' r='1.4'/><path d='M3.2 14.2l4-3.6 3.4 3 2.4-2 3.8 3.2'/>`),
-  gpts: line(`<rect x='3.2' y='3.2' width='5.4' height='5.4' rx='1.4'/><rect x='11.4' y='3.2' width='5.4' height='5.4' rx='1.4'/><rect x='3.2' y='11.4' width='5.4' height='5.4' rx='1.4'/><rect x='11.4' y='11.4' width='5.4' height='5.4' rx='1.4'/>`),
-  caret: line(`<path d='M6 8l4 4 4-4'/>`, '#8f8f8f', 1.7),
-  share: line(`<path d='M10 12.6V3.4M6.6 6.6 10 3.2l3.4 3.4'/><path d='M4.4 10.4v3.8a2.4 2.4 0 0 0 2.4 2.4h6.4a2.4 2.4 0 0 0 2.4-2.4v-3.8'/>`),
-  dots: svg(20, 20, `<g fill='#0d0d0d'><circle cx='4.6' cy='10' r='1.4'/><circle cx='10' cy='10' r='1.4'/><circle cx='15.4' cy='10' r='1.4'/></g>`),
-  plus: line(`<path d='M10 4v12M4 10h12'/>`, '#0d0d0d', 1.7),
-  mic: line(`<rect x='7.4' y='2.8' width='5.2' height='9' rx='2.6'/><path d='M4.6 9.4a5.4 5.4 0 0 0 10.8 0M10 14.8v2.6'/>`),
-  voice: line(`<path d='M5 8.6v2.8M8 6.6v6.8M11 4.8v10.4M14 7.6v4.8M17 9v2'/>`, '#ffffff', 1.8),
-  down: line(`<path d='M10 4v12M5.4 11.4 10 16l4.6-4.6'/>`, '#0d0d0d', 1.7),
-  // The row of actions under an answer: copy, good, bad, read aloud, share, try again.
+  // Two lines, the lower one shorter: opens the chat list.
+  menu: line(24, `<path d='M4 8h16M4 16h10'/>`, '#0d0d0d', 2),
+  // A pencil over an open square: a new chat.
+  compose: line(
+    24,
+    `<path d='M11.2 4.6H7.4a2.8 2.8 0 0 0-2.8 2.8v9.2a2.8 2.8 0 0 0 2.8 2.8h9.2a2.8 2.8 0 0 0 2.8-2.8v-3.8'/>` +
+      `<path d='M17.4 3.9a1.9 1.9 0 0 1 2.7 2.7l-6.8 6.8-3.5.8.8-3.5z'/>`,
+    '#0d0d0d',
+    1.9,
+  ),
+  plus: line(24, `<path d='M12 4.8v14.4M4.8 12h14.4'/>`, '#0d0d0d', 2),
+  mic: line(
+    24,
+    `<rect x='8' y='2.4' width='8' height='11.6' rx='4'/><path d='M5 10.6a7 7 0 0 0 14 0M12 17.6v3.8'/>`,
+    '#0d0d0d',
+    2,
+  ),
+  voice: line(24, `<path d='M4.5 9.4v5.2M9.3 4v16M14.7 6.8v10.4M19.5 9.5v5'/>`, '#ffffff', 2.2),
+  down: line(20, `<path d='M10 3.8v12.4M4.7 10.9l5.3 5.3 5.3-5.3'/>`, '#1a1c1f', 1.6),
+  // Under every answer, 36px apart: copy, good, bad, share.
   acts: svg(
-    176,
+    128,
     20,
-    `<g fill='none' stroke='#5d5d5d' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'>` +
-      `<rect x='6.4' y='6.4' width='9' height='9' rx='2'/><path d='M12.6 4.4H6.6a2 2 0 0 0-2 2v6'/>` +
-      `<path d='M33 9.2l2.4-5c1.2 0 2 1 2 2.2v2.4h3.4a1.4 1.4 0 0 1 1.4 1.6l-1 5a1.6 1.6 0 0 1-1.6 1.2H33zM33 9.2h-2.2v7.4H33'/>` +
-      `<path d='M61 10.8l-2.4 5c-1.2 0-2-1-2-2.2v-2.4h-3.4a1.4 1.4 0 0 1-1.4-1.6l1-5A1.6 1.6 0 0 1 54.4 3.4H61zM61 10.8h2.2V3.4H61'/>` +
-      `<path d='M76 7.6h2.6l3.8-3v10.8l-3.8-3H76zM85 7.2a3.6 3.6 0 0 1 0 5.6M87.4 5a6.6 6.6 0 0 1 0 10'/>` +
-      `<path d='M107 12.4V3.6M103.8 6.6 107 3.4l3.2 3.2M101.6 10.2v3.6a2.2 2.2 0 0 0 2.2 2.2h6.4a2.2 2.2 0 0 0 2.2-2.2v-3.6'/>` +
-      `<path d='M137.6 6.6A6 6 0 1 0 138.4 12M138.2 3.4v3.4h-3.4'/>` +
+    `<g fill='none' stroke='#8f8f8f' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'>` +
+      `<rect x='7' y='3' width='10' height='9.6' rx='2.4'/>` +
+      `<rect x='3.2' y='7.6' width='9.4' height='9.4' rx='2.4' fill='#fcfcfc'/>` +
+      `<g transform='translate(36 0)'>${THUMB}</g>` +
+      `<g transform='rotate(180 46 10)'>${THUMB}</g>` +
+      `<path d='M118 12.6V3.6M114.8 6.6 118 3.4l3.2 3.2M112 11v3.4c0 1.2 1 2.2 2.2 2.2h7.6c1.2 0 2.2-1 2.2-2.2V11'/>` +
       `</g>`,
   ),
 }
@@ -74,24 +88,35 @@ const graph = (ok: boolean) => {
 const GRAPH_BAD = graph(false)
 const GRAPH_OK = graph(true)
 
-const CHATS = [
-  'Weeknight dinner plan',
-  'Sourdough starter rescue',
-  'Lisbon packing list',
-  'Compound interest, simply',
-  'Cover letter, second draft',
-  'Names for a grey cat',
-  'Fix my bike gears',
+/** The end of the answer before: a few tips. */
+const TIPS = [
+  'Cook a pot of rice for the first three nights.',
+  'Freeze half the sauce for the week after.',
+  'Keep a jar of quick-pickled onions in the fridge.',
 ]
 
+/** This answer: a heading line for each night, then what goes in and one tip. */
 const DINNERS = [
-  ['Monday', 'lemon chickpea orzo'],
-  ['Tuesday', 'black bean tacos with lime slaw'],
-  ['Wednesday', 'miso noodle soup with greens'],
-  ['Thursday', 'mushroom stroganoff'],
-  ['Friday', 'halloumi and pepper traybake'],
-  ['Saturday', 'sweet potato peanut curry'],
-  ['Sunday', 'tomato and white bean stew'],
+  {
+    head: 'Monday – Lemon Chickpea Orzo',
+    tail: '🍋 (20 min)',
+    lines: ['Orzo, chickpeas, spinach, lemon zest and feta.', 'Stir the spinach in last so it just wilts.'],
+  },
+  {
+    head: 'Tuesday – Black Bean Tacos',
+    tail: '🌮 (15 min)',
+    lines: ['Black beans, corn tortillas, avocado and lime slaw.', 'Warm the tortillas in a dry pan.'],
+  },
+  {
+    head: 'Wednesday – Miso Noodle Soup',
+    tail: '🍜 (25 min)',
+    lines: ['Udon, white miso, bok choy, tofu and spring onions.', 'Whisk the miso in off the heat.'],
+  },
+  {
+    head: 'Thursday – Halloumi Traybake',
+    tail: '🧀 (30 min)',
+    lines: ['Halloumi, peppers, red onion and cherry tomatoes.', 'Serve with warm flatbread and yogurt.'],
+  },
 ]
 
 const bg = (i: string) => ({ backgroundImage: i }) as CSSProperties
@@ -101,90 +126,53 @@ const VARS = { '--acts': ICON.acts } as CSSProperties
 export default function ChatgptLag({ after }: { after: boolean }) {
   return (
     <div className={`xm xm-chatgpt-lag ${after ? 'on' : ''}`} style={VARS}>
-      <div className="xm-chatgpt-lag-side">
-        <div className="xm-chatgpt-lag-brand">
-          <i style={bg(ICON.mark)} />
-          <i style={bg(ICON.panel)} />
+      <div className="xm-chatgpt-lag-thread">
+        <p>A few habits make the week easier:</p>
+        <ul>
+          {TIPS.map((t) => (
+            <li key={t}>{t}</li>
+          ))}
+        </ul>
+        <i className="xm-chatgpt-lag-acts" />
+        <div className="xm-chatgpt-lag-you">
+          Plan five quick vegetarian dinners for next week, 30 minutes max each, as a short list.
         </div>
-        <div className="xm-chatgpt-lag-nav" style={bg(ICON.newChat)}>
-          New chat
-        </div>
-        <div className="xm-chatgpt-lag-nav" style={bg(ICON.search)}>
-          Search chats
-        </div>
-        <div className="xm-chatgpt-lag-nav" style={bg(ICON.library)}>
-          Library
-        </div>
-        <div className="xm-chatgpt-lag-nav" style={bg(ICON.gpts)}>
-          GPTs
-        </div>
-        <div className="xm-chatgpt-lag-label">Chats</div>
-        {CHATS.map((c, i) => (
-          <div key={c} className={`xm-chatgpt-lag-chat ${i === 0 ? 'xm-chatgpt-lag-open' : ''}`}>
-            {c}
-          </div>
-        ))}
-        <div className="xm-chatgpt-lag-me">
-          <span className="xm-chatgpt-lag-face">MO</span>
-          <div>
-            <div>Mira Okafor</div>
-            <div className="xm-chatgpt-lag-plan">Plus</div>
-          </div>
-        </div>
-      </div>
-
-      <div className="xm-chatgpt-lag-main">
-        <div className="xm-chatgpt-lag-view">
-          <div className="xm-chatgpt-lag-thread">
-            <p>…and cook a pot of rice on Sunday. It saves you ten minutes every night after.</p>
-            <i className="xm-chatgpt-lag-acts" />
-            <div className="xm-chatgpt-lag-you">Plan dinners for next week, vegetarian, 30 minutes max</div>
-            <p>Here’s a week of quick vegetarian dinners:</p>
+        <div className="xm-chatgpt-lag-h">Your vegetarian dinner week</div>
+        <p className="xm-chatgpt-lag-lead">
+          Each one is on the table in <b>30 minutes or less</b>.
+        </p>
+        {DINNERS.map((d, i) => (
+          <Fragment key={d.head}>
+            <p>
+              {i + 1}. <b>{d.head}</b> {d.tail}
+            </p>
             <ul>
-              {DINNERS.map(([day, dish]) => (
-                <li key={day}>
-                  <b>{day}:</b> {dish}
-                </li>
+              {d.lines.map((l) => (
+                <li key={l}>{l}</li>
               ))}
             </ul>
-            <p>Want a shopping list to go with it?</p>
-            <i className="xm-chatgpt-lag-acts" />
-            <div className="xm-chatgpt-lag-you">Swap Thursday, no mushrooms please</div>
-            <p>Done. Thursday is now a spinach and feta filo pie, about 25 minutes with ready-made pastry.</p>
-            <i className="xm-chatgpt-lag-acts" />
-            <div className="xm-chatgpt-lag-you">Yes to the shopping list</div>
-            <p>Here it is, grouped by aisle so you only go round the shop once:</p>
-            <p>
-              <b>Produce:</b> lemons, limes, spinach, peppers, sweet potatoes, spring onions, a red cabbage
-            </p>
-          </div>
-          <i className="xm-chatgpt-lag-bar" />
-        </div>
+          </Fragment>
+        ))}
+      </div>
 
-        <div className="xm-chatgpt-lag-head">
-          <div className="xm-chatgpt-lag-model" style={bg(ICON.caret)}>
-            ChatGPT
-          </div>
-          <div className="xm-chatgpt-lag-share" style={bg(ICON.share)}>
-            Share
-          </div>
-          <i className="xm-chatgpt-lag-more" style={bg(ICON.dots)} />
-        </div>
+      <div className="xm-chatgpt-lag-head">
+        <i className="xm-chatgpt-lag-round" style={bg(ICON.menu)} />
+        <i className="xm-chatgpt-lag-round" style={bg(ICON.compose)} />
+      </div>
 
-        <i className="xm-chatgpt-lag-down" style={bg(ICON.down)} />
-        <div className="xm-chatgpt-lag-ask" style={bg(ICON.plus)}>
-          <span className="xm-chatgpt-lag-hint">Ask anything</span>
-          <i className="xm-chatgpt-lag-mic" style={bg(ICON.mic)} />
-          <i className="xm-chatgpt-lag-voice" style={bg(ICON.voice)} />
-        </div>
-        <div className="xm-chatgpt-lag-note">ChatGPT can make mistakes. Check important info.</div>
+      <i className="xm-chatgpt-lag-down" style={bg(ICON.down)} />
+      <i className="xm-chatgpt-lag-foot" />
+      <div className="xm-chatgpt-lag-ask" style={bg(ICON.plus)}>
+        <span className="xm-chatgpt-lag-hint">Ask anything</span>
+        <i className="xm-chatgpt-lag-mic" style={bg(ICON.mic)} />
+        <i className="xm-chatgpt-lag-voice" style={bg(ICON.voice)} />
+      </div>
 
-        <div className="xm-chatgpt-lag-meter">
-          <span className="xm-chatgpt-lag-label-sm">Frame rate</span>
-          <b className="xm-chatgpt-lag-fps">{after ? '60 fps' : '9 fps'}</b>
-          <i className="xm-chatgpt-lag-graph" style={bg(after ? GRAPH_OK : GRAPH_BAD)} />
-          <span className="xm-chatgpt-lag-count">{after ? '14 / 912 messages drawn' : '912 / 912 messages drawn'}</span>
-        </div>
+      <div className="xm-chatgpt-lag-meter">
+        <span className="xm-chatgpt-lag-label">Frame rate</span>
+        <b className="xm-chatgpt-lag-fps">{after ? '60 fps' : '9 fps'}</b>
+        <i className="xm-chatgpt-lag-graph" style={bg(after ? GRAPH_OK : GRAPH_BAD)} />
+        <span className="xm-chatgpt-lag-count">{after ? '14 / 912 messages drawn' : '912 / 912 messages drawn'}</span>
       </div>
     </div>
   )
