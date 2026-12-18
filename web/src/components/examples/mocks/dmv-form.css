@@ -1,552 +1,221 @@
-/* Example mock (dmv-form.tsx): a state DMV page built around 2005, as Chrome draws it today.
-   Verdana at 10 to 12px, a fixed header picture, a bevelled nav bar, a link column and a form in a
-   bordered table. Positions are absolute so before and after line up to the pixel. */
+/* Example mock (dmv-form.tsx): New York DMV's transaction pages as Chrome draws them 720px wide,
+   scrolled 110px so the form shows. Sizes, colors and gaps are measured from the real page:
+   body 16px/24px in Proxima Nova (here the site's own fallbacks, Helvetica Neue then Arial), the
+   agency band #0b5583 with its name in a bold humanist face at 20.8px, the grey band's white to
+   #ededed gradient, the note box's 1px #6e9ab5 border with a 6px radius (the error box's is #b32e31),
+   a 22px heading over a 2px #0b5583 rule, Chrome's own text boxes (30px tall, 1px #767676) and
+   200 x 38 buttons with 1px letter spacing. Everything is absolutely placed so before and after
+   line up to the pixel. */
 
 .xm-dmv-form {
   background: #ffffff;
   color: #000000;
-  font: 11px/14px Verdana, 'Bitstream Vera Sans', 'DejaVu Sans', Geneva, Tahoma, sans-serif;
+  font: 16px/24px proxima-nova, 'Proxima Nova', 'Helvetica Neue', Helvetica, Arial, sans-serif;
 }
 
-.xm-dmv-form u {
-  color: #0033aa;
-  text-decoration: underline;
-}
-
-/* ---- header ---- */
-
-.xm-dmv-form-head {
+.xm-dmv-form > * {
   position: absolute;
+  box-sizing: border-box;
+}
+
+/* ---- the agency band and the grey band under it ---- */
+
+.xm-dmv-form-agency {
   left: 0;
   top: 0;
   width: 720px;
-  height: 74px;
-  background-position: right bottom, 0 0;
-  background-size: 300px 74px, auto;
-  background-repeat: no-repeat;
-  border-bottom: 1px solid #071a3a;
+  height: 79px;
+  background: #0b5583;
+}
+
+.xm-dmv-form-name {
+  position: absolute;
+  left: 106px;
+  top: 2px; /* 5px in the page; Arial sits 3px lower than the site's face */
   color: #ffffff;
-}
-
-.xm-dmv-form-seal {
-  position: absolute;
-  left: 12px;
-  top: 7px;
-  width: 60px;
-  height: 60px;
-  border-radius: 50%;
-  background: center / contain no-repeat;
-  box-shadow: 1px 1px 2px rgba(0, 0, 0, 0.5);
-}
-
-.xm-dmv-form-state {
-  position: absolute;
-  left: 84px;
-  top: 12px;
-  color: #ecc85a;
-  font-size: 10px;
-  font-weight: bold;
-  letter-spacing: 2px;
-}
-
-.xm-dmv-form-title {
-  position: absolute;
-  left: 83px;
-  top: 25px;
-  font: bold 23px/26px Georgia, 'Times New Roman', Times, serif;
-  text-shadow: 1px 1px 0 #051633;
+  font: 600 20.8px/24.96px DSari-Bold, 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  letter-spacing: -0.5px;
   white-space: nowrap;
 }
 
-.xm-dmv-form-tag {
-  position: absolute;
-  left: 84px;
-  top: 52px;
-  color: #b9cdea;
-  font: italic 11px/13px Georgia, 'Times New Roman', Times, serif;
-}
-
-.xm-dmv-form-util {
-  position: absolute;
-  right: 12px;
-  top: 8px;
-  color: #8ea8cf;
-  font-size: 10px;
-}
-
-.xm-dmv-form-head .xm-dmv-form-util u {
-  color: #ffffff;
-  text-decoration: none;
-}
-
-.xm-dmv-form-search {
-  position: absolute;
-  right: 12px;
-  top: 34px;
-  display: flex;
-  gap: 4px;
-  align-items: center;
-}
-
-.xm-dmv-form-search i {
-  width: 128px;
-  height: 18px;
-  box-sizing: border-box;
-  border: 1px solid #7f9db9;
-  background: #ffffff;
-}
-
-/* ---- the buttons: grey, bevelled ---- */
-
-.xm-dmv-form-btn {
-  display: inline-block;
-  box-sizing: border-box;
-  height: 21px;
-  padding: 0 7px;
-  border: 2px outset #e3e3e3;
-  background: #ece9d8;
-  color: #000000;
-  font-size: 11px;
-  line-height: 17px;
-}
-
-/* ---- nav ---- */
-
-.xm-dmv-form-nav {
-  position: absolute;
+.xm-dmv-form-grey {
   left: 0;
-  top: 75px;
-  display: flex;
+  top: 79px;
   width: 720px;
-  height: 23px;
-  box-sizing: border-box;
-  padding-left: 4px;
-  border-top: 1px solid #ffffff;
-  border-bottom: 1px solid #7d8fa9;
-  background: linear-gradient(180deg, #f7f9fc 0%, #dfe6f0 50%, #cfd9e7 51%, #c3cfe0 100%);
+  height: 45px;
+  background: linear-gradient(#ffffff, #ededed);
+}
+
+.xm-dmv-form-grey span {
+  position: absolute;
+  left: 106px;
+  top: 11px;
+  color: #0b5583;
+  font: 600 16px/19.2px DSari-Bold, 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  letter-spacing: -0.5px;
   white-space: nowrap;
 }
 
-.xm-dmv-form-nav span {
-  padding: 0 11px;
-  border-right: 1px solid #93a4bd;
-  box-shadow: 1px 0 0 #f4f7fb;
-  color: #1b3c70;
-  font-size: 11px;
-  font-weight: bold;
-  line-height: 21px;
-}
-
-.xm-dmv-form-nav .xm-dmv-form-here {
-  background: linear-gradient(180deg, #2f5c9c, #1b437e);
-  color: #ffffff;
-}
-
-.xm-dmv-form-nav::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 22px;
-  height: 3px;
-  background: #c9a227;
-}
-
-/* ---- left column ---- */
-
-.xm-dmv-form-side {
-  position: absolute;
-  left: 0;
-  top: 101px;
-  bottom: 0;
-  width: 168px;
-  box-sizing: border-box;
-  padding: 10px 8px 0;
-  border-right: 1px solid #a9b8cc;
-  background: #e9eef5;
-}
+/* ---- the box above the form: the note, or the error in its place ---- */
 
 .xm-dmv-form-box {
-  display: flex;
-  flex-direction: column;
-  border: 1px solid #8ca0bc;
-  background: #ffffff;
+  left: 120px;
+  top: 156px;
+  width: 480px;
+  height: 77px;
+  border: 1px solid #6e9ab5;
+  border-radius: 6px;
 }
 
 .xm-dmv-form-box b {
-  padding: 3px 6px;
-  background: linear-gradient(180deg, #3d68a6, #224b85);
-  color: #ffffff;
-  font-size: 11px;
-}
-
-.xm-dmv-form-box u {
-  position: relative;
-  padding: 2px 4px 2px 16px;
-  border-top: 1px dotted #c3cddb;
-  font-size: 10px;
-  line-height: 13px;
-}
-
-.xm-dmv-form-box u:nth-child(2) {
-  border-top: 0;
-}
-
-.xm-dmv-form-box u::before {
-  content: '';
   position: absolute;
-  left: 7px;
-  top: 5px;
-  border: 3.5px solid transparent;
-  border-left: 4px solid #d06a12;
-  border-right: 0;
-}
-
-.xm-dmv-form-box .xm-dmv-form-cur {
-  background: #fff6d6;
-  color: #000000;
-  font-weight: bold;
-  text-decoration: none;
-}
-
-.xm-dmv-form-help {
-  margin-top: 10px;
-  padding: 6px;
-  border: 1px solid #c9a227;
-  background: #fffbea;
-  font-size: 10px;
-  line-height: 14px;
-}
-
-.xm-dmv-form-help b {
-  display: block;
-  color: #1b3c70;
-  font-size: 11px;
-}
-
-/* An 88 x 31 badge, as every site of the time had one. */
-.xm-dmv-form-badge {
-  position: relative;
-  display: block;
-  width: 88px;
-  height: 31px;
-  margin: 10px auto 0;
-  box-sizing: border-box;
-  padding: 4px 0 0 27px;
-  border: 1px solid #000000;
-  background: linear-gradient(180deg, #ffffff, #d4dcea);
-  color: #002266;
-  font: 6.5px/8px Verdana, 'Bitstream Vera Sans', 'DejaVu Sans', sans-serif;
-  letter-spacing: -0.15px;
+  left: 40px;
+  top: 8px;
+  font-weight: 700;
+  line-height: 19.2px;
   white-space: nowrap;
 }
 
-.xm-dmv-form-badge b {
-  display: block;
-  font: bold 12px/14px Arial, 'Liberation Sans', Helvetica, sans-serif;
-  letter-spacing: -0.3px;
-}
-
-.xm-dmv-form-badge i {
+.xm-dmv-form-li {
   position: absolute;
-  left: 3px;
-  top: 4px;
-  width: 21px;
-  height: 21px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 40% 35%, #8fd0ff, #1565c8 70%);
-  color: #ffffff;
-  font: italic bold 18px/19px Georgia, 'Times New Roman', serif;
-  text-align: center;
+  left: 40px;
+  top: 27px;
+  white-space: nowrap;
 }
 
-/* ---- main column ---- */
-
-.xm-dmv-form-main {
-  position: absolute;
-  left: 184px;
-  top: 101px;
-  width: 520px;
+.xm-dmv-form-box u {
+  color: #004dd1;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
 }
 
-.xm-dmv-form-crumbs {
-  margin-top: 9px;
-  color: #333333;
-  font-size: 10px;
-}
-
-.xm-dmv-form-h1 {
-  margin-top: 7px;
-  padding-bottom: 4px;
-  border-bottom: 1px dotted #8ca0bc;
-  color: #1b3c70;
-  font: bold 18px/22px Arial, 'Liberation Sans', Helvetica, sans-serif;
-}
-
-.xm-dmv-form-h1 {
-  position: relative;
-}
-
-/* A printer, drawn in CSS, before the link. */
-.xm-dmv-form-print {
-  position: absolute;
-  right: 0;
-  bottom: 6px;
-  padding-left: 18px;
-  font: 10px/12px Verdana, 'Bitstream Vera Sans', 'DejaVu Sans', sans-serif;
-}
-
-.xm-dmv-form-print::before {
+/* Font Awesome's "opens in a new window" square, after each link. */
+.xm-dmv-form-box u::after {
   content: '';
-  position: absolute;
-  left: 0;
-  top: -1px;
-  width: 14px;
-  height: 14px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M3.5.5h7v4h-7z' fill='%23fff' stroke='%23666'/%3E%3Cpath d='M.5 4.5h13v6h-13z' fill='%23707070' stroke='%23444'/%3E%3Cpath d='M3.5 8.5h7v5h-7z' fill='%23fff' stroke='%23666'/%3E%3Cpath d='M5 10.5h4M5 12h3' stroke='%23999'/%3E%3Ccircle cx='11.4' cy='6.2' r='.7' fill='%239f9'/%3E%3C/svg%3E")
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-left: 4px;
+  vertical-align: -1px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M4.6 2H2.4A1.2 1.2 0 0 0 1.2 3.2v6.4a1.2 1.2 0 0 0 1.2 1.2h6.4A1.2 1.2 0 0 0 10 9.6V7.4' fill='none' stroke='%23004dd1' stroke-width='1.5'/%3E%3Cpath d='M6.8.6H11.4V5.2z' fill='%23004dd1'/%3E%3Cpath d='M10.6 1.4L5.4 6.6' stroke='%23004dd1' stroke-width='1.7' stroke-linecap='round'/%3E%3C/svg%3E")
     center / contain no-repeat;
 }
 
-.xm-dmv-form-steps {
-  margin-top: 6px;
-  color: #666666;
-  font-size: 10px;
-}
-
-.xm-dmv-form-steps b {
-  color: #000000;
-}
-
-.xm-dmv-form-warn,
-.xm-dmv-form-note {
-  position: relative;
-  box-sizing: border-box;
-  height: 48px;
-  margin-top: 9px;
-  padding: 5px 8px 0;
-  font-size: 11px;
-  line-height: 13px;
-}
-
-.xm-dmv-form-warn {
-  padding-left: 44px;
-  border: 1px solid #d8b23a;
-  background: #ffffcc;
-}
-
-.xm-dmv-form-warn b {
-  display: block;
-  margin-bottom: 2px;
-  color: #cc0000;
-}
-
-/* The warning sign, a yellow triangle with a black edge and a !. */
-.xm-dmv-form-warn i {
+.xm-dmv-form-note .xm-dmv-form-li::before {
+  content: '';
   position: absolute;
-  left: 9px;
-  top: 9px;
-  width: 26px;
-  height: 23px;
+  left: -15px;
+  top: 10px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
   background: #000000;
-  clip-path: polygon(50% 0, 100% 100%, 0 100%);
 }
 
-.xm-dmv-form-warn i::before {
-  content: '!';
+.xm-dmv-form-error {
+  border-color: #b32e31;
+}
+
+/* Font Awesome's solid exclamation mark, in the error red. */
+.xm-dmv-form-error i {
   position: absolute;
-  left: 2px;
-  right: 2px;
-  top: 2px;
-  bottom: 1px;
-  background: #ffd21f;
-  clip-path: polygon(50% 0, 100% 100%, 0 100%);
-  color: #000000;
-  font: bold 14px/22px Arial, 'Liberation Sans', sans-serif;
-  text-align: center;
+  left: 24px;
+  top: 9px;
+  width: 3.4px;
+  height: 15px;
+  border-radius: 1.7px 1.7px 1.2px 1.2px;
+  background: #b32e31;
 }
 
-.xm-dmv-form-note {
-  border: 1px solid #a9bbd6;
-  background: #eef3fa;
+.xm-dmv-form-error i::after {
+  content: '';
+  position: absolute;
+  left: -0.3px;
+  top: 18px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #b32e31;
 }
 
-.xm-dmv-form-note span {
-  color: #cc0000;
+.xm-dmv-form-error b {
+  left: 50px;
+}
+
+.xm-dmv-form-error .xm-dmv-form-li {
+  left: 47px;
+  top: 33px;
+  line-height: 20.8px;
+}
+
+.xm-dmv-form-error .xm-dmv-form-li::before {
+  content: '1.';
+  position: absolute;
+  right: 100%;
+  margin-right: 5px;
 }
 
 /* ---- the form ---- */
 
-.xm-dmv-form-form {
-  margin-top: 10px;
-  border: 1px solid #7f93b2;
-}
-
-.xm-dmv-form-th {
-  display: flex;
-  justify-content: space-between;
-  padding: 0 8px;
-  background: linear-gradient(180deg, #5b80b6, #2c568f);
-  color: #ffffff;
-  font-weight: bold;
-  line-height: 20px;
-}
-
-.xm-dmv-form-th span {
-  color: #ffe9a6;
-  font-size: 10px;
-  font-weight: normal;
-}
-
-.xm-dmv-form-row {
-  display: flex;
-  height: 28px;
-  border-top: 1px solid #d3dbe7;
-}
-
-.xm-dmv-form-row.xm-dmv-form-tall {
-  height: 44px;
+.xm-dmv-form-h3 {
+  left: 120px;
+  top: 249px;
+  width: 480px;
+  height: 30.4px;
+  padding-bottom: 2px;
+  border-bottom: 2px solid #0b5583;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 26.4px;
 }
 
 .xm-dmv-form-label {
-  width: 186px;
-  box-sizing: border-box;
-  padding-right: 8px;
-  border-right: 1px solid #d3dbe7;
-  background: #eef2f8;
-  font-weight: bold;
-  line-height: 27px;
-  text-align: right;
+  top: 299px;
+  font-weight: 700;
   white-space: nowrap;
 }
 
-.xm-dmv-form-tall .xm-dmv-form-label {
-  line-height: 43px;
+.xm-dmv-form-label i {
+  color: #b32e31;
+  font-style: italic;
+  font-weight: 600;
 }
 
-.xm-dmv-form-label b {
-  color: #cc0000;
-}
-
-.xm-dmv-form-cell {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding-left: 8px;
-}
-
-/* Text boxes, as the page styles them: square, the XP-blue border. */
-.xm-dmv-form-in {
-  position: relative;
-  box-sizing: border-box;
-  height: 19px;
+/* Chrome's own text box: 1px #767676, 2px corners, text 4px in. */
+.xm-dmv-form-input {
+  top: 332px;
+  width: 199px;
+  height: 30px;
   padding: 0 3px;
-  border: 1px solid #7f9db9;
+  border: 1px solid #767676;
+  border-radius: 2px;
   background: #ffffff;
-  font: 12px/17px Verdana, 'Bitstream Vera Sans', 'DejaVu Sans', sans-serif;
+  line-height: 28px;
   white-space: nowrap;
 }
 
-/* The county list: Chrome's own select, with its chevron. */
-.xm-dmv-form-sel {
-  padding-right: 18px;
-  border-color: #767676;
-  border-radius: 3px;
+.xm-dmv-form-btn {
+  top: 403px;
+  width: 200px;
+  height: 38px;
+  background: #0b5583;
+  color: #ffffff;
+  font: 600 16px/38px 'Proxima Nova', Arial, sans-serif;
+  letter-spacing: 1px;
+  text-align: center;
 }
 
-.xm-dmv-form-sel::after {
-  content: '';
-  position: absolute;
-  right: 6px;
-  top: 5px;
-  width: 4px;
-  height: 4px;
-  border-right: 1.5px solid #3b3b3b;
-  border-bottom: 1.5px solid #3b3b3b;
-  transform: rotate(45deg);
-}
+/* ---- in Chrome, before the mod: the boxes disabled, Continue the site's dead button ---- */
 
-.xm-dmv-form-what {
-  font-size: 10px;
-}
-
-.xm-dmv-form-cell small {
-  color: #666666;
-  font-size: 10px;
-}
-
-/* The calendar button next to the date. */
-.xm-dmv-form-cal {
-  width: 24px;
-  padding: 0;
-  background:
-    linear-gradient(#b02020, #b02020) 50% 4px / 12px 3px no-repeat,
-    repeating-linear-gradient(90deg, #777 0 2px, transparent 2px 4px) 50% 9px / 12px 2px no-repeat,
-    repeating-linear-gradient(90deg, #777 0 2px, transparent 2px 4px) 50% 12px / 12px 2px no-repeat,
-    linear-gradient(#ffffff, #ffffff) 50% 4px / 12px 11px no-repeat,
-    #ece9d8;
-}
-
-/* Chrome's box for a plug-in it will not run. */
-.xm-dmv-form-plugin {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 236px;
-  height: 34px;
-  box-sizing: border-box;
-  padding-left: 10px;
-  border: 1px solid #c4c4c4;
-  background: #e8e8e8;
-  color: #444444;
-  font: 12px/1 system-ui, -apple-system, 'Segoe UI', Roboto, Ubuntu, sans-serif;
-}
-
-.xm-dmv-form-plugin i {
-  width: 20px;
-  height: 20px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M20.5 11H19V7c0-1.1-.9-2-2-2h-4V3.5a2.5 2.5 0 0 0-5 0V5H4c-1.1 0-2 .9-2 2v3.8h1.5c1.5 0 2.7 1.2 2.7 2.7S5 16.2 3.5 16.2H2V20c0 1.1.9 2 2 2h3.8v-1.5c0-1.5 1.2-2.7 2.7-2.7s2.7 1.2 2.7 2.7V22H17c1.1 0 2-.9 2-2v-4h1.5a2.5 2.5 0 0 0 0-5z' fill='%23777'/%3E%3C/svg%3E")
-    center / contain no-repeat;
-}
-
-.xm-dmv-form-foot {
-  display: flex;
-  justify-content: center;
-  gap: 8px;
-  padding: 7px 8px;
-  border-top: 1px solid #b8c4d6;
-  background: #f1f4f9;
-}
-
-.xm-dmv-form-go {
-  font-weight: bold;
-}
-
-/* ---- in Chrome, before the mod: every field disabled, Continue dead ---- */
-
-.xm-dmv-form:not(.on) .xm-dmv-form-in {
-  border-color: #c3c3c3;
-  background: #f0f0f0;
-  color: #9a9a9a;
-}
-
-.xm-dmv-form:not(.on) .xm-dmv-form-sel::after {
-  border-color: #b0b0b0;
-}
-
-.xm-dmv-form:not(.on) .xm-dmv-form-label {
-  color: #808080;
+.xm-dmv-form:not(.on) .xm-dmv-form-input {
+  border-color: rgba(118, 118, 118, 0.3);
+  background: rgba(239, 239, 239, 0.3);
 }
 
 .xm-dmv-form:not(.on) .xm-dmv-form-go {
-  border: 2px solid #c8c8c8;
-  background: #f0f0f0;
-  color: #a8a8a8;
-  text-shadow: 1px 1px 0 #ffffff;
-}
-
-/* ---- with the mod: Continue is the live default button ---- */
-
-.xm-dmv-form.on .xm-dmv-form-go {
-  outline: 1px solid #000000;
-  outline-offset: 0;
+  border: 1px solid #545454;
+  background: #ffffff;
+  color: #545454;
+  line-height: 36px;
 }

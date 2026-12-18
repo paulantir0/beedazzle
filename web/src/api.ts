@@ -207,8 +207,6 @@ export interface Stats {
   apps: number | null
   /** Agent tool calls; agents = how many different agents made them. */
   requests: { total: number; week: number; agents: number }
-  first_change: { at: number; name: string; domain: string } | null
-  top_site: { domain: string; changes: number } | null
   /** The activity log keeps 180 days: counts taken from it start here. */
   since: number
 }
@@ -315,6 +313,9 @@ export interface AiRequest {
   ok: boolean
   ms: number | null
   error: string | null
+  /** The chat it belongs to, and the site that chat started on. Missing from servers before chats were kept. */
+  chat_id?: string | null
+  site?: string | null
 }
 
 /** GET /api/ai/usage. `days` holds every day of the window, zeros included, oldest first. */
@@ -322,6 +323,65 @@ export interface AiUsage {
   days: AiUsageDay[]
   models: AiUsageModel[]
   recent: AiRequest[]
+}
+
+/** A BeeDazzle AI chat the server kept (the extension's chats on credits or a key saved on the dashboard). */
+export interface AiChat {
+  id: string
+  /** From what was first asked, at most 120 characters. */
+  title: string
+  /** The hostname the chat started on. */
+  site: string | null
+  /** Every model it used, first used first. */
+  models: { id: string; label: string }[]
+  via: AiVia | 'both'
+  created_at: number
+  updated_at: number
+  requests: number
+  /** Cached tokens included. */
+  input_tokens: number
+  output_tokens: number
+  /** Own-key requests at the provider's list price, an estimate. */
+  usd: number
+  /** False when its last request failed; `error` says why. */
+  ok: boolean
+  error: string | null
+}
+
+/**
+ * One piece of a chat message. `trimmed` marks a piece shortened or emptied to keep a very long chat
+ * within its size.
+ */
+export type AiChatPart =
+  /** user: what was asked; assistant: its reply (plain text, never HTML) */
+  | { type: 'text'; text: string; trimmed?: boolean }
+  /** user: the page the message was sent from */
+  | { type: 'page'; url: string; title: string }
+  /** user: what BeeDazzle sent along with the message (page outline, the site's saved changes, errors) */
+  | { type: 'context'; text: string; trimmed?: boolean }
+  /** a picture, not kept */
+  | { type: 'picture' }
+  /** assistant: a tool call */
+  | { type: 'tool'; id: string; name: string; input: Record<string, unknown>; trimmed?: boolean }
+  /** user: what that tool answered, matched to its call by id */
+  | { type: 'tool_result'; id: string; name: string | null; text: string; error: boolean; trimmed?: boolean }
+
+export interface AiChatMessage {
+  role: 'user' | 'assistant'
+  parts: AiChatPart[]
+}
+
+/** GET /api/ai/chats/:id. `requests` are the chat's requests, oldest first. */
+export interface AiChatDetail {
+  chat: AiChat & { messages: AiChatMessage[]; trimmed: boolean }
+  requests: AiRequest[]
+}
+
+/** GET /api/ai/chats: newest first (by updated_at); `next` is the cursor for the page after. */
+export interface AiChatPage {
+  chats: AiChat[]
+  next: string | null
+  total: number
 }
 
 /** The server's error sentence and machine code (`{ error, code }`), plus the HTTP status. */
@@ -472,6 +532,14 @@ export const api = {
   aiUsage: (days = 30) => request<AiUsage>('GET', `/api/ai/usage?days=${days}`),
   addAiKey: (provider: AiProvider, key: string) => request<{ keys: AiKeys }>('POST', '/api/ai/keys', { provider, key }),
   removeAiKey: (provider: AiProvider) => request<{ keys: AiKeys }>('DELETE', `/api/ai/keys/${enc(provider)}`),
+  aiChats: (cursor?: string | null, limit = 20) => {
+    const q = new URLSearchParams({ limit: String(limit) })
+    if (cursor) q.set('cursor', cursor)
+    return request<AiChatPage>('GET', `/api/ai/chats?${q}`)
+  },
+  aiChat: (id: string) => request<AiChatDetail>('GET', `/api/ai/chats/${enc(id)}`),
+  deleteAiChat: (id: string) => request<{ ok: true }>('DELETE', `/api/ai/chats/${enc(id)}`),
+  deleteAiChats: () => request<{ ok: true; deleted: number }>('DELETE', '/api/ai/chats'),
 
   // Linking a browser
   device: (userCode: string) => request<DeviceRequest>('GET', `/api/device/${enc(userCode)}`),

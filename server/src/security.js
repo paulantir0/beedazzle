@@ -14,7 +14,7 @@ const KINDS = {
   hub_published: 'mods', hub_version: 'mods', hub_suggested: 'mods', hub_accepted: 'mods', hub_deleted: 'mods', hub_visibility: 'mods',
   hub_handle: 'mods', hub_removed: 'mods', hub_restored: 'mods', hub_takedown: 'mods',
   desktop_linked: 'desktop', desktop_link_denied: 'desktop', desktop_unlinked: 'desktop', 'dictation.start': 'desktop', 'dictation.end': 'desktop',
-  ai_key_added: 'security', ai_key_removed: 'security', ai_credits_granted: 'security',
+  ai_key_added: 'security', ai_key_removed: 'security', ai_credits_granted: 'security', ai_chat_deleted: 'security', ai_chats_deleted: 'security',
 };
 
 export function createSecurity(h) {

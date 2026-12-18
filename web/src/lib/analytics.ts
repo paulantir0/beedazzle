@@ -5,7 +5,7 @@
 // - Events go to /ph on this site, which Caddy forwards to PostHog (ops/deploy/Caddyfile), so they are
 //   first-party and the CSP stays 'self'.
 // - Replays hide every input, scrub emails, IP addresses, tokens, API keys and codes out of all text and
-//   attributes (lib/scrub.ts), and leave out anything marked `ph-no-capture` (secrets, mod code). Every
+//   attributes (lib/scrub.ts), and leave out anything marked `ph-no-capture` (secrets, mod code, AI chats). Every
 //   event is scrubbed the same way before it is sent.
 // - Who is tracked: a visitor whose browser sends Do Not Track or Global Privacy Control isn't, while signed
 //   out. Signed in, the account's "Share usage analytics" switch (Settings) decides, on this browser too.

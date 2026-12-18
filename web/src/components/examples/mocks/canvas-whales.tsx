@@ -1,9 +1,12 @@
-// Example mock: a student's Canvas dashboard in a 720px window, at its real size: the dark global
-// nav with its labels, the Dashboard heading and three course cards (the To Do list has dropped
-// below them at this width). With the mod on, an underwater photo of a humpback and her calf fills
-// the page behind the cards. The photo is one element: an SVG built once below, in a data URI, so
-// its gradients can have ids of their own. The school, the courses and the student are invented.
+// Example mock: a student's Canvas dashboard in a 720px window, as Canvas really draws it there: below
+// 768px the global nav gives way to the mobile header (menu button, page title), the dashboard header
+// hides its "Dashboard" heading on phones and keeps only the options button, the course cards stay
+// 262px wide, two to a row, and the To Do list drops below them. With the mod on, an underwater photo
+// of a humpback and her calf fills the page behind the cards. The photo is one element: an SVG built
+// once below, in a data URI, so its gradients can have ids of their own. The school, the courses and
+// the student are invented.
 
+import type { CSSProperties } from 'react'
 import type { ExampleMeta } from '../types'
 import './canvas-whales.css'
 
@@ -18,7 +21,7 @@ export const meta: ExampleMeta = {
 
 const c = 'xm-canvas-whales'
 
-/* ---- the photo, and the pictures on two of the cards ---- */
+/* ---- the photo, and the picture on the first card ---- */
 
 /** A steady pseudo-random number from 0 to 1. */
 function rnd(i: number) {
@@ -111,8 +114,9 @@ function buildPhoto() {
 <g fill="#e9fbff" opacity=".22">${ripples}</g>
 <rect width="720" height="190" filter="url(#c)" mask="url(#cf)" opacity=".5"/>
 <g fill="url(#r)" filter="url(#f)">${rays}</g>
-<use href="#k" transform="translate(436 10) rotate(-6) scale(.47)" opacity=".72" filter="url(#m)"/>
-<use href="#k" transform="translate(388 354) rotate(-5) scale(.72)" opacity=".92" filter="url(#n)"/>
+<use href="#k" transform="translate(604 392) rotate(4) scale(.2)" opacity=".38" filter="url(#f)"/>
+<use href="#k" transform="translate(584 262) rotate(-8) scale(.32)" opacity=".82" filter="url(#m)"/>
+<use href="#k" transform="translate(286 74) rotate(-3) scale(.82)" opacity=".95" filter="url(#n)"/>
 <g fill="#dff6ff">${snow}</g>
 <path d="M600 -2L640 -2L470 452L380 452Z" fill="url(#r)" opacity=".35" filter="url(#f)"/>
 <rect width="720" height="450" fill="url(#v)"/>
@@ -180,67 +184,22 @@ const SHORE = uri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 262 146"
 ${rocks()}
 `)
 
-/** The picture on the writing seminar's card: books on a shelf. */
-function buildShelf() {
-  const colors = ['#7a2f2a', '#e3d3b0', '#2f4f6e', '#c8913a', '#4b6b3a', '#efe6d2', '#5a3a6a', '#9c4a2a', '#1f3a4a', '#b8ac8c', '#6b2236', '#3e5c58']
-  let books = ''
-  for (let row = 0; row < 2; row++) {
-    const base = row ? 138 : 66
-    for (let x = 2, i = row * 40; x < 262; i++) {
-      const w = 7 + Math.round(rnd(i) * 9)
-      const h = 40 + Math.round(rnd(i + 90) * 16)
-      const col = colors[Math.floor(rnd(i + 200) * colors.length)]
-      books += `<rect x="${x}" y="${base - h}" width="${w - 0.6}" height="${h}" fill="${col}"/>`
-      books += `<rect x="${x + 1.5}" y="${base - h + 6}" width="${w - 3.6}" height="2" fill="#000" fill-opacity=".22"/>`
-      books += `<rect x="${x + 1.5}" y="${base - 12}" width="${w - 3.6}" height="1.6" fill="#fff" fill-opacity=".3"/>`
-      x += w + (rnd(i + 300) > 0.86 ? 6 : 0)
-    }
-  }
-  return uri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 262 146" preserveAspectRatio="none">
-<defs><linearGradient id="l" x2="1"><stop offset="0" stop-color="#000" stop-opacity=".35"/><stop offset=".5" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".3"/></linearGradient></defs>
-<rect width="262" height="146" fill="#24170e"/>${books}
-<rect y="66" width="262" height="8" fill="#5a3d24"/><rect y="66" width="262" height="1.5" fill="#8a6440"/>
-<rect y="138" width="262" height="8" fill="#5a3d24"/><rect y="138" width="262" height="1.5" fill="#8a6440"/>
-<rect width="262" height="146" fill="url(#l)"/>
-</svg>`)
-}
-
-const PICS: Record<string, string> = { reef: SHORE, books: buildShelf() }
-
-/* ---- icons, in Canvas's line style ---- */
+/* ---- icons, drawn in the line style of Instructure UI's icons ---- */
 
 const ICONS = {
-  dashboard: 'M4.2 17.8a9 9 0 1 1 15.6 0M12 14.4l4.2-5.2M12 5.8v1.6M5.8 12h1.6M16.6 12h1.6M7.6 7.6l1.1 1.1',
-  courses: 'M12 6.6C9.8 5 6.8 4.5 3.6 4.9v13.4c3.2-.4 6.2 0 8.4 1.6 2.2-1.6 5.2-2 8.4-1.6V4.9c-3.2-.4-6.2.1-8.4 1.7zM12 6.6v13.3',
-  calendar: 'M3.8 5.6h16.4v14.6H3.8zM3.8 9.8h16.4M7.8 3.4v4.2M16.2 3.4v4.2M7 13h2M11 13h2M15 13h2M7 16.6h2M11 16.6h2',
-  inbox: 'M3.6 5.2h16.8v13.6H3.6zM3.6 13h5l1.5 2.6h3.8l1.5-2.6h5',
-  history: 'M4.9 13.2a7.2 7.2 0 1 0 2-5.8M4.4 4.2v3.6H8M12 8.2v4.4l3 1.9',
-  announce: 'M4 9.4h3.4l8.6-4.6v14.4l-8.6-4.6H4zM7.4 14.6l1.4 5h2.6l-1.2-4.4M19 9.6v4.8',
-  assign: 'M6 3.6h8.4l3.6 3.6v13.2H6zM14.4 3.6v3.6H18M8.8 11h6.4M8.8 14h6.4M8.8 17h4',
-  discuss: 'M3.6 5h11.2v8H8.4l-3.2 2.6V13H3.6zM17 9h3.4v8h-1.6v2.6L15.6 17h-5.4v-1.8',
-  files: 'M3.4 6.2h6l1.8 2h9.4v11.2H3.4z',
+  announce:
+    'M3.1 6.4h8.7v8.2H3.1a1.5 1.5 0 0 1-1.5-1.5V7.9a1.5 1.5 0 0 1 1.5-1.5zM11.8 6.4l8.6-4.8v19l-8.6-6M20.4 7.4a3.3 3.3 0 0 1 0 6.6M5.8 14.6v7.6h4.4c-.7-2.2-.6-4.4.8-6',
+  assign: 'M15 8.2V1.8H3.2v20.4H15v-2M6 4.8h6v3.8H6zM6 12h6.4M6 15.2h4M12.6 20.6l.6-3.6 7-7 2.6 2.6-7 7zM18.6 11.6l2.6 2.6',
+  discuss: 'M1.6 7.6h13v10.6H7.8l-4 4v-4H1.6zM9.4 7.6v-6h13v11.2h-2v3.8l-3.8-3.8h-2M4.6 11.2h7M4.6 14.4h5',
+  files: 'M1.6 3.6h7l2.4 2.8h11.4v14H1.6z',
 } as const
 
-function Icon({ d, size = 26 }: { d: string; size?: number }) {
-  return (
-    <svg className={`${c}-ic`} width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
-      <path d={d} />
-    </svg>
-  )
-}
-
-const NAV: Array<[label: string, icon: keyof typeof ICONS]> = [
-  ['Dashboard', 'dashboard'],
-  ['Courses', 'courses'],
-  ['Calendar', 'calendar'],
-  ['Inbox', 'inbox'],
-  ['History', 'history'],
-]
+/** Instructure UI's "more": three dots in a column. */
+const MORE = 'M12 1.4a2.1 2.1 0 1 1 0 4.2 2.1 2.1 0 0 1 0-4.2zM12 9.9a2.1 2.1 0 1 1 0 4.2 2.1 2.1 0 0 1 0-4.2zM12 18.4a2.1 2.1 0 1 1 0 4.2 2.1 2.1 0 0 1 0-4.2z'
 
 const COURSES = [
-  { k: 'reef', title: 'Marine Ecology', code: 'BIO 214-02 FA26', term: 'Fall 2026', news: 2 },
-  { k: 'calc', title: 'Calculus II', code: 'MATH 221-03 FA26', term: 'Fall 2026', news: 0 },
-  { k: 'books', title: 'First-Year Writing Seminar: Stories of the Sea', code: 'ENGL 150-12 FA26', term: 'Fall 2026', news: 1 },
+  { k: 'reef', color: '#1770AB', title: 'Marine Ecology', code: 'BIO 214-02 FA26', term: 'Fall 2026', news: 2, pic: SHORE },
+  { k: 'calc', color: '#D97900', title: 'Calculus II', code: 'MATH 221-03 FA26', term: 'Fall 2026', news: 1 },
 ]
 
 export default function CanvasWhales({ after }: { after: boolean }) {
@@ -248,50 +207,39 @@ export default function CanvasWhales({ after }: { after: boolean }) {
     <div className={`xm ${c} ${after ? 'on' : ''}`}>
       {after && <div className={`${c}-photo`} style={{ backgroundImage: PHOTO }} />}
 
-      <div className={`${c}-nav`}>
-        <div className={`${c}-logo`}>
-          <span>K</span>
-        </div>
-        <div className={`${c}-item`}>
-          <i className={`${c}-avatar`} />
-          Account
-        </div>
-        {NAV.map(([label, icon]) => (
-          <div key={label} className={`${c}-item ${label === 'Dashboard' ? `${c}-active` : ''}`}>
-            <Icon d={ICONS[icon]} />
-            {label}
-            {label === 'Inbox' && <b className={`${c}-badge`}>3</b>}
-          </div>
-        ))}
+      <div className={`${c}-mhead`}>
+        <svg className={`${c}-burger`} width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+          <path d="M0 3.5h18M0 9h18M0 14.5h18" />
+        </svg>
+        <i className={`${c}-dot`} />
+        <span className={`${c}-mtitle`}>Dashboard</span>
       </div>
 
-      <div className={`${c}-head`}>
-        <span>Dashboard</span>
-        <i className={`${c}-opts`} />
+      <div className={`${c}-dhead`}>
+        <svg className={`${c}-opts`} width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+          <path d={MORE} />
+        </svg>
       </div>
 
       {COURSES.map((k) => (
-        <div key={k.k} className={`${c}-card ${c}-${k.k}`}>
-          <div className={`${c}-hero`} style={PICS[k.k] ? { ['--pic' as string]: PICS[k.k] } : undefined}>
-            <i className={`${c}-kebab`} />
+        <div key={k.k} className={`${c}-card ${c}-${k.k}`} style={{ '--cc': k.color } as CSSProperties}>
+          <div className={`${c}-hero ${k.pic ? `${c}-img` : ''}`} style={k.pic ? { backgroundImage: k.pic } : undefined}>
+            <svg className={`${c}-kebab`} width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+              <path d={MORE} />
+            </svg>
           </div>
           <b className={`${c}-title`}>{k.title}</b>
           <span className={`${c}-code`}>{k.code}</span>
           <span className={`${c}-term`}>{k.term}</span>
           <div className={`${c}-acts`}>
-            <span>
-              <Icon d={ICONS.announce} size={24} />
-              {k.news > 0 && <b className={`${c}-unread`}>{k.news}</b>}
-            </span>
-            <span>
-              <Icon d={ICONS.assign} size={24} />
-            </span>
-            <span>
-              <Icon d={ICONS.discuss} size={24} />
-            </span>
-            <span>
-              <Icon d={ICONS.files} size={24} />
-            </span>
+            {(['assign', 'announce', 'discuss', 'files'] as const).map((a) => (
+              <span key={a}>
+                <svg className={`${c}-ic`} width="21" height="21" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d={ICONS[a]} />
+                </svg>
+                {a === 'announce' && k.news > 0 && <b className={`${c}-badge`}>{k.news}</b>}
+              </span>
+            ))}
           </div>
         </div>
       ))}

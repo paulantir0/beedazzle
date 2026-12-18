@@ -55,8 +55,11 @@ export function claudeUsage() {
   };
 }
 
-/** Reads the usage out of an Anthropic SSE byte stream as it passes through (own-key requests). */
-export function sseUsageReader(usage) {
+/**
+ * Reads the usage out of an Anthropic SSE byte stream as it passes through (own-key requests), and
+ * hands each event to `onEvent` (ai-chats.js keeps the answer's text).
+ */
+export function sseUsageReader(usage, onEvent = () => {}) {
   let buffer = '';
   const decoder = new TextDecoder();
   const line = (l) => {
@@ -65,6 +68,7 @@ export function sseUsageReader(usage) {
       const ev = JSON.parse(l.slice(5));
       if (ev.type === 'message_start') usage.apply(ev.message?.usage);
       if (ev.type === 'message_delta') usage.apply(ev.usage);
+      onEvent(ev);
     } catch {
       // Not JSON: not ours to read.
     }

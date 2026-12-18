@@ -1,8 +1,9 @@
-// Example mock: the home page of a local newspaper at its real size in a 720px window: a banner ad
-// over the masthead, the sections, the lead story, and a medium rectangle ad beside it. With the mod
-// on, both ad slots keep their size and place and show a cat picture instead; the paper's own photo
-// stays. Every picture is SVG in a CSS data URI, so a slot is one element once the cat is in it. The
-// paper, the advertisers and the story are invented.
+// Example mock: The New York Times home page as it lays out in a 720px window, measured on the real
+// site: the masthead with the menu and account icons, the grey date bar with the subscribe button,
+// the live row over its heavy rule, and a full-width ad band under it, cut off by the bottom of the
+// window. With the mod on, the ad slot keeps its band, label and size and shows two cats instead.
+// The name is plain serif text, not the paper's logo; the headlines, the airline and its ad are
+// invented. Every picture is SVG in a data URI in the CSS, so all the copies of the card share it.
 
 import type { ExampleMeta } from '../types'
 import './cats-everywhere.css'
@@ -16,62 +17,45 @@ export const meta: ExampleMeta = {
   kind: ['JS'],
 }
 
-const NAV = ['Local', 'U.S.', 'World', 'Politics', 'Business', 'Sports', 'Opinion', 'Arts', 'Food', 'Obituaries']
-
+const c = 'xm-cats-everywhere'
 export default function CatsEverywhere({ after }: { after: boolean }) {
-  const ad = 'xm-cats-everywhere-ad'
   return (
-    <div className={`xm xm-cats-everywhere ${after ? 'on' : ''}`}>
-      <div className="xm-cats-everywhere-band">
-        <div className={`${ad} xm-cats-everywhere-lead`}>
+    <div className={`xm ${c} ${after ? 'on' : ''}`}>
+      <div className={`${c}-mast`}>
+        <i className={`${c}-menu`} />
+        <b className={`${c}-name`}>The New York Times</b>
+        <i className={`${c}-user`} />
+      </div>
+      <div className={`${c}-date`}>
+        <b>Friday, December 18, 2026</b>
+        <span className={`${c}-sub`}>50¢/week for your first year</span>
+      </div>
+
+      <div className={`${c}-live`}>
+        <b>Live</b>
+        <span>Winter Storm Warnings</span>
+        <span>
+          Transit Strike Talks<time>4m ago</time>
+        </span>
+      </div>
+
+      <div className={`${c}-band`}>
+        <div className={`${c}-label`}>Advertisement</div>
+        <div className={`${c}-slot`}>
           {!after && (
             <>
-              <em>Aerolume</em>
-              <b>Lisbon from $389</b>
-              <span>Round trip. Book by Dec. 5.</span>
-              <i>Book now</i>
+              <i className={`${c}-photo`} />
+              <i className={`${c}-badge`} />
+              <span className={`${c}-brand`}>
+                <i />
+                Larkspur Air
+              </span>
+              <b className={`${c}-pitch`}>Nonstop to Lisbon, all winter long</b>
+              <span className={`${c}-fare`}>Round trips from $389. Book by Jan. 6 for spring dates.</span>
+              <span className={`${c}-cta`}>Book Now</span>
             </>
           )}
         </div>
-      </div>
-
-      <div className="xm-cats-everywhere-mast">
-        <i className="xm-cats-everywhere-menu" />
-        <i className="xm-cats-everywhere-find" />
-        <b className="xm-cats-everywhere-name">The Pinewick Courier</b>
-        <span className="xm-cats-everywhere-sub">Subscribe</span>
-        <span className="xm-cats-everywhere-login">Log in</span>
-      </div>
-      <div className="xm-cats-everywhere-nav">
-        {NAV.map((n) => (
-          <span key={n}>{n}</span>
-        ))}
-      </div>
-
-      <div className="xm-cats-everywhere-story">
-        <div className="xm-cats-everywhere-kicker">Pinewick Harbor</div>
-        <div className="xm-cats-everywhere-title">Council votes to save the harbor clock tower</div>
-        <p>The 1894 tower gets a new roof and its bells back. Work starts in the spring.</p>
-        <div className="xm-cats-everywhere-by">
-          By <b>Mara Ellison</b>
-          <span>4 min read</span>
-        </div>
-        <i className="xm-cats-everywhere-photo" />
-      </div>
-
-      <div className={`${ad} xm-cats-everywhere-mrec`}>
-        {!after && (
-          <>
-            <em>Brookmere Bank</em>
-            <span className="xm-cats-everywhere-mrec-k">High-yield savings</span>
-            <b>
-              4.60<small>% APY*</small>
-            </b>
-            <span className="xm-cats-everywhere-mrec-t">No monthly fees. No minimum balance.</span>
-            <i>Open an account</i>
-            <small className="xm-cats-everywhere-mrec-f">*Annual Percentage Yield as of 12/01/26. Rates may change.</small>
-          </>
-        )}
       </div>
     </div>
   )

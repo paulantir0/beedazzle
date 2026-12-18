@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { api, ApiError, request, type SetupState, type Stats } from '../api'
 import { Empty } from '../components/Empty'
 import { Loadable } from '../components/Loader'
-import { fullDate, shortDate } from '../lib/time'
+import { shortDate } from '../lib/time'
 import { usePoll } from '../lib/usePoll'
 import { useShell } from './context'
 import { TLink } from './motion'
@@ -104,8 +104,9 @@ export function DashboardHome() {
 }
 
 function StatGrid({ s, ai }: { s: Stats; ai: AiBalance | null }) {
+  const withAi = Boolean(ai && ai.requests > 0)
   return (
-    <dl className="stat-grid">
+    <dl className={`stat-grid ${withAi ? 'stat-grid-5' : ''}`}>
       <Stat label="Changes made" value={count(s.changes.made)} sub={s.changes.saved ? `${count(s.changes.on)} on now` : 'None kept now'} />
       <Stat label="Sites changed" value={count(s.sites)} sub={s.apps === null ? null : plural(s.apps, 'app')} />
       <Stat label="Changes this week" value={count(s.changes.week)} sub="New or edited" />
@@ -114,21 +115,7 @@ function StatGrid({ s, ai }: { s: Stats; ai: AiBalance | null }) {
         value={count(s.requests.total)}
         sub={s.requests.agents ? `By ${plural(s.requests.agents, 'agent')}, ${count(s.requests.week)} this week` : null}
       />
-      {s.first_change ? (
-        <Stat
-          label="Your first change"
-          text
-          value={<span title={fullDate(s.first_change.at)}>{shortDate(s.first_change.at)}</span>}
-          sub={
-            <>
-              {s.first_change.name ? <>“{s.first_change.name}” on </> : 'On '}
-              <span className="mono">{s.first_change.domain}</span>
-            </>
-          }
-        />
-      ) : null}
-      {s.top_site ? <Stat label="Most-changed site" text value={<span className="mono stat-domain">{s.top_site.domain}</span>} sub={plural(s.top_site.changes, 'change')} /> : null}
-      {ai && ai.requests > 0 ? (
+      {ai && withAi ? (
         <Stat
           label="AI used"
           value={dollars(ai.used_usd)}
@@ -144,9 +131,9 @@ function StatGrid({ s, ai }: { s: Stats; ai: AiBalance | null }) {
   )
 }
 
-function Stat({ label, value, sub, text }: { label: string; value: ReactNode; sub?: ReactNode; text?: boolean }) {
+function Stat({ label, value, sub }: { label: string; value: ReactNode; sub?: ReactNode }) {
   return (
-    <div className={`stat ${text ? 'stat-text' : ''}`}>
+    <div className="stat">
       <dt className="stat-label">{label}</dt>
       <dd className="stat-value">{value}</dd>
       {sub ? <dd className="stat-sub">{sub}</dd> : null}
