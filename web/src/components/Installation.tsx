@@ -13,7 +13,7 @@ import '../styles/get-started.css'
 type OS = 'macos' | 'windows' | 'linux'
 type Release = { version: string; file: string; sha256: string; architecture: string; notarized?: boolean }
 
-const MAC_VERSION = '0.19.0'
+const MAC_VERSION = '0.19.1'
 const MAC_TERMINAL = "curl --proto '=https' --proto-redir '=https' -fsSL https://beedazzle.app/install-macos.sh | bash -s -- --allow-unnotarized"
 const LINUX_TERMINAL = "curl --proto '=https' --proto-redir '=https' -fsSL https://beedazzle.app/install-linux.sh | bash"
 const WINDOWS_POWERSHELL = 'irm https://beedazzle.app/install-windows.ps1 | iex'
