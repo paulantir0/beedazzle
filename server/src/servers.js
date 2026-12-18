@@ -161,7 +161,7 @@ export function createServers({ h, sec, limit, handleOf, isAdmin = () => false, 
 
   // ---------- records ----------
   const rowOf = (id) => h.get('SELECT * FROM servers WHERE id = ?', id);
-  const activeKeys = (id) => h.all('SELECT id, public_key FROM server_keys WHERE server_id = ? AND revoked_at IS NULL ORDER BY created_at', id);
+  const activeKeys = (id) => h.all('SELECT id, public_key FROM server_keys WHERE server_id = ? AND revoked_at IS NULL ORDER BY created_at, rowid', id);
   function mine(userId, ref) {
     const r = h.get('SELECT * FROM servers WHERE user_id = ? AND deleted_at IS NULL AND (id = ? OR name = ?)', userId, String(ref ?? ''), String(ref ?? ''));
     return r ?? fail(404, 'no_server', `You have no server "${clip(String(ref ?? ''), 40)}". server_list shows yours.`);
@@ -439,7 +439,7 @@ export function createServers({ h, sec, limit, handleOf, isAdmin = () => false, 
     h.run(`INSERT INTO server_keys (id, server_id, user_id, name, public_key, fingerprint, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       keyId, r.id, userId, keyName, pair.publicKey, pair.fingerprint, JSON.stringify(actorRef(actor)), t);
     // Past the limit the oldest key goes, so agents that ask for a key each time never get stuck.
-    const extra = h.all('SELECT id FROM server_keys WHERE server_id = ? AND revoked_at IS NULL ORDER BY created_at DESC LIMIT -1 OFFSET ?', r.id, LIMITS.serverKeys);
+    const extra = h.all('SELECT id FROM server_keys WHERE server_id = ? AND revoked_at IS NULL ORDER BY created_at DESC, rowid DESC LIMIT -1 OFFSET ?', r.id, LIMITS.serverKeys);
     for (const k of extra) h.run('UPDATE server_keys SET revoked_at = ? WHERE id = ?', t, k.id);
     await (await prov()).setKeys(r.id, activeKeys(r.id));
     event(r, 'server_key_created', actor, { key: keyId, name: keyName, fingerprint: pair.fingerprint, replaced: extra.length || undefined }, ctx);
@@ -471,7 +471,7 @@ export function createServers({ h, sec, limit, handleOf, isAdmin = () => false, 
       idle_stop_at: idleAt, expires_at: r.expires_at ?? null, stop_reason: r.stop_reason ?? null, error: r.error ?? null,
       hours: hours ?? 0, created_by: { type: by.type ?? 'system', name: by.name ?? '' },
       taken_down: r.taken_down_at ? { at: r.taken_down_at, reason: r.taken_down_reason ?? '' } : null,
-      keys: h.all('SELECT id, name, fingerprint, created_at, last_used_at FROM server_keys WHERE server_id = ? AND revoked_at IS NULL ORDER BY created_at', r.id),
+      keys: h.all('SELECT id, name, fingerprint, created_at, last_used_at FROM server_keys WHERE server_id = ? AND revoked_at IS NULL ORDER BY created_at, rowid', r.id),
     };
   }
 
