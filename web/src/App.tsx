@@ -23,8 +23,11 @@ const ConnectView = page(dashboard, 'ConnectView')
 const SettingsView = page(dashboard, 'SettingsView')
 const UsageView = page(dashboard, 'UsageView')
 const UsageChatView = page(dashboard, 'UsageChatView')
+const PlanView = page(dashboard, 'PlanView')
 const DashboardNotFound = page(dashboard, 'DashboardNotFound')
 const SignIn = page(() => import('./pages/SignIn'), 'SignIn')
+const Pricing = page(() => import('./pages/Pricing'), 'Pricing')
+const Terms = page(() => import('./pages/Terms'), 'Terms')
 const LinkBrowser = page(() => import('./pages/LinkBrowser'), 'LinkBrowser')
 const Consent = page(() => import('./pages/Consent'), 'Consent')
 const ExamplesLab = page(() => import('./pages/ExamplesLab'), 'ExamplesLab')
@@ -45,6 +48,8 @@ export function App() {
           {__TA_MOCK__ ? <Route path="/lab/examples" element={<ExamplesLab />} /> : null}
           <Route path="/signin" element={<SignIn />} />
           <Route path="/privacy" element={<Privacy />} />
+          <Route path="/terms" element={<Terms />} />
+          <Route path="/pricing" element={<Pricing />} />
           <Route path="/docs" element={<Docs />} />
           <Route path="/mods" element={<HubPage />} />
           <Route path="/mods/new" element={<PublishPage />} />
@@ -66,6 +71,7 @@ export function App() {
             <Route path="settings" element={<SettingsView />} />
             <Route path="usage" element={<UsageView />} />
             <Route path="usage/chats/:id" element={<UsageChatView />} />
+            <Route path="plan" element={<PlanView />} />
             <Route path="*" element={<DashboardNotFound />} />
           </Route>
           <Route path="*" element={<NotFound />} />

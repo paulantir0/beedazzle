@@ -234,6 +234,12 @@ const paths: Record<string, ReactNode> = {
       <path d="M12 5v14" />
     </>
   ),
+  card: (
+    <>
+      <rect width="20" height="14" x="2" y="5" rx="2" />
+      <path d="M2 10h20" />
+    </>
+  ),
   trash: (
     <>
       <path d="M3 6h18" />

@@ -13,7 +13,7 @@ const canReadTraffic = user => Boolean(user.id && config.trafficReader && sha256
 
 const settingsOf = (u) => ({ alert_new_ip: !!u.alert_new_ip, alert_new_browser: !!u.alert_new_browser, share_analytics: !!u.share_analytics });
 
-export function registerDashboard(r, { h, sec, auth, google, tokens, relay, dictation, device, oauth, limit, servers }) {
+export function registerDashboard(r, { h, sec, auth, google, tokens, relay, dictation, device, oauth, limit, servers, billing }) {
   // Every handler here gets ctx = { req, res, ip, ua, params, body, me } with me = { user, session } or null.
   const need = (ctx) => ctx.me ?? fail(401, 'signed_out', 'Sign in first.');
   const actor = (ctx) => ({ type: 'web', id: ctx.me?.session.id, name: 'dashboard' });
@@ -212,10 +212,11 @@ export function registerDashboard(r, { h, sec, auth, google, tokens, relay, dict
     return { ok: true };
   });
   // Deletes the account and everything stored for it (every table cascades from users). The body
-  // must repeat the account's email so a stray request can't do it.
-  r.route('DELETE', '/api/account', (ctx) => {
+  // must repeat the account's email so a stray request can't do it. A paid plan is cancelled at Stripe first.
+  r.route('DELETE', '/api/account', async (ctx) => {
     const { user } = need(ctx);
     if (String(ctx.body.confirm ?? '').trim().toLowerCase() !== user.email.toLowerCase()) fail(400, 'confirm_email', 'Type your account email to confirm.');
+    await billing?.closeAccount(user.id);
     // account_deleted clears the email PostHog keeps for this person. It is captured while the row still
     // says whether the account shares analytics, and sent now rather than with the next batch.
     capture(user.id, 'account_deleted', {}, { set: { email: null } });

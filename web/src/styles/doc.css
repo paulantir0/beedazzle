@@ -1,4 +1,4 @@
-/* Long-form text pages (the privacy policy): one readable column on the canvas. */
+/* Long-form text pages (the privacy policy, the terms): one readable column on the canvas. */
 
 .doc {
   min-height: 100dvh;
@@ -86,4 +86,15 @@
 
 .doc-meta + p {
   margin-top: var(--space-6);
+}
+
+/* Pricing, beside the dashboard button over the column (Privacy.tsx's DocBar). */
+.doc-bar-link {
+  color: var(--color-ink-secondary);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.doc-bar-link:hover {
+  color: var(--color-ink);
 }

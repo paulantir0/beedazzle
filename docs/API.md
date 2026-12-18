@@ -92,6 +92,78 @@ The text of each chat that went through BeeDazzle AI (credits, or an own key sav
 - `DELETE /api/ai/chats` → `{ ok: true, deleted }`: every chat of the account. Audit: `ai_chats_deleted` (detail `{ count }`).
 - Deleting the account deletes its chats with it.
 
+### Plans, pricing and paying (server/src/billing.js, server/src/plans.js, docs/SECURITY.md "Payments")
+Paid plans go through Stripe: Checkout to buy, Stripe's customer portal to change or cancel, and a webhook that tells the
+server what happened. Every price, allowance and limit is in server/src/plans.js. Until Stripe is set up on the server
+(`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` and every `STRIPE_PRICE_*` in /etc/beedazzle/env) the routes below other
+than `plans` answer 404 `billing_unavailable`, and the website shows no prices or buy buttons.
+
+BeeDazzle AI on credits is paid in this order: **free credits** (the one-time grant above, at Bedrock's own price), then
+the plan's **monthly credits** (`ai_usd` each billing period; what's left doesn't carry over), then **prepaid credits**
+(bought in packs; they don't expire while the account exists). Monthly and prepaid credits pay Bedrock's price times
+(1 + `markup`): the plan's markup for subscribers, Pay as you go's for everyone else. Requests with your own key are never
+charged.
+
+- `GET /api/billing/plans` (no sign-in needed) →
+  ```
+  { available: bool,                                   // Stripe is set up: paid plans can be bought
+    currency: "usd",
+    free: { usd, accounts, spots_left },               // the free credits (always present)
+    // only when available:
+    payg: { id: "payg", name, markup },
+    packs: [ { id: "credits_10", usd } ],              // price = credits added
+    plans: [ { id: "plus"|"pro", name, blurb, monthly_usd, ai_usd, markup,
+               servers: { max, hours_per_month, storage_gb, extra_hour_usd, sizes: [ { id, label, vcpus, memory_gb } ] } | null } ],
+    typical_change: { input_tokens, output_tokens },                     // what a typical change uses, for the examples
+    models: [ { id, label, provider, price: { input, output },              // Bedrock's price: what free credits pay
+                paid: { payg: { input, output }, plus: { … }, pro: { … } },  // what monthly/prepaid credits pay
+                typical_change_usd, typical_change_free_usd } ],            // a typical change on paid / free credits
+    prices_as_of: "YYYY-MM-DD" }
+  ```
+  Prices are USD per million tokens. `servers`: how many at once, running hours a billing period between them, GB of
+  files, and what each hour past the included ones costs (taken from prepaid credits). The examples on /pricing ("a
+  typical change with Claude Sonnet costs about 25¢") are `typical_change_usd`, computed from the price table and
+  `typical_change` (server/src/plans.js). Without Stripe the answer is `{ available: false, currency, free }`.
+- `GET /api/billing` →
+  ```
+  { plan: { id: "free"|"payg"|"plus"|"pro", name, status: null | Stripe's subscription status ("active", "trialing", "past_due", "unpaid", "canceled", "incomplete", …),
+            monthly_usd: number | null, markup, cancel_at_period_end: bool, period_start: ms | null, period_end: ms | null,
+            servers: { max, hours_per_month, sizes } | null },
+    monthly: { usd, used_usd, reserved_usd, left_usd, period_start, resets_at } | null,   // the plan's monthly credits, while it is active
+    prepaid: { left_usd, bought_usd },
+    free: { granted, usd, used_usd, left_usd },
+    left_usd,                     // everything BeeDazzle AI can still spend: free + monthly + prepaid
+    extra_server_hours: { hours, usd } | null,   // server hours past the plan's, paid from prepaid credits this period (null: no servers)
+    payment_problem: bool,        // the plan's last payment failed (past_due or unpaid): fix the card in the portal
+    can_manage: bool,             // has a Stripe customer, so the portal opens
+    purchases: [ { id: "crd_…", at, pack, usd, credit_usd, refunded_usd } ],                    // the last 20
+    invoices: [ { id: "in_…", at, number, usd, status, kind: "plan"|"credits", url: string | null } ] }  // the last 12; url is Stripe's page for it
+  ```
+  `id: "payg"` is an account with no plan that has bought credits; `free` one that never has. 404 `billing_unavailable`.
+- `POST /api/billing/checkout` `{ plan: "plus" }` or `{ pack: "credits_25" }` → `{ url }`: a Stripe Checkout page; send the
+  browser there. Stripe sends it back to `/dashboard/plan?checkout=done` (or `?checkout=cancelled`). The plan or the
+  credits arrive with the webhook, usually within seconds of paying: the page asks `GET /api/billing` again until they
+  do. Errors: 400 `bad_plan` / `bad_pack`, 409 `already_subscribed` (change plans in the portal instead), 429
+  `rate_limited` (20 an hour), 502 `stripe_error`, 404 `billing_unavailable`.
+- `POST /api/billing/portal` → `{ url }`: Stripe's customer portal for this account (change plan, cancel, card,
+  invoices), which comes back to `/dashboard/plan`. 409 `no_customer` before the first purchase; 502 `stripe_error`.
+- `GET /api/ai/balance` adds `paid: { plan, plan_name, monthly_left_usd: number | null, prepaid_left_usd, left_usd } | null`
+  (null while billing is off); `credits` stays the free credits. `GET /v1/ai/balance` (the extension and the app) counts
+  monthly and prepaid credits in `credits.left_usd` too, and `credits.granted` is true when any of them is there, so
+  clients made before plans show what can really be spent.
+- `GET /api/ai/usage`: `usd` is what each request cost the person (Bedrock's price on free credits, marked up on monthly
+  and prepaid credits, the provider's list price with an own key), and each of `recent` adds
+  `paid_by: ("free"|"monthly"|"prepaid")[]` (empty with an own key).
+- Deleting the account (`DELETE /api/account`) cancels its plan at Stripe first, at once and without a refund; if Stripe
+  can't be reached the account isn't deleted (502 `stripe_error`). Prepaid credits are lost with the account.
+- Audit events: `plan_started`, `plan_changed`, `plan_ended` (detail `{ plan, status }`), `payment_failed`
+  (detail `{ usd }`), `credits_bought` (detail `{ pack, usd }`), `credits_refunded` (detail `{ usd }`).
+- For the agent servers (server code, not HTTP): `planLimits(userId)` from server/src/billing.js →
+  `{ plan, name, active, period_start, period_end, servers: { max, hours_per_month, storage_gb, extra_hour_usd, sizes } | null, prepaid_left_usd }`
+  (servers only while a plan that has them is active), and `chargeServerHours(userId, hours, { ref })` →
+  `{ ok: true, usd, prepaid_left_usd }` or `{ ok: false, code: "no_servers"|"no_credits", prepaid_left_usd }`: hours past
+  the included ones, at `extra_hour_usd`, all or nothing from prepaid credits; a `ref` charged before isn't charged again.
+
 ### Linking a browser or signing in for dictation (device flow, started by the extension or the app)
 - `GET /api/device/:user_code` → `{ user_code, client: "browser"|"desktop", name, browser_name, created_at, expires_at, ip }` (for the approval page; `browser_name` equals `name`; `client: "desktop"` is a dictation sign-in). 404 `{ code: "expired" }` once used or expired.
 - `POST /api/device/approve` `{ user_code }` → `{ ok: true }`. `POST /api/device/deny` `{ user_code }`.
@@ -168,6 +240,17 @@ Git: `git clone https://beedazzle.app/mods/<handle>/<slug>.git` (or without `.gi
   - extension → server: `{ type: "hello", token, version, browser_name, user_scripts }` (first message, within 10 s), `{ type: "state", user_scripts }` (when Allow User Scripts changes), `{ type: "result", id, content, isError, image? }`, `{ type: "chat", text, url, title, mods, errors }`, `{ type: "mods", mods: [ Mod ] }` (full list on connect and after each change), `{ type: "pong" }`
   - server → extension: `{ type: "ready", browser_id, user_email }`, `{ type: "call", id, tool, input }`, `{ type: "reply", id, text }`, `{ type: "agent", listening: bool }`, `{ type: "ping" }`, `{ type: "bye", reason }`
 
+## Stripe's webhook (server/src/billing.js)
+`POST https://api.beedazzle.app/v1/stripe/webhook`, for Stripe only: the raw body must carry a valid `Stripe-Signature`
+(HMAC-SHA256 under `STRIPE_WEBHOOK_SECRET`, at most five minutes old; docs/SECURITY.md "Payments"). Events:
+`checkout.session.completed` and `checkout.session.async_payment_succeeded` (a plan starts; a pack's credits are added once it
+is paid), `customer.subscription.created|updated|deleted` (the plan, its status and billing period, fetched from Stripe as they
+are now), `invoice.paid` (kept for the Plan page; a new period starts the monthly credits again), `invoice.payment_failed`
+(the plan pauses), `charge.refunded` (a pack's refunded share of credits is taken back). Answers: 200 `{ received: true }`
+(also for an event already handled, with `duplicate: true`, and for one from the other mode, with `ignored: "livemode"`),
+400 `bad_signature` / `bad_json` / `bad_event`, 404 `billing_unavailable` while billing is off, 500 `retry` when the event
+couldn't be handled yet (nothing was kept; Stripe sends it again).
+
 ## Dictation (the BeeDazzle app and the extension)
 `GET wss://api.beedazzle.app/v1/dictation?language=<lang>`, a WebSocket. The app streams MediaRecorder audio (WebM/Opus) and gets live transcripts; the server relays to Deepgram (Nova-3) with its own key, which never reaches the app.
 
@@ -231,7 +314,9 @@ shipped code): `phc_AVpS3qKN2wW4hbGZG6dvrNxhbPszsH6sme4VkZBpZec3`. Rules: [SECUR
   `account_deleted` (clears `email`). BeeDazzle AI (server/src/ai.js): `ai_request` { model, via: credits|own_key,
   ok, error_code (cut_off, closed, refused, busy, upstream, own_key, or null), cost_usd } when a request settles,
   `ai_credits_granted` { n, usd } once the grant is kept, `ai_out_of_credits` { model, reason: out_of_credits|no_credits }
-  on each refusal, `ai_key_added` / `ai_key_removed` { provider }.
+  on each refusal, `ai_key_added` / `ai_key_removed` { provider }. Paid plans (server/src/billing.js): `checkout_started`
+  { kind: plan|credits, id }, `plan_started` / `plan_changed` / `plan_ended` { plan, status }, `payment_failed` { usd },
+  `credits_bought` { pack, usd }, `credits_refunded` { usd }.
   The mod hub (hub.js), each with `target` (`site`|`app`): `mod_published` { runs_code, from: draft|dashboard|scratch, public },
   `mod_version_published` { version, from }, `suggestion_opened` { files }, `suggestion_accepted` { version, merged },
   `mod_remixed`, `mod_starred`, `mod_installed` { version, latest, own, via: website|extension|app|app_queue }, `mod_reported` { reason },
@@ -267,7 +352,7 @@ Auth: a browser token (`bd_browser_…`) or desktop token (`bd_desktop_…`) as 
   ```
   `reserved_usd` is held by requests running now; `spots_left` is how many accounts can still get free credits.
 
-**Credits.** The first time an account uses BeeDazzle AI (a request that would be paid from credits) while fewer than `FREE_CREDIT_ACCOUNTS` (100) accounts have, it gets `FREE_CREDIT_USD` ($10), shared between every model. Grants are numbered; the count is exact however many first requests arrive at once, deleting an account doesn't free its place, and the same email signing up again gets its old grant back. Each request first holds the most it can cost (the prompt at about one token per two bytes, 5,000 tokens an image, priced at the dearest input rate, plus all of `max_tokens`), and is settled with Bedrock's token counts when it ends; held money counts as spent until then. When the worst case doesn't fit, `max_tokens` is lowered to what's left, but never below 4,096; below that the request is refused. Prices are the table in server/src/ai-models.js (dated). A stream cut off before its token counts is charged for what was sent, estimated.
+**Credits.** (Paid plans add monthly and prepaid credits after these: "Plans, pricing and paying" above.) The first time an account uses BeeDazzle AI (a request that would be paid from credits) while fewer than `FREE_CREDIT_ACCOUNTS` (100) accounts have, it gets `FREE_CREDIT_USD` ($10), shared between every model. Grants are numbered; the count is exact however many first requests arrive at once, deleting an account doesn't free its place, and the same email signing up again gets its old grant back. Each request first holds the most it can cost (the prompt at about one token per two bytes, 5,000 tokens an image, priced at the dearest input rate, plus all of `max_tokens`), and is settled with Bedrock's token counts when it ends; held money counts as spent until then. When the worst case doesn't fit, `max_tokens` is lowered to what's left, but never below 4,096; below that the request is refused. Prices are the table in server/src/ai-models.js (dated). A stream cut off before its token counts is charged for what was sent, estimated.
 
 **Your own key.** With an Anthropic or OpenAI key added on the dashboard, that provider's models go to Anthropic's or OpenAI's API with the key (same request, same answer format) and never touch the credits; the other provider's models still use credits.
 
@@ -279,14 +364,18 @@ Auth: a browser token (`bd_browser_…`) or desktop token (`bd_desktop_…`) as 
 | 403 | `not_allowed` | an agent or OAuth token |
 | 400 | `invalid_request_error` | a bad body, an unknown model, a server tool, or Bedrock/the provider found the request invalid (its message) |
 | 400 | `own_key_rejected` / `own_key_unreadable` | the provider refused the key added on the dashboard / it can't be unsealed (add it again) |
-| 402 | `no_credits` | no grant and none left: add your own key |
+| 402 | `no_credits` | no free credits (all given out) and no monthly or prepaid credits: buy some, or add your own key |
 | 402 | `out_of_credits` | the credits are used up, or can't cover this request even with 4,096 output tokens (the message says how much is left) |
 | 429 | `rate_limited` | more than 30 requests a minute per account |
 | 429 | `too_many_streams` | 3 requests already running for this account |
 | 429 | `upstream_busy` | Bedrock (or the provider, with your key) is throttling |
 | 502 | `upstream_error` | Bedrock or the provider failed |
 | 503 | `not_configured` | the server has no AWS keys (requests with your own key still work) |
-| 503 | `daily_limit` | every account's free-credit spending today (UTC) reached `AI_DAILY_LIMIT_USD` ($150) |
+| 503 | `daily_limit` | every account's free-credit spending today (UTC) reached `AI_DAILY_LIMIT_USD` ($150), and the account has no monthly or prepaid credits to pay with instead |
+
+With paid plans on (docs/API.md "Plans, pricing and paying"), `no_credits`, `out_of_credits` and `daily_limit` also say where to buy
+credits, and carry `upgrade_url: "https://beedazzle.app/pricing"` next to `message` (Anthropic and OpenAI shapes) or `error` (balance).
+Credits are spent free first, then the plan's monthly credits, then prepaid ones; holds and refusals count all three.
 
 A failure mid-stream arrives as an SSE `event: error` (Anthropic) or a `data: {"error": …}` chunk (OpenAI). Deploy: the lines in /etc/beedazzle/env are in docs/SECURITY.md; `BEDROCK_URL`, `ANTHROPIC_URL` and `OPENAI_URL` point at stand-ins, in development only.
 

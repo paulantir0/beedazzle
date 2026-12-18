@@ -8,6 +8,7 @@ import { config, LIMITS } from './config.js';
 import { createAnalytics, useAnalytics } from './analytics.js';
 import { createAi } from './ai.js';
 import { createAuth } from './auth.js';
+import { createBilling } from './billing.js';
 import { registerDashboard } from './dashboard.js';
 import { helpers, openDb } from './db.js';
 import { createDevice } from './device.js';
@@ -19,7 +20,7 @@ import { createMcp } from './mcp.js';
 import { authorizationServerMetadata, createOAuth, protectedResourceMetadata } from './oauth.js';
 import { createRelay } from './relay.js';
 import { createSecurity } from './security.js';
-import { createServers } from './servers.js';
+import { createServers, trialPlanLimits } from './servers.js';
 import { registerStats } from './stats.js';
 import { createTokens } from './tokens.js';
 import { clientIp, now, userAgent } from './util.js';
@@ -40,16 +41,24 @@ export function createApp({ dbFile, analytics, serversProvider, planLimits, char
   const oauth = createOAuth({ h, sec, limit });
   const relay = createRelay({ h, sec, tokens, limit });
   const dictation = createDictation({ h, sec, tokens, limit });
-  const ai = createAi({ h, sec, tokens, limit });
+  const billing = createBilling({ h, sec, limit });
+  const ai = createAi({ h, sec, tokens, limit, billing });
   const hub = createHub({ h, sec, tokens, limit });
-  // Until billing.js's planLimits and chargeServerHours are passed here, servers use their own trial list (SERVERS_ALLOW).
-  const servers = createServers({ h, sec, limit, handleOf: hub.handleOf, isAdmin: hub.isAdmin, provider: serversProvider, chargeHours: chargeServerHours ?? null, ...(planLimits ? { planLimits } : {}) });
+  // Agent servers follow the account's plan (billing.js); an account whose plan has none, listed in
+  // SERVERS_ALLOW, gets servers.js's trial instead. Hours past a plan's are paid from prepaid credits.
+  const trial = trialPlanLimits(h);
+  const plans = (userId) => {
+    const l = billing.planLimits(userId);
+    return l.servers ? l : { ...trial(userId), prepaid_left_usd: l.prepaid_left_usd };
+  };
+  const servers = createServers({ h, sec, limit, handleOf: hub.handleOf, isAdmin: hub.isAdmin, provider: serversProvider, chargeHours: chargeServerHours ?? billing.chargeServerHours, planLimits: planLimits ?? plans });
   const mcp = createMcp({ h, sec, tokens, relay, limit, servers });
 
   const site = router();
-  registerDashboard(site, { h, sec, auth, google, tokens, relay, dictation, device, oauth, limit, servers });
+  registerDashboard(site, { h, sec, auth, google, tokens, relay, dictation, device, oauth, limit, servers, billing });
   registerStats(site, { h });
   ai.register(site);
+  billing.register(site);
   hub.register(site);
   servers.register(site);
 
@@ -89,6 +98,7 @@ export function createApp({ dbFile, analytics, serversProvider, planLimits, char
     if (p.startsWith('/v1/ai/')) return ai.handle(req, res, url, ip, ua);
     // The agent-server gateway on AWS (signed with the runner secret, never a person's token).
     if (p.startsWith('/v1/servers/runner/')) return servers.handleRunner(req, res, url);
+    if (p === '/v1/stripe/webhook') return billing.webhook(req, res);
     if (req.method === 'OPTIONS') {
       res.writeHead(204, OPEN_CORS);
       return res.end();
@@ -164,6 +174,7 @@ export function createApp({ dbFile, analytics, serversProvider, planLimits, char
       h.run('DELETE FROM dictation_usage WHERE day < ?', new Date(now() - 90 * 86_400_000).toISOString().slice(0, 10));
       ai.maintain();
       servers.maintain();
+      billing.maintain();
       if (!dbFile || dbFile === ':memory:') return;
       const dir = path.join(path.dirname(dbFile), '..', 'backups');
       fs.mkdirSync(dir, { recursive: true });

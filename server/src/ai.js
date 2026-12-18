@@ -21,6 +21,7 @@ import { chatSseUsageReader, checkChatBody, converseStream, converseUsage, fromC
 import { capture } from './analytics.js';
 import { fail, HttpError, readBody, sendJson } from './http.js';
 import { newId, now, sha256 } from './util.js';
+import { paidBy } from './wallet.js';
 
 const DAY = 86_400_000;
 const startOfDay = (t) => t - (t % DAY);
@@ -38,7 +39,7 @@ const ERRORS = {
   interrupted: 'The server restarted during the request.',
 };
 
-export function createAi({ h, sec, tokens, limit }) {
+export function createAi({ h, sec, tokens, limit, billing }) {
   const opts = config.ai; // read at each use, so tests can change it
   const open_ = new Map(); // user id -> requests running now
   const available = () => !!(opts.accessKeyId && opts.secretAccessKey);
@@ -51,7 +52,17 @@ export function createAi({ h, sec, tokens, limit }) {
   // ---------- credits ----------
 
   const grantOf = (userId) => h.get('SELECT * FROM ai_grants WHERE user_id = ?', userId);
-  const heldMicros = (userId) => h.get("SELECT COALESCE(SUM(reserved_micros), 0) AS m FROM ai_usage WHERE user_id = ? AND via = 'credits' AND settled_at IS NULL", userId).m;
+  // What running requests hold for the free credits to pay (the rest of a hold is for monthly or prepaid credits, wallet.js).
+  const heldMicros = (userId) => h.get("SELECT COALESCE(SUM(hold_free_micros), 0) AS m FROM ai_usage WHERE user_id = ? AND via = 'credits' AND settled_at IS NULL", userId).m;
+  const { wallet } = billing;
+
+  // Out of credits, and where to get more: with paid plans on, the pricing page (also as `upgrade_url`); always, a key of their own.
+  function noCredits(code, words, status = 402) {
+    const on = billing.available();
+    const e = new HttpError(status, code, `${words} ${on ? `Buy credits or pick a plan at ${billing.pricingUrl()}, or add your own key on your dashboard's Usage page.` : 'Add your own key on your dashboard\'s Usage page to keep going.'}`);
+    if (on) e.upgradeUrl = billing.pricingUrl();
+    return e;
+  }
   const spotsLeft = () => Math.max(0, opts.freeCreditAccounts - h.get('SELECT COUNT(*) AS n FROM ai_grants').n);
 
   // The account's grant, giving one if there are spots left. Runs inside a transaction, so the count
@@ -90,47 +101,69 @@ export function createAi({ h, sec, tokens, limit }) {
     return out;
   }
 
+  // Spending order (wallet.js): the free credits, then the plan's monthly credits, then prepaid credits.
+  // The hold is in Bedrock micro-dollars; `free` is the part the free credits are to pay.
   function hold(user, model, via, promptTokens, maxTokens) {
     return h.tx(() => {
       let held = 0;
+      let heldFree = 0;
       let granted = null;
       if (via === 'credits') {
-        const grant = takeGrant(user) ?? fail(402, 'no_credits', 'BeeDazzle AI\'s free credits have all been given out. Add your own key on your dashboard\'s Usage page to keep going.');
-        const left = grant.micros - grant.used_micros - heldMicros(user.id);
-        if (left <= 0) fail(402, 'out_of_credits', 'Your free credits are used up. Add your own key on your dashboard\'s Usage page to keep going.');
-        if (grant.fresh) granted = grant;
+        const grant = takeGrant(user);
+        const paid = wallet.spendable(user.id);
+        if (!grant && paid <= 0) throw noCredits('no_credits', 'BeeDazzle AI\'s free credits have all been given out.');
+        const free = grant ? Math.max(0, grant.micros - grant.used_micros - heldMicros(user.id)) : 0;
+        const left = free + paid;
+        if (left <= 0) throw noCredits('out_of_credits', wallet.hasPaid(user.id) || billing.available() ? 'Your credits are used up.' : 'Your free credits are used up.');
+        if (grant?.fresh) granted = grant;
         held = worstMicros(model, promptTokens, maxTokens);
         if (held > left) {
           const fits = affordableOutput(model, promptTokens, left);
           if (fits < LIMITS.aiMinOutputTokens) {
-            fail(402, 'out_of_credits', `Your credits (${money(left)} left) can't cover a request this size to ${model.label}. Pick a smaller model, start a new chat, or add your own key on your dashboard's Usage page.`);
+            const shown = money(free + Math.floor(paid * wallet.rate(user.id)));
+            if (billing.available()) {
+              const e = new HttpError(402, 'out_of_credits', `Your credits (${shown} left) can't cover a request this size to ${model.label}. Pick a smaller model, start a new chat, buy credits at ${billing.pricingUrl()}, or add your own key on your dashboard's Usage page.`);
+              e.upgradeUrl = billing.pricingUrl();
+              throw e;
+            }
+            fail(402, 'out_of_credits', `Your credits (${shown} left) can't cover a request this size to ${model.label}. Pick a smaller model, start a new chat, or add your own key on your dashboard's Usage page.`);
           }
           maxTokens = fits;
-          if (grant.fresh) granted = grant;
-        held = worstMicros(model, promptTokens, maxTokens);
+          held = worstMicros(model, promptTokens, maxTokens);
         }
-        const today = h.get("SELECT COALESCE(SUM(cost_micros + reserved_micros), 0) AS m FROM ai_usage WHERE via = 'credits' AND at >= ?", startOfDay(now())).m;
-        if (today + held > opts.dailyLimitUsd * 1e6) {
-          fail(503, 'daily_limit', 'BeeDazzle AI has reached today\'s limit. Try again tomorrow, or add your own key on your dashboard\'s Usage page.');
+        heldFree = Math.min(held, free);
+        // A ceiling on every account's free-credit spending per UTC day; past it, only paid credits pay.
+        if (heldFree) {
+          const today = h.get("SELECT COALESCE(SUM(paid_free_micros + CASE WHEN settled_at IS NULL THEN hold_free_micros ELSE 0 END), 0) AS m FROM ai_usage WHERE via = 'credits' AND at >= ?", startOfDay(now())).m;
+          if (today + heldFree > opts.dailyLimitUsd * 1e6) {
+            if (paid < held) {
+              if (!billing.available()) fail(503, 'daily_limit', 'BeeDazzle AI has reached today\'s limit. Try again tomorrow, or add your own key on your dashboard\'s Usage page.');
+              throw noCredits('daily_limit', 'BeeDazzle AI has reached today\'s limit for free credits. Try again tomorrow.', 503);
+            }
+            heldFree = 0;
+          }
         }
       }
       const id = newId('air');
-      h.run('INSERT INTO ai_usage (id, user_id, at, model, via, reserved_micros) VALUES (?, ?, ?, ?, ?, ?)', id, user.id, now(), model.id, via, held);
+      h.run('INSERT INTO ai_usage (id, user_id, at, model, via, reserved_micros, hold_free_micros) VALUES (?, ?, ?, ?, ?, ?, ?)', id, user.id, now(), model.id, via, held, heldFree);
       return { id, maxTokens, granted };
     });
   }
 
-  // Closes a ledger row with what the request really used; credits pay for it.
+  // Closes a ledger row with what the request really used; the credits pay for it in order (wallet.js).
   function settle(row, user, model, via, usage, { ok, error = null, ms }) {
     const cost = costMicros(model, usage, via);
     h.tx(() => {
+      const paid = via === 'credits' ? wallet.pay(user.id, row.id, cost) : { free: 0, monthly: 0, prepaid: 0, charged: cost };
       h.run(`UPDATE ai_usage SET settled_at = ?, input_tokens = ?, output_tokens = ?, cache_read_tokens = ?, cache_write_tokens = ?,
-             cost_micros = ?, reserved_micros = 0, ok = ?, ms = ?, error = ? WHERE id = ?`,
-        now(), usage.input, usage.output, usage.cache_read, usage.cache_write + (usage.cache_write_1h ?? 0), cost, ok ? 1 : 0, ms, ok ? null : error, row.id);
-      if (via === 'credits' && cost) h.run('UPDATE ai_grants SET used_micros = used_micros + ? WHERE user_id = ?', cost, user.id);
+             cost_micros = ?, reserved_micros = 0, hold_free_micros = 0, paid_free_micros = ?, paid_monthly_micros = ?, paid_prepaid_micros = ?, charged_micros = ?,
+             ok = ?, ms = ?, error = ? WHERE id = ?`,
+        now(), usage.input, usage.output, usage.cache_read, usage.cache_write + (usage.cache_write_1h ?? 0), cost, paid.free, paid.monthly, paid.prepaid, paid.charged,
+        ok ? 1 : 0, ms, ok ? null : error, row.id);
     });
     capture(user.id, 'ai_request', { model: model.id, via, ok: !!ok, error_code: ok ? null : error, cost_usd: usd(cost) });
-    return cost;
+    // What it cost the person (the same as Bedrock's cost on free credits and own keys), for its chat.
+    return h.get('SELECT charged_micros FROM ai_usage WHERE id = ?', row.id).charged_micros;
   }
 
   // ---------- own keys ----------
@@ -182,21 +215,29 @@ export function createAi({ h, sec, tokens, limit }) {
 
   // ---------- what the dashboard and the extension show ----------
 
-  function balance(userId) {
+  // `credits` is the free credits and `paid` the monthly and prepaid ones (null while there are none and
+  // billing is off). `folded` (GET /v1/ai/balance) counts paid credits in `credits` too, for the extension
+  // and the app, which know only `credits`.
+  function balance(userId, { folded = false } = {}) {
     const grant = grantOf(userId);
     const held = heldMicros(userId);
     const grantMicros = grant?.micros ?? Math.round(opts.freeCreditUsd * 1e6);
     const used = grant?.used_micros ?? 0;
-    const totals = h.get('SELECT COUNT(*) AS n, COALESCE(SUM(cost_micros), 0) AS m FROM ai_usage WHERE user_id = ? AND settled_at IS NOT NULL', userId);
+    const totals = h.get('SELECT COUNT(*) AS n, COALESCE(SUM(charged_micros), 0) AS m FROM ai_usage WHERE user_id = ? AND settled_at IS NOT NULL', userId);
     const keys = keysOf(userId);
+    const s = billing.available() || wallet.hasPaid(userId) ? wallet.summary(userId) : null;
+    const paid = s && { plan: s.plan, plan_name: s.plan_name, monthly_left_usd: s.monthly?.left_usd ?? null, prepaid_left_usd: s.prepaid.left_usd, left_usd: s.left_usd };
+    const credits = {
+      granted: !!grant, grant_usd: usd(grantMicros), used_usd: usd(used), reserved_usd: usd(held),
+      left_usd: grant ? usd(Math.max(0, grantMicros - used - held)) : 0, granted_at: grant?.granted_at ?? null, spots_left: spotsLeft(),
+    };
+    if (folded && paid && (paid.left_usd > 0 || paid.monthly_left_usd != null)) Object.assign(credits, { granted: true, left_usd: credits.left_usd + paid.left_usd });
     return {
       available: available(),
       used_usd: usd(totals.m),
       requests: totals.n,
-      credits: {
-        granted: !!grant, grant_usd: usd(grantMicros), used_usd: usd(used), reserved_usd: usd(held),
-        left_usd: grant ? usd(Math.max(0, grantMicros - used - held)) : 0, granted_at: grant?.granted_at ?? null, spots_left: spotsLeft(),
-      },
+      credits,
+      paid,
       keys,
       models: MODELS.map((m) => publicModel(m, keys[m.provider] ? 'own_key' : 'credits')),
       prices_as_of: PRICES_AS_OF,
@@ -208,7 +249,7 @@ export function createAi({ h, sec, tokens, limit }) {
     const from = startOfDay(now()) - (days - 1) * DAY;
     const byDay = new Map();
     for (let t = from; t <= now(); t += DAY) byDay.set(new Date(t).toISOString().slice(0, 10), { day: new Date(t).toISOString().slice(0, 10), usd: 0, requests: 0, models: {} });
-    for (const r of h.all('SELECT at, model, cost_micros FROM ai_usage WHERE user_id = ? AND at >= ? AND settled_at IS NOT NULL', userId, from)) {
+    for (const r of h.all('SELECT at, model, charged_micros AS cost_micros FROM ai_usage WHERE user_id = ? AND at >= ? AND settled_at IS NOT NULL', userId, from)) {
       const d = byDay.get(new Date(r.at).toISOString().slice(0, 10));
       if (!d) continue;
       d.requests += 1;
@@ -219,7 +260,7 @@ export function createAi({ h, sec, tokens, limit }) {
     return {
       days: [...byDay.values()],
       models: h.all(`SELECT model, COUNT(*) AS requests, SUM(input_tokens) AS input_tokens, SUM(output_tokens) AS output_tokens,
-                     SUM(cache_read_tokens) AS cache_read_tokens, SUM(cache_write_tokens) AS cache_write_tokens, SUM(cost_micros) AS micros
+                     SUM(cache_read_tokens) AS cache_read_tokens, SUM(cache_write_tokens) AS cache_write_tokens, SUM(charged_micros) AS micros
                      FROM ai_usage WHERE user_id = ? AND at >= ? AND settled_at IS NOT NULL GROUP BY model ORDER BY micros DESC`, userId, from)
         .map(({ model, micros, ...r }) => ({ id: model, label: label(model), ...r, usd: usd(micros) })),
       recent: h.all('SELECT u.*, c.site FROM ai_usage u LEFT JOIN ai_chats c ON c.id = u.chat_id WHERE u.user_id = ? AND u.settled_at IS NOT NULL ORDER BY u.at DESC LIMIT 20', userId).map(request),
@@ -230,8 +271,8 @@ export function createAi({ h, sec, tokens, limit }) {
   function request(r) {
     return {
       id: r.id, at: r.at, model: r.model, label: modelById(r.model)?.label ?? r.model, via: r.via, input_tokens: r.input_tokens + r.cache_read_tokens + r.cache_write_tokens,
-      output_tokens: r.output_tokens, usd: usd(r.cost_micros), ok: !!r.ok, ms: r.ms, error: r.ok ? null : ERRORS[r.error] ?? ERRORS.upstream,
-      chat_id: r.chat_id ?? null, site: r.site ?? null,
+      output_tokens: r.output_tokens, usd: usd(r.charged_micros), ok: !!r.ok, ms: r.ms, error: r.ok ? null : ERRORS[r.error] ?? ERRORS.upstream,
+      chat_id: r.chat_id ?? null, site: r.site ?? null, paid_by: paidBy(r),
     };
   }
 
@@ -537,9 +578,10 @@ export function createAi({ h, sec, tokens, limit }) {
       return;
     }
     const headers = { ...(e.headers ?? {}), ...(e.code === 'upstream_busy' || e.code === 'upstream_error' ? {} : { 'x-should-retry': 'false' }) };
-    if (flavor === 'anthropic') return sendJson(res, e.status, { type: 'error', error: { type: e.code, message: e.message } }, headers);
-    if (flavor === 'openai') return sendJson(res, e.status, { error: { message: e.message, type: e.code, code: e.code } }, headers);
-    return sendJson(res, e.status, { error: e.message, code: e.code }, headers);
+    const more = e.upgradeUrl ? { upgrade_url: e.upgradeUrl } : {};
+    if (flavor === 'anthropic') return sendJson(res, e.status, { type: 'error', error: { type: e.code, message: e.message, ...more } }, headers);
+    if (flavor === 'openai') return sendJson(res, e.status, { error: { message: e.message, type: e.code, code: e.code, ...more } }, headers);
+    return sendJson(res, e.status, { error: e.message, code: e.code, ...more }, headers);
   }
 
   // Everything under /v1/ai/. Open CORS without cookies, like the rest of api.beedazzle.app; the
@@ -557,7 +599,7 @@ export function createAi({ h, sec, tokens, limit }) {
     const p = url.pathname.replace(/\/+$/, '');
     const flavor = p.startsWith('/v1/ai/anthropic/') ? 'anthropic' : p.startsWith('/v1/ai/openai/') ? 'openai' : 'plain';
     try {
-      if (req.method === 'GET' && p === '/v1/ai/balance') return sendJson(res, 200, balance(authenticate(req, ip, ua).id));
+      if (req.method === 'GET' && p === '/v1/ai/balance') return sendJson(res, 200, balance(authenticate(req, ip, ua).id, { folded: true }));
       if (req.method === 'GET' && (p === '/v1/ai/anthropic/v1/models' || p === '/v1/ai/openai/v1/models')) {
         authenticate(req, ip, ua);
         return sendJson(res, 200, models(flavor));

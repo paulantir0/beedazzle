@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import type { AiChat, AiRequest } from '../api'
+import type { AiChat, AiRequest, CreditKind } from '../api'
 import { Ago } from '../components/Ago'
 import { Icon } from '../components/Icon'
 
@@ -21,6 +21,15 @@ export const plural = (n: number, word: string) => `${countFmt.format(n)} ${word
 
 /** How a request, or a whole chat, was paid for. */
 export const VIA: Record<AiChat['via'], string> = { credits: 'Credits', own_key: 'Your key', both: 'Credits and your key' }
+
+const CREDITS: Record<CreditKind, string> = { free: 'Free', monthly: 'Monthly', prepaid: 'Prepaid' }
+
+/** Which credits paid a request ("Free credits", "Monthly + prepaid credits"), or how, from servers before plans. */
+export function paidWith(r: AiRequest): string {
+  if (r.via !== 'credits' || !r.paid_by?.length) return VIA[r.via]
+  const [first, ...rest] = r.paid_by.map((k) => CREDITS[k])
+  return `${[first, ...rest.map((x) => x.toLowerCase())].join(' + ')} credits`
+}
 
 export function Section({
   id,
@@ -91,10 +100,10 @@ export function RequestsTable({ requests, when, sub }: { requests: AiRequest[]; 
               {r.ok ? null : <span className="cell-sub usage-error">{r.error ?? 'The request failed.'}</span>}
               {sub?.(r)}
               <span className="cell-sub show-sm">
-                {VIA[r.via]} · {tokenFmt.format(r.input_tokens)} in / {tokenFmt.format(r.output_tokens)} out
+                {paidWith(r)} · {tokenFmt.format(r.input_tokens)} in / {tokenFmt.format(r.output_tokens)} out
               </span>
             </td>
-            <td className="c-via hide-sm">{VIA[r.via]}</td>
+            <td className="c-via hide-sm">{paidWith(r)}</td>
             <td className="c-num c-tokens hide-sm">
               {tokenFmt.format(r.input_tokens)} / {tokenFmt.format(r.output_tokens)}
             </td>

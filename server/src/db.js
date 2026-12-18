@@ -548,6 +548,98 @@ export const MIGRATIONS = [
 
   ALTER TABLE users ADD COLUMN servers_blocked_at INTEGER;
   `,
+  // 9: paid plans (billing.js, wallet.js). One Stripe customer per account; subscriptions as Stripe last
+  // described them; prepaid credits as a running balance (ledger rows expire) with each pack bought;
+  // invoices; agent-server hours paid from prepaid credits; and the webhook events already handled.
+  // Each AI request now records which credits paid it: the part held for the free credits while it
+  // runs, what the free, monthly and prepaid credits paid, and what it cost the person (Bedrock's
+  // price, marked up on monthly and prepaid credits). Requests from before were all free credits or
+  // own keys.
+  `
+  CREATE TABLE billing_customers (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    customer_id TEXT NOT NULL UNIQUE,
+    created_at INTEGER NOT NULL
+  );
+
+  CREATE TABLE billing_subscriptions (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    customer_id TEXT NOT NULL,
+    plan TEXT NOT NULL,
+    price_id TEXT NOT NULL,
+    status TEXT NOT NULL,
+    period_start INTEGER,
+    period_end INTEGER,
+    cancel_at_period_end INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX billing_subscriptions_user ON billing_subscriptions(user_id, status);
+
+  CREATE TABLE billing_wallets (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    prepaid_micros INTEGER NOT NULL DEFAULT 0,
+    bought_micros INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL
+  );
+
+  CREATE TABLE billing_credits (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    at INTEGER NOT NULL,
+    pack TEXT,
+    paid_cents INTEGER NOT NULL,
+    credit_micros INTEGER NOT NULL,
+    refunded_micros INTEGER NOT NULL DEFAULT 0,
+    session_id TEXT NOT NULL UNIQUE,
+    payment_intent TEXT
+  );
+  CREATE INDEX billing_credits_user ON billing_credits(user_id, at DESC);
+  CREATE INDEX billing_credits_payment ON billing_credits(payment_intent);
+
+  CREATE TABLE billing_invoices (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    at INTEGER NOT NULL,
+    number TEXT,
+    amount_cents INTEGER NOT NULL,
+    currency TEXT NOT NULL,
+    status TEXT NOT NULL,
+    url TEXT,
+    subscription_id TEXT
+  );
+  CREATE INDEX billing_invoices_user ON billing_invoices(user_id, at DESC);
+
+  -- Other things paid from prepaid credits: agent-server hours past a plan's included ones. The ref
+  -- (set by the caller) makes a retried charge a no-op.
+  CREATE TABLE billing_charges (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    at INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    quantity REAL NOT NULL,
+    micros INTEGER NOT NULL,
+    ref TEXT UNIQUE
+  );
+  CREATE INDEX billing_charges_user ON billing_charges(user_id, at);
+
+  CREATE TABLE stripe_events (
+    id TEXT PRIMARY KEY,
+    type TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    outcome TEXT NOT NULL
+  );
+  CREATE INDEX stripe_events_at ON stripe_events(at);
+
+  ALTER TABLE ai_usage ADD COLUMN hold_free_micros INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE ai_usage ADD COLUMN paid_free_micros INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE ai_usage ADD COLUMN paid_monthly_micros INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE ai_usage ADD COLUMN paid_prepaid_micros INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE ai_usage ADD COLUMN charged_micros INTEGER NOT NULL DEFAULT 0;
+  UPDATE ai_usage SET charged_micros = cost_micros, paid_free_micros = CASE WHEN via = 'credits' THEN cost_micros ELSE 0 END;
+  UPDATE ai_usage SET hold_free_micros = reserved_micros WHERE settled_at IS NULL AND via = 'credits';
+  `,
 ];
 
 export function openDb(file = path.join(config.dataDir, 'beedazzle.db')) {

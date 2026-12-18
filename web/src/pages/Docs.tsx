@@ -10,6 +10,7 @@ import { CopyButton } from '../components/CopyButton'
 import { DashboardButton } from '../components/DashboardButton'
 import { ThemeToggle } from '../components/ThemeToggle'
 import { watchSectionsRead } from '../lib/analytics'
+import { useBillingAvailable } from '../lib/billing'
 import { setTitle } from '../lib/title'
 import { Installation } from '../components/Installation'
 import '../styles/docs.css'
@@ -67,20 +68,7 @@ export function Docs() {
 
   return (
     <main className="docs">
-      <header className="docs-nav">
-        <div className="docs-nav-in">
-          <Link to="/" className="docs-brand" aria-label="BeeDazzle home">
-            <Wordmark />
-          </Link>
-          <nav className="docs-nav-links" aria-label="Site">
-            <Link className="docs-nav-link" to="/mods">
-              Mods
-            </Link>
-            <ThemeToggle />
-            <DashboardButton />
-          </nav>
-        </div>
-      </header>
+      <DocsNav />
 
       <div className="docs-head">
         <p className="docs-eyebrow">Docs</p>
@@ -94,14 +82,49 @@ export function Docs() {
         <DocsContent startTitle={false} />
       </div>
 
-      <footer className="docs-foot">
-        <Wordmark size={16} className="docs-foot-mark" />
-        <span className="docs-foot-text">Your browser, your changes. Agents get in only with a token or connector you approved.</span>
-        <Link to="/privacy" className="docs-foot-link">
-          Privacy
-        </Link>
-      </footer>
+      <DocsFoot />
     </main>
+  )
+}
+
+/** The bar on /docs and /pricing. Pricing shows once paid plans are on sale; it comes first, so nothing else moves when it does. */
+export function DocsNav({ here }: { here?: 'pricing' }) {
+  const billing = useBillingAvailable()
+  return (
+    <header className="docs-nav">
+      <div className="docs-nav-in">
+        <Link to="/" className="docs-brand" aria-label="BeeDazzle home">
+          <Wordmark />
+        </Link>
+        <nav className="docs-nav-links" aria-label="Site">
+          {billing ? (
+            <Link className="docs-nav-link" to="/pricing" aria-current={here === 'pricing' ? 'page' : undefined}>
+              Pricing
+            </Link>
+          ) : null}
+          <Link className="docs-nav-link" to="/mods">
+            Mods
+          </Link>
+          <ThemeToggle />
+          <DashboardButton />
+        </nav>
+      </div>
+    </header>
+  )
+}
+
+export function DocsFoot() {
+  return (
+    <footer className="docs-foot">
+      <Wordmark size={16} className="docs-foot-mark" />
+      <span className="docs-foot-text">Your browser, your changes. Agents get in only with a token or connector you approved.</span>
+      <Link to="/terms" className="docs-foot-link">
+        Terms
+      </Link>
+      <Link to="/privacy" className="docs-foot-link">
+        Privacy
+      </Link>
+    </footer>
   )
 }
 
