@@ -122,7 +122,7 @@ test('Linux: “Update to …” in the window installs the next version in plac
   const devtoolsPort = async () => Number((await fs.readFile(activePort, 'utf8')).split(/\r?\n/)[0]);
   var baseEnv = { PATH: '/usr/bin:/bin', HOME: home, XDG_DATA_HOME: path.join(tmp, 'share'), XDG_CONFIG_HOME: path.join(tmp, 'config'), XDG_DATA_DIRS: path.join(tmp, 'system'),
     XDG_CURRENT_DESKTOP: 'Test', DISPLAY: display, XAUTHORITY: xauthority, DBUS_SESSION_BUS_ADDRESS: 'disabled:', LANG: 'C.UTF-8',
-    BEEDAZZLE_DATA_DIR: data, BEEDAZZLE_PORT: String(port), BEEDAZZLE_UPDATE_BASE: base, BEEDAZZLE_DEVTOOLS_PORT: '0',
+    BEEDAZZLE_DATA_DIR: data, BEEDAZZLE_PORT: String(port), BEEDAZZLE_UPDATE_BASE: base, BEEDAZZLE_DEVTOOLS_PORT: '0', BEEDAZZLE_NO_ANALYTICS: '1',
     // Short timers for the automatic path: check soon and every 2 s, idle after 3 s.
     BEEDAZZLE_UPDATE_FIRST_MS: '300', BEEDAZZLE_UPDATE_EVERY_MS: '2000', BEEDAZZLE_UPDATE_POLL_MS: '300', BEEDAZZLE_UPDATE_IDLE_MS: '3000' };
   await fs.writeFile(path.join(tmp, 'current.json'), manifestOf(v0, builds[v0]));

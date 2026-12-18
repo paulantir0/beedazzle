@@ -295,6 +295,21 @@ test('a desktop token works nowhere but dictation', async () => {
   assert.equal((await web('DELETE', `/api/browsers/${desktop.desktop_id}`)).status, 404);
 });
 
+test('GET /v1/me names the account of a browser or app token, for usage analytics', async () => {
+  for (const token of [desktop.token, browserToken]) {
+    const r = await fetch(`${BASE}/v1/me`, { headers: { authorization: `Bearer ${token}`, 'x-real-ip': '198.51.100.61' } });
+    assert.equal(r.status, 200);
+    const body = await r.json();
+    assert.match(body.user_id, /^usr_/);
+    assert.equal(body.share_analytics, true, 'on unless the account turned it off');
+  }
+  for (const token of [null, 'bd_desktop_wrong', agentSecret]) {
+    const r = await fetch(`${BASE}/v1/me`, { headers: token ? { authorization: `Bearer ${token}` } : {} });
+    assert.equal(r.status, 401);
+    assert.equal((await r.json()).code, 'unauthorized');
+  }
+});
+
 test('dictation refuses anything but a desktop token, before upgrading', async () => {
   for (const [token, why] of [[null, 'no token'], ['bd_desktop_wrong', 'wrong token'], [agentSecret, 'agent token'], [browserToken, 'browser token']]) {
     const d = dictate(token);

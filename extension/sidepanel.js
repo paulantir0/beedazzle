@@ -8,6 +8,7 @@ import { MODELS as CLAUDE_MODELS } from './agent.js';
 import { PROVIDERS, API_SETTING_KEYS, apiSettings, listModels, pickModel, runChat, providerErrorText } from './providers.js';
 import { getMods, userScriptsOn, registerAll, editLog, openChat, siteOf } from './shared.js';
 import { activeTab, editable, modsFor, modSummary, execTool, deleteMod, setEnabled, readPage, describeTool, describeResult } from './actions.js';
+import { track, analyticsOn, setAnalytics } from './analytics.js';
 
 const $ = (id) => document.getElementById(id);
 const J = JSON.stringify;
@@ -119,8 +120,14 @@ async function sendToModel(text, tab) {
   let replyText = '';
   let working = addLine('notice working', 'Thinking');
   const tools = [];
+  // Usage analytics: the provider, model, steps and tokens, never the conversation.
+  const run = { via: 'api', from: 'advanced settings', agent: state.provider, model: currentModel(), attachments: 0 };
+  const started = Date.now();
+  let tokens = 0;
+  track('request_sent', run);
 
   const onEvent = (ev) => {
+    if (ev.type === 'usage') return void (tokens += ev.tokens);
     working?.remove();
     working = null;
     if (ev.type === 'text') {
@@ -159,7 +166,11 @@ async function sendToModel(text, tab) {
       execTool: (name, input) => execTool(name, input, tab),
       onEvent,
     });
+    track('request_finished', { ...run, ok: true, stopped: false, seconds: (Date.now() - started) / 1000, steps: tools.length, ...(tokens ? { tokens } : {}) });
   } catch (e) {
+    const stopped = !!state.abort?.signal.aborted;
+    track('request_finished', { ...run, ok: false, stopped, seconds: (Date.now() - started) / 1000, steps: tools.length, ...(tokens ? { tokens } : {}) });
+    if (!stopped) track('error', { type: 'provider', message: providerErrorText(e) ?? e?.constructor?.name ?? 'API error' });
     const nothingHappened = state.messages.length === mark + 1;
     addLine(state.abort.signal.aborted ? 'notice' : 'notice error', state.abort.signal.aborted ? 'Stopped.' : apiErrorText(e));
     if (nothingHappened) {
@@ -182,7 +193,7 @@ async function sendToModel(text, tab) {
 
 // The background worker sends it on, so the panel and the keybind menu share one conversation.
 async function sendToAgent(text, tab) {
-  const answer = await chrome.runtime.sendMessage({ type: 'beedazzle-chat', text, tabId: tab.id }).catch((e) => ({ ok: false, error: String(e?.message || e) }));
+  const answer = await chrome.runtime.sendMessage({ type: 'beedazzle-chat', text, tabId: tab.id, from: 'advanced settings' }).catch((e) => ({ ok: false, error: String(e?.message || e) }));
   if (answer?.ok === false) {
     addLine('notice error', answer.error);
     if (!$('input').value) $('input').value = text;
@@ -472,11 +483,16 @@ async function saveSettings() {
   draft.keys[draft.provider] = $('api-key').value.trim();
   draft.models[draft.provider] = $('model').value;
   const switched = state.provider !== draft.provider;
+  const was = { brain: state.brain, keys: J(state.keys), models: J(state.models) }; // compared here, never sent
   state.provider = draft.provider;
   state.keys = Object.fromEntries(Object.entries(draft.keys).filter(([, k]) => k));
   state.models = { ...draft.models };
   state.brain = ['api', 'local', 'cloud', 'companion'].includes($('brain').value) ? $('brain').value : 'companion';
   await chrome.storage.local.set({ provider: state.provider, apiKeys: state.keys, models: state.models, brain: state.brain });
+  if (was.brain !== state.brain) track('setting_changed', { setting: 'who answers' });
+  if (switched) track('setting_changed', { setting: 'provider' });
+  if (was.keys !== J(state.keys)) track('setting_changed', { setting: 'api key' });
+  if (was.models !== J(state.models)) track('setting_changed', { setting: 'model' });
   // Before 0.6 the Claude key and model were kept here; they now live in apiKeys and models.
   await chrome.storage.local.remove(['apiKey', 'model']);
   // Each provider keeps the conversation in its own format, so a new provider starts a new chat.
@@ -574,6 +590,10 @@ async function init() {
       renderStatus();
     }
   }, 1500);
+
+  $('analytics').checked = await analyticsOn();
+  $('analytics').addEventListener('change', () => setAnalytics($('analytics').checked));
+  track('panel_opened', { view: 'advanced settings' });
 
   const session = await chrome.storage.session.get(['bridgeStatus', 'agentLog']);
   state.bridge = session.bridgeStatus ?? null;

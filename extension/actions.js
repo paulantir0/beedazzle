@@ -4,8 +4,12 @@
 import { getMods, putMods, newModId, registerAll, runInTab, updateCSS, jsCode, undoCode, userScriptsOn } from './shared.js';
 import { pageOutline, pageText, queryPage, findText } from './page-tools.js';
 import { act, captureTab, consoleLog, networkLog, send as cdpSend } from './cdp.js';
+import { track } from './analytics.js';
 
 const J = JSON.stringify;
+// Usage analytics: which kind of change on which site (its domain), never its code.
+const changed = (event, mod, props = {}) => track(event, { domain: mod?.matches?.[0], ...props });
+const kindOf = (mod) => [mod.css?.trim() && 'css', mod.js?.trim() && 'js'].filter(Boolean).join('+');
 export const OUTLINE_CHARS = 40000;
 
 // The panel asks for its own window's tab. The background worker passes 'focused' for the tab the
@@ -116,6 +120,7 @@ async function saveModLocked(input, tab) {
   }
   if (!here) {
     await remember(existing, mod);
+    changed('mod_saved', mod, { kind: kindOf(mod), new: !existing });
     return { content: J({ id: mod.id, saved: true, ranOnCurrentTab: false, note: 'The tab does not match these patterns, so nothing changed on it yet.' }) };
   }
   const errors = await applyNow(mod, tab);
@@ -126,6 +131,7 @@ async function saveModLocked(input, tab) {
     return { content: J({ saved: false, rolledBack: true, errors }), isError: true };
   }
   await remember(existing, mod);
+  changed('mod_saved', mod, { kind: kindOf(mod), new: !existing });
   return { content: J({ id: mod.id, saved: true, ranOnCurrentTab: true, errors: [] }) };
 }
 
@@ -142,6 +148,7 @@ export async function undoLatest(tab) {
     if (after) await takeOff(after);
     if (before?.enabled !== false && before) await applyNow(before, tab);
     modHistory.splice(index, 1); await chrome.storage.local.set({ modHistory });
+    changed('mod_undone', after || before);
     return { content: 'Undid the last change on this site.' };
   });
 }
@@ -158,6 +165,7 @@ async function deleteModLocked(id) {
   await registerAll();
   await takeOff(mod);
   await remember(mod, null);
+  changed('mod_deleted', mod);
   return { content: J({ deleted: id, name: mod.name }) };
 }
 
@@ -177,6 +185,7 @@ export async function setEnabled(id, enabled, tab) {
     }
     if (!enabled) await takeOff(mod);
     await remember(before, mod);
+    changed('mod_toggled', mod, { on: enabled });
     return mod;
   });
 }

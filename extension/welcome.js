@@ -3,6 +3,7 @@
 // agent and for the Allow User Scripts switch, so most people only install the app and watch.
 import { appRunning, startApp, pairWithApp } from './companion.js';
 import { userScriptsOn } from './shared.js';
+import { track } from './analytics.js';
 
 const $ = (id) => document.getElementById(id);
 const st = { running: false, paired: false, connected: false, agentReady: false, notice: '', pairing: false, code: null, tried: false, opening: false };
@@ -58,3 +59,4 @@ if (/Mac/.test(navigator.userAgentData?.platform ?? navigator.platform)) $('keys
 chrome.storage.onChanged.addListener(() => check().catch(() => {}));
 setInterval(() => check().catch(() => {}), 2000);
 check().catch(() => {});
+track('panel_opened', { view: 'setup' });

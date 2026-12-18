@@ -56,10 +56,10 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 //   showBee(rect, { open, name }), hideBee(), showBox(rect, { focus }), hideBox(),
 //   mainFocused() → whether BeeDazzle's main window has focus, tray({ app, name }) → the tray's items.
 // shell: apps() (the window's app list), setBee(state) (published to the window's pages),
-//   command(body) (Undo). own(pid): a process of BeeDazzle's.
+//   command(body) (Undo). own(pid): a process of BeeDazzle's. onOpen(): the box opened (usage analytics).
 export class SideBee {
-  constructor({ adapter, shell, view, displays = () => [], toDip, own = () => false, on = true, log = () => {}, poll = POLL, clock = { setInterval, clearInterval } }) {
-    Object.assign(this, { adapter, shell, view, displays, toDip, own, log, poll, clock });
+  constructor({ adapter, shell, view, displays = () => [], toDip, own = () => false, on = true, log = () => {}, poll = POLL, clock = { setInterval, clearInterval }, onOpen = () => {} }) {
+    Object.assign(this, { adapter, shell, view, displays, toDip, own, log, poll, clock, onOpen });
     this.on = on !== false;
     this.fg = null; this.why = 'none';
     this.current = null; // what the bee is at: { app, name, window, bounds } (app null: docked, choose an app)
@@ -187,7 +187,7 @@ export class SideBee {
     this.expand();
   }
   expand() {
-    this.open = true; this.opened++;
+    this.open = true; this.opened++; this.opening();
     const t = this.target();
     if (t && !t.app) this.loadRunning();
     this.paint();
@@ -205,9 +205,10 @@ export class SideBee {
     const base = this.target();
     this.pinned = { app, name: this.row(app)?.name || '', window: this.fg?.app === app ? String(this.fg.window || '') : '', bounds: (this.fg?.app === app ? this.fg.bounds : base?.bounds) || null };
     this.last = this.pinned;
-    if (!this.open) { this.open = true; this.opened++; }
+    if (!this.open) { this.open = true; this.opened++; this.opening(); }
     this.paint();
   }
+  opening() { try { this.onOpen(); } catch {} }
   // "Another app" (docked): back to the picker.
   choose() {
     if (!this.open) return;

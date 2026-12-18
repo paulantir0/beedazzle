@@ -11,8 +11,8 @@ keep that control in the owner's hands, make every use of it visible, and make i
 | Agent token | `bd_agent_` + 40 random characters | SHA-256 hash, shown once | Call the MCP tools its permissions allow |
 | OAuth access token | `bd_oauth_…`, 1 hour | SHA-256 hash | Same, for connectors (Claude.ai, ChatGPT…) |
 | OAuth refresh token | `bd_refresh_…`, 30 days, single use | SHA-256 hash | Get a new access token; reusing an old one revokes the whole grant and emails the owner |
-| Browser token | `bd_browser_…` | SHA-256 hash | Connect one linked extension to the relay; can't call tools |
-| Desktop token | `bd_desktop_…` | SHA-256 hash, shown once | Open dictation streams, for the BeeDazzle app on one computer or one extension's side panel; nothing else |
+| Browser token | `bd_browser_…` | SHA-256 hash | Connect one linked extension to the relay, and read its account's id (`/v1/me`, for usage analytics); can't call tools |
+| Desktop token | `bd_desktop_…` | SHA-256 hash, shown once | Open dictation streams, for the BeeDazzle app on one computer or one extension's side panel, and read its account's id (`/v1/me`); nothing else |
 
 Tokens are 40 base62 characters from the OS random generator (rejection-sampled, so unbiased).
 Agent tokens carry permissions: `read`, `act`, `mods`, `code` (run JavaScript, raw DevTools
@@ -47,7 +47,8 @@ token once, the owner gets an email like for a browser, and it then shows under 
 with an Unlink button. The panel's desktop token is separate from the extension's browser token.
 - A desktop token's only permission is `dictation`. The MCP endpoint, the browser relay and the
   website API all refuse it, and the dictation endpoint refuses every other kind of token, before
-  the WebSocket upgrade.
+  the WebSocket upgrade. Besides dictation it can only ask `/v1/me` for its account's id and analytics
+  choice (usage analytics, below).
 - The Deepgram key lives only on the server, as `DEEPGRAM_API_KEY` in /etc/beedazzle/env. Clients
   stream audio to BeeDazzle, which opens Deepgram with the key and relays; clients never see it.
   Without a key the endpoint answers 503.
@@ -160,6 +161,23 @@ same in plain words.
   a script in BeeDazzle's data folder (`native-host/`). The script starts BeeDazzle in the
   background and exits; it reads nothing the extension sends and answers nothing, so all the
   extension can do with it is open the app. The app writes it again whenever it starts.
+
+## Usage analytics in the extension and the app
+The extension and the BeeDazzle app count which of their features are used (docs/ANALYTICS.md has every
+event and property). They send to beedazzle.app/ph, which hands the events to PostHog with BeeDazzle's
+public write-only project token; no PostHog script runs in the extension (no remote code, no session
+recording), and both clients are a few dozen lines of packaged code.
+- Never sent: prompts or replies, page addresses, titles or content, files, window titles or anything
+  read from the apps being changed, API keys, tokens or email addresses. Each client keeps an allowlist
+  of property names and drops the rest; a site is reduced to its domain; error messages are our own
+  words with anything that looks like an address, an email or a key replaced.
+- The person is an anonymous install id until the client knows the account (`GET /v1/me` with the
+  client's own browser or desktop token, which answers only the account id and its analytics choice);
+  it then identifies with the account id, as the website does.
+- Off with "Share usage analytics" (the extension's panel menu and Advanced settings, the app window's
+  Settings) or the account's own switch on the website: nothing is queued or sent and the queue is
+  emptied. Development copies of the extension, the app run from a source checkout, CI and test runs,
+  and `BEEDAZZLE_NO_ANALYTICS=1` never send.
 
 ## Desktop apps (the BeeDazzle app on Linux and Windows)
 - BeeDazzle changes an app (Discord, Slack…) through Chromium's DevTools port, which it asks the

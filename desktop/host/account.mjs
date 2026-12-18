@@ -87,6 +87,20 @@ export class Account {
     await fs.rename(temp, this.file);
     this.saved = saved;
   }
+  // Who this computer is signed in as, for usage analytics (docs/ANALYTICS.md): GET /v1/me's { user_id,
+  // share_analytics } as { userId, share }; null when the server no longer takes this token, undefined
+  // when it can't say now (offline, or a server without /v1/me yet).
+  async me() {
+    const token = this.token();
+    if (!token) return null;
+    try {
+      const response = await this.fetch(`${this.api}/v1/me`, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10000) });
+      if (response.status === 401) return null;
+      const data = response.ok ? await response.json().catch(() => null) : null;
+      if (!data || typeof data !== 'object') return undefined;
+      return { userId: typeof data.user_id === 'string' && /^usr_[A-Za-z0-9]{6,80}$/.test(data.user_id) ? data.user_id : null, share: data.share_analytics !== false };
+    } catch { return undefined; }
+  }
   // Forgets the token here. Unlinking it on the server is in the dashboard (Security, Computers).
   async signOut(message = '') {
     this.linking = null; this.saved = null; this.message = message;

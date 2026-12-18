@@ -1,5 +1,6 @@
 import { execTool, modsFor, modSummary, activeTab, editable, undoLatest, loaded } from './actions.js';
 import { getMods } from './shared.js';
+import { track } from './analytics.js';
 export const COMPANION = 'http://127.0.0.1:8798';
 export async function companionFetch(route, body) {
   const { companionToken } = await chrome.storage.local.get('companionToken');
@@ -24,6 +25,7 @@ export async function pairWithApp(onCode = () => {}) {
     if (!result.token) continue;
     await chrome.storage.local.set({ companionToken: result.token, brain: 'companion' });
     await chrome.runtime.sendMessage({ type: 'beedazzle-kick' }).catch(() => {});
+    track('app_paired', { kind: pair.approved ? 'store' : 'code' });
     return;
   }
   throw new Error('The code expired. Click Connect to try again.');
@@ -122,7 +124,7 @@ export async function companionLoop({ status, reply, tool }) {
         if (!shared) { shared = true; shareAccount().catch(() => {}); }
         await status({ mode: 'companion', linked: true, connected: true, agentListening: data.agentReady, busy: data.busy, browserBusy: data.browserBusy, runs: Array.isArray(data.runs) ? data.runs.filter((r) => r?.chat).map((r) => ({ chat: r.chat, started: r.started })) : undefined, agent: data.agent, agents: data.agents || [], notice: data.agentReady ? null : 'Sign in to Claude Code or Codex on this computer, then check again in the BeeDazzle app.' });
         for (const c of data.commands || []) {
-          if (c.kind === 'reply') { await reply(c.text, !!c.error, c.chat); continue; }
+          if (c.kind === 'reply') { await reply(c.text, !!c.error, c.chat, c.stats); continue; }
           let result;
           try { result = await (c.name === '__current_tab' ? currentBrowserTarget() : scopedBrowserCall(c)); } catch (e) { result = { content: e.message, isError: true }; }
           if (c.name !== '__current_tab') await tool(c, result);

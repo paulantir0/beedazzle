@@ -70,7 +70,7 @@ HOW IT WORKS
 
 Prefer a cloud agent, or a model with your own API key? Choose it in Advanced settings.
 
-Privacy: with the app, pages go from Chrome to your own computer and then only to your agent's provider. Through BeeDazzle Cloud, page content passes through our server on its way to the agent you connected and is not stored. Full policy: https://beedazzle.app/privacy
+Privacy: with the app, pages go from Chrome to your own computer and then only to your agent's provider. Through BeeDazzle Cloud, page content passes through our server on its way to the agent you connected and is not stored. BeeDazzle counts which of its features are used (never what you type or the pages you visit) to make it better; turn off "Share usage analytics" in the panel's menu to stop it. Full policy: https://beedazzle.app/privacy
 ```
 
 - **Category:** Developer Tools
@@ -103,12 +103,12 @@ BeeDazzle lets you change and operate the websites you use by asking an AI agent
 | debugger | ```Attached to a tab only when the user's agent asks for something that needs the DevTools protocol: real mouse and keyboard input events (many sites ignore synthetic events), screenshots of background tabs, full pages or single elements, and reading the page's network requests and console errors to debug it. It detaches after a minute without requests, and Chrome shows its debugging banner while attached.``` |
 | cookies | ```Lets the user's agent see which cookies Chrome sends to a site (names, domain, expiry and flags; values only when explicitly requested) to debug sign-in and session problems. Through BeeDazzle Cloud, only agent tokens the user granted the "Read cookies" permission can use it.``` |
 | nativeMessaging | ```Used for one thing: starting the user's BeeDazzle desktop app when it is closed and the user sends a request or clicks Open in the side panel. The BeeDazzle app registers the native host (app.beedazzle.open) itself when the user pairs it with this extension, and allows only that extension. The host starts the app and exits: it reads nothing the extension sends and returns nothing.``` |
-| Host permission (<all_urls>) | ```The user can ask to change or operate any website they use, so mods and agent actions have to work on whatever site the user picks. A small packaged content script applies the user's saved CSS mods on the sites they were saved for; it reads only the extension's own storage and sends nothing. Everything else runs on a page only when the user or their agent acts on it. The same access lets the extension reach the user's BeeDazzle app on 127.0.0.1.``` |
+| Host permission (<all_urls>) | ```The user can ask to change or operate any website they use, so mods and agent actions have to work on whatever site the user picks. A small packaged content script applies the user's saved CSS mods on the sites they were saved for; it reads only the extension's own storage and sends nothing. Everything else runs on a page only when the user or their agent acts on it. The same access lets the extension reach the user's BeeDazzle app on 127.0.0.1, and BeeDazzle's own server at beedazzle.app.``` |
 
 **Are you using remote code?** Yes.
 
 ```
-All of the extension's own logic is packaged; nothing remote runs in its service worker or pages. Mods and one-off scripts are user scripts that the user writes or asks their own AI agent to write (Claude Code or Codex through the BeeDazzle app on their computer, an agent connected to their BeeDazzle account, or a model they call with their own API key); they run only through the chrome.userScripts API (USER_SCRIPT world) on the sites the user chose. When the user's agent asks for it, DevTools protocol commands are sent through the chrome.debugger API. Both are the documented exceptions in the Manifest V3 remote code policy.
+All of the extension's own logic is packaged; nothing remote runs in its service worker or pages (its usage analytics are plain requests from packaged code; no analytics script is loaded). Mods and one-off scripts are user scripts that the user writes or asks their own AI agent to write (Claude Code or Codex through the BeeDazzle app on their computer, an agent connected to their BeeDazzle account, or a model they call with their own API key); they run only through the chrome.userScripts API (USER_SCRIPT world) on the sites the user chose. When the user's agent asks for it, DevTools protocol commands are sent through the chrome.debugger API. Both are the documented exceptions in the Manifest V3 remote code policy.
 ```
 
 **Data usage: what the extension collects** (tick these)
@@ -117,11 +117,25 @@ All of the extension's own logic is packaged; nothing remote runs in its service
 - Authentication information (the browser link and app pairing tokens; the user's own AI provider API keys if they choose that mode; cookie names/values the agent reads on request)
 - Personal communications (page content the user asks the agent to read can include messages; requests the user types or dictates, including the microphone audio while dictating)
 - Location (IP addresses in the activity log and security alerts)
-- Web history (URLs and titles of open tabs the agent lists; site domains in the activity log)
-- User activity (network requests the agent reads when debugging)
+- Web history (URLs and titles of open tabs the agent lists; site domains in the activity log and, for changes saved, in usage analytics)
+- User activity (network requests the agent reads when debugging; usage analytics: which BeeDazzle features are used and when, such as the panel opening, requests sent and how long they took, changes saved and switched, settings changed, by name only)
 - Website content (page text, outlines and screenshots the agent reads)
 
 Leave unticked: Health information, Financial and payment information.
+
+Usage analytics (docs/ANALYTICS.md): an anonymous install id, linked to the BeeDazzle account id once the extension is
+signed in, with the events above, the extension's version, the operating system and the browser's name, and the domain
+of a site where a change is saved. They go to beedazzle.app/ph, which hands them to PostHog, the service that stores them
+for us. They never include prompts or replies, page addresses, titles or content, API keys, tokens or email addresses. On by
+default; "Share usage analytics" in the panel's bee menu and in Advanced settings turns them off (and so does the account's
+own switch on the website), and a copy loaded unpacked never sends them. The "Web history" tick above covers the domain.
+
+**Limited Use** (the wording for the dashboard's data-use answers and the privacy policy; https://beedazzle.app/privacy
+must say the same):
+
+```
+BeeDazzle's use of information received through the extension adheres to the Chrome Web Store User Data Policy, including the Limited Use requirements. We use it only to provide and improve BeeDazzle's single purpose: to carry out what the user asks their agent to do, to keep their account and devices secure, and, unless the user turns off "Share usage analytics", to count which features are used and where requests fail so we can fix and improve them. Usage analytics never include prompts, page addresses, titles, page content, keys or email addresses. We don't sell user data, don't use it for advertising, creditworthiness or lending, don't use it to train AI models, and transfer it only to the services that run BeeDazzle for us (hosting, email, dictation and, for usage analytics, PostHog), as the privacy policy lists, or when the law requires it. No person reads it except with the user's permission, for security, or as the law requires.
+```
 
 **Certifications** (all three are true; see the privacy policy):
 

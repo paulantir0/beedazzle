@@ -125,7 +125,7 @@ function requestParams(model, messages) {
 // Runs one user turn to completion. `messages` must already end with the new user message;
 // assistant turns and tool results are appended to it in place.
 //   execTool(name, input) -> Promise<{ content: string, isError?: boolean }>
-//   onEvent({ type: 'text', delta } | { type: 'tool', name, input } | { type: 'tool_result', name, content, isError } | { type: 'notice', text })
+//   onEvent({ type: 'text', delta } | { type: 'tool', name, input } | { type: 'tool_result', name, content, isError } | { type: 'notice', text } | { type: 'usage', tokens })
 export async function runTurn({ Anthropic, client, model, messages, execTool, onEvent, signal, maxSteps = 15 }) {
   let jsonRetries = 0;
   for (let step = 0; step < maxSteps; step++) {
@@ -136,6 +136,8 @@ export async function runTurn({ Anthropic, client, model, messages, execTool, on
     try {
       message = await stream.finalMessage();
       jsonRetries = 0;
+      const u = message.usage;
+      if (u) onEvent({ type: 'usage', tokens: (u.input_tokens || 0) + (u.output_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0) });
     } catch (err) {
       // Only a tool input the SDK couldn't parse at all is retried; API errors go to the caller.
       if (err instanceof Anthropic.APIError || signal?.aborted || jsonRetries++ >= 2) throw err;

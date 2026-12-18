@@ -944,7 +944,7 @@ async function send() {
   const id = current, d = draft(id);
   const sent = { text: $('prompt').value, files: d.files.slice() };
   try {
-    const answer = (await command('ask', { app: id, chat: chatOf(id), page: pageId, text: sent.text, uploads: sent.files.map(f => f.id) })).value;
+    const answer = (await command('ask', { app: id, chat: chatOf(id), page: pageId, text: sent.text, uploads: sent.files.map(f => f.id), from: boxMode ? 'side bee' : 'window' })).value;
     if (current === id && $('prompt').value === sent.text) { $('prompt').value = ''; d.text = ''; grow(); }
     // A first request starts a chat: this window opens it.
     if (answer?.chat && answer.app === id && picks[id] !== answer.chat) { made.add(answer.chat); picks[id] = answer.chat; savePicks(); if (current === id) { threadKey = ''; render(state); } }
@@ -1401,6 +1401,9 @@ function renderSettings() {
     : bee.mode === 'unavailable' ? 'BeeDazzle can’t see which app is in front on this desktop, so the bee stays hidden.'
     : 'A small bee waits at the right edge of the app you’re in. Click it to ask for a change without leaving the app.';
   $('side-bee-note').hidden = !beeNote; $('side-bee-note').textContent = beeNote;
+  // Usage analytics (desktop/analytics.mjs): the switch, and a copy that never sends says so.
+  $('analytics').checked = state.analytics?.on !== false;
+  $('analytics-off').hidden = state.analytics?.sends !== false;
   $('about').textContent = `BeeDazzle ${state.version || ''} for ${state.os}`.replace('  ', ' ');
 }
 async function copy(text, done) {
@@ -1490,6 +1493,7 @@ $('copy-http').addEventListener('click', () => copy(`URL: ${state.connectionExpo
 $('autostart').addEventListener('change', e => act('autostart', { on: e.target.checked }));
 $('side-bee').addEventListener('change', e => act('side-bee', { on: e.target.checked }));
 $('update-auto').addEventListener('change', e => act('update-auto', { on: e.target.checked }));
+$('analytics').addEventListener('change', e => act('analytics', { on: e.target.checked }));
 $('update-check').addEventListener('click', () => act('update-check'));
 $('update-pill').addEventListener('click', () => { const op = $('update-pill').dataset.op; if (op) act(`update-${op}`); });
 $('box-close').addEventListener('click', closeBox);

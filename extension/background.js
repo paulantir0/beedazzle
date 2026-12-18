@@ -7,6 +7,7 @@ import { activeTab, editable, execTool, browserTool, describeTool, describeResul
 import { PROVIDERS, API_SETTING_KEYS, apiSettings, runChat, providerErrorText } from './providers.js';
 import Anthropic from './lib/anthropic.mjs';
 import { companionLoop, companionChat, companionFetch, startApp, appRunning, shareAccount } from './companion.js';
+import { track, flushAnalytics, refreshAccount, identify } from './analytics.js';
 
 const VERSION = chrome.runtime.getManifest().version;
 const LOCAL_BRIDGE = 'http://127.0.0.1:8799';
@@ -74,6 +75,7 @@ async function describeWindows() {
 
 async function runCommand(name, input) {
   if (name === 'reply') {
+    runFinished(currentRun(), { ok: true });
     await showReply(input.text);
     return { content: 'Shown to the user.' };
   }
@@ -98,7 +100,9 @@ async function handleCall(id, name, input = {}) {
     ]);
   } catch (e) {
     outcome = { content: `Tool failed: ${e?.message || e}`, isError: true };
+    track('error', { type: 'tool', message: name });
   }
+  runStep(currentRun());
   await editLog((log) => {
     const entry = log.find((e) => e.id === id);
     if (!entry) return;
@@ -172,6 +176,7 @@ async function onCloudMessage(socket, msg) {
     case 'ready':
       backoff = 1000;
       await setStatus({ mode: 'cloud', linked: true, connected: true, email: msg.user_email, browserId: msg.browser_id, notice: null });
+      if (msg.user_id) identify(msg.user_id).catch(() => {});
       sendMods();
       return;
     case 'call': {
@@ -342,10 +347,32 @@ async function localLoop() {
   }
 }
 
+// ---------- usage analytics (analytics.js, docs/ANALYTICS.md) ----------
+// A request is counted when it is sent and again when its answer comes, under its chat (with the app)
+// or its mode; never what was asked or answered. The app adds its own count of steps and tokens.
+const runs = new Map();
+const currentRun = () => status.mode || 'companion';
+function runStarted(key, props) {
+  track('request_sent', props);
+  runs.set(key, { ...props, started: Date.now(), steps: 0 });
+}
+function runStep(key) {
+  const run = runs.get(key);
+  if (run) run.steps += 1;
+}
+function runFinished(key, { ok, stopped = false, stats } = {}) {
+  const run = runs.get(key);
+  if (!run) return;
+  runs.delete(key);
+  const { started, steps, ...props } = run;
+  track('request_finished', { ...props, ok, stopped: !!(stopped || stats?.stopped), seconds: stats?.seconds ?? (Date.now() - started) / 1000, steps: stats?.steps ?? steps, tokens: stats?.tokens, cost_usd: stats?.cost_usd });
+}
+
 // ---------- messages typed by the user (panel or keybind menu) ----------
 
 // `interrupt`: the panel sent this while the agent works on its chat's request, which stops first.
-async function sendChat(text, tab, interrupt = false) {
+// `from`: where it was typed (the panel, Advanced settings or the keybind menu), for analytics.
+async function sendChat(text, tab, interrupt = false, from = 'panel') {
   const mods = (await modsFor(tab)).map(modSummary);
   const { pageErrors = [] } = await chrome.storage.session.get('pageErrors');
   await chrome.storage.session.set({ pageErrors: [] });
@@ -360,7 +387,10 @@ async function sendChat(text, tab, interrupt = false) {
     if (interrupt && (status.runs || []).some((r) => r.chat === chat)) await stopRun(chat);
     await editLog((log) => log.push({ id: `user-${Date.now()}`, type: 'user', text, ...(host ? { host } : {}) }), chat);
     lastAskTab = tab.id;
-    return companionChat(text, tab, chat);
+    const a = (status.agents || []).find((x) => x.name === status.agent);
+    const sent = await companionChat(text, tab, chat);
+    runStarted(chat, { via: 'app', from, agent: status.agent, model: a?.model || a?.models?.[0]?.id, effort: a?.effort, attachments: 0, interrupted: interrupt });
+    return sent;
   }
   await startRun(host);
   await editLog((log) => log.push({ id: `user-${Date.now()}`, type: 'user', text, ...(host ? { host } : {}) }));
@@ -368,14 +398,20 @@ async function sendChat(text, tab, interrupt = false) {
   if (s.mode === 'cloud') {
     if (!ws || ws.readyState !== 1) throw new Error(status.linked ? 'Not connected to BeeDazzle right now. It reconnects on its own; try again in a moment.' : 'Link this browser to your BeeDazzle account first (panel → settings).');
     ws.send(JSON.stringify({ type: 'chat', text, url: tab.url, title: tab.title, mods, errors }));
+    runStarted('cloud', { via: 'cloud', from, attachments: 0 });
     return { ok: true, agentListening: !!status.agentListening };
   }
   if (s.mode === 'local') {
     const res = await fetch(`${LOCAL_BRIDGE}/ext/chat`, { method: 'POST', headers: BRIDGE_HEADERS, body: JSON.stringify({ text, url: tab.url, title: tab.title, mods, errors }) });
     if (!res.ok) throw new Error('The local bridge is not running (npm run bridge).');
+    runStarted('local', { via: 'local', from, attachments: 0 });
     return { ok: true, agentListening: !!(await res.json()).agentListening };
   }
-  apiAsk(text, tab).catch((e) => showReply(providerErrorText(e) ?? `API error: ${e?.message || e}`));
+  apiAsk(text, tab, from).catch((e) => {
+    runFinished('api', { ok: false });
+    track('error', { type: 'provider', message: providerErrorText(e) ?? 'API error' });
+    return showReply(providerErrorText(e) ?? `API error: ${e?.message || e}`);
+  });
   return { ok: true, agentListening: true };
 }
 
@@ -416,9 +452,11 @@ async function stopRun(chat) {
 }
 
 // API mode from the keybind menu: one self-contained turn with the chosen provider.
-async function apiAsk(text, tab) {
+async function apiAsk(text, tab, from) {
   const { provider, key, model } = apiSettings(await chrome.storage.local.get(API_SETTING_KEYS));
   if (!key) return showReply(`Add your ${PROVIDERS[provider].name} API key in the BeeDazzle panel settings first.`);
+  let tokens = 0;
+  runStarted('api', { via: 'api', from, agent: provider, model, attachments: 0 });
   const mods = (await modsFor(tab)).map(modSummary);
   let page;
   try {
@@ -438,8 +476,10 @@ async function apiAsk(text, tab) {
     onEvent: (ev) => {
       if (ev.type === 'text') reply += ev.delta;
       if (ev.type === 'tool') reply = '';
+      if (ev.type === 'usage') tokens += ev.tokens;
     },
   });
+  runFinished('api', { ok: true, stats: tokens ? { tokens } : undefined });
   if (reply.trim()) await showReply(reply.trim());
 }
 
@@ -477,7 +517,13 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     case 'beedazzle-account-signout':
       return answer(accountSignOut());
     case 'beedazzle-chat':
-      return answer(tabFor().then((tab) => sendChat(String(msg.text ?? '').slice(0, 8000), tab, msg.interrupt === true)));
+      return answer(tabFor().then((tab) => sendChat(String(msg.text ?? '').slice(0, 8000), tab, msg.interrupt === true, sender.tab ? 'palette' : msg.from === 'advanced settings' ? msg.from : 'panel')).catch((e) => {
+        track('error', { type: 'request', message: e?.message || String(e) });
+        throw e;
+      }));
+    case 'beedazzle-track':
+      if (sender.id === chrome.runtime.id && /^[a-z][a-z_]{2,40}$/.test(msg.event ?? '')) track(msg.event, msg.props);
+      return false;
     case 'beedazzle-palette-state':
       return answer((async () => {
         const tab = await tabFor();
@@ -508,19 +554,26 @@ chrome.runtime.onUserScriptMessage?.addListener(async (msg, sender) => {
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && changes.mods) sendMods();
+  if (area === 'local' && (changes.accountToken || changes.cloudToken)) refreshAccount().catch(() => {});
   if (area === 'local' && (changes.brain || changes.cloudToken || changes.cloudApi)) start();
   else if (area === 'local' && (changes.provider || changes.apiKeys || changes.apiKey)) settings().then((s) => s.mode === 'api' && apiStatus());
 });
 
 function startCompanion() {
   // Each tool call goes to its request's chat, with what it was given and, if it failed, why.
-  return companionLoop({ status: setStatus, reply: showReply, tool: (c, r) => editLog((log) => log.push({
+  const reply = (text, error, chat, stats) => {
+    runFinished(chat, { ok: !error, stopped: text === 'Request cancelled.', stats });
+    return showReply(text, error, chat);
+  };
+  return companionLoop({ status: setStatus, reply, tool: (c, r) => (runStep(String(c.target?.memory || '').replace(/^chat:/, '')), editLog((log) => log.push({
     id: c.id, type: 'tool', text: describeTool(c.name, c.input), state: r.isError ? 'error' : 'done',
     ...(toolDetail(c.input) ? { detail: toolDetail(c.input) } : {}), ...(r.isError ? { error: String(r.content ?? '').slice(0, 400) } : {}),
-  }), String(c.target?.memory || '').replace(/^chat:/, '') || undefined) });
+  }), String(c.target?.memory || '').replace(/^chat:/, '') || undefined)) });
 }
 
 async function start() {
+  flushAnalytics();
+  refreshAccount().catch(() => {});
   const s = await settings();
   await setStatus({ mode: s.mode, linked: !!s.token });
   if (s.mode === 'cloud') cloudConnect();
@@ -543,8 +596,10 @@ chrome.alarms.onAlarm.addListener(start);
 chrome.runtime.onStartup.addListener(start);
 chrome.runtime.onInstalled.addListener(start);
 // First install: open the setup checklist (welcome.html), which finds the app and pairs with it by itself.
-chrome.runtime.onInstalled.addListener(async ({ reason }) => {
+chrome.runtime.onInstalled.addListener(async ({ reason, previousVersion }) => {
+  if (reason === 'update' && previousVersion !== VERSION) track('extension_updated', { reason, previous_version: previousVersion });
   if (reason !== 'install') return;
+  track('extension_installed', { reason });
   chrome.tabs.create({ url: chrome.runtime.getURL('welcome.html') });
 });
 start();

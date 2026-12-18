@@ -27,7 +27,7 @@ const answers = async (url) => { try { return await (await fetch(url, { signal: 
 const expected = companionVersion(path.resolve(import.meta.dirname, '..'));
 if (await answers('http://127.0.0.1:8798/health')) { console.error('Something already answers on 127.0.0.1:8798; quit BeeDazzle first.'); process.exit(2); }
 const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'beedazzle-smoke-'));
-const env = { ...process.env, BEEDAZZLE_DATA_DIR: dataDir, BEEDAZZLE_NO_DETACH: '1' };
+const env = { ...process.env, BEEDAZZLE_DATA_DIR: dataDir, BEEDAZZLE_NO_DETACH: '1', BEEDAZZLE_NO_ANALYTICS: '1' };
 delete env.ELECTRON_RUN_AS_NODE; // the app itself, not Electron's Node mode
 const child = spawn(app, [...lead, '--no-window'], { env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
 let stderr = '';

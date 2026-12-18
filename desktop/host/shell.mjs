@@ -8,6 +8,7 @@ import { AGENTS, EFFORT_LABELS, modelCatalog, modelChoices, resolveChoice } from
 import { Account, API } from './account.mjs';
 import { Dictation } from './dictation.mjs';
 import { MEDIA_NAME, saveMedia, readMedia } from '../media.mjs';
+import { Analytics } from '../analytics.mjs';
 
 // The Linux/Windows counterpart of HarnessModel in BeeDazzle.swift: runs desktop/companion.mjs,
 // answers its host requests through the platform adapter, and keeps the state the window shows:
@@ -109,7 +110,7 @@ export function initialState(adapter) {
 }
 
 export class Shell {
-  constructor({ adapter, desktopDir, bundleDir, dataDir, node = process.execPath, spawn = spawnChild, env = process.env, launcher, onQuit = () => {}, onActivity = () => {}, onWindow = null, onBee = null, onUpdate = null, api = env.BEEDAZZLE_API || API, fetch = globalThis.fetch, connect }) {
+  constructor({ adapter, desktopDir, bundleDir, dataDir, node = process.execPath, spawn = spawnChild, env = process.env, launcher, onQuit = () => {}, onActivity = () => {}, onWindow = null, onBee = null, onUpdate = null, api = env.BEEDAZZLE_API || API, fetch = globalThis.fetch, connect, analytics }) {
     // onActivity({ busy }) when work starts or stops, ({ done }) when a request is answered: the
     // app window shows them on the taskbar and as a notification. onWindow(op): the window's own
     // minimise, maximise and close buttons (a frameless app window only). onBee({ op, … }): the side
@@ -135,8 +136,12 @@ export class Shell {
     // The chat each window page shows (page id -> { app, chat }), and per app the one last opened or
     // asked in, where answers nobody asked for (an undo's, a change saved from elsewhere) go.
     this.viewing = new Map(); this.focusChat = new Map();
-    this.account = new Account({ dataDir, api, fetch, name: `BeeDazzle on ${adapter.label}`, openUrl: url => adapter.openExternal(url), onChange: () => this.publish() });
-    this.dictation = new Dictation({ account: this.account, api, ...(connect ? { connect } : {}), userAgent: `BeeDazzle (${adapter.label})` });
+    // Usage analytics (../analytics.mjs): the window's, the side bee's and updates' events; the companion
+    // counts requests and changes. Both share analytics.json, so the window's switch stops both. This
+    // process's own environment counts too (a test run, CI), not only what the companion is given.
+    this.analytics = analytics || new Analytics({ dataDir, env: { ...process.env, ...env } });
+    this.account = new Account({ dataDir, api, fetch, name: `BeeDazzle on ${adapter.label}`, openUrl: url => adapter.openExternal(url), onChange: view => { this.publish(); this.followAccount(view); } });
+    this.dictation = new Dictation({ account: this.account, api, ...(connect ? { connect } : {}), userAgent: `BeeDazzle (${adapter.label})`, onUsed: used => this.analytics.track('dictation_used', used) });
   }
 
   // ---- state for the window ----
@@ -176,7 +181,23 @@ export class Shell {
       spend: this.spendView(),
       sideBee: this.prefs.sideBee !== false, bee: this.bee, show: this.show,
       update: this.update,
+      analytics: { on: this.analytics.enabled(), sends: !this.analytics.blocked },
     };
+  }
+  // Usage analytics follow the BeeDazzle account once its server says which it is (GET /v1/me), asked at
+  // each start and sign-in; signing out goes back to this install's anonymous id. An account that turned
+  // "Share usage analytics" off on the website turns it off here too.
+  followAccount(view) {
+    if (!!view?.signedIn === this.signedIn) return;
+    this.signedIn = !!view?.signedIn;
+    if (this.signedIn) this.identify().catch(() => {}); else this.analytics.forget();
+  }
+  async identify() {
+    if (!this.account.token() || !this.analytics.active()) return;
+    const me = await this.account.me();
+    if (me === null) return this.analytics.forget();
+    if (me?.share === false) { this.analytics.setEnabled(false); this.publish(); return; }
+    if (me?.userId) this.analytics.identify(me.userId);
   }
   setBee(state) { this.bee = state && typeof state === 'object' ? state : null; this.publish(); }
   setUpdate(state) { this.update = state && typeof state === 'object' ? state : null; this.publish(); }
@@ -365,6 +386,8 @@ export class Shell {
     await this.account.load();
     const source = await fs.readFile(path.join(this.desktopDir, 'companion.mjs'), 'utf8').catch(() => '');
     this.state.version = /\{ name: 'BeeDazzle', version: '(\d+\.\d+\.\d+)' \}/.exec(source)?.[1] || '';
+    this.analytics.version = this.state.version;
+    this.signedIn = !!this.account.token(); this.identify().catch(() => {});
     this.change({ autostart: await this.adapter.autostart.enabled().catch(() => false) });
     this.loadApps();
     await this.startCompanion();
@@ -398,6 +421,7 @@ export class Shell {
       for (const [id, p] of this.pending) { clearTimeout(p.timer); p.reject(fail('The companion stopped before answering.')); this.pending.delete(id); }
       this.endAsks('The companion stopped before answering.');
       if (this.stopping) return;
+      this.analytics.track('error', { type: 'companion', message: `the companion stopped (exit ${code})` });
       const recent = this.restarts.filter(t => Date.now() - t < 60000);
       const detail = this.stderr.trim().split('\n').slice(-3).join(' ').slice(-600);
       if (recent.length < 3) {
@@ -609,7 +633,7 @@ export class Shell {
         else this.edit(a, m => m.role === 'change' && !m.undone ? { ...m, undone: true } : null);
         this.send({ type: body.type, target: targetOf(a) }); return;
       }
-      case 'ask': return this.ask(body.app, body.text, body.uploads, body.chat, body.page);
+      case 'ask': return this.ask(body.app, body.text, body.uploads, body.chat, body.page, body.from);
       // A saved change switched on or off, or removed, from the home page or an app's Changes.
       case 'toggle-mod': case 'delete-mod': {
         const a = app(), mod = this.installed.get(a)?.mods.find(m => m.id === body.id);
@@ -626,6 +650,7 @@ export class Shell {
       case 'side-bee': {
         this.prefs = { ...this.prefs, sideBee: body.on === true };
         await this.writeJson(this.prefsFile, this.prefs).catch(() => {});
+        this.analytics.track('setting_changed', { setting: 'side bee' });
         this.publish();
         await this.onBee?.({ op: 'setting', on: body.on === true }); return;
       }
@@ -645,6 +670,7 @@ export class Shell {
       case 'update-auto': {
         this.prefs = { ...this.prefs, autoUpdate: body.on === true };
         await this.writeJson(this.prefsFile, this.prefs).catch(() => {});
+        this.analytics.track('setting_changed', { setting: 'automatic updates' });
         await this.onUpdate?.({ op: 'auto', on: body.on === true }); this.publish(); return;
       }
       // "Open in BeeDazzle" in the box: the main window opens that app's chat.
@@ -679,8 +705,11 @@ export class Shell {
       }
       case 'autostart': {
         await this.adapter.autostart.set(!!body.on, this.launcher);
+        this.analytics.track('setting_changed', { setting: 'open at login' });
         this.change({ autostart: await this.adapter.autostart.enabled() }); return;
       }
+      // "Share usage analytics", kept in analytics.json (the companion reads it too). It sends nothing itself.
+      case 'analytics': this.analytics.setEnabled(body.on === true); this.publish(); return;
       case 'open-extension-store': await this.adapter.openInChrome(CHROME_STORE); return;
       case 'open-link': {
         const url = LINKS[body.link] || (APPS.includes(body.link) ? this.adapter.downloads?.[body.link] : null);
@@ -692,7 +721,7 @@ export class Shell {
       case 'account-open': await this.account.open(); return;
       case 'account-cancel': this.account.cancel(); return;
       case 'account-signout': this.dictation.closeAll(); await this.account.signOut(); return;
-      case 'dictation-start': return this.dictation.start({ page: typeof body.page === 'string' ? body.page : null });
+      case 'dictation-start': return this.dictation.start({ page: typeof body.page === 'string' ? body.page : null }).catch(e => { this.analytics.track('error', { type: 'dictation', message: e.message }); throw e; });
       case 'dictation-stop': this.dictation.stop(String(body.id || '')); return;
       case 'quit': setTimeout(() => this.quit(), 50); return;
       default: throw fail('Unknown command.');
@@ -712,8 +741,9 @@ export class Shell {
     return candidates.find(a => [a.name, ...(aliases[a.id] || [])].some(n => { const w = n.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(); return w && words.includes(` ${w} `); }));
   }
   // The request goes to the chat the window has open (chatId), or the app's newest one. Answers
-  // { app, chat } so a window that had none open follows the one it started.
-  async ask(appId, text, uploads = [], chatId = null, page = null) {
+  // { app, chat } so a window that had none open follows the one it started. from: the side bee's box
+  // or the window, for usage analytics.
+  async ask(appId, text, uploads = [], chatId = null, page = null, from = 'window') {
     const ids = Array.isArray(uploads) ? [...new Set(uploads.slice(0, UPLOAD_SLOTS).filter(u => typeof u === 'string' && this.uploads.has(u) && !this.sending.has(u)))] : [];
     const pick = app => {
       if (chatId == null) return this.chatFor(app);
@@ -759,7 +789,7 @@ export class Shell {
       this.change({ runs: this.runsFrom(this.lastRuns), error: '' });
       try {
         // The chat's id and its last few requests and answers: the agent remembers this chat only.
-        const message = { text: text.trim(), files: files.map(f => f.path), agent, ...(model ? { model } : {}), ...(effort ? { effort } : {}), chat: chat.id, history };
+        const message = { text: text.trim(), files: files.map(f => f.path), agent, ...(model ? { model } : {}), ...(effort ? { effort } : {}), chat: chat.id, history, from: from === 'side bee' ? 'side bee' : 'window' };
         if (appId === WEB) await this.submit({ type: 'ask-browser', ...message });
         else { await this.adapter.focus(appId).catch(() => {}); await this.submit({ type: 'ask', target: targetOf(appId), ...message }); }
       } catch (e) {
@@ -817,6 +847,7 @@ export class Shell {
       });
     }
     await fs.rm(this.uploadsDir, { recursive: true, force: true }).catch(() => {});
+    await this.analytics.close();
     await this.onQuit();
   }
 }

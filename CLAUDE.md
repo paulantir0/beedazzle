@@ -20,7 +20,9 @@ docs/API.md is the contract between the parts; docs/SECURITY.md is the security 
   for the microphone once, since the side panel can't), sidepanel.* (the older full panel, now "Advanced settings"),
   agent.js (the prompt, tools and Claude loop for API mode), providers.js (API mode with the user's own key: Anthropic,
   and OpenAI, Google Gemini and OpenRouter through one Chat Completions loop), shared.js (mod storage and user-script
-  registration).
+  registration), analytics.js (usage analytics, docs/ANALYTICS.md: a fetch batcher to beedazzle.app/ph that pages hand
+  their events to the background through; "Share usage analytics" in the panel's bee menu and Advanced settings; a
+  development copy never sends).
   The panel and the menu wear the site's look (white, black type, honey yellow #FFD739, a serif for headings)
   and follow the system light/dark setting; the menu's glow is honey. store/art.html (the Chrome Web Store images,
   `bash store/render.sh`, which also screenshots the extension via store/capture.mjs) follows the same look.
@@ -87,7 +89,9 @@ docs/API.md is the contract between the parts; docs/SECURITY.md is the security 
   pe.mjs/policy.mjs read an app and refuse system, security, elevated, anti-cheat and game apps, with desktop/games.mjs)
   and kits/ (win32, qt, xaml, dotnet, uia: how each UI framework is restyled). Each folder's README is its contract.
   .github/workflows/windows-native.yml drives real BeeDazzle.exe against fixture apps on windows-latest;
-  ops/windows-test-vm/ runs the same on a throwaway Windows VM. Data folder: desktop/paths.mjs. Never force-quit an app: SIGTERM or
+  ops/windows-test-vm/ runs the same on a throwaway Windows VM. Data folder: desktop/paths.mjs. Usage analytics:
+  desktop/analytics.mjs (docs/ANALYTICS.md), one per process for the companion and the Linux/Windows shell, sharing analytics.json and
+  never sending from a source checkout, a test run or CI. Never force-quit an app: SIGTERM or
   `taskkill` without /F only. Builds: `npm run build:macos|build:linux|build:windows`, then `scripts/stage-<os>-download.mjs`;
   Linux and Windows bundle the pinned official Electron 45.6.1 (zip and binary SHA-256s in the build scripts, cached in
   dist/cache) with resources/app/main.mjs importing host.mjs: Linux's `beedazzle` is Electron's binary, unchanged, behind the

@@ -26,12 +26,17 @@ import { nativeRequestContext, assertOriginalWindowTool } from './native-policy.
 import { isGenericApp, GENERIC_CONTEXT } from './generic-apps.mjs';
 import { leaveElectronNode } from './runtime.mjs';
 import { registerNativeHost, launchCommand } from './native-host.mjs';
+import { Analytics } from './analytics.mjs';
 
 leaveElectronNode();
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const dataDir = defaultDataDir();
 await fs.mkdir(path.join(dataDir, 'jobs'), { recursive: true, mode: 0o700 });
+// The /health answer; scripts/companion-version.mjs and the Linux/Windows shell read the version from it.
+const HEALTH = { name: 'BeeDazzle', version: '0.18.1' };
+const analytics = new Analytics({ dataDir, version: HEALTH.version });
+analytics.track('app_opened', { shell: { darwin: 'mac', win32: 'windows' }[process.platform] || 'linux' });
 let state = { mods: {}, history: {}, agent: 'codex', models: {}, efforts: {} };
 try { state = { ...state, ...JSON.parse(await fs.readFile(path.join(dataDir, 'state.json'), 'utf8')) }; } catch (e) { if (e.code !== 'ENOENT') throw e; }
 let persistTail = Promise.resolve();
@@ -162,9 +167,10 @@ async function scopedCall(target, name, input) {
   if (['save_mod', 'toggle_mod', 'delete_mod'].includes(name)) return mods.change(target.key, name, input);
   return nativeCall(target.key, name, input);
 }
-function publish(target, text, error = false, steps, usage) {
-  // The extension files each reply under the chat it came from.
-  if (isExtension(target)) relay.commands.push({ kind: 'reply', text, error, ...(target.memory ? { chat: target.memory.replace(/^chat:/, '') } : {}) });
+function publish(target, text, error = false, steps, usage, stats) {
+  // The extension files each reply under the chat it came from; a request from its panel also gets what it
+  // took (stats), which the extension counts as its own (docs/ANALYTICS.md).
+  if (isExtension(target)) relay.commands.push({ kind: 'reply', text, error, ...(target.memory ? { chat: target.memory.replace(/^chat:/, '') } : {}), ...(stats ? { stats } : {}) });
   emit('reply', { target: target.displayKey || target.key, text, error, ...(steps ? { steps } : {}), ...(usage ? { usage } : {}) });
 }
 // Screenshots an agent takes while it works, kept for the window's trace (media.mjs).
@@ -179,13 +185,17 @@ function windowChat(m, native) {
 }
 // The app's name for the steps people read ("Ran code in Discord"), when BeeDazzle knows it.
 const appName = target => target.kind === 'browser' ? '' : installed.info[target.key]?.name || macApps.list().find(a => a.app === target.key)?.name || '';
-async function ask(target, text, agentName, files = [], model, effort) {
+// from: who asked, for usage analytics: 'window' or 'side bee' (the Linux/Windows window), 'mac', or 'panel' (the
+// extension, which counts its own requests).
+async function ask(target, text, agentName, files = [], model, effort, from = 'mac') {
   if ([...jobs].some(j => runKey(j.target) === runKey(target))) throw new Error('This chat is still working. Stop it or wait for it to finish.');
   if (typeof text !== 'string' || !text.trim() || text.length > 8000) throw new Error('Write a request up to 8,000 characters.');
   const agent = agentName ? agents.find(a => a.name === agentName && a.ready) : agents.find(a => a.name === state.agent && a.ready) || agents.find(a => a.ready);
-  if (!agent) throw new Error('Sign in to Claude Code or Codex, then click Refresh agents in BeeDazzle.');
+  if (!agent) { if (from !== 'panel') analytics.track('error', { type: 'request', message: 'no agent signed in' }); throw new Error('Sign in to Claude Code or Codex, then click Refresh agents in BeeDazzle.'); }
   const token = secret(), controller = new AbortController();
   const current = { id: randomUUID(), token, target, controller, started: Date.now(), progress: new RunProgress({ target: target.displayKey || target.key, app: appName(target), page: target.kind === 'browser', notify: emitStatus, saveImage: keepShot }) }; jobs.add(current); emitStatus();
+  current.about = from === 'panel' ? null : requestAbout(target, agent, files, model, effort, from);
+  if (current.about) analytics.track('request_sent', current.about);
   try {
     current.progress.stage('Checking app access');
     current.nativeContext = await nativeRequestContext(target, app => engines.discover(app), async (app, runtime) => {
@@ -196,17 +206,18 @@ async function ask(target, text, agentName, files = [], model, effort) {
     if (controller.signal.aborted) throw new Error('Request cancelled.');
     current.attachmentBatch = await attachments.capture(files);
   }
-  catch (e) { jobs.delete(current); emitStatus(); throw e; }
-  if (controller.signal.aborted) { attachments.release(current.attachmentBatch); jobs.delete(current); emitStatus(); throw new Error('Request cancelled.'); }
+  catch (e) { jobs.delete(current); emitStatus(); finished(current, false, 'the app couldn’t be prepared for the request'); throw e; }
+  if (controller.signal.aborted) { attachments.release(current.attachmentBatch); jobs.delete(current); emitStatus(); finished(current, false); throw new Error('Request cancelled.'); }
   const memory = target.memory || target.key, history = target.history || conversations.get(memory) || [];
   const prompt = `Target: ${JSON.stringify({ ...target, memory: undefined, history: undefined })}\nRecent requests and replies: ${JSON.stringify(history)}\n${isDirect(target) ? DIRECT_INSTRUCTIONS : isExtension(target) ? BROWSER_INSTRUCTIONS : ''}\n${current.nativeContext ? JSON.stringify(current.nativeContext) : ''}\nUser request: ${text}\nAttached files: ${JSON.stringify(attachments.list(current.attachmentBatch))}`;
   runAgent(agent, { url: `http://127.0.0.1:${PORT}/mcp`, token, prompt, jobsDir: path.join(dataDir, 'jobs'), signal: controller.signal, ...(validModel(model) ? { model } : {}), ...(validEffort(effort) ? { effort } : {}), images: attachments.images(current.attachmentBatch),
     onProgress: phase => { if (jobs.has(current)) current.progress.stage(phase); }, onNote: (kind, note) => { if (jobs.has(current)) current.progress.note(kind, note); }, onUsage: u => { if (jobs.has(current)) current.progress.usage(u); } }).then(reply => {
-    conversations.set(memory, [...history, { request: text, reply }].slice(-4)); current.progress.finish(reply); publish(target, reply, false, current.progress.steps(), current.progress.spend);
+    conversations.set(memory, [...history, { request: text, reply }].slice(-4)); current.progress.finish(reply); publish(target, reply, false, current.progress.steps(), current.progress.spend, finished(current, true));
   }, e => {
     // A request the user stopped (to send another, say) stays in the chat's memory as stopped.
     if (controller.signal.aborted) conversations.set(memory, [...history, { request: text, reply: '(Stopped by the user before it finished. Changes made until then stay.)' }].slice(-4));
-    publish(target, e.message, true, current.progress.steps(), current.progress.spend);
+    // The agent's error can quote its own output: analytics get only a fixed message.
+    publish(target, e.message, true, current.progress.steps(), current.progress.spend, finished(current, false, 'the agent stopped with an error'));
   }).finally(() => {
     attachments.release(current.attachmentBatch); jobs.delete(current); emitStatus();
     const held = heldNotes.get(target.key); heldNotes.delete(target.key);
@@ -225,12 +236,12 @@ const server = http.createServer(async (req, res) => {
   if (!validHost(req.headers.host) || !allowedOrigin(origin)) return json(res, 403, { error: 'Local companion access only.' });
   try {
     const url = new URL(req.url, `http://127.0.0.1:${PORT}`);
-    if (url.pathname === '/health' && req.method === 'GET') return json(res, 200, { name: 'BeeDazzle', version: '0.18.1' });
+    if (url.pathname === '/health' && req.method === 'GET') return json(res, 200, HEALTH);
     if (url.pathname === '/agent/mcp') {
       const response = await connectedRequest({ method: req.method, host: req.headers.host, origin, authorization: req.headers.authorization, protocol: req.headers['mcp-protocol-version'], message: req.method === 'POST' ? await readJSON(req) : undefined }, connections, async (name, args, connection) => {
         const result = await connectedCall(name, args, connection);
         emit('external-activity', { name: connection.name, tool: name, app: args.app || 'apps' });
-        return result;
+        return noteChange(args.app, name, args, result);
       });
       return json(res, response.code, response.body);
     }
@@ -256,8 +267,8 @@ const server = http.createServer(async (req, res) => {
       const result = await rpc(message, (name, args, about) => active.progress.tool(name, () => {
         if (!jobs.has(active) || active.controller.signal.aborted) throw new Error('This job has ended.');
         if (ATTACHMENT_TOOLS.some(t => t.name === name)) return attachments.invoke(active.attachmentBatch, name, args);
-        if (name === IMAGE_BACKGROUND_TOOL.name) return saveAttachedBackground(active.target, args, active.attachmentBatch);
-        return scopedCall(active.target, name, args);
+        if (name === IMAGE_BACKGROUND_TOOL.name) return saveAttachedBackground(active.target, args, active.attachmentBatch).then(r => noteChange(active.target, name, args, r));
+        return scopedCall(active.target, name, args).then(r => noteChange(active.target, name, args, r));
       }, { ...args, ...about }), isDirect(active.target)
         ? { tools: [...DIRECT_TOOLS, ...ATTACHMENT_TOOLS], instructions: DIRECT_INSTRUCTIONS + ' ' + ATTACHMENT_INSTRUCTIONS }
         : isMacApp(active.target.key) ? { tools: pinnedMacTools(active.nativeContext?.runtime), instructions: active.nativeContext?.runtime === 'jvm' ? active.nativeContext.instructions + ' ' + ATTACHMENT_INSTRUCTIONS : CONNECTED_INSTRUCTIONS } : isGenericApp(active.target.key) || active.target.key.endsWith(':installed') ? { tools: pinnedGenericTools(active.nativeContext?.runtime), instructions: active.nativeContext?.runtime === 'native' ? active.nativeContext.instructions + ' ' + ATTACHMENT_INSTRUCTIONS : CONNECTED_INSTRUCTIONS } : { tools: [...TOOLS, ...(active.target.kind === 'browser' ? BROWSER_TOOLS : []), ...ATTACHMENT_TOOLS, ...(active.target.kind === 'browser' ? [] : [IMAGE_BACKGROUND_TOOL])], instructions: ATTACHMENT_INSTRUCTIONS });
@@ -284,7 +295,7 @@ const server = http.createServer(async (req, res) => {
         const earlier = body.earlier.filter(p => typeof p?.request === 'string' && typeof p?.reply === 'string').slice(-4).map(p => ({ request: p.request.slice(0, 2000), reply: p.reply.slice(0, 4000) }));
         if (earlier.length) conversations.set(`chat:${chat}`, earlier);
       }
-      await ask({ kind: 'browser', key: `browser:${body.tab_id}:${origin}`, displayKey: CHROME_APP, tabId: body.tab_id, origin, title: String(body.title || '').slice(0, 200), ...(chat ? { memory: `chat:${chat}` } : {}) }, body.text, agent?.name, [], choice.model, choice.effort);
+      await ask({ kind: 'browser', key: `browser:${body.tab_id}:${origin}`, displayKey: CHROME_APP, tabId: body.tab_id, origin, title: String(body.title || '').slice(0, 200), ...(chat ? { memory: `chat:${chat}` } : {}) }, body.text, agent?.name, [], choice.model, choice.effort, 'panel');
       return json(res, 200, { ok: true });
     }
     // The extension's agent picker: the agent is the same choice as the app's own; the model and thinking
@@ -314,7 +325,7 @@ const server = http.createServer(async (req, res) => {
     return json(res, 404, { error: 'Not found.' });
   } catch (e) { json(res, 400, { error: e.message }); }
 });
-server.on('error', e => emit('error', { text: `Agent connection could not start: ${e.message}. Close any other copy of BeeDazzle, then reopen this one.` }));
+server.on('error', e => { analytics.track('error', { type: 'companion', message: 'the agent connection could not start' }); emit('error', { text: `Agent connection could not start: ${e.message}. Close any other copy of BeeDazzle, then reopen this one.` }); });
 server.listen(PORT, '127.0.0.1', () => emit('listening', { port: PORT }));
 
 const lines = readline.createInterface({ input: process.stdin });
@@ -346,9 +357,9 @@ lines.on('line', async line => {
       // Background attempts must never open setup, launch a browser or interrupt another request.
       await direct.restore(m.browser, m.browserPID).catch(() => {});
     }
-    else if (m.type === 'ask-browser') { await ask({ ...await resolveBrowser(m.browser, m.browserPID), ...windowChat(m, false) }, m.text, m.agent, m.files, m.model, m.effort); if (m.requestID) emit('request-result', { id: m.requestID }); }
+    else if (m.type === 'ask-browser') { await ask({ ...await resolveBrowser(m.browser, m.browserPID), ...windowChat(m, false) }, m.text, m.agent, m.files, m.model, m.effort, fromOf(m)); if (m.requestID) emit('request-result', { id: m.requestID }); }
     else if (m.type === 'undo-browser') { const target = await resolveBrowser(m.browser, m.browserPID), result = await pageCall(target, 'undo', {}); if (result.isError) throw new Error(result.content); emit('reply', { target: target.displayKey, text: result.content }); }
-    else if (m.type === 'ask') { requireBrowserExtension(m.target); assertTarget(m.target); await ask({ kind: 'native', key: m.target, ...windowChat(m, true) }, m.text, m.agent, m.files, m.model, m.effort); if (m.requestID) emit('request-result', { id: m.requestID }); }
+    else if (m.type === 'ask') { requireBrowserExtension(m.target); assertTarget(m.target); await ask({ kind: 'native', key: m.target, ...windowChat(m, true) }, m.text, m.agent, m.files, m.model, m.effort, fromOf(m)); if (m.requestID) emit('request-result', { id: m.requestID }); }
     else if (m.type === 'queue-request') {
       connections.active(m.connection, isMacApp(m.target) || isGenericApp(m.target) ? m.target : m.target.split(':')[0]);
       const browserTarget = isBrowserApp(m.target) ? await resolveBrowser(m.target, m.browserPID) : null;
@@ -364,10 +375,10 @@ lines.on('line', async line => {
     else if (m.type === 'disable-mac-app') { try { if (state.installed[m.app]?.enabled) await installed.disable(m.app); } finally { await macApps.disable(m.app); requests.cancelTarget(m.app); for (const j of jobs) if (j.target.key === m.app) j.controller.abort(); } }
     else if (m.type === 'enable-engine') { if (runningOn(m.app)) throw new Error('Stop the request working on this app first.'); await macApps.enable(m.app, m.name); await installed.enable(m.app); }
     else if (m.type === 'mac-apps') { macApps.status(); await macApps.sync(); }
-    else if (m.type === 'undo-runtime') { await engines.invoke('undo_runtime_mod', { app: m.app }); emit('reply', { target: m.app, text: 'Restored the previous in-app change.' }); }
-    else if (m.type === 'undo-panel') { await macApps.invoke('undo_panel', { app: m.app }); emit('reply', { target: m.app, text: 'Restored the previous panel.' }); }
-    else if (m.type === 'undo-engine') { await engines.invoke('undo', { app: m.app }); emit('reply', { target: m.app, text: 'Restored the previous frontend.' }); }
-    else if (m.type === 'remove-panel') { await macApps.invoke('remove_panel', { app: m.app }); emit('reply', { target: m.app, text: 'Removed the panel. Undo can restore it.' }); }
+    else if (m.type === 'undo-runtime') { await engines.invoke('undo_runtime_mod', { app: m.app }); noteChange(m.app, 'undo_runtime_mod'); emit('reply', { target: m.app, text: 'Restored the previous in-app change.' }); }
+    else if (m.type === 'undo-panel') { await macApps.invoke('undo_panel', { app: m.app }); noteChange(m.app, 'undo_panel'); emit('reply', { target: m.app, text: 'Restored the previous panel.' }); }
+    else if (m.type === 'undo-engine') { await engines.invoke('undo', { app: m.app }); noteChange(m.app, 'undo'); emit('reply', { target: m.app, text: 'Restored the previous frontend.' }); }
+    else if (m.type === 'remove-panel') { await macApps.invoke('remove_panel', { app: m.app }); noteChange(m.app, 'remove_panel'); emit('reply', { target: m.app, text: 'Removed the panel. Undo can restore it.' }); }
     else if (m.type === 'sample-panel') {
       await macApps.enable(m.app, m.name);
       const current = macApps.get(m.app);
@@ -389,14 +400,18 @@ lines.on('line', async line => {
       const live = installed.info[app]?.status === 'ready';
       const result = await mods.change(key, m.name, m.name === 'toggle_mod' ? { id: m.id, enabled: !!m.enabled } : { id: m.id }, live ? undefined : async () => ({ content: 'Saved for the next start.' }));
       if (result?.isError) throw new Error(result.content);
+      noteChange(m.target, m.name, { enabled: !!m.enabled });
       if (installed.info[app]) installed.status(app, installed.info[app].status, installed.info[app].message);
       if (m.requestID) emit('request-result', { id: m.requestID });
     }
-    else if (m.type === 'undo') { assertTarget(m.target); if (installed.isNative(m.target)) await injection.serial(() => injection.undoMods(m.target)); else await mods.undo(modsTarget(m.target)); emit('reply', { target: m.target, text: 'Undid the last change.' }); }
+    else if (m.type === 'undo') { assertTarget(m.target); if (installed.isNative(m.target)) await injection.serial(() => injection.undoMods(m.target)); else await mods.undo(modsTarget(m.target)); noteChange(m.target, 'undo'); emit('reply', { target: m.target, text: 'Undid the last change.' }); }
     else if (m.type === 'preset') { assertDemoTarget(m.target); await mods.change(m.target, 'save_mod', preset(m.target, m.name)); emit('reply', { target: m.target, text: 'Applied. Use Undo to restore the previous interface.' }); }
-    else if (m.type === 'reset') { assertTarget(m.target); if (installed.isNative(m.target)) await injection.clearMods(m.target); else await mods.reset(modsTarget(m.target)); emit('reply', { target: m.target, text: 'Restored the original interface. Undo can bring your changes back.' }); }
+    else if (m.type === 'reset') { assertTarget(m.target); if (installed.isNative(m.target)) await injection.clearMods(m.target); else await mods.reset(modsTarget(m.target)); noteChange(m.target, 'reset'); emit('reply', { target: m.target, text: 'Restored the original interface. Undo can bring your changes back.' }); }
     else if (m.type === 'cancel') { for (const j of jobs) if (m.runID ? j.id === m.runID : !m.target || (j.target.displayKey || j.target.key) === m.target) j.controller.abort(); } // one app's request, or (no target) all
-  } catch (e) { if (e.code === 'browser_setup_required') emit('browser-setup', { bundle: e.app.slice(4) }); if (m?.requestID) emit('request-result', { id: m.requestID, error: e.message }); else emit('error', { text: e.message }); }
+  } catch (e) {
+    // Only the message's type: the error can name apps or paths. A request counts its own failures (ask).
+    if (/^[a-z-]{1,40}$/.test(m?.type || '') && !m.type.startsWith('ask')) analytics.track('error', { type: 'command', message: `${m.type} failed` });
+    if (e.code === 'browser_setup_required') emit('browser-setup', { bundle: e.app.slice(4) }); if (m?.requestID) emit('request-result', { id: m.requestID, error: e.message }); else emit('error', { text: e.message }); }
 });
 // app:<slug> targets (Linux/Windows, enabled) keep their mods under app:<slug>:installed, like mac: apps.
 function assertTarget(target) { if (isMacApp(target)) return macApps.assert(target); if (isGenericApp(target)) return engines.assert(target); if (!/^(notion|discord):(demo|installed)$/.test(target)) throw new Error('Unknown app target.'); }
@@ -411,8 +426,41 @@ function preset(target, name) {
     : ':root { --bd-accent: #cb9714; --bd-surface: #fffdf4; } [data-bd-document], .notion-page-content { font-family: Georgia,serif !important; line-height:1.85 !important; } [data-bd-app="discord"] { --bd-bg:#222620; --bd-panel:#191d18; --bd-accent:#d4bb77; }';
   return { name: name === 'focus' ? 'Focus mode' : 'Warm reading', css, js: '' };
 }
+// ---- usage analytics (analytics.mjs, docs/ANALYTICS.md) ----
+// Kept above the awaits at the end: a message or a request can arrive while they wait.
+// Who asked in the Linux/Windows window ('window', or its side bee); the Mac app sends no `from`.
+function fromOf(m) { return ['window', 'side bee'].includes(m.from) ? m.from : 'mac'; }
+// The app a request or change is for, by its slug only ('discord', 'spotify', 'chrome'), never a title or page.
+function appSlug(key) {
+  const k = String(key || '').replace(/:(installed|demo)$/, '');
+  if (k.startsWith('browser:')) return 'chrome';
+  const slug = k.startsWith('mac:') ? k.slice(4).split('.').at(-1) : k.replace(/^app:/, '');
+  return /^[\w.-]{1,80}$/.test(slug) ? slug.toLowerCase() : 'other';
+}
+function requestAbout(target, agent, files, model, effort, from) {
+  return { via: 'app', from, agent: agent.name, ...(validModel(model) ? { model } : {}), ...(validEffort(effort) ? { effort } : {}), attachments: Array.isArray(files) ? files.length : 0, app: appSlug(target.displayKey || target.key) };
+}
+// A request ended. The app's own are counted here; the extension's get these numbers in their reply.
+function finished(current, ok, problem) {
+  const spend = current.progress.spend, stopped = current.controller.signal.aborted;
+  const stats = { seconds: Math.round((Date.now() - current.started) / 1000), steps: current.progress.calls, ...(spend ? { tokens: spend.tokens } : {}),
+    ...(Number.isFinite(spend?.usd) ? { cost_usd: Math.round(spend.usd * 1e6) / 1e6 } : {}), stopped };
+  if (!current.about) return stats;
+  analytics.track('request_finished', { ...current.about, ok, ...stats });
+  if (problem && !stopped) analytics.track('error', { type: 'request', message: problem });
+}
+// A change saved, switched, removed or undone in an app. Websites' changes are the extension's to count.
+const CHANGES = { save_mod: 'mod_saved', save_image_background: 'mod_saved', save_runtime_mod: 'mod_saved', save_panel: 'mod_saved', toggle_mod: 'mod_toggled',
+  delete_mod: 'mod_deleted', remove_runtime_mod: 'mod_deleted', remove_panel: 'mod_deleted', reset: 'mod_deleted', undo: 'mod_undone', undo_runtime_mod: 'mod_undone', undo_panel: 'mod_undone' };
+function noteChange(target, name, args = {}, result) {
+  const key = typeof target === 'string' ? target : target?.kind === 'browser' ? '' : target?.key;
+  if (!key || isBrowserApp(key) || !CHANGES[name] || result?.isError) return result;
+  const event = CHANGES[name], kind = name === 'save_runtime_mod' ? 'js' : args.css && args.js ? 'css+js' : args.js ? 'js' : 'css';
+  analytics.track(event, { app: appSlug(key), ...(event === 'mod_saved' ? { kind, new: !args.id } : {}), ...(name === 'toggle_mod' ? { on: !!args.enabled } : {}) });
+  return result;
+}
 let stopping = false;
-lines.on('close', () => { stopping = true; for (const j of jobs) j.controller.abort(); void injection.close(); relay.close(); void installed.close(); server.close(); setTimeout(() => process.exit(0), 1000).unref(); });
+lines.on('close', () => { stopping = true; for (const j of jobs) j.controller.abort(); void analytics.close(); void injection.close(); relay.close(); void installed.close(); server.close(); setTimeout(() => process.exit(0), 1000).unref(); });
 async function monitorApps() {
   if (stopping) return;
   try { await installed.refresh(); } catch (e) { emit('error', { text: e.message }); }

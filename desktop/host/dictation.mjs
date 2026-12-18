@@ -26,8 +26,9 @@ function refusal(e) {
 }
 
 export class Dictation {
-  constructor({ account, api = API, connect = connectWebSocket, userAgent = 'BeeDazzle' }) {
-    Object.assign(this, { account, connect, userAgent });
+  // onUsed({ seconds, language }): a dictation that sent audio ended (usage analytics).
+  constructor({ account, api = API, connect = connectWebSocket, userAgent = 'BeeDazzle', onUsed = () => {}, now = Date.now }) {
+    Object.assign(this, { account, connect, userAgent, onUsed, now });
     this.url = api.replace(/^http/, 'ws') + '/v1/dictation';
     this.sessions = new Map();
   }
@@ -44,7 +45,7 @@ export class Dictation {
       if (e.status === 401) await this.account.signOut('This computer was signed out. Sign in again to dictate.').catch(() => {});
       throw fail(refusal(e));
     }
-    const s = { id: randomUUID(), ws, page, next: 0, early: new Map(), backlog: [], listeners: new Set(), ended: false, timer: null, orphan: null };
+    const s = { id: randomUUID(), ws, page, language, started: this.now(), seconds: 0, next: 0, early: new Map(), backlog: [], listeners: new Set(), ended: false, timer: null, orphan: null };
     this.sessions.set(s.id, s);
     ws.on('message', (data, binary) => {
       if (binary) return;
@@ -54,7 +55,7 @@ export class Dictation {
         : m.type === 'Error' ? { type: 'Error', code: String(m.code || ''), message: String(m.message || 'Dictation stopped.') }
         : m.type === 'Closed' ? { type: 'Closed', seconds: Number(m.seconds) || 0 } : { type: m.type };
       this.emit(s, out);
-      if (out.type === 'Closed') this.end(s);
+      if (out.type === 'Closed') { s.seconds = out.seconds; this.end(s); }
     });
     ws.on('close', () => { if (!s.ended) { this.emit(s, { type: 'Closed', seconds: 0 }); this.end(s); } });
     ws.on('error', () => {});
@@ -101,6 +102,8 @@ export class Dictation {
   end(s) {
     if (s.ended) return;
     s.ended = true; clearTimeout(s.timer); clearTimeout(s.orphan);
+    // The server's count of seconds when it sent one, else how long it ran here.
+    if (s.next > 0) { try { this.onUsed({ seconds: Math.round(s.seconds > 0 ? s.seconds : (this.now() - s.started) / 1000), language: s.language }); } catch {} }
     for (const w of s.listeners) { try { w(null); } catch {} }
     s.listeners.clear();
     // Kept a little while, so a window reconnecting its stream still reads the end.
