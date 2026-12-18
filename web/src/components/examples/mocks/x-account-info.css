@@ -1,6 +1,6 @@
 /* Example mock: X's home timeline, light theme (mocks/x-account-info.tsx), at its real size in a
    720px window, with the values measured on x.com in December 2026: the 72px icon rail and the
-   600px column side by side from x=17 (X keeps room for a scrollbar on the right), text #000,
+   600px column side by side from x=16.5 (X keeps room for a scrollbar on the right), text #000,
    secondary #666, tertiary #b2b2b2, column borders rgba(0,0,0,.15), post dividers
    rgba(0,0,0,.06), brand blue #1d9bf0, the Post button #141414, names 15px semibold, 15px type on
    20px lines, counts 13px. With `.on` each name line gets the chip the extension adds. */
@@ -33,7 +33,7 @@
    your avatar at the bottom. At 450px tall the rows run under the rail's 32px fade. */
 .xm-x-account-info-side {
   position: absolute;
-  left: 17px;
+  left: 16.5px;
   top: 0;
   width: 72px;
   height: 450px;
@@ -42,7 +42,7 @@
 .xm-x-account-info-logo {
   position: absolute;
   left: 12px;
-  top: 3px;
+  top: 0;
   width: 50px;
   height: 50px;
   color: #000000;
@@ -147,7 +147,7 @@
 /* The column. */
 .xm-x-account-info-col {
   position: absolute;
-  left: 89px;
+  left: 88.5px;
   top: 0;
   width: 600px;
   bottom: 0;
@@ -156,13 +156,13 @@
   border-right: 1px solid rgba(0, 0, 0, 0.15);
 }
 
-/* "For you" / "Following": 56px tabs, the selected one black with a 3px black underline the
-   width of the tab and its menu chevron; the plus for pinned timelines at the end. */
+/* "For you" / "Following": X's 52px tabs over a 0.5px rule, the selected one black with a 3px black
+   underline the width of the tab and its menu chevron 8px after the label; the plus for pinned
+   timelines at the end. */
 .xm-x-account-info-tabs {
   display: flex;
   align-items: stretch;
-  height: 56px;
-  border-bottom: 1px solid rgba(0, 0, 0, 0.15);
+  border-bottom: 0.5px solid rgba(0, 0, 0, 0.15);
   background: #ffffff;
 }
 
@@ -172,6 +172,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  height: 52px;
   color: #666666;
   font-weight: 500;
   white-space: nowrap;
@@ -197,7 +198,7 @@
   height: 16px;
   margin-left: 8px;
   color: #666666;
-  stroke-width: 2.2;
+  stroke-width: 2;
 }
 
 .xm-x-account-info-plus {
@@ -261,10 +262,12 @@
   display: flex;
   align-items: center;
   height: 20px;
+  color: #666666;
   white-space: nowrap;
 }
 
 .xm-x-account-info-name b {
+  color: #000000;
   font-weight: 600;
 }
 
@@ -277,7 +280,12 @@
 
 .xm-x-account-info-meta {
   margin-left: 4px;
-  color: #666666;
+}
+
+/* X's middot: a "·" with 4px each side, then the time (a bare text node in the flex line). */
+.xm-x-account-info-meta::after {
+  content: '\00b7';
+  padding: 0 4px;
 }
 
 /* Grok's "Explain this post" and the "…", 16px icons in 32px buttons pulled 5px past the edge. */
@@ -355,8 +363,8 @@
   color: #a8730f;
 }
 
-/* Reply, repost, like, views in four equal columns, then bookmark and share: the row runs 8px
-   past the body on both sides. */
+/* Reply, repost, like, views in four equal columns (icon, 4px, count in tabular figures), then
+   bookmark and share: the row runs 8px past the body on both sides. */
 .xm-x-account-info-acts {
   display: flex;
   align-items: center;
@@ -374,19 +382,22 @@
   color: #666666;
   font-size: 13px;
   line-height: 16px;
+  font-variant-numeric: tabular-nums;
 }
 
 .xm-x-account-info-act .xm-x-account-info-i,
-.xm-x-account-info-end .xm-x-account-info-i {
+.xm-x-account-info-end {
   width: 18.75px;
   height: 18.75px;
 }
 
+.xm-x-account-info-act:nth-child(4) .xm-x-account-info-i {
+  stroke-width: 2;
+}
+
+/* Bookmark and share: 18.75px icons centred in X's two 36px buttons at the end of the row. */
 .xm-x-account-info-end {
-  flex: none;
-  display: flex;
-  justify-content: space-around;
-  width: 72px;
+  margin: 0 8.625px;
   color: #666666;
 }
 

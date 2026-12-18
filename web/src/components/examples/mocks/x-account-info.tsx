@@ -1,7 +1,7 @@
 // Example mock: the X home timeline in its light theme in a 720px window, as x.com draws it now
 // (measured on the live site in December 2026): the 72px icon rail (the X, Home with a new-posts
 // pip, Explore, Notifications with a count, Chat and Grok fading into the rail's edge, the black
-// Post button, your avatar) beside the 600px column, sidebar hidden. In the column, the 56px
+// Post button, your avatar) beside the 600px column, sidebar hidden. In the column, the 52px
 // "For you" / "Following" bar with its black underline and the plus for pinned timelines, then
 // three posts, the last one's photo running off the bottom. After, each name line gets a chip with
 // a pin, the country and the join year from that account's "About this account" page; the "local"
@@ -30,15 +30,15 @@ const D = {
   chat: 'M12 3.3c5 0 9 3.5 9 7.9s-4 7.9-9 7.9c-1 0-2-.1-2.9-.4l-4.6 2.2.9-4C3.9 15.4 3 13.4 3 11.2c0-4.4 4-7.9 9-7.9z',
   grok: 'M6.5 3.5h11a3 3 0 0 1 3 3v11a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3v-11a3 3 0 0 1 3-3zM8 16l8-8',
   quill: 'M4.5 3v6M1.5 6h6M20.8 3.2C13.6 4 9.6 8.6 8.6 15.6l-1.4 5.2 1.3.4 1.6-4.6c4.4-.4 7.7-2.6 9-6.4l-3.6.4 3.9-2.4c.6-1.5 1-3.1 1.4-5z',
-  chev: 'M7 10l5 5 5-5',
+  chev: 'M5.3 9l6.7 6.7 6.7-6.7',
   plus: 'M12 4.5v15M4.5 12h15',
   dots: 'M5 12h.01M12 12h.01M19 12h.01',
-  reply: 'M9.9 3.8h4.3a7.1 7.1 0 0 1 3.4 13.3l-6.8 3.8v-3.4H9.9a6.85 6.85 0 0 1 0-13.7z',
-  repost: 'M4.6 14.4V8.3a2.3 2.3 0 0 1 2.3-2.3h8.6M12.6 3l3 3-3 3M19.4 9.6v6.1a2.3 2.3 0 0 1-2.3 2.3H8.5M11.4 21l-3-3 3-3',
-  like: 'M12 20.2s-7.7-4.4-9-9.4c-.8-3.3 1.3-6.2 4.4-6.2 2 0 3.6 1.1 4.6 2.8 1-1.7 2.6-2.8 4.6-2.8 3.1 0 5.2 2.9 4.4 6.2-1.3 5-9 9.4-9 9.4z',
-  views: 'M4.6 20.4v-8M9.5 20.4V3.6M14.5 20.4v-11M19.4 20.4V7.8',
-  bookmark: 'M6.6 3.2h10.8a1.1 1.1 0 0 1 1.1 1.1v16.4L12 16.4l-6.5 4.3V4.3a1.1 1.1 0 0 1 1.1-1.1z',
-  share: 'M12 15.3V3.4M7.5 7.8 12 3.3l4.5 4.5M4.6 14.2v5a1.6 1.6 0 0 0 1.6 1.6h11.6a1.6 1.6 0 0 0 1.6-1.6v-5',
+  reply: 'M9.4 3.2h4.9a7.3 7.3 0 0 1 3.5 13.7l-7 3.7v-3.4H9.4a7 7 0 0 1 0-14z',
+  repost: 'M1 8.6l3.4-3.4 3.4 3.4M4.4 5.4v9.6a4.4 4.4 0 0 0 4.4 4.4h3.4M11.9 4.8h3.3a4.4 4.4 0 0 1 4.4 4.4v9.6M16.2 15.4l3.4 3.4 3.4-3.4',
+  like: 'M12 20.59s-8.085-4.62-9.45-9.87c-.84-3.465 1.365-6.51 4.62-6.51 2.1 0 3.78 1.155 4.83 2.94 1.05-1.785 2.73-2.94 4.83-2.94 3.255 0 5.46 3.045 4.62 6.51-1.365 5.25-9.45 9.87-9.45 9.87z',
+  views: 'M4.97 20.1v-8.4M9.64 20.1V4.07M14.3 20.1v-5.1M18.97 20.1v-11.2',
+  bookmark: 'M6 2.7h12a1.1 1.1 0 0 1 1.1 1.1v17L12 16.2l-7.1 4.6v-17A1.1 1.1 0 0 1 6 2.7z',
+  share: 'M12 15.3V3.4M7.2 8.1 12 3.3l4.8 4.8M4.2 13.6v5.2a1.5 1.5 0 0 0 1.5 1.5h12.6a1.5 1.5 0 0 0 1.5-1.5v-5.2',
   tick: 'M20.4 8.5a3.7 3.7 0 0 1 0 7A3.7 3.7 0 0 1 15.5 20.4a3.7 3.7 0 0 1-7 0A3.7 3.7 0 0 1 3.6 15.5a3.7 3.7 0 0 1 0-7A3.7 3.7 0 0 1 8.5 3.6a3.7 3.7 0 0 1 7 0A3.7 3.7 0 0 1 20.4 8.5zM10.7 16.1l-3.6-3.5 1.4-1.4 2.2 2.1 4.9-4.9 1.4 1.4z',
   pin: 'M12 22.2s-7.4-6.9-7.4-12.6a7.4 7.4 0 0 1 14.8 0c0 5.7-7.4 12.6-7.4 12.6zM12 12.6a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
 }
@@ -78,7 +78,7 @@ const POSTS: Post[] = [
     name: 'Ines Duarte',
     handle: '@inesbakes_lx',
     when: '2h',
-    text: 'Third try at sourdough and it finally has an ear. The starter gets fed before I do now.',
+    text: 'Third try at sourdough and it finally has an ear. The starter gets fed before I\ndo now.',
     counts: ['14', '6', '182', '3.1K'],
     based: 'Portugal',
     joined: '2021',
@@ -89,7 +89,7 @@ const POSTS: Post[] = [
     tick: true,
     handle: '@the6ixplates',
     when: '4h',
-    text: 'Hidden gem: the best patio in Kensington Market opens Friday. Only real locals know this spot 🍻 ',
+    text: 'Hidden gem: the best patio in Kensington Market opens Friday. Only real\nlocals know this spot 🍻 ',
     tag: '#Toronto',
     counts: ['88', '420', '2.6K', '210K'],
     based: 'Japan',
@@ -145,9 +145,8 @@ export default function XAccountInfo({ after }: { after: boolean }) {
               <div className={`${P}name`}>
                 <b>{p.name}</b>
                 {p.tick && <I n="tick" c={`${P}tick`} />}
-                <span className={`${P}meta`}>
-                  {p.handle} · {p.when}
-                </span>
+                <span className={`${P}meta`}>{p.handle}</span>
+                {p.when}
                 {after && (
                   <em className={`${P}chip ${p.odd ? `${P}odd` : ''}`}>
                     <I n="pin" />
@@ -170,10 +169,8 @@ export default function XAccountInfo({ after }: { after: boolean }) {
                       {p.counts?.[k]}
                     </span>
                   ))}
-                  <span className={`${P}end`}>
-                    <I n="bookmark" />
-                    <I n="share" />
-                  </span>
+                  <I n="bookmark" c={`${P}end`} />
+                  <I n="share" c={`${P}end`} />
                 </div>
               ) : (
                 <div className={`${P}photo`} />

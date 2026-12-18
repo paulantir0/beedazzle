@@ -1,9 +1,10 @@
 /* Example mock: Discord on a direct message (mocks/discord-logger.tsx), at its real size in a 720px
    window, in the default "Dark" look since the 2025 refresh, with the sizes and colors of Discord's own
-   stylesheet: a 32px title bar and the 72px rail in #121214, the 268px DM list the same with the
-   content area's rounded corner and hairline border, the chat #1a1a1e (380px wide here), the user
-   panel floating 8px in over rail and list. Same frame as discord-themes. With `.on` the logger's
-   restored message shows as a red row and the reply quotes it. */
+   stylesheet and the app's default sidebar width (375px: the 72px rail plus a 302px list): a 32px
+   title bar and the rail in #121214, the DM list the same with the content area's 12px corner and
+   hairline border, the chat #1a1a1e (345px wide here), the user panel floating 8px in over rail and
+   list. Same frame as discord-themes. With `.on` the logger's restored message shows as a red row
+   and the reply quotes it. */
 
 .xm-discord-logger {
   --frame: #121214;
@@ -79,11 +80,11 @@
 }
 
 .xm-discord-logger-bar-inbox {
-  right: 48px;
+  right: 54px;
 }
 
 .xm-discord-logger-bar-help {
-  right: 16px;
+  right: 18px;
 }
 
 /* Rail. */
@@ -97,7 +98,6 @@
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  padding-top: 4px;
 }
 
 .xm-discord-logger-srv {
@@ -232,7 +232,7 @@
   overflow: hidden;
   border-top: 1px solid var(--line);
   border-left: 1px solid var(--line);
-  border-top-left-radius: 8px;
+  border-top-left-radius: 12px;
 }
 
 .xm-discord-logger-side {
@@ -240,29 +240,29 @@
   left: 0;
   top: 0;
   bottom: 0;
-  width: 267px;
-  background: var(--frame);
-  border-right: 1px solid var(--line);
+  width: 302px;
 }
 
 .xm-discord-logger-find {
   display: flex;
   align-items: center;
-  height: 48px;
-  padding: 0 10px;
+  height: 49px;
+  padding: 0 8px;
   border-bottom: 1px solid var(--line);
 }
 
 .xm-discord-logger-find span {
   flex: 1;
-  height: 28px;
-  padding: 0 8px;
+  height: 38px;
+  padding: 0 12px;
+  box-sizing: border-box;
+  border: 1px solid rgba(151, 151, 159, 0.2);
   border-radius: 8px;
-  background: rgba(151, 151, 159, 0.12);
+  background: rgba(0, 0, 0, 0.12);
   color: var(--muted);
   font-size: 14px;
   font-weight: 500;
-  line-height: 28px;
+  line-height: 36px;
   white-space: nowrap;
 }
 
@@ -270,14 +270,19 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  height: 42px;
+  height: 38px;
   margin: 0 8px 2px;
   padding: 0 8px;
   border-radius: 8px;
-  color: var(--chan);
+  color: var(--muted);
   font-size: 16px;
   font-weight: 500;
   line-height: 20px;
+}
+
+.xm-discord-logger-nav .xm-discord-logger-i {
+  width: 20px;
+  height: 20px;
 }
 
 .xm-discord-logger-nav:first-of-type {
@@ -309,7 +314,7 @@
   margin: 0 8px 2px;
   padding: 0 8px;
   border-radius: 8px;
-  color: var(--chan);
+  color: var(--muted);
 }
 
 .xm-discord-logger-row > .xm-discord-logger-av {
@@ -350,6 +355,7 @@
 }
 
 .xm-discord-logger-row-name small {
+  margin-top: -2px;
   overflow: hidden;
   text-overflow: ellipsis;
   font-size: 12px;
@@ -358,9 +364,9 @@
 }
 
 .xm-discord-logger-sel {
-  --ring: #29292e;
-  background: #29292e;
-  color: var(--ink);
+  --ring: #2d2d30;
+  background: #2d2d30;
+  color: var(--text);
 }
 
 .xm-discord-logger-unread {
@@ -368,13 +374,13 @@
 }
 
 .xm-discord-logger-unread small {
-  color: var(--chan);
+  color: var(--muted);
 }
 
 /* Chat. */
 .xm-discord-logger-chat {
   position: absolute;
-  left: 268px;
+  left: 302px;
   right: 0;
   top: 0;
   bottom: 0;
@@ -384,9 +390,9 @@
 .xm-discord-logger-head {
   display: flex;
   align-items: center;
-  gap: 16px;
-  height: 48px;
-  padding: 0 16px;
+  gap: 8px;
+  height: 49px;
+  padding: 0 8px 0 16px;
   border-bottom: 1px solid var(--line);
   color: var(--icon);
 }
@@ -394,7 +400,12 @@
 .xm-discord-logger-head .xm-discord-logger-av {
   width: 24px;
   height: 24px;
-  margin-right: -8px;
+}
+
+.xm-discord-logger-head .xm-discord-logger-i {
+  width: 20px;
+  height: 20px;
+  margin: 0 6px;
 }
 
 .xm-discord-logger-head b {
@@ -405,34 +416,13 @@
   line-height: 20px;
 }
 
-.xm-discord-logger-search {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 128px;
-  height: 32px;
-  padding: 0 6px 0 8px;
-  box-sizing: border-box;
-  border-radius: 8px;
-  background: var(--frame);
-  color: #6c6d76;
-  font-size: 14px;
-  line-height: 18px;
-}
-
-.xm-discord-logger-search .xm-discord-logger-i {
-  width: 16px;
-  height: 16px;
-  color: var(--chan);
-}
-
 /* Messages, anchored to the bottom like Discord's. */
 .xm-discord-logger-log {
   position: absolute;
   left: 0;
   right: 0;
   top: 49px;
-  bottom: 94px;
+  bottom: 108px;
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
@@ -442,7 +432,7 @@
 .xm-discord-logger-msg {
   position: relative;
   flex: none;
-  padding: 2px 48px 2px 72px;
+  padding: 2px 16px 2px 72px;
 }
 
 .xm-discord-logger-start {
@@ -471,9 +461,9 @@
 
 .xm-discord-logger-who time {
   margin-left: 4px;
-  color: var(--muted);
+  color: var(--chan);
   font-size: 12px;
-  font-weight: 400;
+  font-weight: 500;
 }
 
 .xm-discord-logger-msg p {
@@ -483,12 +473,9 @@
   line-height: 22px;
 }
 
-.xm-discord-logger-n-mara {
-  color: #f2f3f5;
-}
-
+.xm-discord-logger-n-mara,
 .xm-discord-logger-n-moth {
-  color: #f2f3f5;
+  color: var(--ink);
 }
 
 /* The reply line above a message, with its curved spine down to the avatar. */
@@ -579,16 +566,16 @@
 /* Message box and the typing line under it. */
 .xm-discord-logger-box {
   position: absolute;
-  left: 16px;
-  right: 16px;
-  bottom: 24px;
-  height: 52px;
+  left: 8px;
+  right: 8px;
+  bottom: 32px;
+  height: 58px;
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 0 16px;
+  gap: 20px;
+  padding: 0 12px 0 21px;
   box-sizing: border-box;
-  border: 1px solid var(--line);
+  border: 1px solid rgba(151, 151, 159, 0.04);
   border-radius: 8px;
   background: #222327;
   color: #6c6d76;
@@ -598,25 +585,27 @@
 }
 
 .xm-discord-logger-box .xm-discord-logger-i {
+  width: 20px;
+  height: 20px;
   color: var(--icon);
 }
 
-.xm-discord-logger-gif {
-  margin-left: auto;
+.xm-discord-logger-box-plus {
+  margin-right: -14px;
 }
 
 .xm-discord-logger-gif {
   flex: none;
-  width: 24px;
-  height: 16px;
-  border-radius: 4px;
+  width: 20px;
+  height: 14px;
+  margin-left: auto;
+  border-radius: 3px;
   background: var(--icon);
   color: #222227;
-  font-size: 10px;
+  font-size: 8px;
   font-weight: 800;
-  line-height: 16px;
+  line-height: 14px;
   text-align: center;
-  letter-spacing: 0.02em;
 }
 
 .xm-discord-logger-typing {
@@ -654,17 +643,23 @@
   position: absolute;
   left: 8px;
   bottom: 8px;
-  width: 324px;
-  height: 56px;
+  width: 359px;
+  height: 58px;
   display: flex;
   align-items: center;
-  padding: 0 8px;
+  gap: 8px;
+  padding: 0 18px 0 11px;
   box-sizing: border-box;
-  border: 1px solid var(--line);
+  border: 1px solid rgba(151, 151, 159, 0.04);
   border-radius: 8px;
   background: #202024;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.24);
   color: var(--icon);
+}
+
+.xm-discord-logger-me > .xm-discord-logger-i {
+  width: 20px;
+  height: 20px;
+  margin-left: 12px;
 }
 
 .xm-discord-logger-me > .xm-discord-logger-av {
@@ -676,7 +671,6 @@
   flex: 1;
   display: flex;
   flex-direction: column;
-  margin-left: 8px;
   color: var(--ink);
   font-size: 14px;
   font-weight: 600;
@@ -688,30 +682,6 @@
   font-size: 12px;
   font-weight: 400;
   line-height: 16px;
-}
-
-.xm-discord-logger-split {
-  display: flex;
-  align-items: center;
-  height: 32px;
-  padding: 0 2px 0 6px;
-}
-
-.xm-discord-logger-split .xm-discord-logger-i {
-  width: 20px;
-  height: 20px;
-}
-
-.xm-discord-logger-split .xm-discord-logger-s {
-  width: 14px;
-  height: 14px;
-  stroke-width: 2.4;
-}
-
-.xm-discord-logger-me .xm-discord-logger-me-gear {
-  margin: 0 6px 0 8px;
-  width: 20px;
-  height: 20px;
 }
 
 /* Avatars: little pictures made of gradients. */

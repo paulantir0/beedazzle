@@ -1,9 +1,10 @@
 /* Example mock: ChatGPT (mocks/chatgpt-lag.tsx), light theme, in a 720px window at real size. At
    this width there is no sidebar: the header is two round buttons floating over the page, whose
    color fades in toward the top, the thread is 640px wide (x 40 to 680) and the pill composer sits
-   12px from each side near the bottom. Nothing moves, so before and after line up exactly under
-   the card's wipe: with `.on` only the readout in the top right changes, from red to green.
-   The icons are SVG data URLs from the tsx, so they cost no elements. */
+   12px from each side near the bottom. Sizes, spacing and the fade are chatgpt.com's, measured with
+   this same text on the real page. Nothing moves, so before and after line up exactly under the
+   card's wipe: with `.on` only the readout in the top right changes, from red to green. The
+   pictures are SVG data URLs here, shared by both states, so they cost no elements. */
 
 .xm-chatgpt-lag {
   background: #fcfcfc;
@@ -23,56 +24,60 @@
   background-repeat: no-repeat;
 }
 
-/* ---- the thread ---- */
+/* ---- the thread: scrolled so the answer before ends under the header ---- */
 
 .xm-chatgpt-lag-thread {
   position: absolute;
-  top: 0;
+  top: -18px;
   left: 40px;
   width: 640px;
   line-height: 26px;
 }
 
-/* The answer's heading. */
-.xm-chatgpt-lag-h {
-  margin-top: 20px;
-  font-size: 18px;
-  font-weight: 600;
-  line-height: 28px;
-}
-
 .xm-chatgpt-lag-thread p {
-  margin: 16px 0 0;
+  margin: 0;
 }
 
-.xm-chatgpt-lag-thread p:first-child {
-  margin-top: 0;
+.xm-chatgpt-lag-thread b,
+.xm-chatgpt-lag-thread h3 {
+  font-weight: 600;
 }
 
-.xm-chatgpt-lag-thread .xm-chatgpt-lag-lead {
+.xm-chatgpt-lag-thread h3 {
+  margin: 20px 0 0;
+  font-size: 16px;
+  line-height: 26px;
+}
+
+.xm-chatgpt-lag-thread h3 + p {
   margin-top: 8px;
 }
 
-.xm-chatgpt-lag-thread ul {
+.xm-chatgpt-lag-thread ul,
+.xm-chatgpt-lag-thread ol {
   margin: 8px 0 0;
   padding: 0 0 0 32px;
   list-style: disc;
 }
 
-.xm-chatgpt-lag-thread li {
+.xm-chatgpt-lag-thread ol {
+  list-style: decimal;
+}
+
+.xm-chatgpt-lag-thread ol > li::marker {
+  font-weight: 600;
+}
+
+.xm-chatgpt-lag-thread ul > li {
   margin-left: -4px;
   padding-left: 4px;
 }
 
-.xm-chatgpt-lag-thread b {
-  font-weight: 600;
-}
-
 /* Copy, good, bad and share under an answer, 36px apart. */
 .xm-chatgpt-lag .xm-chatgpt-lag-acts {
-  height: 36px;
-  margin-top: 2px;
-  background: var(--acts) 2px 50% / 128px 20px no-repeat;
+  height: 44px;
+  margin-top: -2px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='128' height='20' viewBox='0 0 128 20'%3E%3Cg fill='none' stroke='%238f8f8f' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='7' y='3' width='10' height='9.6' rx='2.4'/%3E%3Crect x='3.2' y='7.6' width='9.4' height='9.4' rx='2.4' fill='%23fcfcfc'/%3E%3Cg transform='translate(36 0)'%3E%3Cpath d='M6.6 8.8 9.2 3.9c.3-.6 1-.9 1.6-.7 1.1.3 1.7 1.4 1.4 2.5l-.5 1.9H15c1.3 0 2.2 1.2 1.9 2.4l-1 5c-.2 1.1-1.1 1.8-2.2 1.8H6.6z'/%3E%3Cpath d='M6.6 8.8h-2c-.8 0-1.4.6-1.4 1.4v5.2c0 .8.6 1.4 1.4 1.4h2'/%3E%3C/g%3E%3Cg transform='rotate(180 46 10)'%3E%3Cpath d='M6.6 8.8 9.2 3.9c.3-.6 1-.9 1.6-.7 1.1.3 1.7 1.4 1.4 2.5l-.5 1.9H15c1.3 0 2.2 1.2 1.9 2.4l-1 5c-.2 1.1-1.1 1.8-2.2 1.8H6.6z'/%3E%3Cpath d='M6.6 8.8h-2c-.8 0-1.4.6-1.4 1.4v5.2c0 .8.6 1.4 1.4 1.4h2'/%3E%3C/g%3E%3Cpath d='M118 12.6V3.6M114.8 6.6 118 3.4l3.2 3.2M112 11v3.4c0 1.2 1 2.2 2.2 2.2h7.6c1.2 0 2.2-1 2.2-2.2V11'/%3E%3C/g%3E%3C/svg%3E") 2px 50% / 128px 20px no-repeat;
 }
 
 /* What the person wrote: a pale blue bubble on the right. */
@@ -80,7 +85,7 @@
   width: fit-content;
   max-width: 70%;
   box-sizing: border-box;
-  margin: 24px 0 0 auto;
+  margin: 38px 0 0 auto;
   padding: 10px 16px;
   border-radius: 22px;
   background: #edf3fe;
@@ -90,30 +95,30 @@
 
 /* ---- the header: no bar, only the page color fading in toward the top ---- */
 
-.xm-chatgpt-lag-head {
+.xm-chatgpt-lag .xm-chatgpt-lag-head {
   position: absolute;
   top: 0;
   right: 0;
   left: 0;
   z-index: 2;
-  height: 61px;
-}
-
-.xm-chatgpt-lag-head::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  right: 0;
-  left: 0;
   height: 52.5px;
   background: linear-gradient(
     to top,
     rgba(252, 252, 252, 0),
-    rgba(252, 252, 252, 0.07) 13%,
-    rgba(252, 252, 252, 0.18) 24%,
-    rgba(252, 252, 252, 0.35) 40%,
-    rgba(252, 252, 252, 0.52) 54%,
-    rgba(252, 252, 252, 0.73) 74%,
+    rgba(252, 252, 252, 0.02) 4.7%,
+    rgba(252, 252, 252, 0.043) 8.9%,
+    rgba(252, 252, 252, 0.07) 12.8%,
+    rgba(252, 252, 252, 0.1) 16.56%,
+    rgba(252, 252, 252, 0.137) 20.37%,
+    rgba(252, 252, 252, 0.18) 24.4%,
+    rgba(252, 252, 252, 0.227) 28.83%,
+    rgba(252, 252, 252, 0.286) 33.84%,
+    rgba(252, 252, 252, 0.353) 39.6%,
+    rgba(252, 252, 252, 0.43) 46.3%,
+    rgba(252, 252, 252, 0.518) 54.1%,
+    rgba(252, 252, 252, 0.616) 63.2%,
+    rgba(252, 252, 252, 0.73) 73.76%,
+    rgba(252, 252, 252, 0.86) 85.97%,
     #fcfcfc
   );
 }
@@ -122,19 +127,21 @@
   position: absolute;
   top: 8.5px;
   left: 16px;
+  z-index: 2;
   width: 44px;
   height: 44px;
   box-sizing: border-box;
   border: 1px solid rgba(0, 0, 0, 0.1);
   border-radius: 50%;
-  background-color: #ffffff;
-  background-size: 24px 24px;
+  background: #ffffff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='%230d0d0d' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8h16M4 16h10'/%3E%3C/g%3E%3C/svg%3E") center / 24px 24px no-repeat;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.05);
 }
 
-.xm-chatgpt-lag .xm-chatgpt-lag-round + .xm-chatgpt-lag-round {
+/* A new chat, where a signed-out visitor sees "Log in". */
+.xm-chatgpt-lag .xm-chatgpt-lag-new {
   right: 16px;
   left: auto;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='%230d0d0d' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11.2 4.6H7.4a2.8 2.8 0 0 0-2.8 2.8v9.2a2.8 2.8 0 0 0 2.8 2.8h9.2a2.8 2.8 0 0 0 2.8-2.8v-3.8'/%3E%3Cpath d='M17.4 3.9a1.9 1.9 0 0 1 2.7 2.7l-6.8 6.8-3.5.8.8-3.5z'/%3E%3C/g%3E%3C/svg%3E");
 }
 
 /* Scrolled up from the end: the round "scroll to bottom" button. */
@@ -148,21 +155,21 @@
   box-sizing: border-box;
   border: 1px solid rgba(26, 28, 31, 0.08);
   border-radius: 50%;
-  background-color: #ffffff;
-  background-size: 20px 20px;
+  background: #ffffff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20'%3E%3Cg fill='none' stroke='%231a1c1f' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 3.2v13.2M4.2 10.6l5.8 5.8 5.8-5.8'/%3E%3C/g%3E%3C/svg%3E") center / 20px 20px no-repeat;
   box-shadow: 0 2px 4px -1px rgba(0, 0, 0, 0.08);
 }
 
 /* ---- the composer, on the page color the thread runs under ---- */
 
+/* The thread fades out over the last 36px above the composer's bottom edge. */
 .xm-chatgpt-lag .xm-chatgpt-lag-foot {
   position: absolute;
-  top: 370px;
+  top: 366px;
   right: 0;
   bottom: 0;
   left: 0;
   z-index: 2;
-  background: #fcfcfc;
+  background: linear-gradient(rgba(252, 252, 252, 0), #fcfcfc 36px);
 }
 
 .xm-chatgpt-lag-ask {
@@ -175,7 +182,7 @@
   box-sizing: border-box;
   border: 1px solid rgba(0, 0, 0, 0.1);
   border-radius: 28px;
-  background: #ffffff 14px 50% / 24px 24px no-repeat;
+  background: #ffffff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='%230d0d0d' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5.2v13.6M5.2 12h13.6'/%3E%3C/g%3E%3C/svg%3E") 14px 50% / 24px 24px no-repeat;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.05);
 }
 
@@ -194,6 +201,7 @@
   left: 610px;
   width: 36px;
   height: 36px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='%230d0d0d' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='8' y='1.9' width='8' height='12.1' rx='4'/%3E%3Cpath d='M4.6 10.8a7.4 7.4 0 0 0 14.8 0M12 18.2v3.7'/%3E%3C/g%3E%3C/svg%3E");
   background-size: 24px 24px;
 }
 
@@ -205,8 +213,7 @@
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  background-color: #3a83f7;
-  background-size: 24px 24px;
+  background: #3a83f7 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='%23ffffff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 9.4v5.2M9.3 4v16M14.7 6.8v10.4M19.5 9.5v5'/%3E%3C/g%3E%3C/svg%3E") center / 24px 24px no-repeat;
 }
 
 /* ---- the frame-rate readout ---- */
@@ -245,11 +252,17 @@
   color: #3ddc84;
 }
 
+/* The frame-rate history: one bar per frame, red when dropped, yellow when late, green on time. */
 .xm-chatgpt-lag .xm-chatgpt-lag-graph {
   width: 160px;
   height: 22px;
   margin: 1px 0 2px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='22' viewBox='0 0 160 22'%3E%3Crect x='0' y='17.0' width='4' height='5.0' rx='.6' fill='%23ff5d55'/%3E%3Crect x='5' y='17.1' width='4' height='4.9' rx='.6' fill='%23ff5d55'/%3E%3Crect x='10' y='15.7' width='4' height='6.3' rx='.6' fill='%23ff5d55'/%3E%3Crect x='15' y='18.8' width='4' height='3.2' rx='.6' fill='%23ff5d55'/%3E%3Crect x='20' y='15.0' width='4' height='7.0' rx='.6' fill='%23ff5d55'/%3E%3Crect x='25' y='16.2' width='4' height='5.8' rx='.6' fill='%23ff5d55'/%3E%3Crect x='30' y='18.5' width='4' height='3.5' rx='.6' fill='%23ff5d55'/%3E%3Crect x='35' y='16.1' width='4' height='5.9' rx='.6' fill='%23ff5d55'/%3E%3Crect x='40' y='18.9' width='4' height='3.1' rx='.6' fill='%23ff5d55'/%3E%3Crect x='45' y='18.0' width='4' height='4.0' rx='.6' fill='%23ff5d55'/%3E%3Crect x='50' y='18.7' width='4' height='3.3' rx='.6' fill='%23ff5d55'/%3E%3Crect x='55' y='7.9' width='4' height='14.1' rx='.6' fill='%23f5c542'/%3E%3Crect x='60' y='16.1' width='4' height='5.9' rx='.6' fill='%23ff5d55'/%3E%3Crect x='65' y='14.2' width='4' height='7.8' rx='.6' fill='%23ff5d55'/%3E%3Crect x='70' y='18.5' width='4' height='3.5' rx='.6' fill='%23ff5d55'/%3E%3Crect x='75' y='12.4' width='4' height='9.6' rx='.6' fill='%23f5c542'/%3E%3Crect x='80' y='13.7' width='4' height='8.3' rx='.6' fill='%23f5c542'/%3E%3Crect x='85' y='14.1' width='4' height='7.9' rx='.6' fill='%23ff5d55'/%3E%3Crect x='90' y='12.6' width='4' height='9.4' rx='.6' fill='%23f5c542'/%3E%3Crect x='95' y='14.1' width='4' height='7.9' rx='.6' fill='%233ddc84'/%3E%3Crect x='100' y='6.5' width='4' height='15.5' rx='.6' fill='%23f5c542'/%3E%3Crect x='105' y='17.7' width='4' height='4.3' rx='.6' fill='%23ff5d55'/%3E%3Crect x='110' y='13.0' width='4' height='9.0' rx='.6' fill='%233ddc84'/%3E%3Crect x='115' y='9.1' width='4' height='12.9' rx='.6' fill='%23f5c542'/%3E%3Crect x='120' y='12.2' width='4' height='9.8' rx='.6' fill='%23f5c542'/%3E%3Crect x='125' y='16.8' width='4' height='5.2' rx='.6' fill='%23ff5d55'/%3E%3Crect x='130' y='7.6' width='4' height='14.4' rx='.6' fill='%23f5c542'/%3E%3Crect x='135' y='16.5' width='4' height='5.5' rx='.6' fill='%23ff5d55'/%3E%3Crect x='140' y='15.5' width='4' height='6.5' rx='.6' fill='%23ff5d55'/%3E%3Crect x='145' y='13.4' width='4' height='8.6' rx='.6' fill='%23f5c542'/%3E%3Crect x='150' y='10.4' width='4' height='11.6' rx='.6' fill='%23f5c542'/%3E%3Crect x='155' y='14.2' width='4' height='7.8' rx='.6' fill='%23ff5d55'/%3E%3C/svg%3E");
   background-size: 160px 22px;
+}
+
+.xm-chatgpt-lag.on .xm-chatgpt-lag-graph {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='22' viewBox='0 0 160 22'%3E%3Crect x='0' y='0.2' width='4' height='21.8' rx='.6' fill='%233ddc84'/%3E%3Crect x='5' y='2.4' width='4' height='19.6' rx='.6' fill='%233ddc84'/%3E%3Crect x='10' y='1.4' width='4' height='20.6' rx='.6' fill='%233ddc84'/%3E%3Crect x='15' y='0.7' width='4' height='21.3' rx='.6' fill='%233ddc84'/%3E%3Crect x='20' y='1.4' width='4' height='20.6' rx='.6' fill='%233ddc84'/%3E%3Crect x='25' y='1.1' width='4' height='20.9' rx='.6' fill='%233ddc84'/%3E%3Crect x='30' y='2.3' width='4' height='19.7' rx='.6' fill='%233ddc84'/%3E%3Crect x='35' y='0.9' width='4' height='21.1' rx='.6' fill='%233ddc84'/%3E%3Crect x='40' y='2.8' width='4' height='19.2' rx='.6' fill='%233ddc84'/%3E%3Crect x='45' y='1.6' width='4' height='20.4' rx='.6' fill='%233ddc84'/%3E%3Crect x='50' y='0.6' width='4' height='21.4' rx='.6' fill='%233ddc84'/%3E%3Crect x='55' y='1.5' width='4' height='20.5' rx='.6' fill='%233ddc84'/%3E%3Crect x='60' y='0.9' width='4' height='21.1' rx='.6' fill='%233ddc84'/%3E%3Crect x='65' y='1.3' width='4' height='20.7' rx='.6' fill='%233ddc84'/%3E%3Crect x='70' y='0.3' width='4' height='21.7' rx='.6' fill='%233ddc84'/%3E%3Crect x='75' y='2.0' width='4' height='20.0' rx='.6' fill='%233ddc84'/%3E%3Crect x='80' y='2.0' width='4' height='20.0' rx='.6' fill='%233ddc84'/%3E%3Crect x='85' y='2.1' width='4' height='19.9' rx='.6' fill='%233ddc84'/%3E%3Crect x='90' y='2.1' width='4' height='19.9' rx='.6' fill='%233ddc84'/%3E%3Crect x='95' y='1.3' width='4' height='20.7' rx='.6' fill='%233ddc84'/%3E%3Crect x='100' y='0.4' width='4' height='21.6' rx='.6' fill='%233ddc84'/%3E%3Crect x='105' y='2.2' width='4' height='19.8' rx='.6' fill='%233ddc84'/%3E%3Crect x='110' y='1.5' width='4' height='20.5' rx='.6' fill='%233ddc84'/%3E%3Crect x='115' y='2.4' width='4' height='19.6' rx='.6' fill='%233ddc84'/%3E%3Crect x='120' y='2.8' width='4' height='19.2' rx='.6' fill='%233ddc84'/%3E%3Crect x='125' y='2.0' width='4' height='20.0' rx='.6' fill='%233ddc84'/%3E%3Crect x='130' y='0.2' width='4' height='21.8' rx='.6' fill='%233ddc84'/%3E%3Crect x='135' y='2.5' width='4' height='19.5' rx='.6' fill='%233ddc84'/%3E%3Crect x='140' y='2.1' width='4' height='19.9' rx='.6' fill='%233ddc84'/%3E%3Crect x='145' y='1.7' width='4' height='20.3' rx='.6' fill='%233ddc84'/%3E%3Crect x='150' y='1.4' width='4' height='20.6' rx='.6' fill='%233ddc84'/%3E%3Crect x='155' y='2.3' width='4' height='19.7' rx='.6' fill='%233ddc84'/%3E%3C/svg%3E");
 }
 
 .xm-chatgpt-lag-count {
