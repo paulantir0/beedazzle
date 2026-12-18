@@ -63,7 +63,7 @@ approve in the app). For JavaScript changes, also turn on **Allow User Scripts**
 | The app's window: chats per app, every change with its switch, live steps, cost, dictation | ✓ its own window (WebKit), plus the menu bar | ✓ its own window (Electron) | ✓ its own window (Electron) |
 | Open at login | ✓ | ✓ | ✓ |
 | Updates itself: “Update to …” by its version, or by itself while you aren't using it | – | ✓ | ✓ |
-| The mod hub: share an app change publicly, install other people's app mods (Install on beedazzle.app, or a `beedazzle://` link), authors' updates offered | installs from the shared companion; no window yet | ✓ | ✓ |
+| The mod hub: share an app change publicly, install other people's app mods (Install on beedazzle.app, or a `beedazzle://` link), authors' updates offered | ✓ in its window (Install on beedazzle.app; no `beedazzle://` links yet) | ✓ | ✓ |
 
 To change an installed app, BeeDazzle reopens it once with a debugging port bound to `127.0.0.1`,
 checks that the port really belongs to that app, and connects. It asks the app to quit normally and

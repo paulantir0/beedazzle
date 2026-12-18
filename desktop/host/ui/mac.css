@@ -68,6 +68,7 @@
   .tk-s { color: oklch(.5 .12 150); }
   .tk-n { color: oklch(.55 .14 45); }
   .tk-k { color: oklch(.48 .16 285); }
+  .hub-code .add { background: oklch(.955 .045 150); color: oklch(.4 .12 150); }
   @media (prefers-color-scheme: dark) {
     :root {
       --page: oklch(.209 .004 264.477);
@@ -100,6 +101,7 @@
     .tk-s { color: oklch(.8 .11 150); }
     .tk-n { color: oklch(.8 .11 60); }
     .tk-k { color: oklch(.78 .11 285); }
+    .hub-code .add { background: oklch(.6 .15 150 / .16); color: oklch(.85 .12 150); }
   }
 }
 /* [mac] End of the generated colours. */
