@@ -142,7 +142,7 @@ export function ServersView() {
           <Empty title="Servers aren’t on for your account yet." />
         ) : (
           <div className="page page-wide servers">
-            <p className="srv-intro">Linux servers your agents can set up, run and put on the web. You pay only while one runs.</p>
+            <p className="srv-intro">Linux servers for your agents.</p>
             {data.plan.allowed ? <HoursSection data={data} /> : <NoPlan />}
             {data.plan.allowed || data.servers.length ? <ServerList data={data} poll={poll} /> : null}
           </div>
@@ -191,7 +191,7 @@ function HoursSection({ data }: { data: ServersOn }) {
     <Section
       id="hours-title"
       title="Server hours"
-      lede={`Your ${plan.name ? `${plan.name} ` : ''}plan includes ${hoursText(plan.hours_per_month)} a month. They’re counted only while a server runs.`}
+      lede={`Your ${plan.name ? `${plan.name} ` : ''}plan includes ${hoursText(plan.hours_per_month)} a month, counted only while a server runs.`}
     >
       {left === null ? (
         <p className="srv-figure">
@@ -251,25 +251,13 @@ function HoursSection({ data }: { data: ServersOn }) {
   )
 }
 
-/** What servers are for, in one example. */
-function WhatFor() {
-  return (
-    <p className="srv-card-text">
-      A server runs the part of a change that can’t live in a page. For example, a relay for an end-to-end-encrypted Discord change: your agent sets it up,
-      and the server only ever sees encrypted messages.
-    </p>
-  )
-}
-
 function NoPlan() {
   return (
     <section className="srv-card" aria-labelledby="srv-plan-title">
       <div className="srv-card-body">
         <h2 id="srv-plan-title" className="section-title">
-          Servers come with a plan that includes them
+          Your plan doesn’t include servers
         </h2>
-        <WhatFor />
-        <p className="srv-card-text">Your plan doesn’t include servers. Plans that do come with server hours each month, counted only while a server runs.</p>
       </div>
       <TLink className="btn btn-sm" to="/dashboard/plan">
         See plans
@@ -347,7 +335,6 @@ function ServerList({ data, poll }: { data: ServersOn; poll: Poll<Servers> }) {
         <div className="srv-card srv-empty">
           <div className="srv-card-body">
             <p className="srv-empty-title">No servers yet</p>
-            <WhatFor />
             <p className="srv-ask">
               <span className="srv-ask-lead">Ask your agent:</span> “Make me a server for …”
             </p>
@@ -385,7 +372,7 @@ function NewServer({ plan, count, onCreated, onCancel }: { plan: ServersPlan; co
   }
 
   const kindHelp: Record<ServerKind, string> = {
-    keep: `${KIND.keep.text}. It stops after ${plural(plan.idle_minutes, 'idle minute')} and starts again in seconds when it’s used.`,
+    keep: `${KIND.keep.text}. It stops after ${plural(plan.idle_minutes, 'idle minute')} and starts again when it’s used.`,
     ephemeral: `${KIND.ephemeral.text}, or after ${plural(plan.ephemeral_hours, 'hour')} at most.`,
   }
 
@@ -727,7 +714,7 @@ function ServerDetails({
         </div>
         <div className="srv-fact-wide">
           <dt>Service</dt>
-          <dd>{s.service ? <code className="mono srv-code">{s.service.command}</code> : <span className="muted">None. A service keeps running and starts again with the server.</span>}</dd>
+          <dd>{s.service ? <code className="mono srv-code">{s.service.command}</code> : <span className="muted">None</span>}</dd>
         </div>
       </dl>
       {error ? (
@@ -828,7 +815,7 @@ function SshKeys({ server: s, ssh, disabled, onChange, onReload }: { server: Ser
           ))}
         </ul>
       ) : (
-        <p className="srv-quiet">No SSH keys yet. Make one to connect from your computer.</p>
+        <p className="srv-quiet">No SSH keys yet.</p>
       )}
       {created ? <NewKey server={s} created={created} onDone={() => setCreated(null)} /> : null}
       {disabled ? null : (
@@ -914,7 +901,6 @@ function NewKey({ server, created, onDone }: { server: Server; created: { name: 
         <code className="token-value mono">{ssh.command}</code>
         <CopyButton text={ssh.command} name="Copy the SSH command" size="sm" />
       </div>
-      <p className="help-text srv-newkey-note">SSH only uses a key file nobody else can read: chmod 600 makes it yours alone.</p>
       <div className="form-actions">
         <button type="button" className="btn btn-sm" onClick={onDone}>
           Done

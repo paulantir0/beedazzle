@@ -65,7 +65,7 @@ export function SetupView() {
               {!s
                 ? ' '
                 : current === null
-                  ? 'Press Ctrl Shift K on any page to ask for a change, or ask your agent.'
+                  ? 'Press Ctrl Shift K on any page to ask for a change.'
                   : left === 4
                     ? '4 steps.'
                     : `${left} of 4 steps left.`}
@@ -81,8 +81,7 @@ export function SetupView() {
 
         {s?.app?.linked ? (
           <p className="step-lede setup-app" role="note">
-            You use the BeeDazzle app{s.app.name ? ` (${s.app.name})` : ''}, which sets up the extension by itself. This checklist is only for agents
-            that connect through beedazzle.app instead.
+            You use the BeeDazzle app{s.app.name ? ` (${s.app.name})` : ''}, so you only need this for agents that connect through beedazzle.app.
           </p>
         ) : null}
 
@@ -93,9 +92,6 @@ export function SetupView() {
             state={!done ? 'todo' : done.extension ? 'done' : current === 'extension' ? 'now' : 'todo'}
             summary={s?.extension.browser ? `${s.extension.browser.name} is linked${s.extension.connected ? ' and connected' : ''}.` : undefined}
           >
-            <p className="step-lede">
-              Install it from the Chrome Web Store. Chrome keeps it up to date.
-            </p>
             <div className="step-actions">
               <a className="btn btn-primary" href={CHROME_STORE} target="_blank" rel="noreferrer" onClick={() => track('extension_install_clicked', { from: 'setup' })}>
                 <Icon name="externalLink" size={14} />
@@ -140,8 +136,7 @@ export function SetupView() {
             summary={s?.agent.name ? `${s.agent.name} connected.` : undefined}
           >
             <p className="step-lede">
-              Paste the prompt into your agent. It adds BeeDazzle to the agent’s settings and sets up the launcher, which answers your messages when no session is
-              open. Restart the agent when it asks.
+              Paste the prompt into your agent, and restart the agent when it asks.
             </p>
             <AgentPrompt onCreated={() => setPromptMade(true)} />
             {promptMade ? (
@@ -173,13 +168,8 @@ export function SetupView() {
           >
             <p className="step-lede">
               On any page, press <kbd className="kbd">Ctrl</kbd> <kbd className="kbd">Shift</kbd> <kbd className="kbd">K</kbd> (<kbd className="kbd">⌘</kbd>{' '}
-              <kbd className="kbd">Shift</kbd> <kbd className="kbd">K</kbd> on a Mac) and type what to change, or ask your agent.
+              <kbd className="kbd">Shift</kbd> <kbd className="kbd">K</kbd> on a Mac) and type what to change.
             </p>
-            <ul className="ideas" aria-label="Things to try">
-              <li>“Make this page dark, with a switch to turn it off”</li>
-              <li>“Hide the recommendations sidebar”</li>
-              <li>“Why does the checkout button do nothing? Check the console”</li>
-            </ul>
           </Step>
         </ol>
 

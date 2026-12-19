@@ -1,7 +1,7 @@
-/* Example mock: Linear, dark theme (mocks/linear-wheel.tsx): a 960 x 600 window drawn at 75%. Before,
+/* Example mock: Linear, dark theme (mocks/linear-wheel.tsx): a 1088 x 680 window drawn at 66%. Before,
    the app's own look: a 220px sidebar on #0f1011, the page a #141516 card with a hairline border,
-   Inter at 13px, 36px group bars and 40px rows. With `.on` the mod's dialog is over it, with the
-   sizes and the "night" colors of its stylesheet. */
+   Inter at 13px, 36px group bars and 40px rows. With `.on` the mod's view takes the list's place, with
+   the sizes and the "night" colors of its stylesheet. */
 
 .xm-linear-wheel {
   background: #0f1011;
@@ -16,9 +16,9 @@
   position: absolute;
   left: 0;
   top: 0;
-  width: 960px;
-  height: 600px;
-  transform: scale(0.75);
+  width: 1088px;
+  height: 680px;
+  transform: scale(0.661765);
   transform-origin: 0 0;
 }
 
@@ -43,7 +43,7 @@
   left: 0;
   top: 0;
   width: 220px;
-  height: 600px;
+  height: 680px;
   box-sizing: border-box;
   padding: 10px 10px 0;
   color: #b0b1b5;
@@ -138,8 +138,8 @@
   position: absolute;
   left: 220px;
   top: 8px;
-  width: 732px;
-  height: 600px;
+  width: 860px;
+  height: 680px;
   box-sizing: border-box;
   border: 1px solid #232427;
   border-radius: 8px 8px 0 0;
@@ -190,10 +190,12 @@
 }
 
 .xm-linear-wheel-tabs > .xm-linear-wheel-open {
-  border-color: transparent;
+  height: 28px;
+  border-color: rgba(238, 239, 243, 0.08);
   border-radius: 6px;
   background: #292a2e;
-  color: #d4d4d9;
+  color: #eeeff3;
+  font-size: 12.5px;
 }
 
 .xm-linear-wheel-tabs > .xm-linear-wheel-i + .xm-linear-wheel-i {
@@ -352,27 +354,16 @@
   --back: #b7c9f0;
 }
 
-/* The mod's dialog. */
-.xm-linear-wheel-shade {
+/* The mod's view, over the list and under the tabs. */
+.xm-linear-wheel-view {
   position: absolute;
-  inset: 0;
-  background: rgba(9, 9, 14, 0.72);
-}
-
-.xm-linear-wheel-dialog {
-  position: absolute;
-  left: 14px;
-  top: 30px;
-  width: 932px;
-  height: 540px;
-  box-sizing: border-box;
+  left: 0;
+  top: 84px;
+  width: 858px;
+  height: 587px;
   display: grid;
-  grid-template-columns: 195px 428px 1fr;
-  overflow: hidden;
-  border: 1px solid #242529;
-  border-radius: 11px;
+  grid-template-columns: 180px 1fr 283px;
   background: #141518;
-  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.5);
   color: #eeeff3;
 }
 
@@ -452,10 +443,10 @@
 
 .xm-linear-wheel-wheel {
   position: absolute;
-  left: 17px;
-  top: 66px;
-  width: 393px;
-  height: 393px;
+  left: 16px;
+  top: 107px;
+  width: 363px;
+  height: 363px;
   border-radius: 50%;
   background: radial-gradient(circle closest-side, #141518 0 92.4%, #191a1e 92.8%);
   box-shadow: 0 0 0 1px rgba(238, 239, 243, 0.11);
@@ -547,9 +538,9 @@
   top: 50%;
   display: grid;
   place-items: center;
-  width: 74.7px;
-  height: 74.7px;
-  margin: -37.3px 0 0 -37.3px;
+  width: 69px;
+  height: 69px;
+  margin: -34.5px 0 0 -34.5px;
   border-radius: 50%;
   background: #292a2e;
   box-shadow:
@@ -584,8 +575,8 @@
 .xm-linear-wheel-next {
   position: absolute;
   left: 14px;
-  top: 187px;
-  width: 280px;
+  top: 168px;
+  width: 255px;
 }
 
 .xm-linear-wheel-up {
@@ -606,11 +597,40 @@
 
 .xm-linear-wheel-next b {
   display: block;
-  margin: 4px 0 20px;
+  margin: 4px 0 14px;
   font-size: 19.1px;
   font-weight: 635;
   line-height: 24px;
   letter-spacing: -0.023em;
+}
+
+.xm-linear-wheel-facts {
+  display: grid;
+  grid-template-columns: 69px 1fr;
+  gap: 10px;
+  margin-bottom: 21px;
+  padding-top: 12px;
+  border-top: 1px solid #242529;
+  color: #d4d4d9;
+}
+
+.xm-linear-wheel-facts span {
+  color: #a4a5b0;
+  font-size: 12.5px;
+}
+
+.xm-linear-wheel-facts em {
+  font-style: normal;
+}
+
+.xm-linear-wheel-facts em::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: #8ab9ff;
 }
 
 .xm-linear-wheel-cal,

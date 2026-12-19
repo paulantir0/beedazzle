@@ -81,10 +81,8 @@ export function Pricing() {
       <div className="docs-head">
         <h1 className="docs-title">Pricing</h1>
         <p className="docs-sub">
-          BeeDazzle is free with the agent you already use.{' '}
-          {available
-            ? `Plans and credits pay for BeeDazzle AI, the Claude and GPT models we run for you${withServers.length ? ', and for agent servers' : ''}.`
-            : 'BeeDazzle AI, the Claude and GPT models we run for you, starts with free credits.'}
+          Free with your own agent.{' '}
+          {available ? `Plans and credits pay for Claude and GPT models in BeeDazzle AI${withServers.length ? ', and for agent servers' : ''}.` : null}
         </p>
       </div>
 
@@ -93,7 +91,6 @@ export function Pricing() {
           {loading ? null : (
             <div className="docs-tile pr-failed" role="alert">
               <p className="docs-tile-title">Could not load the prices</p>
-              <p className="docs-tile-text">Check your connection and try again.</p>
               <button className="docs-pill docs-pill-sm" onClick={reload}>
                 Try again
               </button>
@@ -107,14 +104,7 @@ export function Pricing() {
             {available && p.payg && p.packs?.length ? <PaygCard plans={p} payg={p.payg} packs={p.packs} mine={mine} signedIn={signedIn} pay={pay} /> : null}
             {available ? (p.plans ?? []).map((plan, i) => <PlanCard key={plan.id} plans={p} plan={plan} first={i === 0} mine={mine} signedIn={signedIn} pay={pay} />) : <OwnKeyCard signedIn={signedIn} />}
           </section>
-          {available ? (
-            <ul className="pr-notes">
-              {p.plans?.length ? <li>Monthly credits don’t carry over. Buy more credits when they run out.</li> : null}
-              {withServers.length ? <li>Agent servers need {list(withServers.map((x) => x.name), 'or')}.</li> : null}
-            </ul>
-          ) : (
-            <p className="pr-soon">Paid plans are coming soon.</p>
-          )}
+          {!available ? <p className="pr-soon">Paid plans are coming soon.</p> : p.plans?.length ? <p className="pr-notes">Monthly credits don’t carry over.</p> : null}
           {available && p.models?.length ? <Costs plans={p} /> : null}
           <Questions plans={p} />
         </>
@@ -125,7 +115,7 @@ export function Pricing() {
   )
 }
 
-function Card({ id, name, blurb, price, per, items, mine, band, children }: { id: string; name: string; blurb: string; price: ReactNode; per: string; items: ReactNode[]; mine?: boolean; band?: boolean; children: ReactNode }) {
+function Card({ id, name, price, per, items, mine, band, children }: { id: string; name: string; price: ReactNode; per: string; items: ReactNode[]; mine?: boolean; band?: boolean; children: ReactNode }) {
   return (
     <article className={`pr-card ${band ? 'pr-card-band' : ''}`} aria-labelledby={`pr-${id}`}>
       <div className="pr-card-head">
@@ -134,7 +124,6 @@ function Card({ id, name, blurb, price, per, items, mine, band, children }: { id
         </h2>
         {mine ? <span className="pr-badge">Your plan</span> : null}
       </div>
-      <p className="pr-blurb">{blurb}</p>
       <p className="pr-price">
         <span className="pr-amount">{price}</span>
         <span className="pr-per">{per}</span>
@@ -155,20 +144,19 @@ function FreeCard({ plans: p, mine, signedIn }: { plans: BillingPlans; mine: Bil
     <Card
       id="free"
       name="Free"
-      blurb="BeeDazzle with your own agent, and BeeDazzle AI to try."
       price={usd(0)}
       per="no card needed"
       mine={mine?.plan.id === 'free'}
       items={[
-        'The extension and the BeeDazzle app, with Claude Code, Codex or any agent you connect',
+        'The app and the extension, with your own agent',
         f.spots_left > 0 ? (
           <>
-            {usd(f.usd)} of free credits for the first {countFmt.format(f.accounts)} accounts, while they last <span className="pr-note">({countFmt.format(f.spots_left)} left)</span>
+            {usd(f.usd)} of free credits for the first {countFmt.format(f.accounts)} accounts <span className="pr-note">({countFmt.format(f.spots_left)} left)</span>
           </>
         ) : (
           'The free credits have all been given out'
         ),
-        p.available ? 'Your own API key: free and unlimited, always' : null,
+        p.available ? 'BeeDazzle AI with your own API key' : null,
       ]}
     >
       {signedIn ? (
@@ -190,10 +178,9 @@ function OwnKeyCard({ signedIn }: { signedIn: boolean | null }) {
     <Card
       id="own-key"
       name="Your own key"
-      blurb="BeeDazzle AI on your own Anthropic or OpenAI account."
       price={usd(0)}
       per="from us"
-      items={['Add an API key on the Usage page', 'That provider’s models then run on your key, at its prices', 'Free and unlimited, always']}
+      items={['BeeDazzle AI, billed by Anthropic or OpenAI at their prices']}
     >
       <Link className="pr-btn" to={signedIn ? '/dashboard/usage#keys' : `/signin${nextQuery('/dashboard/usage#keys')}`}>
         {signedIn ? 'Add your key' : 'Sign in to add a key'}
@@ -210,7 +197,6 @@ function PaygCard({ plans, payg, packs, mine, signedIn, pay }: { plans: BillingP
     <Card
       id="payg"
       name={payg.name}
-      blurb="Buy credits when you need them. No monthly fee."
       price={
         <>
           <span className="pr-from">From </span>
@@ -220,10 +206,10 @@ function PaygCard({ plans, payg, packs, mine, signedIn, pay }: { plans: BillingP
       per="in credits"
       mine={mine?.plan.id === 'payg'}
       items={[
-        `Credits in packs of ${amounts(packs)}, every model`,
+        `Packs of ${amounts(packs)}`,
         // One rate for everyone is said once, under the prices; different ones on each card.
         sharedMarkup(plans) === null ? `AI at Bedrock’s price ${markupShort(payg.markup)}` : null,
-        'Credits never expire',
+        'No monthly fee, and credits never expire',
       ]}
     >
       {signedIn ? (
@@ -261,13 +247,12 @@ function PlanCard({ plans, plan, first, mine, signedIn, pay }: { plans: BillingP
     <Card
       id={plan.id}
       name={plan.name}
-      blurb={plan.blurb}
       price={usd(plan.monthly_usd)}
       per="a month"
       mine={isMine}
       band={subscribed ? isMine : first}
       items={[
-        `${usd(plan.ai_usd)} of AI every month, every model`,
+        `${usd(plan.ai_usd)} of AI every month`,
         sharedMarkup(plans) === null ? `AI at Bedrock’s price ${markupShort(plan.markup)}` : null,
         plan.servers ? (
           <>
@@ -324,13 +309,11 @@ function Costs({ plans: p }: { plans: BillingPlans }) {
       <p className="pr-lead">A typical change costs {list(models.map((m) => `about ${plainUsd(m.typical_change_usd)} with ${m.label}`))}.</p>
       {t ? (
         <p className="docs-lede">
-          A typical change is a few back-and-forths with the AI, which reads the page each time: about {countFmt.format(t.input_tokens)} tokens in and{' '}
-          {countFmt.format(t.output_tokens)} out, roughly {countFmt.format(Math.round(((t.input_tokens + t.output_tokens) * 0.75) / 1000) * 1000)} words’ worth.
-          Small changes cost less, long ones more.
+          That’s about {countFmt.format(t.input_tokens)} tokens in and {countFmt.format(t.output_tokens)} out.
         </p>
       ) : null}
       <p className="docs-lede">
-        {rateSentence(p)} Free credits pay just what Bedrock charges. Your own API key is free and unlimited, always: its provider bills you directly.
+        {rateSentence(p)} Free credits pay just what Bedrock charges.
       </p>
 
       <details className="pr-more">
@@ -368,8 +351,7 @@ function Costs({ plans: p }: { plans: BillingPlans }) {
           </table>
         </div>
         <p className="docs-note">
-          In US dollars per million tokens, read / written{p.prices_as_of ? `. Bedrock’s prices as of ${dateFmt.format(Date.parse(`${p.prices_as_of}T00:00:00Z`))}` : ''}. A token is about three
-          quarters of a word.
+          In US dollars per million tokens, read / written{p.prices_as_of ? `. Bedrock’s prices as of ${dateFmt.format(Date.parse(`${p.prices_as_of}T00:00:00Z`))}` : ''}.
         </p>
       </details>
     </section>
@@ -397,15 +379,14 @@ function Questions({ plans: p }: { plans: BillingPlans }) {
     {
       q: 'What happens when my credits run out?',
       a: available
-        ? 'BeeDazzle AI stops answering until there are credits again: buy credits, wait for your monthly credits to start again, or use your own API key. Nothing is charged that you didn’t buy.'
-        : 'BeeDazzle AI stops answering. Add your own Anthropic or OpenAI key on the Usage page to keep using it. Nothing is ever charged to you.',
+        ? 'BeeDazzle AI stops until you buy credits, your monthly credits start again, or you add your own API key. Nothing is charged that you didn’t buy.'
+        : 'BeeDazzle AI stops until you add your own Anthropic or OpenAI key on the Usage page. Nothing is ever charged to you.',
     },
     { q: 'Which credits are spent first?', a: 'Free credits first, then your plan’s monthly credits, then prepaid credits.', paid: true },
-    { q: 'Do monthly credits carry over?', a: 'No. They start again each month of your plan, and what’s left of the month before doesn’t carry over. Buy credits if they run out.', paid: true },
-    { q: 'Do prepaid credits expire?', a: 'No. Credits you buy never expire while your account exists. Deleting your account loses them.', paid: true },
+    { q: 'Do prepaid credits expire?', a: 'Not while your account exists. Deleting your account loses them.', paid: true },
     ...servers.map((s) => ({
       q: `What do agent servers on ${s.name} include?`,
-      a: `${serversWords(s.servers!)}. Hours past those cost ${plainUsd(s.servers!.extra_hour_usd)} an hour, from your prepaid credits. Agent servers need ${list(servers.map((x) => x.name), 'or')}.`,
+      a: `${serversWords(s.servers!)}. Hours past those cost ${plainUsd(s.servers!.extra_hour_usd)} an hour, from your prepaid credits.`,
       paid: true,
     })),
     {
@@ -417,12 +398,7 @@ function Questions({ plans: p }: { plans: BillingPlans }) {
       ),
       paid: true,
     },
-    { q: 'Is my own key ever charged?', a: 'Not by BeeDazzle: it’s free and unlimited, always. Requests with your own Anthropic or OpenAI key are billed by them, at their prices.' },
-    {
-      q: 'What does Amazon Bedrock charge?',
-      a: `BeeDazzle AI’s Claude and GPT models run on Amazon Bedrock, which charges by the token. Free credits pay exactly that. ${available ? rateSentence(p) : ''}`,
-      paid: true,
-    },
+    { q: 'Is my own key ever charged?', a: 'Not by BeeDazzle. Anthropic or OpenAI bills you at its prices.' },
     { q: 'Who handles payments?', a: 'Stripe. Your card details go to Stripe and never reach BeeDazzle. Prices are in US dollars.', paid: true },
   ]
   return (
@@ -440,9 +416,6 @@ function Questions({ plans: p }: { plans: BillingPlans }) {
             </div>
           ))}
       </dl>
-      <p className="docs-note pr-legal">
-        The <Link to="/terms">terms</Link> and the <Link to="/privacy">privacy policy</Link> say the rest.
-      </p>
     </section>
   )
 }

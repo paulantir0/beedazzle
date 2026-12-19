@@ -111,12 +111,6 @@
   padding-top: clamp(40px, 8vh, 88px);
 }
 
-.docs-eyebrow {
-  color: var(--color-ink-secondary);
-  font-size: 14px;
-  font-weight: 500;
-}
-
 /* The page title is set like the landing's headings: Fraunces, soft, wonky and tight. */
 .docs-title {
   margin-top: var(--space-3);
@@ -611,12 +605,9 @@
 }
 
 .docs-foot-mark {
+  margin-right: auto;
   color: var(--color-ink-secondary);
   font-size: 14px;
-}
-
-.docs-foot-text {
-  margin-right: auto;
 }
 
 .docs-foot-link {
@@ -730,9 +721,5 @@
   .docs-foot {
     flex-wrap: wrap;
     gap: var(--space-3);
-  }
-
-  .docs-foot-text {
-    flex: 1 1 100%;
   }
 }

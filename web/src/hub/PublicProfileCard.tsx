@@ -68,7 +68,7 @@ export function PublicProfileCard() {
         <h2 id="public-title" className="section-title">
           Public profile
         </h2>
-        <p className="section-lede">Your email is never shown. People see this name on mods you share and suggestions you make.</p>
+        <p className="section-lede">Shown on mods you share and suggestions you make. Your email is never shown.</p>
       </div>
       {loadError ? (
         <p className="form-note bad" role="alert">

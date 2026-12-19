@@ -6,13 +6,10 @@ export interface ExampleMeta {
   id: string
   /** Where it goes in the row, low to high. */
   order: number
-  /** The address shown in the little window's bar. */
+  /** The address shown in the little window's bar, or an app's name. */
   site: string
   /** What the person typed, in their words, lower case, no full stop. */
   ask: string
-  /** One short sentence on what the mod does. */
-  what: string
-  kind: Array<'CSS' | 'JS'>
 }
 
 /** A 720 x 450 picture of the site: as it was (`after` false) or with the mod on (`after` true). */

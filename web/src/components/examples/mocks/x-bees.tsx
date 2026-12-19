@@ -10,11 +10,9 @@ import swarm from './x-bees-swarm.svg?url'
 
 export const meta: ExampleMeta = {
   id: 'x-bees',
-  order: 13.5,
+  order: 13,
   site: 'x.com',
   ask: 'make bees fly out when i like a post',
-  what: 'Every Like lets out a little swarm of bees and pollen. A second later they’re gone.',
-  kind: ['JS'],
 }
 
 const P = 'xm-x-bees-'

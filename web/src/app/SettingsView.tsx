@@ -7,7 +7,6 @@ import { rememberSignedIn } from '../lib/session'
 import { fullDate, shortDate } from '../lib/time'
 import { PublicProfileCard } from '../hub/PublicProfileCard'
 import { useShell } from './context'
-import { TLink } from './motion'
 import { ViewHeader } from './ViewHeader'
 
 export function SettingsView() {
@@ -35,9 +34,6 @@ export function SettingsView() {
               <dd title={fullDate(me.user.created_at)}>{shortDate(me.user.created_at)}</dd>
             </div>
           </dl>
-          <p className="section-lede settings-moved">
-            Email alerts and the IP addresses your account was used from are in <TLink to="/dashboard/security#alerts">Security</TLink>.
-          </p>
           <div className="form-actions">
             <button
               className="btn btn-sm"
@@ -85,7 +81,6 @@ function AnalyticsSetting() {
         <h2 id="analytics-title" className="section-title">
           Usage analytics
         </h2>
-        <p className="section-lede">Shows us which parts of BeeDazzle people use and where they get stuck, so we know what to fix first.</p>
       </div>
       <div className="scopes">
         <label className="check-row">
@@ -93,9 +88,8 @@ function AnalyticsSetting() {
           <span className="check-text">
             <span className="check-label">Share usage analytics</span>
             <span className="check-help">
-              Pages you open and buttons you click on beedazzle.app, a screen recording of them with everything you type hidden, and counts such as sign-ins
-              and agent tool calls. Never the pages you change, your prompts, keys or what agents read. We use PostHog for this. See the{' '}
-              <Link to="/privacy">privacy policy</Link>.
+              Sends PostHog the pages you open and buttons you click on beedazzle.app, a screen recording with everything you type hidden, and counts such as
+              sign-ins and agent tool calls. Never the pages you change, your prompts, keys or what agents read. <Link to="/privacy">Privacy policy</Link>
             </span>
           </span>
         </label>
@@ -141,7 +135,7 @@ function DeleteAccount({ email }: { email: string }) {
         <div className="danger-text">
           <p className="section-lede">
             Deletes your account, linked browsers, agent tokens, connectors, synced changes, BeeDazzle AI chats and activity log from our servers. Changes saved in Chrome stay until you
-            remove the extension.{billing ? ' It also cancels your plan at once, and your prepaid credits are lost.' : null} See the <Link to="/privacy">privacy policy</Link>.
+            remove the extension.{billing ? ' It also cancels your plan at once, and your prepaid credits are lost.' : null}
           </p>
         </div>
         {open ? null : (

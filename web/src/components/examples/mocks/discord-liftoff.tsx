@@ -1,8 +1,8 @@
-// Example mock: the published Liftoff mod (beedazzle.app/mods/paulantir0/liftoff) on Discord. The photo
-// needs room, so this is a 1120px window drawn at 64%. Before, Discord's default dark look, with the
-// same measurements as mocks/discord-themes.tsx. After, the mod's own photo and colors, from its
-// stylesheet's rules for a window this wide: one launch photo behind the server rail, the channels and
-// the chat, with blue see-through panels over it. The layout is the same in both. The server, channels, people and messages are invented.
+// Example mock: the published Liftoff mod (beedazzle.app/mods/paulantir0/liftoff) on Discord, in an
+// 1160px window drawn at 62%. Before, Discord's default dark look, measured on the real app. After,
+// the mod's own photo and colors, from its stylesheet's rules for a window this wide: one launch photo
+// behind the server rail, the channels, the chat and the members, with blue see-through panels over
+// it. The layout is the same in both. The server, channels, people and messages are invented.
 
 import type { ExampleMeta } from '../types'
 import './discord-liftoff.css'
@@ -10,11 +10,9 @@ import photo from './discord-liftoff-photo.avif'
 
 export const meta: ExampleMeta = {
   id: 'discord-liftoff',
-  order: 5,
+  order: 1,
   site: 'discord.com',
-  ask: 'put a rocket launch behind discord',
-  what: 'One launch photo across the servers, channels and chat, with panels you can see through.',
-  kind: ['CSS'],
+  ask: 'give discord a spacex theme, no nitro',
 }
 
 const P = 'xm-discord-liftoff-'
@@ -68,6 +66,18 @@ interface Msg {
 
 const LOG: Msg[] = [
   {
+    who: 'nova',
+    name: 'saturnine',
+    time: 'Today at 9:02 PM',
+    lines: ['who is watching from the beach?'],
+  },
+  {
+    who: 'reed',
+    name: 'fairing',
+    time: 'Today at 9:04 PM',
+    lines: ['me, third row of folding chairs'],
+  },
+  {
     who: 'moss',
     name: 'tailwind',
     time: 'Today at 9:11 PM',
@@ -94,6 +104,16 @@ const LOG: Msg[] = [
     reacts: true,
   },
 ]
+
+const MEMBERS = [
+  ['moth', 'apogee'],
+  ['lant', 'coldstage'],
+  ['reed', 'fairing'],
+  ['nova', 'saturnine'],
+  ['fern', 'skylark'],
+  ['moss', 'tailwind'],
+  ['dusk', 'umbilical'],
+] as const
 
 export default function DiscordLiftoff({ after }: { after: boolean }) {
   return (
@@ -186,7 +206,10 @@ export default function DiscordLiftoff({ after }: { after: boolean }) {
               <I n="bell" />
               <I n="pin" />
               <I n="people" />
-              <I n="search" />
+              <span className={`${P}find`}>
+                Search
+                <I n="search" />
+              </span>
             </div>
 
             <div className={`${P}log`}>
@@ -224,6 +247,16 @@ export default function DiscordLiftoff({ after }: { after: boolean }) {
             <div className={`${P}typing`}>
               <span className={`${P}dots`} />
               <b>tailwind</b> is typing…
+            </div>
+
+            <div className={`${P}members`}>
+              <small>Online — {MEMBERS.length}</small>
+              {MEMBERS.map(([who, name]) => (
+                <span key={name}>
+                  <i className={`${P}av ${P}av-${who}`} />
+                  {name}
+                </span>
+              ))}
             </div>
           </div>
         </div>

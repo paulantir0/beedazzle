@@ -89,7 +89,6 @@ export function SuggestionList() {
         <span className="cv-spacer" />
         <SuggestAction />
       </div>
-      <p className="rp-section-hint rp-sugg-intro">A suggestion is a change someone proposes to this mod. If its owner accepts it, it becomes the next version, with credit.</p>
 
       <div className="rp-list">
         <div className="rp-list-head">
@@ -139,7 +138,6 @@ export function SuggestionList() {
         ) : (
           <div className="rp-empty rp-empty-in">
             <p className="rp-empty-title">{showClosed ? 'No closed suggestions.' : 'No open suggestions.'}</p>
-            <p className="rp-empty-hint">{showClosed ? 'Accepted and closed suggestions show here.' : 'Ideas for this mod show here when someone suggests one.'}</p>
           </div>
         )}
       </div>
@@ -368,7 +366,7 @@ function CommentBox({ onPosted }: { onPosted: (c: Comment) => void }) {
         }
       }}
     >
-      <MarkdownField label="Add a comment" value={text} onChange={setText} rows={4} maxLength={5000} placeholder="Ask a question or say what you think." hint="Text only. Markdown works." />
+      <MarkdownField label="Add a comment" value={text} onChange={setText} rows={4} maxLength={5000} hint="Markdown works." />
       {error ? (
         <p className="error-text" role="alert">
           {error}
@@ -396,7 +394,6 @@ export function NewSuggestion() {
     return (
       <div className="rp-empty">
         <p className="rp-empty-title">Sign in to suggest a change</p>
-        <p className="rp-empty-hint">Suggestions carry your name, so the owner can credit you.</p>
         <p>
           <Link className="hub-cta" to={signInHref()}>
             Sign in
@@ -462,7 +459,7 @@ export function NewSuggestion() {
         <h2 className="rp-h2">Suggest a change</h2>
       </div>
       <p className="rp-section-hint">
-        You’re changing version {head.n}. @{repo.handle} sees what you changed and can accept it as the next version, with your name on it.
+        Sent to @{repo.handle}, who can accept it as the next version.
       </p>
 
       <div className="rp-field">
@@ -471,7 +468,7 @@ export function NewSuggestion() {
         </label>
         <input id="rp-sugg-title-in" className="field" maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Also hide the Shorts tab on phones" />
       </div>
-      <MarkdownField label="What it does and why" value={body} onChange={setBody} rows={4} maxLength={10000} placeholder="Explain the change so the owner knows what to look for." />
+      <MarkdownField label="What it does and why" value={body} onChange={setBody} rows={4} maxLength={10000} />
 
       <FilesEditor kind={repo.kind} files={files} onChange={setFiles} />
       {problem ? (

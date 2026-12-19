@@ -67,8 +67,7 @@ export function ConnectView() {
               Connect an agent
             </h2>
             <p className="section-lede">
-              For Claude Code, Codex, Gemini CLI, Cursor or any agent on your computer. The prompt adds BeeDazzle to the agent’s settings and sets up the
-              launcher, which answers your messages when no session is open.
+              For Claude Code, Codex, Gemini CLI, Cursor or any agent on your computer.
             </p>
           </div>
           <AgentPrompt />
@@ -80,8 +79,6 @@ export function ConnectView() {
             Set up by hand, or with fewer permissions
           </summary>
           <div className="disclosure-body">
-            <p className="section-lede">Pick a name and permissions, then copy the config for your agent. The secret is shown once.</p>
-
             {created ? (
               <div className="created">
                 <div className="secret-box">
@@ -132,7 +129,6 @@ export function ConnectView() {
                     autoComplete="off"
                     onChange={(e) => setName(e.target.value)}
                   />
-                  <p className="help-text">Shown in Activity and Security.</p>
                 </div>
                 <fieldset className="scopes">
                   <legend className="label">Permissions</legend>
@@ -192,7 +188,7 @@ export function ConnectView() {
               Chrome extension
             </h2>
             <p className="section-lede">
-              Each Chrome profile agents should use needs the extension, linked to this account.
+              Install and link it in each Chrome profile your agents should use.
             </p>
           </div>
           <div className="step-actions">

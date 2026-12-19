@@ -12,11 +12,9 @@ import './canvas-whales.css'
 
 export const meta: ExampleMeta = {
   id: 'canvas-whales',
-  order: 9,
+  order: 12,
   site: 'canvas.example.edu',
   ask: 'make my canvas background a random photo of whales',
-  what: 'A different whale photo behind your dashboard every time you open it.',
-  kind: ['CSS', 'JS'],
 }
 
 const c = 'xm-canvas-whales'

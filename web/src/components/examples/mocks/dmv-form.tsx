@@ -13,11 +13,9 @@ import './dmv-form.css'
 
 export const meta: ExampleMeta = {
   id: 'dmv-form',
-  order: 4,
+  order: 7,
   site: 'dmv.example.gov',
   ask: 'the dmv site only works in internet explorer, fix it',
-  what: 'Gets past the Internet Explorer check and makes the form work in Chrome.',
-  kind: ['JS'],
 }
 
 const c = 'xm-dmv-form'

@@ -16,11 +16,9 @@ import westBack from './x-garden-west-top-back.png'
 
 export const meta: ExampleMeta = {
   id: 'x-garden',
-  order: 7.5,
+  order: 10,
   site: 'x.com',
   ask: 'grow a garden around my x timeline',
-  what: 'Brush through pixel ivy and send birds flying. See account regions and follow controls beside each post.',
-  kind: ['CSS', 'JS'],
 }
 
 const P = 'xm-x-garden-'

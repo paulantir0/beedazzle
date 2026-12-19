@@ -79,8 +79,7 @@ export function NewVersion() {
         <h2 className="rp-h2">New version</h2>
       </div>
       <p className="rp-section-hint">
-        Starts from version {head.n}. Publishing makes version {head.n + 1}: everyone who installed it is offered the update, and version {head.n} stays in the
-        history.
+        Publishing makes version {head.n + 1}, and everyone who installed the mod is offered the update.
       </p>
 
       {notice ? (
@@ -101,7 +100,7 @@ export function NewVersion() {
 
       <div className="rp-field">
         <label className="label" htmlFor="rp-version-msg">
-          What changed, in a line
+          What changed
         </label>
         <input
           id="rp-version-msg"
@@ -111,7 +110,6 @@ export function NewVersion() {
           onChange={(e) => setMessage(e.target.value)}
           placeholder="Hide the Shorts tab on phones too"
         />
-        <p className="help-text">People see this in the history and in the update. Left empty, it’s “Version {head.n + 1}”.</p>
       </div>
 
       {error ? (

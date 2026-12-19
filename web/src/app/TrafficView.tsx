@@ -113,7 +113,7 @@ export function TrafficView() {
             </dl>
             {period.visitors || period.downloaders
               ? <Trend key={days} series={period.series} hourly={days === 1} />
-              : <Empty title="No visits or downloads in this period." hint="The report refreshes every five minutes." />}
+              : <Empty title="No visits or downloads in this period." />}
             <div className="traffic-breakdown">
               <section>
                 <h2>Downloads by platform</h2>
@@ -140,10 +140,9 @@ export function TrafficView() {
             </div>
             <details className="traffic-notes">
               <summary>How these numbers are counted</summary>
-              <p>Visits start with a public page load after 30 minutes of inactivity or at the start of the selected period. The report excludes known bots, dashboard pages and release checks. In-page navigation can be invisible to the server.</p>
-              <p>Unique counts estimate clients by IP address and browser or installer. Network changes can split one person, and shared networks can merge people. Each client counts once per period, even across multiple days or platforms.</p>
-              <p>Downloads count full archives sent by the server, including matching terminal installs. A transfer can’t confirm installation. Conversion is the share of visitors who later downloaded with the same client during this period. Direct downloads can appear without a preceding visit.</p>
-              <p>The chart and CSV count unique clients within each time interval. Summing those counts can exceed the period total. The report refreshes every five minutes and covers the available server logs, up to 30 UTC days.</p>
+              <p>A visit starts after 30 minutes without activity. Bots, dashboard pages and release checks are left out.</p>
+              <p>Unique counts go by IP address and browser or installer, once per period, so the chart’s bars can add up to more than the total.</p>
+              <p>Downloads are full files sent, not confirmed installs. Conversion is the share of visitors who later downloaded.</p>
             </details>
           </div>
         )}

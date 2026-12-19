@@ -80,9 +80,9 @@ function useHashScroll(ready: boolean) {
   }, [ready, hash])
 }
 
-const ALERTS: { key: keyof Settings; label: string; help: string }[] = [
-  { key: 'alert_new_ip', label: 'Email me when a new IP address uses my account', help: 'The first sign-in, agent request or browser connection from an IP address not marked as known.' },
-  { key: 'alert_new_browser', label: 'Email me when a browser is linked', help: 'When a browser or the BeeDazzle app is linked from a different network than the one you approve it on.' },
+const ALERTS: { key: keyof Settings; label: string; help?: string }[] = [
+  { key: 'alert_new_ip', label: 'Email me when a new IP address uses my account' },
+  { key: 'alert_new_browser', label: 'Email me when a browser is linked', help: 'Only when it’s on a different network than the one you approve it on.' },
 ]
 
 function AlertsSection() {
@@ -121,7 +121,7 @@ function AlertsSection() {
             <input type="checkbox" checked={me.settings[a.key]} disabled={saving === a.key} onChange={(e) => void update(a.key, e.target.checked)} />
             <span className="check-text">
               <span className="check-label">{a.label}</span>
-              <span className="check-help">{a.help}</span>
+              {a.help ? <span className="check-help">{a.help}</span> : null}
             </span>
           </label>
         ))}
@@ -292,7 +292,7 @@ function SessionsSection({ sessions }: { sessions: Poll<Session[]> }) {
 function BrowsersSection({ browsers }: { browsers: Poll<LinkedBrowser[]> }) {
   const row = useRowAction()
   return (
-    <Section id="browsers-title" title="Browsers" count={browsers.data?.length} lede="Chrome profiles with the extension linked. Agents act through these.">
+    <Section id="browsers-title" title="Browsers" count={browsers.data?.length} lede="Agents act through these.">
       <LoadState
         poll={browsers}
         label="Loading browsers…"
@@ -398,7 +398,7 @@ function DesktopsSection({ desktops }: { desktops: Poll<{ desktops: LinkedDeskto
       count={list.length}
       lede={
         <>
-          The BeeDazzle app and the extension’s panels signed in to dictate. They can only use dictation
+          These can only use dictation
           {usage ? (
             <>
               : {minutes(usage.seconds)} of {minutes(usage.limit_seconds)} minutes used today
@@ -506,7 +506,6 @@ function TokensSection({ tokens }: { tokens: Poll<Token[]> }) {
       id="tokens-title"
       title="Agents"
       count={tokens.data?.length}
-      lede="Agents you connected with a token, and connectors you allowed in Claude.ai or ChatGPT."
     >
       <LoadState
         poll={tokens}
@@ -631,7 +630,7 @@ function DangerZone({ onDone }: { onDone: () => Promise<void> }) {
       <div className="danger-row">
         <div className="danger-text">
           <p className="danger-title">Disconnect everything</p>
-          <p className="section-lede">Revokes every agent token and connector, unlinks every browser and signs out dictation everywhere; link or sign in again from the extension or the BeeDazzle app. You stay signed in here.</p>
+          <p className="section-lede">Revokes every agent, unlinks every browser and signs out dictation. You stay signed in here.</p>
         </div>
         <div className="danger-action">
           {asking ? (

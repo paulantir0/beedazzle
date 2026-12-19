@@ -3,7 +3,7 @@
    stylesheet and the app's default sidebar width (375px: the 72px rail plus a 302px list): a 32px
    title bar and the rail in #121214, the DM list the same with the content area's 12px corner and
    hairline border, the chat #1a1a1e (345px wide here), the user panel floating 8px in over rail and
-   list. Same frame as discord-themes. With `.on` the logger's restored message shows as a red row
+   list. Same frame as Discord's app at this width. With `.on` the logger's restored message shows as a red row
    and the reply quotes it. */
 
 .xm-discord-logger {

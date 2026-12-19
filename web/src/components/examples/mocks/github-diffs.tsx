@@ -8,11 +8,9 @@ import './github-diffs.css'
 
 export const meta: ExampleMeta = {
   id: 'github-diffs',
-  order: 14,
+  order: 18,
   site: 'github.com',
   ask: 'collapse long diffs by default',
-  what: 'Files with over 300 changed lines start collapsed in pull requests.',
-  kind: ['JS'],
 }
 
 // One diff line: what it is (' ' unchanged, '+' added, '-' removed), its number on the old side and on

@@ -122,10 +122,10 @@ export function AgentPrompt({ name, onCreated }: { name?: string; onCreated?: (t
       </div>
       <p className="prompt-status" role="status">
         {copied === 'yes'
-          ? 'Copied. Paste it into Claude Code, Codex, Gemini CLI or Cursor and send it.'
+          ? 'Copied. Paste it into your agent and send it.'
           : copied === 'no'
             ? 'Copy it below, then paste it into your agent.'
-            : 'Paste it into Claude Code, Codex, Gemini CLI or Cursor and send it.'}{' '}
+            : 'Paste it into your agent and send it.'}{' '}
         It holds a secret, so don’t share it.
       </p>
       <pre className="prompt-body ph-no-capture" tabIndex={0} aria-label="Setup prompt">

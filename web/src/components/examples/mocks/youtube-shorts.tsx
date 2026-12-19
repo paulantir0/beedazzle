@@ -10,11 +10,9 @@ import './youtube-shorts.css'
 
 export const meta: ExampleMeta = {
   id: 'youtube-shorts',
-  order: 12,
+  order: 15,
   site: 'youtube.com',
   ask: 'hide the shorts shelf',
-  what: 'Takes Shorts off Home and Subscriptions.',
-  kind: ['CSS'],
 }
 
 // The shelf's three cards at this width. Their titles and view counts sit below the fold.

@@ -48,7 +48,7 @@ export function ProfilePage() {
           <BeeCat mood="look" size={56} />
           <p className="hub-state-title">No one here yet</p>
           <p>
-            There’s no one called @{handle} who has shared a mod. The name may have changed, or their mods may be private.
+            @{handle} has no public mods.
           </p>
           <Link className="btn" to="/mods">
             Browse mods

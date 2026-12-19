@@ -44,11 +44,7 @@ export function IpsSection({ ips }: { ips: Poll<IpEntry[]> }) {
       title="IP addresses"
       count={list?.length}
       lede={
-        !list?.length
-          ? 'Every IP address your account is used from shows up here.'
-          : unknown
-            ? 'A new IP address sends you an email the first time it’s used. Mark the ones you recognize as known.'
-            : 'All of these are known. A new IP address sends you an email the first time it’s used.'
+        unknown ? 'Mark the ones you recognize as known.' : undefined
       }
     >
       <Loadable ready={Boolean(list) || Boolean(ips.error)} label="Loading IP addresses" className="loadable-inline">

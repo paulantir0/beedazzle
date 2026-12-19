@@ -11,11 +11,9 @@ import './instagram-reels.css'
 
 export const meta: ExampleMeta = {
   id: 'instagram-reels',
-  order: 8,
+  order: 11,
   site: 'instagram.com',
   ask: 'remove instagram reels',
-  what: 'No Reels tab and no reels in the feed. Just posts from people you follow.',
-  kind: ['CSS', 'JS'],
 }
 
 /** The next post in the feed: a stranger's reel before, a friend's photo after. */
