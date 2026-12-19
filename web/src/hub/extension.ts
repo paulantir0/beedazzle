@@ -107,7 +107,7 @@ function mockMode(): string {
 async function mockHello(): Promise<ExtensionHello | null> {
   await new Promise((r) => setTimeout(r, 120))
   if (mockMode() === 'none') return null
-  return { ok: true, version: '0.11.0', user_scripts: mockMode() !== 'noscripts', installed: { ...mockInstalled } }
+  return { ok: true, version: '0.11.1', user_scripts: mockMode() !== 'noscripts', installed: { ...mockInstalled } }
 }
 
 async function mockInstall(handle: string, slug: string, version: number, sha: string): Promise<InstallResult> {

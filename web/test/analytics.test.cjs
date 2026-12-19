@@ -31,7 +31,7 @@ test('emails, addresses, tokens, keys and codes become asterisks of the same len
 })
 
 test('ordinary words, times, dates, versions and prices stay', () => {
-  for (const text of ['Revoke', 'Last used 12:30:45', '17 Dec 2026', 'version 0.20.1', '$10 free', 'Add to Chrome', 'chrome://extensions', 'Ctrl Shift K']) {
+  for (const text of ['Revoke', 'Last used 12:30:45', '17 Dec 2026', 'version 0.20.2', '$10 free', 'Add to Chrome', 'chrome://extensions', 'Ctrl Shift K']) {
     assert.equal(scrubText(text), text)
   }
 })

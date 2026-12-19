@@ -37,6 +37,10 @@ function fakeStore(status) {
     if (u.host === 'sts.googleapis.com') return reply({ access_token: 'federated' });
     if (u.host === 'iamcredentials.googleapis.com') return reply({ accessToken: 'store-token' });
     if (u.pathname.endsWith(':fetchStatus')) return reply({ ...status, ...(polls++ ? { lastAsyncUploadState: 'SUCCEEDED' } : {}) });
+    if (u.pathname.endsWith(':cancelSubmission')) {
+      status = { publishedItemRevisionStatus: status.publishedItemRevisionStatus };
+      return reply({});
+    }
     if (u.pathname.endsWith(':upload')) return reply({ uploadState: 'IN_PROGRESS' });
     if (u.pathname.endsWith(':publish')) return reply({ state: 'PENDING_REVIEW', warningInfo: { warnings: [{ reason: 'X', description: 'example warning' }] } });
     return reply({ error: { message: 'unexpected' } }, 404);
@@ -80,4 +84,35 @@ test('--status and an already-published version never upload', async () => {
 test('an API error stops with the store message', async () => {
   const fetchImpl = async () => new Response(JSON.stringify({ error: { message: 'The caller does not have permission' } }), { status: 403 });
   await assert.rejects(publish({ env: { ...env, CWS_ACCESS_TOKEN: 'given' }, fetchImpl, log: () => {} }), /fetchStatus failed \(HTTP 403\): The caller does not have permission/);
+});
+
+test('review replacement pins both versions, is opt-in and never cancels a staged or newer release', async () => {
+  const replace = '0.0.2->' + version;
+  const eligible = { ...live('0.0.1'), ...pending('0.0.2') };
+  assert.equal(decide(version, eligible, replace).replace, '0.0.2');
+  for (const [status, consent] of [
+    [eligible, ''], [eligible, '0.0.2->0.0.3'], [pending('0.0.3'), replace],
+    [pending('0.0.2', 'STAGED'), replace], [pending('99.1'), '99.1->' + version],
+    [{ ...eligible, takenDown: true }, replace], [{ ...eligible, ...live('99.1') }, replace],
+  ]) assert.equal(decide(version, status, consent).action, 'fail');
+  const opts = { env: { ...env, CWS_ACCESS_TOKEN: 'given', CWS_REPLACE_PENDING: replace }, log() {} };
+  const actions = calls => calls.map(c => c.url.split(':').pop());
+  for (const args of [['--status'], ['--upload-only'], []]) {
+    const { calls, fetchImpl } = fakeStore(eligible);
+    const run = publish({ ...opts, args, fetchImpl, pack: () => { throw Error('pack failed'); } });
+    if (args[0] === '--status') await run;
+    else await assert.rejects(run, args.length ? /still PENDING_REVIEW/ : /pack failed/);
+    assert.deepEqual(actions(calls), ['fetchStatus']);
+  }
+  const { calls, fetchImpl } = fakeStore(eligible);
+  await publish({ ...opts, fetchImpl, pack: () => import.meta.filename });
+  assert.deepEqual(actions(calls), ['fetchStatus', 'fetchStatus', 'cancelSubmission', 'fetchStatus', 'upload', 'fetchStatus', 'publish']);
+  assert.equal(calls[2].init.method, 'POST');
+  assert.equal(calls[2].init.body, undefined);
+  const changed = fakeStore(eligible);
+  await assert.rejects(publish({ ...opts, fetchImpl: changed.fetchImpl, pack: () => {
+    eligible.submittedItemRevisionStatus.state = 'STAGED';
+    return import.meta.filename;
+  } }), /status changed/);
+  assert.deepEqual(actions(changed.calls), ['fetchStatus', 'fetchStatus']);
 });

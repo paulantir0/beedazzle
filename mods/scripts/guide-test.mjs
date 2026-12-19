@@ -57,7 +57,7 @@ try {
   assert.equal(await page.locator('#bd-orbit-art canvas').count(), 4);
   assert.equal(await page.locator('#garden-preview').getAttribute('aria-pressed'), 'true');
   assert.equal(await page.locator('[data-bd-flight-card]').count(), 0);
-  await page.evaluate(() => document.getAnimations().forEach((a) => a.finish()));
+  await page.evaluate(() => document.getAnimations().filter((a) => Number.isFinite(a.effect.getComputedTiming().endTime)).forEach((a) => a.finish()));
   await shot('garden');
   await like.click();
   assert.equal(await burst.count(), 11);

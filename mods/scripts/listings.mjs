@@ -346,7 +346,7 @@ try {
     await p.getByText('New Zealand', { exact: true }).waitFor();
     await tab.close();
     await p.mouse.move(10, 10);
-    await p.evaluate(() => document.getAnimations().forEach((a) => a.finish()));
+    await p.evaluate(() => document.getAnimations().filter((a) => Number.isFinite(a.effect.getComputedTiming().endTime)).forEach((a) => a.finish()));
     assert.equal(await p.locator('#bd-orbit-art canvas').count(), 4);
     assert.equal(await p.locator('[data-bd-flight-card] button:visible').count(), 0);
   });

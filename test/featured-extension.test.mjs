@@ -244,3 +244,44 @@ test('a page that navigates between selection and injection cannot receive anoth
   assert.equal(result.ok, false);
   assert.match(result.error, /tab changed sites/);
 });
+
+test('Garden updates a pristine release in place, respects edits and Hub ownership, and supports undo', async t => {
+  tab = open('x.com');
+  const { id } = await addFeatured('orbit', tab);
+  const old = { ...state.mods[id], js: '// previous', css: '/* previous */' };
+  // Exercise the release allowlist without shipping the entire previous Garden twice.
+  const digest = crypto.subtle.digest.bind(crypto.subtle);
+  t.mock.method(crypto.subtle, 'digest', async (alg, bytes) => {
+    if (alg === 'SHA-256' && new TextDecoder().decode(bytes) === JSON.stringify([old.js, old.css]))
+      return Uint8Array.from(Buffer.from('8c6332f45150836149741f4be73f34dec482a1395d3a3931bd83e0983a9e985d', 'hex')).buffer;
+    return digest(alg, bytes);
+  });
+  const update = async () => (await show()).available.find(x => x.key === 'orbit')?.updateId;
+  for (const change of [{ enabled: false }, { source: { repo_id: 'rep_garden', version: 2 } }]) {
+    state.mods[id] = { ...old, featuredKey: undefined, ...change };
+    const info = await show();
+    assert.equal(info.installed.get(id), 'orbit');
+    assert.equal(info.available.some(x => x.key === 'orbit'), false);
+  }
+  state.mods[id] = old;
+  assert.equal(await update(), id);
+  for (const change of [{ js: old.js + ' ' }, { css: '' }, { enabled: false }, { name: 'My Garden' },
+    { source: { repo_id: 'rep_garden', version: 2 } }, { matches: ['https://example.com/*'] }]) {
+    state.mods[id] = { ...old, ...change };
+    assert.equal(await update(), undefined);
+    await assert.rejects(addFeatured('orbit', tab, id), /saved copy changed/);
+    assert.deepEqual(state.mods[id], { ...old, ...change });
+  }
+  state.mods[id] = old;
+  state.mods.other = { ...old, id: 'other' };
+  assert.equal(await update(), undefined);
+  await assert.rejects(addFeatured('orbit', tab, id), /saved copy changed/);
+  delete state.mods.other;
+  assert.equal((await addFeatured('orbit', tab, id)).id, id);
+  assert.equal(await update(), undefined);
+  assert.equal(Object.keys(state.mods).length, 1);
+  assert.equal(state.mods[id].js, localFeatured('orbit').js);
+  await undoLatest(tab);
+  assert.equal(state.mods[id].js, old.js);
+  assert.equal(await update(), id);
+});

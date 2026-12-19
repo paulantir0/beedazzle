@@ -5,7 +5,7 @@ import { getMods, putMods, newModId, registerAll, runInTab, updateCSS, jsCode, u
 import { pageOutline, pageText, queryPage, findText } from './page-tools.js';
 import { act, captureTab, consoleLog, networkLog, send as cdpSend } from './cdp.js';
 import { track } from './analytics.js';
-import { forTab, isPackaged, packagedChange, sameChange, sameSite } from './featured-mods.js';
+import { forTab, gardenUpdate, isPackaged, packagedChange, sameChange, sameSite } from './featured-mods.js';
 
 const J = JSON.stringify;
 // Usage analytics: which kind of change on which site (its domain), never its code.
@@ -89,11 +89,18 @@ export async function saveMod(input, tab) {
 // Invoked only by the two extension panels. The key selects packaged assets,
 // never caller-supplied paths, match patterns, or code. Loading may take long
 // enough for the user to switch tabs, so re-check inside the shared edit lock.
-export async function addFeatured(key, tab) {
+export async function addFeatured(key, tab, updateId) {
   const item = forTab(tab).find((entry) => entry.key === key);
   if (!item) throw new Error('This change is unavailable on this site.');
   const input = await packagedChange(key);
-  const result = await navigator.locks.request('beedazzle-mod-edit', () => saveModLocked(input, tab, key));
+  const result = await navigator.locks.request('beedazzle-mod-edit', async () => {
+    if (!updateId) return saveModLocked(input, tab, key);
+    // Re-read under the edit lock. Another window might have edited this
+    // copy, changed its switch or installed a second copy since rendering.
+    if (await gardenUpdate(key, Object.values(await getMods()), input) !== updateId)
+      throw new Error('The saved copy changed. Reopen the site menu to check it.');
+    return saveModLocked({ ...input, id: updateId }, tab, key);
+  });
   if (result.isError) {
     let reason = result.content;
     try { reason = JSON.parse(reason).errors?.join(' ') || reason; } catch {}

@@ -1,6 +1,8 @@
 # Garden
 
-Garden adds pixel ivy, hanging flowers and a soft green backdrop to X. The canopy grows into the free space beside the timeline. Light and dark colors follow the site. Reduced Motion skips the growth, drifting pollen and control transitions.
+Move your pointer through the ivy along either edge of X. The stems part, shed a few petals and spring back. Watch for a ladybird, a bee and a butterfly among the flowers. Brush past a perched bird to see it take flight and settle back on its branch.
+
+The garden grows only in the space beside the timeline. It leaves videos and their controls clear, including floating players. It follows X’s light and dark themes. Reduced Motion keeps the garden still. On narrow screens the artwork makes room for the feed.
 
 ## Account labels
 

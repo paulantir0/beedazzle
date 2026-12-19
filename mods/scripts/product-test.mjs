@@ -116,9 +116,9 @@ try {
     if (key === 'needle') {
       await screen(panel,'spotify-added');
       await tab.locator('#bd-crates-toggle').click();
-      await tab.locator('#bd-crates').waitFor();
+      await tab.locator('#bd-crates, #bd-vinyl').waitFor();
       await tab.keyboard.press('Escape');
-      await tab.locator('#bd-crates').waitFor({state:'detached'});
+      await tab.locator('#bd-crates, #bd-vinyl').waitFor({state:'detached'});
     }
     await tab.reload();
     await check(key,true);
