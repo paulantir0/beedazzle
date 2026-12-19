@@ -146,7 +146,7 @@ function RepoView({ handle, slug }: { handle: string; slug: string }) {
         <div className="rp-missing">
           <h1 className="hub-title">No mod here</h1>
           <p className="hub-lede">
-            There is no mod at <span className="mono">/mods/{key}</span>. It may have been renamed, made private or deleted.
+            It may have been renamed, made private or deleted.
           </p>
           <p className="rp-missing-links">
             <Link className="hub-cta" to="/mods">
@@ -239,7 +239,7 @@ function RepoHeader() {
           <div>
             <p className="rp-banner-title">Your private copy.</p>
             <p>
-              Change it, then make it public if you like. <Link to={`${base}/edit`}>Change the code</Link> · <Link to={`${base}/settings`}>Settings</Link>
+              <Link to={`${base}/edit`}>Change the code</Link> · <Link to={`${base}/settings`}>Settings</Link>
             </p>
           </div>
         </div>
@@ -352,7 +352,7 @@ function TabMissing() {
     <div className="rp-empty">
       <p className="rp-empty-title">Nothing here.</p>
       <p className="rp-empty-hint">
-        This part of the mod doesn’t exist. <Link to={base}>Back to its code</Link>
+        <Link to={base}>Back to its code</Link>
       </p>
     </div>
   )

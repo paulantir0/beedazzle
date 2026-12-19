@@ -9,11 +9,9 @@ import shop from './spotify-room-shop.avif'
 
 export const meta: ExampleMeta = {
   id: 'spotify-room',
-  order: 2.5,
+  order: 2,
   site: 'open.spotify.com',
   ask: 'turn my spotify library into a record store',
-  what: 'A 3D record shop with your albums in the bins. Walk the aisles, pull one out and play it.',
-  kind: ['CSS', 'JS'],
 }
 
 const P = 'xm-spotify-room-'

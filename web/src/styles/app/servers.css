@@ -615,10 +615,6 @@
   background: var(--color-surface-raised);
 }
 
-.srv-newkey-note {
-  margin-top: 0;
-}
-
 /* History: when, what, who */
 .srv-history {
   margin: 0;

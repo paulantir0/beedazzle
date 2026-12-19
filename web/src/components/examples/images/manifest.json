@@ -5,245 +5,166 @@
     1040
   ],
   "mocks": {
+    "calculator-rainbow": {
+      "hash": "b7c9af18b8f7b048",
+      "meta": {
+        "id": "calculator-rainbow",
+        "order": 6,
+        "site": "Calculator",
+        "ask": "make my calculator rainbow"
+      }
+    },
     "calendar-sunset": {
-      "hash": "abe9b8009f81a501",
+      "hash": "785a2e01d85433c0",
       "meta": {
         "id": "calendar-sunset",
         "order": 3,
         "site": "calendar.google.com",
-        "ask": "make google calendar look like a mountain sunset",
-        "what": "A sunset behind the week, glass events, and a card that swings as you drag it to a new time.",
-        "kind": [
-          "CSS",
-          "JS"
-        ]
+        "ask": "make google calendar look like a mountain sunset"
       }
     },
     "canvas-whales": {
-      "hash": "301c6849a170d934",
+      "hash": "7890e01c81a081f5",
       "meta": {
         "id": "canvas-whales",
-        "order": 9,
+        "order": 12,
         "site": "canvas.example.edu",
-        "ask": "make my canvas background a random photo of whales",
-        "what": "A different whale photo behind your dashboard every time you open it.",
-        "kind": [
-          "CSS",
-          "JS"
-        ]
+        "ask": "make my canvas background a random photo of whales"
       }
     },
     "cats-everywhere": {
-      "hash": "59d5ac7313777c53",
+      "hash": "4143422cb354f575",
       "meta": {
         "id": "cats-everywhere",
-        "order": 7,
+        "order": 9,
         "site": "news.example.com",
-        "ask": "add cats to any webpage",
-        "what": "Every ad slot becomes a cat. Works on any site.",
-        "kind": [
-          "JS"
-        ]
+        "ask": "add cats to any webpage"
       }
     },
     "chatgpt-lag": {
-      "hash": "a7b4d1d6bf9ab45a",
+      "hash": "4f0e06608120af44",
       "meta": {
         "id": "chatgpt-lag",
-        "order": 2,
+        "order": 5,
         "site": "chatgpt.com",
-        "ask": "long chatgpt threads lag when i scroll, fix it",
-        "what": "Draws only the messages near the screen, so a 900-message thread scrolls smoothly.",
-        "kind": [
-          "JS"
-        ]
+        "ask": "long chatgpt threads lag when i scroll, fix it"
       }
     },
     "discord-liftoff": {
-      "hash": "ecd82ee277b293c4",
+      "hash": "13e1242f2e35a38b",
       "meta": {
         "id": "discord-liftoff",
-        "order": 5,
+        "order": 1,
         "site": "discord.com",
-        "ask": "put a rocket launch behind discord",
-        "what": "One launch photo across the servers, channels and chat, with panels you can see through.",
-        "kind": [
-          "CSS"
-        ]
+        "ask": "give discord a spacex theme, no nitro"
       }
     },
     "discord-logger": {
-      "hash": "a6162a8aaf20b930",
+      "hash": "029ef19a76a60c62",
       "meta": {
         "id": "discord-logger",
-        "order": 13,
+        "order": 17,
         "site": "discord.com",
-        "ask": "keep messages people delete in discord",
-        "what": "Deleted messages stay on your screen, marked in red, and replies show what they said. Only on your computer.",
-        "kind": [
-          "JS"
-        ]
-      }
-    },
-    "discord-themes": {
-      "hash": "ccc6e8e956e5333e",
-      "meta": {
-        "id": "discord-themes",
-        "order": 1,
-        "site": "discord.com",
-        "ask": "discord themes without nitro",
-        "what": "A custom theme across the whole app: your own background, colors and accent. No Nitro.",
-        "kind": [
-          "CSS"
-        ]
+        "ask": "keep messages people delete in discord"
       }
     },
     "dmv-form": {
-      "hash": "16b8e23b51b10917",
+      "hash": "a0f2650d12e8f8c1",
       "meta": {
         "id": "dmv-form",
-        "order": 4,
+        "order": 7,
         "site": "dmv.example.gov",
-        "ask": "the dmv site only works in internet explorer, fix it",
-        "what": "Gets past the Internet Explorer check and makes the form work in Chrome.",
-        "kind": [
-          "JS"
-        ]
+        "ask": "the dmv site only works in internet explorer, fix it"
       }
     },
     "doodle-shooter": {
-      "hash": "73d8e3454e4be20b",
+      "hash": "5a53938dd4769541",
       "meta": {
         "id": "doodle-shooter",
-        "order": 11,
+        "order": 14,
         "site": "doodleshooter.vercel.app",
-        "ask": "give me a custom crosshair and an fps counter",
-        "what": "A bright green crosshair you can see on any wall, and an FPS counter at the top.",
-        "kind": [
-          "CSS",
-          "JS"
-        ]
+        "ask": "give me a custom crosshair and an fps counter"
       }
     },
     "github-diffs": {
-      "hash": "b7632dcfb0e451f1",
+      "hash": "59de1e28f652fbe2",
       "meta": {
         "id": "github-diffs",
-        "order": 14,
+        "order": 18,
         "site": "github.com",
-        "ask": "collapse long diffs by default",
-        "what": "Files with over 300 changed lines start collapsed in pull requests.",
-        "kind": [
-          "JS"
-        ]
+        "ask": "collapse long diffs by default"
       }
     },
     "instagram-reels": {
-      "hash": "888373a868903d2f",
+      "hash": "725562567e6650a0",
       "meta": {
         "id": "instagram-reels",
-        "order": 8,
+        "order": 11,
         "site": "instagram.com",
-        "ask": "remove instagram reels",
-        "what": "No Reels tab and no reels in the feed. Just posts from people you follow.",
-        "kind": [
-          "CSS",
-          "JS"
-        ]
+        "ask": "remove instagram reels"
       }
     },
     "linear-wheel": {
-      "hash": "30ce997fdde56664",
+      "hash": "fc0b800147b19860",
       "meta": {
         "id": "linear-wheel",
-        "order": 6.5,
+        "order": 4,
         "site": "linear.app",
-        "ask": "spin a wheel to pick my next linear issue",
-        "what": "Adds a wheel of your open issues. Spin it, then open the winner or put it in your calendar.",
-        "kind": [
-          "CSS",
-          "JS"
-        ]
+        "ask": "spin a wheel to pick my next linear issue"
       }
     },
     "spotify-room": {
-      "hash": "9564992b502455ed",
+      "hash": "070ee482c748cbc4",
       "meta": {
         "id": "spotify-room",
-        "order": 2.5,
+        "order": 2,
         "site": "open.spotify.com",
-        "ask": "turn my spotify library into a record store",
-        "what": "A 3D record shop with your albums in the bins. Walk the aisles, pull one out and play it.",
-        "kind": [
-          "CSS",
-          "JS"
-        ]
+        "ask": "turn my spotify library into a record store"
       }
     },
     "wiki-cats": {
-      "hash": "8fc2829cb71865ae",
+      "hash": "5a4951c92a8f4430",
       "meta": {
         "id": "wiki-cats",
-        "order": 6,
+        "order": 8,
         "site": "en.wikipedia.org",
-        "ask": "random pixel cats on wikipedia",
-        "what": "Little pixel cats wander, sit and nap on every article.",
-        "kind": [
-          "JS"
-        ]
+        "ask": "random pixel cats on wikipedia"
       }
     },
     "x-account-info": {
-      "hash": "9b2c8abef1df7df8",
+      "hash": "29271bc2a1f87a3d",
       "meta": {
         "id": "x-account-info",
-        "order": 10,
+        "order": 16,
         "site": "x.com",
-        "ask": "show which country every account on x is based in",
-        "what": "Puts the country and join year from each account’s About page next to its name.",
-        "kind": [
-          "JS"
-        ]
+        "ask": "show which country every account on x is based in"
       }
     },
     "x-bees": {
-      "hash": "b28b44b27d00bf5f",
+      "hash": "5a9fe3023a1e28b2",
       "meta": {
         "id": "x-bees",
-        "order": 13.5,
+        "order": 13,
         "site": "x.com",
-        "ask": "make bees fly out when i like a post",
-        "what": "Every Like lets out a little swarm of bees and pollen. A second later they’re gone.",
-        "kind": [
-          "JS"
-        ]
+        "ask": "make bees fly out when i like a post"
       }
     },
     "x-garden": {
-      "hash": "0d01c32e9426232e",
+      "hash": "ce91285dcb9d20b1",
       "meta": {
         "id": "x-garden",
-        "order": 7.5,
+        "order": 10,
         "site": "x.com",
-        "ask": "grow a garden around my x timeline",
-        "what": "Brush through pixel ivy and send birds flying. See account regions and follow controls beside each post.",
-        "kind": [
-          "CSS",
-          "JS"
-        ]
+        "ask": "grow a garden around my x timeline"
       }
     },
     "youtube-shorts": {
-      "hash": "fb0e9d21991251ec",
+      "hash": "8abaefe1369473f4",
       "meta": {
         "id": "youtube-shorts",
-        "order": 12,
+        "order": 15,
         "site": "youtube.com",
-        "ask": "hide the shorts shelf",
-        "what": "Takes Shorts off Home and Subscriptions.",
-        "kind": [
-          "CSS"
-        ]
+        "ask": "hide the shorts shelf"
       }
     }
   }

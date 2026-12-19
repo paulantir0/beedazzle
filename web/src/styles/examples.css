@@ -209,27 +209,6 @@
   text-wrap: balance;
 }
 
-.ex-what {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 4px 2px 0;
-  color: var(--color-ink-muted);
-  font-size: 14px;
-  line-height: 1.4;
-}
-
-.ex-kind {
-  padding: 0 6px;
-  border-radius: var(--radius-xs);
-  background: var(--color-surface);
-  color: var(--color-ink-secondary);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  line-height: 18px;
-}
-
 @media (max-width: 560px) {
   .ex {
     --w: 340px;

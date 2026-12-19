@@ -215,7 +215,7 @@ function OutOfCredits({ title, keys, never }: { title?: string; keys: AiKeys; ne
         ? 'Claude models use your Anthropic key. Add an OpenAI key to use GPT models too.'
         : keys.openai
           ? 'GPT models use your OpenAI key. Add an Anthropic key to use Claude models too.'
-          : `Add your own Anthropic or OpenAI key to ${never ? 'use' : 'keep using'} BeeDazzle AI. You pay them directly for what you use.`
+          : `Add your own Anthropic or OpenAI key to ${never ? 'use' : 'keep using'} BeeDazzle AI.`
   return (
     <div className="credits-out">
       {title ? <p className="credits-head">{title}</p> : null}
@@ -381,8 +381,7 @@ function Chats({ chats }: { chats: ChatList }) {
       }
       lede={
         <>
-          BeeDazzle keeps the text of your BeeDazzle AI chats so you can read them here, until you delete them. Chats that use a key kept only in the extension, and chats in the
-          BeeDazzle app, never reach BeeDazzle. See the <Link to="/privacy">privacy policy</Link>.
+          BeeDazzle keeps the text of these chats until you delete them. <Link to="/privacy">Privacy policy</Link>
         </>
       }
       action={
@@ -417,7 +416,7 @@ function Chats({ chats }: { chats: ChatList }) {
             }
           />
         ) : !list.length ? (
-          <Empty compact title="No chats yet." hint="Your chats with BeeDazzle AI in the BeeDazzle panel show up here." />
+          <Empty compact title="No chats yet." />
         ) : (
           <>
             <table className="settings-table usage-table chats-table">
@@ -502,7 +501,6 @@ function SpendByDay({ days }: { days: AiUsageDay[] }) {
     <Section
       id="spend-title"
       title="Spend by day"
-      lede="What your requests cost each day (UTC), on your credits or your own keys."
       action={
         <p className="spend-readout" aria-live="polite">
           <span>{day ? dayFmt.format(utc(day.day)) : `Last ${days.length} days`}</span>
@@ -619,8 +617,7 @@ function HowItWorks({ balance }: { balance: AiBalance }) {
         <li>
           The first {FREE_SPOTS} accounts that use BeeDazzle AI get {free} of free credits, once.
         </li>
-        <li>The credits are shared between Claude and GPT models.</li>
-        <li>Each request costs what Amazon Bedrock charges for it, by the token: what the model reads and what it writes. A token is about three quarters of a word.</li>
+        <li>Each request costs what Amazon Bedrock charges for it.</li>
         <li>When your credits can't cover a request, it's refused. Nothing is ever charged to you.</li>
       </ul>
       {balance.models.length ? (
@@ -672,7 +669,7 @@ function OwnKeys({ keys, onKeys }: { keys: AiKeys; onKeys: (keys: AiKeys) => voi
       id="keys-title"
       anchor="keys"
       title="Use your own key"
-      lede="With a key added, that provider's models use your key and your own account with them; your credits stay untouched. Keys are stored encrypted and never shown again."
+      lede="That provider bills you directly. Keys are stored encrypted and never shown again."
     >
       <ul className="aikeys">
         {PROVIDERS.map((p) => (

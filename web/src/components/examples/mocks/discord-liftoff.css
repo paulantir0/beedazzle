@@ -1,8 +1,7 @@
-/* Example mock: Liftoff on Discord (mocks/discord-liftoff.tsx), a 1120 x 700 window drawn at 64%.
-   Before, the same default dark look as mocks/discord-themes.css. With `.on` the same boxes wear
-   the mod's colors, copied from its stylesheet (the rules for windows up to 1150px wide), over its
-   photo. Every color that changes is a variable. */
-
+/* Example mock: Liftoff on Discord (mocks/discord-liftoff.tsx), an 1160 x 725 window drawn at 62%.
+   Before, Discord's default dark look. With `.on` the same boxes wear the mod's colors, copied from
+   its stylesheet (the rules for windows over 1150px wide), over its photo. Every color that changes
+   is a variable. */
 
 .xm-discord-liftoff {
   --frame: #121214;
@@ -11,6 +10,7 @@
   --sel-line: none;
   --side: #121214;
   --chat: #1a1a1e;
+  --members: #1a1a1e;
   --line: rgba(151, 151, 159, 0.12);
   --ink: #fbfbfb;
   --text: #efeff1;
@@ -51,8 +51,9 @@
   --rail: rgba(5, 17, 34, 0.65);
   --side: rgba(7, 23, 43, 0.69);
   --chat:
-    linear-gradient(rgba(5, 21, 41, 0.39), transparent 29% 70%, rgba(6, 24, 38, 0.47)),
-    linear-gradient(90deg, rgba(7, 21, 36, 0.91) 5%, rgba(8, 25, 46, 0.77) 44%, rgba(11, 27, 42, 0.29) 82%);
+    linear-gradient(180deg, #03112974, transparent 26% 83%, #06182776) 0 100% / 100% calc(100% - 49px) no-repeat,
+    linear-gradient(90deg, #071524ed, #071524da 28%, #08192eb2 52%, #0b1b2a33 79%, #14213100) 0 100% / 470px calc(100% - 49px) no-repeat;
+  --members: #09182aba;
   --line: rgba(206, 229, 255, 0.18);
   --ink: #ffffff;
   --text: #edf3fc;
@@ -67,6 +68,7 @@
   --field-line: rgba(206, 229, 255, 0.18);
   --hint: #c6d7ed;
   --head: rgba(11, 29, 50, 0.75);
+  --search: rgba(7, 22, 41, 0.68);
   --panel: rgba(18, 43, 66, 0.8);
   --panel-line: rgba(206, 229, 255, 0.18);
   --react: rgba(180, 212, 242, 0.1);
@@ -80,19 +82,19 @@
   position: absolute;
   left: 0;
   top: 0;
-  width: 1120px;
-  height: 700px;
-  transform: scale(0.642857);
+  width: 1160px;
+  height: 725px;
+  transform: scale(0.62069);
   transform-origin: 0 0;
 }
 
-/* The mod's photo, placed by its own sums for a 1120 x 700 window: as wide as 227.9% of the height,
-   with the rocket at 66% of the width and 61% of the overflow cut from the top. */
+/* The mod's photo, placed by its own sums for an 1160 x 725 window: as wide as 227.9% of the height,
+   with the rocket at 60% of the width and 61% of the overflow cut from the top. */
 .xm-discord-liftoff-photo {
   position: absolute;
-  left: -44px;
-  top: -120.8px;
-  width: 1595.3px;
+  left: -113.6px;
+  top: -125.1px;
+  width: 1652.3px;
   height: auto;
   max-width: none;
   visibility: hidden;
@@ -108,7 +110,7 @@
 }
 
 .xm-discord-liftoff.on .xm-discord-liftoff-tint {
-  background: linear-gradient(180deg, rgba(5, 26, 55, 0.27), transparent 25% 78%, rgba(8, 18, 31, 0.68));
+  background: linear-gradient(180deg, #051a3744, transparent 25% 78%, #08121fad);
 }
 
 /* Icons. */
@@ -343,7 +345,7 @@
   left: 0;
   top: 0;
   bottom: 0;
-  width: 302px;
+  width: 240px;
   background: var(--side);
 }
 
@@ -482,7 +484,7 @@
 /* Chat. */
 .xm-discord-liftoff-chat {
   position: absolute;
-  left: 302px;
+  left: 240px;
   right: 0;
   top: 0;
   bottom: 0;
@@ -519,11 +521,71 @@
   line-height: 20px;
 }
 
+.xm-discord-liftoff-find {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 216px;
+  height: 32px;
+  margin-left: 6px;
+  padding: 0 2px 0 10px;
+  box-sizing: border-box;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--search);
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.xm-discord-liftoff-find .xm-discord-liftoff-i {
+  width: 16px;
+  height: 16px;
+}
+
+/* Who's online, in the column on the right. */
+.xm-discord-liftoff-members {
+  position: absolute;
+  right: 0;
+  top: 49px;
+  bottom: 0;
+  width: 232px;
+  padding: 8px;
+  box-sizing: border-box;
+  border-left: 1px solid var(--line);
+  background: var(--members);
+  color: var(--chan);
+  font-weight: 500;
+}
+
+.xm-discord-liftoff-members small {
+  display: block;
+  padding: 12px 8px 4px;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.xm-discord-liftoff-members span {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 42px;
+  margin-bottom: 2px;
+  padding: 0 8px;
+  color: var(--text);
+  text-shadow: var(--shadow);
+}
+
+.xm-discord-liftoff-members .xm-discord-liftoff-av {
+  width: 32px;
+  height: 32px;
+}
+
 /* Messages, anchored to the bottom like Discord's. */
 .xm-discord-liftoff-log {
   position: absolute;
   left: 0;
-  right: 0;
+  right: 232px;
   top: 49px;
   bottom: 108px;
   display: flex;
@@ -586,6 +648,14 @@
   color: #c39bf5;
 }
 
+.xm-discord-liftoff-n-nova {
+  color: #ff9f7a;
+}
+
+.xm-discord-liftoff-n-reed {
+  color: #5fb8f5;
+}
+
 .xm-discord-liftoff-ping {
   background: var(--ping-bg);
 }
@@ -641,7 +711,7 @@
 .xm-discord-liftoff-box {
   position: absolute;
   left: 8px;
-  right: 8px;
+  right: 240px;
   bottom: 32px;
   height: 58px;
   display: flex;
@@ -685,7 +755,7 @@
 .xm-discord-liftoff-typing {
   position: absolute;
   left: 16px;
-  right: 16px;
+  right: 248px;
   bottom: 0;
   height: 24px;
   display: flex;
@@ -717,7 +787,7 @@
   position: absolute;
   left: 8px;
   bottom: 8px;
-  width: 359px;
+  width: 297px;
   height: 58px;
   display: flex;
   align-items: center;
@@ -820,4 +890,25 @@
     radial-gradient(circle at 64% 34%, #fff6c2 0 7%, #ffcd4f 13%, rgba(255, 190, 60, 0) 36%),
     radial-gradient(ellipse 48% 28% at 42% 66%, #3f7fc9 0 60%, transparent 64%),
     linear-gradient(170deg, #12305f, #07152f);
+}
+
+.xm-discord-liftoff-av-nova {
+  --skin: #8d5a3c;
+  --hair: #1c1512;
+  --shirt: #e0a63a;
+  --bgc: #f0cfb4;
+}
+
+.xm-discord-liftoff-av-reed {
+  --skin: #f0c6a4;
+  --hair: #b5512f;
+  --shirt: #31566f;
+  --bgc: #a9d0d8;
+}
+
+.xm-discord-liftoff-av-dusk {
+  background:
+    radial-gradient(circle at 36% 38%, #ffe9a8 0 15%, transparent 16%),
+    radial-gradient(ellipse 80% 40% at 50% 104%, #142038 0 96%, transparent 100%),
+    linear-gradient(175deg, #4a5aa8, #f08a6c 78%);
 }

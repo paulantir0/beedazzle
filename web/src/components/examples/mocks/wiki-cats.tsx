@@ -11,11 +11,9 @@ import './wiki-cats.css'
 
 export const meta: ExampleMeta = {
   id: 'wiki-cats',
-  order: 6,
+  order: 8,
   site: 'en.wikipedia.org',
   ask: 'random pixel cats on wikipedia',
-  what: 'Little pixel cats wander, sit and nap on every article.',
-  kind: ['JS'],
 }
 
 const A = 'xm-wiki-cats-a'

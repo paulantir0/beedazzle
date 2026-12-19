@@ -71,11 +71,8 @@ export function Docs() {
       <DocsNav />
 
       <div className="docs-head">
-        <p className="docs-eyebrow">Docs</p>
         <h1 className="docs-title">Get started</h1>
-        <p className="docs-sub">
-          Uses your signed-in Claude Code or Codex. No account or API key needed.
-        </p>
+        <p className="docs-sub">Needs Claude Code or Codex.</p>
       </div>
 
       <div className="docs-grid docs-one">
@@ -117,7 +114,6 @@ export function DocsFoot() {
   return (
     <footer className="docs-foot">
       <Wordmark size={16} className="docs-foot-mark" />
-      <span className="docs-foot-text">Your browser, your changes. Agents get in only with a token or connector you approved.</span>
       <Link to="/terms" className="docs-foot-link">
         Terms
       </Link>
@@ -151,9 +147,7 @@ export function DocsContent({ startTitle = true }: { startTitle?: boolean }) {
           <section className="docs-sec" id="install" {...(startTitle ? { 'aria-labelledby': 'install-title' } : { 'aria-label': 'Get started' })}>
             <Installation title={startTitle} />
             <p className="docs-lede" id="updates">
-              On Linux and Windows the app keeps itself up to date: next to its version it says <b>Latest</b>, or offers <b>Update to …</b>, which installs
-              the new version in place in one click. With <b>Update BeeDazzle by itself</b> on (in its Settings) it does that on its own while you aren’t using
-              it. Your chats and settings stay, and the previous copy is kept next to it.
+              To update on Linux or Windows, click <b>Update to …</b> next to the app’s version, or turn on <b>Update BeeDazzle by itself</b> in its Settings.
             </p>
           </section>
 
@@ -163,8 +157,8 @@ export function DocsContent({ startTitle = true }: { startTitle?: boolean }) {
               Other agents
             </h2>
             <p className="docs-lede">
-              Using Cursor, Gemini CLI, Claude.ai or ChatGPT? Open <b>Connect</b> in the dashboard, copy the setup prompt and paste it into your agent. For Claude.ai
-              and ChatGPT, add a custom connector with this address:
+              For Cursor and Gemini CLI, copy the setup prompt from <b>Connect</b> and paste it into your agent. For Claude.ai and ChatGPT, add a custom connector with
+              this address:
             </p>
             <CopyLine text={MCP_URL} name="Copy MCP URL" />
             <div className="docs-actions">

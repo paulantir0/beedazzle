@@ -15,8 +15,6 @@ export const meta: ExampleMeta = {
   order: 3,
   site: 'calendar.google.com',
   ask: 'make google calendar look like a mountain sunset',
-  what: 'A sunset behind the week, glass events, and a card that swings as you drag it to a new time.',
-  kind: ['CSS', 'JS'],
 }
 
 const P = 'xm-calendar-sunset-'

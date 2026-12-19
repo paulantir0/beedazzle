@@ -112,7 +112,7 @@ function EmailEntry({ google, next, problem, onSent }: { google: boolean; next: 
     <Solo foot={<Link to="/privacy">Privacy policy</Link>}>
       <h1 className="solo-title">Sign in to BeeDazzle</h1>
       <p className="solo-body">
-        {google ? "Use Google, or we'll email you a 6-digit code and a sign-in link." : "We'll email you a 6-digit code and a sign-in link."}
+        {google ? "Use Google, or we'll email you a 6-digit code." : "We'll email you a 6-digit code."}
       </p>
       {google ? (
         <div className="solo-google">
@@ -236,7 +236,7 @@ function CodeEntry({ email, next }: { email: string; next: string }) {
     <Solo foot={<Link to={`/signin${nextQuery(next)}`}>Use a different email</Link>}>
       <h1 className="solo-title">Check your email</h1>
       <p className="solo-body">
-        We sent a 6-digit code to <strong className="solo-email">{email}</strong>. It expires in 15 minutes. The link in the email also signs you in.
+        We sent a 6-digit code to <strong className="solo-email">{email}</strong>. It expires in 15 minutes.
       </p>
       <form
         className="solo-form"

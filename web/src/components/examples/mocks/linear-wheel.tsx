@@ -1,20 +1,18 @@
 // Example mock: the published Next up mod (beedazzle.app/mods/paulantir0/next-up) on a Linear team's
-// issues, dark theme. The wheel needs room beside its list, so this is a 960px window drawn at 75%.
-// Before, Linear as it is: the sidebar, the view tabs and the list grouped by status, each row with its
-// priority, number, status, title, label, person and date. After, the mod's own dialog over it, at the
-// moment the wheel has stopped: the pool on the left, the wheel with its pointer at three o'clock, and
-// the picked issue. Its shapes, sizes and colors are the ones its code draws. Every issue is invented.
+// issues, dark theme, in a 1088px window drawn at 66%. Before, Linear as it is: the sidebar, the view
+// tabs and the list grouped by status, each row with its priority, number, status, title, label, person
+// and date. After, the mod's own view in place of the list, under its "Issue wheel" tab, at the moment
+// the wheel has stopped: the pool on the left, the wheel with its pointer at three o'clock, and the
+// picked issue. Its shapes, sizes and colors are the ones its code draws. Every issue is invented.
 
 import type { ExampleMeta } from '../types'
 import './linear-wheel.css'
 
 export const meta: ExampleMeta = {
   id: 'linear-wheel',
-  order: 6.5,
+  order: 4,
   site: 'linear.app',
   ask: 'spin a wheel to pick my next linear issue',
-  what: 'Adds a wheel of your open issues. Spin it, then open the winner or put it in your calendar.',
-  kind: ['CSS', 'JS'],
 }
 
 const P = 'xm-linear-wheel-'
@@ -34,6 +32,7 @@ const D = {
   down: 'M8 10.5l4 4 4-4',
   plus: 'M12 6v12M6 12h12',
   shuffle: 'M3 6h2c5 0 8 12 13 12h3m-3-3 3 3-3 3M3 18h2c2 0 3.7-1.8 5.3-4M14 9c1.4-1.9 2.6-3 4-3h3m-3-3 3 3-3 3',
+  disk: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 3v18M4.2 7.5l15.6 9m0-9-15.6 9',
   check: 'm5 12 4.5 4.5L19 7',
   box2: 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2m3 9 3 3 5-6',
   panel: 'M5 4h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 2-2M14 4v16',
@@ -183,7 +182,7 @@ export default function LinearWheel({ after }: { after: boolean }) {
             <span>Backlog</span>
             {after && (
               <span className={`${P}open`}>
-                <I n="shuffle" />
+                <I n="disk" />
                 Issue wheel
               </span>
             )}
@@ -211,14 +210,11 @@ export default function LinearWheel({ after }: { after: boolean }) {
               ))}
             </div>
           ))}
-        </div>
-
-        {after && (
-          <div className={`${P}shade`}>
-            <div className={`${P}dialog`}>
+          {after && (
+            <div className={`${P}view`}>
               <div className={`${P}pool`}>
                 <div className={`${P}title ${P}title-pool`}>
-                  Issues <em>8</em>
+                  Active <em>8</em>
                   <I n="box2" c={`${P}push`} />
                 </div>
                 {ISSUES.map((s, i) => (
@@ -255,6 +251,14 @@ export default function LinearWheel({ after }: { after: boolean }) {
                   </span>
                   <small>BEE-{ISSUES[WON]!.id}</small>
                   <b>{ISSUES[WON]!.title}</b>
+                  <div className={`${P}facts`}>
+                    <span>Status</span>
+                    Todo
+                    <span>Assignee</span>
+                    mara
+                    <span>Label</span>
+                    <em>{ISSUES[WON]!.label}</em>
+                  </div>
                   <span className={`${P}cal`}>
                     <I n="calendar" />
                     Add to Calendar
@@ -264,8 +268,8 @@ export default function LinearWheel({ after }: { after: boolean }) {
                 </div>
               </div>
             </div>
-          </div>
-        )}
+          )}
+        </div>
       </div>
     </div>
   )

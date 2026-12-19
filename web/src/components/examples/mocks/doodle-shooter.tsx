@@ -10,11 +10,9 @@ import './doodle-shooter.css'
 
 export const meta: ExampleMeta = {
   id: 'doodle-shooter',
-  order: 11,
+  order: 14,
   site: 'doodleshooter.vercel.app',
   ask: 'give me a custom crosshair and an fps counter',
-  what: 'A bright green crosshair you can see on any wall, and an FPS counter at the top.',
-  kind: ['CSS', 'JS'],
 }
 
 const c = 'xm-doodle-shooter'

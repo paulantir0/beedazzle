@@ -40,7 +40,6 @@ export function InstallButton() {
         <Link className="hub-cta rp-install-btn" to={signInHref()}>
           Sign in to install
         </Link>
-        <p className="rp-install-note">You can read all of its code first, below.</p>
       </div>
     )
   }
@@ -243,7 +242,7 @@ function InstallSheet({ step, onInstall, onClose }: { step: Step; onInstall: () 
           </p>
         ) : step.at === 'sent' ? (
           <div className="rp-sheet-status rp-sheet-ok" role="status">
-            <p>Open the BeeDazzle app to finish installing. It shows you the code first.</p>
+            <p>Open the BeeDazzle app to finish installing.</p>
             <p className="rp-sheet-sub">
               Don’t have the app? <Link to="/docs">Get the app</Link>
             </p>

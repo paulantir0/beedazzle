@@ -182,7 +182,7 @@ export function PublishPage() {
         <div className="hub-state">
           <BeeCat mood="wave" size={56} />
           <p className="hub-state-title">Sign in to share</p>
-          <p>Mods are shared under a public name, never your email. Sign in, and you’ll come right back here.</p>
+          <p>Mods are shared under a public name, never your email.</p>
           <Link className="hub-cta" to={`/signin${nextQuery(location.pathname + location.search)}`}>
             Sign in
           </Link>
@@ -195,7 +195,7 @@ export function PublishPage() {
       <div className="hub-head">
         <div>
           <h1 className="hub-title">Share a mod</h1>
-          <p className="hub-lede">Publish it on BeeDazzle. Anyone can see it, read its code and install it in one click.</p>
+          <p className="hub-lede">Anyone can read its code and install it.</p>
         </div>
       </div>
       {load.state === 'loading' ? (
@@ -224,7 +224,7 @@ export function PublishPage() {
                 <Link to={repoPath({ handle: load.from.handle, slug: load.from.slug })}>
                   @{load.from.handle}/{load.from.slug}
                 </Link>
-                . Remix it to make your own copy, then share that.
+                . To share your own version, remix it first.
               </p>
               <Link className="hub-cta" to={repoPath({ handle: load.from.handle, slug: load.from.slug })}>
                 <Icon name="remix" size={16} />
@@ -392,9 +392,7 @@ function PublishForm({ source, handle }: { source: Source; handle: string }) {
         <h2 id="pub-code" className="hub-h2">
           {scratch ? 'The code' : 'What gets published'}
         </h2>
-        <p className="pub-help">
-          {scratch ? 'CSS changes how the page looks. JavaScript can change what it does; leave it empty if you don’t need it.' : 'Every file, exactly as people will see and install it.'}
-        </p>
+        {scratch ? null : <p className="pub-help">Every file people will see and install.</p>}
       </div>
       {scratch ? (
         <>
@@ -435,7 +433,7 @@ function PublishForm({ source, handle }: { source: Source; handle: string }) {
               Publish as version {next} of {existing.repo.name}
             </h2>
             <p className="pub-help">
-              You shared this mod before as <Link to={repoPath(existing.repo)}>@{existing.repo.handle}/{existing.repo.slug}</Link>. People who installed it can update to the new version.
+              You shared this mod before as <Link to={repoPath(existing.repo)}>@{existing.repo.handle}/{existing.repo.slug}</Link>.
             </p>
           </div>
           <label className="pub-field">
@@ -519,7 +517,7 @@ function PublishForm({ source, handle }: { source: Source; handle: string }) {
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 maxLength={20000}
-                placeholder={'What it changes and why you made it.\n\nMarkdown works: **bold**, *italic*, lists with -, and [links](https://example.com).'}
+                placeholder="Markdown works."
               />
             ) : (
               <div className="pub-preview">{description.trim() ? <Markdown source={description} /> : <p className="pub-preview-empty">Nothing to preview yet.</p>}</div>
@@ -586,7 +584,7 @@ function PublishForm({ source, handle }: { source: Source; handle: string }) {
           <h2 id="pub-shot" className="hub-h2">
             Screenshot <span className="muted" style={{ fontFamily: 'var(--font-sans)', fontSize: 'var(--text-md)', fontWeight: 400 }}>(optional)</span>
           </h2>
-          <p className="pub-help">One picture of the changed {kind === 'app' ? 'app' : 'page'}, shown on the mod’s card. Check it shows nothing private.</p>
+          <p className="pub-help">Shown on the mod’s card. Check it shows nothing private.</p>
         </div>
         <div className="pub-shot">
           {shot ? (
@@ -625,7 +623,7 @@ function PublishForm({ source, handle }: { source: Source; handle: string }) {
         <button className="hub-cta" type="submit" disabled={!canPublish}>
           {busy ? 'Publishing…' : 'Publish'}
         </button>
-        <span className="pub-help">{!name.trim() ? 'Give it a name first.' : badMatch ? 'Fix the addresses it runs on first.' : badApp ? 'Say which app it’s for first.' : 'Anyone can see it once it’s published. You can edit or delete it later.'}</span>
+        <span className="pub-help">{!name.trim() ? 'Give it a name first.' : badMatch ? 'Fix the addresses it runs on first.' : badApp ? 'Say which app it’s for first.' : 'You can edit or delete it later.'}</span>
       </div>
     </form>
   )
@@ -636,7 +634,7 @@ function CodeWarning({ kind, appName }: { kind: HubKind; appName: string }): Rea
     <div className="pub-warning" role="note">
       <Icon name="code" size={16} />
       <p>
-        {kind === 'app' ? `This mod runs code in ${appName || 'the app'}.` : 'This mod runs code on these sites.'} Everyone who installs it can read it first.
+        {kind === 'app' ? `This mod runs code in ${appName || 'the app'}.` : 'This mod runs code on these sites.'}
       </p>
     </div>
   )

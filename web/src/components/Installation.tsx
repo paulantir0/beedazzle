@@ -134,7 +134,6 @@ function MacBrowserSetup() {
 
   return (
     <>
-      <p>Style websites without an extension. With the side toggle on, BeeDazzle shows this guide once per browser.</p>
       <div className="gs-box gs-browser-guide">
         <div className="gs-browsers" role="group" aria-label="Choose your Mac browser">
           <button type="button" aria-pressed={safari} onClick={() => setBrowser('safari')}>Safari</button>
@@ -154,7 +153,6 @@ function MacBrowserSetup() {
           )}
           <li>On a website, click the bee at the right edge and ask for a change. When macOS asks, allow BeeDazzle to control {safari ? 'Safari' : 'Chrome'}.</li>
         </ol>
-        <p>Missed the popup? Click the bee → <b>Setup</b> to reopen it.</p>
       </div>
       <p className="gs-meta">Apps with Automation access can run scripts on pages. Only allow apps you trust.</p>
     </>
@@ -194,7 +192,7 @@ export function Installation({ title = true }: { title?: boolean }) {
           <h2 id="install-title" className="gs-title">
             Get started
           </h2>
-          <p className="gs-sub">Uses your signed-in Claude Code or Codex. No account or API key needed.</p>
+          <p className="gs-sub">Needs Claude Code or Codex.</p>
         </div>
       ) : null}
 
@@ -392,7 +390,7 @@ function ExtensionSteps() {
           and click <b>Add to Chrome</b>.
         </li>
         <li>
-          Keep the app open: the setup page Chrome opens connects to it by itself.
+          Keep the app open until the setup page in Chrome says it’s connected.
         </li>
       </ol>
       <p className="gs-meta">

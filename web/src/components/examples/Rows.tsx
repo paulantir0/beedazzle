@@ -116,14 +116,6 @@ export function ExampleCard({ meta, delay = 0, moving = true, still = false, dra
         </div>
       </div>
       <p className="ex-ask">“{meta.ask}”</p>
-      <p className="ex-what">
-        {meta.what}
-        {meta.kind.map((k) => (
-          <span key={k} className="ex-kind">
-            {k}
-          </span>
-        ))}
-      </p>
     </article>
   )
 }

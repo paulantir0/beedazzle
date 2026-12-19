@@ -42,10 +42,6 @@
   width: 120px;
 }
 
-.settings-moved {
-  margin-top: var(--space-3);
-}
-
 /* Scopes show as words ("Changes", "Network"), wider than their ids: let a long set wrap. */
 .token-table td.c-scopes {
   white-space: normal;

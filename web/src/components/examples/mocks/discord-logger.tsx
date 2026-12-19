@@ -11,11 +11,9 @@ import './discord-logger.css'
 
 export const meta: ExampleMeta = {
   id: 'discord-logger',
-  order: 13,
+  order: 17,
   site: 'discord.com',
   ask: 'keep messages people delete in discord',
-  what: 'Deleted messages stay on your screen, marked in red, and replies show what they said. Only on your computer.',
-  kind: ['JS'],
 }
 
 const P = 'xm-discord-logger-'

@@ -3,7 +3,7 @@
    600px column side by side from x=16.5 (X keeps room for a scrollbar on the right), text #000,
    secondary #666, tertiary #b2b2b2, column borders rgba(0,0,0,.15), post dividers
    rgba(0,0,0,.06), brand blue #1d9bf0, the Post button #141414, names 15px semibold, 15px type on
-   20px lines, counts 13px. With `.on` each name line gets the chip the extension adds. */
+   20px lines, counts 13px. With `.on` the mod's line sits under each name. */
 
 .xm-x-account-info {
   background: #ffffff;
@@ -318,49 +318,25 @@
   color: #1d9bf0;
 }
 
-/* The chip the extension adds to every name line, after the time; nothing else moves. */
-.xm-x-account-info-chip {
-  display: inline-flex;
+/* The mod's line under each name: its own margins, type and light-theme green. */
+.xm-x-account-info-based {
+  display: flex;
   align-items: center;
-  gap: 3px;
-  height: 20px;
-  margin-left: 8px;
-  padding: 0 8px 0 5px;
-  box-sizing: border-box;
-  border: 1px solid rgba(29, 155, 240, 0.55);
-  border-radius: 9999px;
-  background: #ddf0fd;
-  color: #000000;
-  font-size: 13px;
-  font-style: normal;
+  gap: 5px;
+  height: 24px;
+  margin: 5px 0 6px;
+  color: #136743;
+  font-size: 15px;
   font-weight: 600;
   line-height: 18px;
 }
 
-.xm-x-account-info-chip .xm-x-account-info-i {
-  width: 13px;
-  height: 13px;
-  color: #1d9bf0;
-}
-
-.xm-x-account-info-chip span {
-  margin-left: 1px;
-  color: #666666;
-  font-weight: 400;
-}
-
-.xm-x-account-info-odd {
-  border-color: #f2b84b;
-  background: #fff1d1;
-  color: #7a4500;
-}
-
-.xm-x-account-info-odd .xm-x-account-info-i {
-  color: #e59400;
-}
-
-.xm-x-account-info-odd span {
-  color: #a8730f;
+.xm-x-account-info-based svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
 }
 
 /* Reply, repost, like, views in four equal columns (icon, 4px, count in tabular figures), then

@@ -52,7 +52,7 @@ export function DashboardHome() {
               </h2>
               {s ? (
                 <p className="section-lede">
-                  {s.since > me.user.created_at + 86_400_000 ? 'In the last 180 days, through beedazzle.app.' : `Since you joined on ${shortDate(me.user.created_at)}, through beedazzle.app.`}
+                  {s.since > me.user.created_at + 86_400_000 ? 'Last 180 days' : `Since ${shortDate(me.user.created_at)}`}
                 </p>
               ) : null}
             </div>
@@ -73,7 +73,6 @@ export function DashboardHome() {
               <Empty
                 compact
                 title="Nothing yet."
-                hint="Ask your agent to change a website. The changes you make and the requests your agents run add up here."
                 action={
                   needsSetup || usesApp ? null : (
                     <TLink className="btn btn-sm" to="/dashboard/setup">
@@ -86,7 +85,7 @@ export function DashboardHome() {
               <StatGrid s={s} ai={ai.data ?? null} />
             ) : null}
           </Loadable>
-          {usesApp ? <p className="home-note">Changes you make with the BeeDazzle app stay on your computer, so they aren’t counted here.</p> : null}
+          {usesApp ? <p className="home-note">Changes made in the BeeDazzle app aren’t counted here.</p> : null}
           {s && !nothing ? (
             <div className="home-links">
               <TLink className="btn btn-sm" to="/dashboard/sites">
@@ -152,7 +151,7 @@ function SetupCard({ setup }: { setup: SetupState }) {
           Finish setting up
         </h2>
         <p className="section-lede">
-          {done} of {steps.length} steps done: link this browser, connect an agent, make a first change.
+          {done} of {steps.length} steps done
         </p>
         <div className="home-meter" role="img" aria-label={`${done} of ${steps.length} steps done`}>
           {steps.map((on, i) => (

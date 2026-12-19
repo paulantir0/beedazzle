@@ -3,21 +3,18 @@
 // pip, Explore, Notifications with a count, Chat and Grok fading into the rail's edge, the black
 // Post button, your avatar) beside the 600px column, sidebar hidden. In the column, the 52px
 // "For you" / "Following" bar with its black underline and the plus for pinned timelines, then
-// three posts, the last one's photo running off the bottom. After, each name line gets a chip with
-// a pin, the country and the join year from that account's "About this account" page; the "local"
-// Toronto account turns out to be run from Japan, so its chip is amber. Every account and post is
-// invented.
+// three posts, the last one's photo running off the bottom. After, the line the published Garden mod (beedazzle.app/mods/paulantir0/garden) puts under each
+// name: a globe and the country from that account's About page, in its light-theme green. The "local"
+// Toronto account turns out to be based in Japan. Every account and post is invented.
 
 import type { ExampleMeta } from '../types'
 import './x-account-info.css'
 
 export const meta: ExampleMeta = {
   id: 'x-account-info',
-  order: 10,
+  order: 16,
   site: 'x.com',
   ask: 'show which country every account on x is based in',
-  what: 'Puts the country and join year from each account’s About page next to its name.',
-  kind: ['JS'],
 }
 
 const P = 'xm-x-account-info-'
@@ -40,11 +37,10 @@ const D = {
   bookmark: 'M6 2.7h12a1.1 1.1 0 0 1 1.1 1.1v17L12 16.2l-7.1 4.6v-17A1.1 1.1 0 0 1 6 2.7z',
   share: 'M12 15.3V3.4M7.2 8.1 12 3.3l4.8 4.8M4.2 13.6v5.2a1.5 1.5 0 0 0 1.5 1.5h12.6a1.5 1.5 0 0 0 1.5-1.5v-5.2',
   tick: 'M20.4 8.5a3.7 3.7 0 0 1 0 7A3.7 3.7 0 0 1 15.5 20.4a3.7 3.7 0 0 1-7 0A3.7 3.7 0 0 1 3.6 15.5a3.7 3.7 0 0 1 0-7A3.7 3.7 0 0 1 8.5 3.6a3.7 3.7 0 0 1 7 0A3.7 3.7 0 0 1 20.4 8.5zM10.7 16.1l-3.6-3.5 1.4-1.4 2.2 2.1 4.9-4.9 1.4 1.4z',
-  pin: 'M12 22.2s-7.4-6.9-7.4-12.6a7.4 7.4 0 0 1 14.8 0c0 5.7-7.4 12.6-7.4 12.6zM12 12.6a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
 }
 
 type Icon = keyof typeof D
-const FILLED: Icon[] = ['home', 'tick', 'pin']
+const FILLED: Icon[] = ['home', 'tick']
 
 function I({ n, c = '' }: { n: Icon; c?: string }) {
   return (
@@ -68,8 +64,6 @@ interface Post {
   /** Replies, reposts, likes, views. A post without counts shows a photo instead (the crop ends there). */
   counts?: [string, string, string, string]
   based: string
-  joined: string
-  odd?: boolean
 }
 
 const POSTS: Post[] = [
@@ -81,7 +75,6 @@ const POSTS: Post[] = [
     text: 'Third try at sourdough and it finally has an ear. The starter gets fed before I\ndo now.',
     counts: ['14', '6', '182', '3.1K'],
     based: 'Portugal',
-    joined: '2021',
   },
   {
     id: 'city',
@@ -93,8 +86,6 @@ const POSTS: Post[] = [
     tag: '#Toronto',
     counts: ['88', '420', '2.6K', '210K'],
     based: 'Japan',
-    joined: '2025',
-    odd: true,
   },
   {
     id: 'tomas',
@@ -103,7 +94,6 @@ const POSTS: Post[] = [
     when: '5h',
     text: 'Northern lights over the ferry tonight. Nobody said a word.',
     based: 'Canada',
-    joined: '2014',
   },
 ]
 
@@ -147,16 +137,17 @@ export default function XAccountInfo({ after }: { after: boolean }) {
                 {p.tick && <I n="tick" c={`${P}tick`} />}
                 <span className={`${P}meta`}>{p.handle}</span>
                 {p.when}
-                {after && (
-                  <em className={`${P}chip ${p.odd ? `${P}odd` : ''}`}>
-                    <I n="pin" />
-                    {p.based}
-                    <span>· joined {p.joined}</span>
-                  </em>
-                )}
                 <I n="grok" c={`${P}grok`} />
                 <I n="dots" c={`${P}more`} />
               </div>
+              {after && (
+                <div className={`${P}based`}>
+                  <svg viewBox="0 0 20 20" aria-hidden="true">
+                    <path d="M10 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM10 2c-1.9 0-3.5 3.6-3.5 8s1.6 8 3.5 8 3.5-3.6 3.5-8-1.6-8-3.5-8zM2 10h16" />
+                  </svg>
+                  {p.based}
+                </div>
+              )}
               <div className={`${P}text`}>
                 {p.text}
                 {p.tag && <span className={`${P}tag`}>{p.tag}</span>}

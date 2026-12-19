@@ -70,14 +70,6 @@
   line-height: 1;
 }
 
-.pr-blurb {
-  margin-top: var(--space-2);
-  color: var(--color-ink-secondary);
-  font-size: 15px;
-  line-height: 1.4;
-  text-wrap: pretty;
-}
-
 .pr-price {
   display: flex;
   flex-wrap: wrap;
@@ -260,12 +252,7 @@
 
 /* What applies to every plan, under the cards */
 .pr-notes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-6);
-  margin: var(--space-5) 0 0;
-  padding: 0;
-  list-style: none;
+  margin-top: var(--space-5);
   color: var(--color-ink-secondary);
   font-size: 15px;
   line-height: 1.45;
@@ -429,10 +416,6 @@
 
 .pricing :is(.docs-trouble dd, .docs-note) a:hover {
   text-decoration-color: currentColor;
-}
-
-.pr-legal {
-  margin-top: var(--space-5);
 }
 
 @media (max-width: 560px) {

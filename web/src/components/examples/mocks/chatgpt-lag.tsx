@@ -12,11 +12,9 @@ import './chatgpt-lag.css'
 
 export const meta: ExampleMeta = {
   id: 'chatgpt-lag',
-  order: 2,
+  order: 5,
   site: 'chatgpt.com',
   ask: 'long chatgpt threads lag when i scroll, fix it',
-  what: 'Draws only the messages near the screen, so a 900-message thread scrolls smoothly.',
-  kind: ['JS'],
 }
 
 /** The end of the answer before: a few tips. */

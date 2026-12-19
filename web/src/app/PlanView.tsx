@@ -93,7 +93,7 @@ export function PlanView() {
           billing.error instanceof ApiError && billing.error.status === 404 ? (
             <Empty
               title="Paid plans are coming soon."
-              hint="Until then, BeeDazzle AI runs on your free credits, or on your own Anthropic or OpenAI key."
+              hint="BeeDazzle AI runs on free credits or your own API key."
               action={
                 <TLink className="btn btn-sm" to="/dashboard/usage">
                   Open Usage
@@ -170,10 +170,10 @@ function YourPlan({ billing: b, plans, pay }: { billing: Billing; plans: Billing
   )
   const rate = `BeeDazzle AI costs ${rateWords(p.markup)}`
   const includes: ReactNode[] = subscribed(b)
-    ? [monthlyUsd != null ? `${usd(monthlyUsd)} of AI every month, every model` : 'AI every month, every model', rate]
+    ? [monthlyUsd != null ? `${usd(monthlyUsd)} of AI every month` : 'AI every month', rate]
     : p.id === 'payg'
-      ? ['Credits you buy, when you need them. They never expire.', rate]
-      : ['Free credits to try BeeDazzle AI', 'Your own API key: free and unlimited, always']
+      ? ['Credits never expire', rate]
+      : ['Free credits for BeeDazzle AI', 'BeeDazzle AI with your own API key']
 
   return (
     <Section id="plan-title" title="Your plan">
@@ -221,9 +221,6 @@ function Servers({ billing: b, servers: s }: { billing: Billing; servers: NonNul
             Extra server hours this month: {extra.hours.toLocaleString('en-US')} ({plainUsd(extra.usd)}), paid from your prepaid credits
           </li>
         ) : null}
-        <li>
-          Your servers and the hours they’ve used are on the <TLink to="/dashboard/servers">Servers</TLink> page.
-        </li>
       </ul>
     </Section>
   )
@@ -232,7 +229,7 @@ function Servers({ billing: b, servers: s }: { billing: Billing; servers: NonNul
 /** Free and Pay as you go: each plan, to buy in Stripe Checkout. */
 function ChoosePlan({ plans: p, pay }: { plans: BillingPlans; pay: Pay }) {
   return (
-    <Section id="choose-title" title="Choose a plan" lede="A plan adds monthly credits for BeeDazzle AI. Cancel any time.">
+    <Section id="choose-title" title="Choose a plan" lede="Cancel any time.">
       <ul className="plan-options">
         {(p.plans ?? []).map((plan, i) => {
           const key = `plan:${plan.id}`
@@ -243,7 +240,7 @@ function ChoosePlan({ plans: p, pay }: { plans: BillingPlans; pay: Pay }) {
                   {plan.name} <span className="plan-option-price">{usd(plan.monthly_usd)} a month</span>
                 </p>
                 <p className="plan-option-meta">
-                  {[`${usd(plan.ai_usd)} of AI every month, every model`, plan.servers ? serversWords(plan.servers) : null].filter(Boolean).join(' · ')}
+                  {[`${usd(plan.ai_usd)} of AI every month`, plan.servers ? serversWords(plan.servers) : null].filter(Boolean).join(' · ')}
                 </p>
               </div>
               <button className={`btn ${i === 0 ? 'btn-primary' : ''}`} onClick={() => void pay.checkout({ plan: plan.id })} disabled={Boolean(pay.busy)}>
@@ -266,7 +263,7 @@ function ChoosePlan({ plans: p, pay }: { plans: BillingPlans; pay: Pay }) {
 function Credits({ billing: b, plans, pay }: { billing: Billing; plans: BillingPlans | null; pay: Pay }) {
   const packs = plans?.available ? (plans.packs ?? []) : []
   return (
-    <Section id="credits-title" title="Credits" lede={`${cents(b.left_usd)} left for BeeDazzle AI. Spent in this order: free credits, then monthly credits, then prepaid credits.`}>
+    <Section id="credits-title" title="Credits" lede={`${cents(b.left_usd)} left. Free credits are spent first, then monthly, then prepaid.`}>
       <div className="plan-credits">
         {b.free.granted ? (
           <Tile label="Free credits" left={b.free.left_usd} total={b.free.usd} sub={b.free.left_usd > 0 ? `${cents(b.free.used_usd)} used` : 'Used up'} />
@@ -297,7 +294,7 @@ function Credits({ billing: b, plans, pay }: { billing: Billing; plans: BillingP
             <span className="plan-tile-left">{cents(b.prepaid.left_usd)}</span>
             <span>left</span>
           </p>
-          <p className="plan-tile-sub">{b.prepaid.bought_usd > 0 ? `${usd(b.prepaid.bought_usd)} bought in all. They never expire.` : 'Credits you buy. They never expire.'}</p>
+          <p className="plan-tile-sub">{b.prepaid.bought_usd > 0 ? `${usd(b.prepaid.bought_usd)} bought in all. They never expire.` : 'They never expire.'}</p>
           {packs.length ? (
             <div className="plan-buy" role="group" aria-labelledby="buy-label">
               <span id="buy-label" className="plan-buy-label">

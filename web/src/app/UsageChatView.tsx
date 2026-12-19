@@ -8,7 +8,7 @@ import { Loadable } from '../components/Loader'
 import { hostOf, transcript, type ChatStep, type ChatTurn } from '../lib/chat'
 import { fullDate } from '../lib/time'
 import { TLink } from './motion'
-import { cost, countFmt, plural, RequestsTable, Section, tokenFmt, VIA } from './UsageParts'
+import { cost, countFmt, RequestsTable, Section, tokenFmt, VIA } from './UsageParts'
 import { ViewHeader } from './ViewHeader'
 import '../styles/app/usage.css'
 
@@ -186,7 +186,7 @@ function ChatPage({ detail }: { detail: AiChatDetail }) {
         )}
       </section>
 
-      <Section id="chat-requests-title" title="Requests" lede={`${plural(requests.length, 'request')} to BeeDazzle AI for this chat, oldest first.`}>
+      <Section id="chat-requests-title" title="Requests">
         {requests.length ? <RequestsTable requests={requests} when={when} /> : <Empty compact title="No requests." />}
       </Section>
     </div>

@@ -62,7 +62,7 @@ export function HistoryList() {
           History
         </h2>
         <p className="rp-section-hint">
-          {plural(repo.head, 'version')}. Each one is saved for good, and installs pin to one.
+          {plural(repo.head, 'version')}
         </p>
       </div>
       {error ? (

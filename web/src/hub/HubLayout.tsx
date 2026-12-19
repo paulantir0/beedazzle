@@ -34,7 +34,7 @@ export function HubLayout({ children, wide }: { children: ReactNode; wide?: bool
 
       <footer className="hub-foot">
         <div className={`hub-foot-in ${wide ? 'wide' : ''}`}>
-          <p>Mods are made and shared by the people who use BeeDazzle. Read a mod’s code before you install it, and report one if something looks wrong.</p>
+          <p>Read a mod’s code before you install it.</p>
           <nav aria-label="Footer">
             <Link to="/mods">Mods</Link>
             <Link to="/docs">Get started</Link>

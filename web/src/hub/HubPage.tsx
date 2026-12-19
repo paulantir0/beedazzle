@@ -119,7 +119,6 @@ export function HubPage() {
       <div className="hub-head">
         <div>
           <h1 className="hub-title">Mods</h1>
-          <p className="hub-lede">Discover mods for the web and desktop. Choose where to use one and review the code before you install.</p>
         </div>
         <Link className="hub-cta" to="/mods/new">
           <Icon name="upload" size={16} />
@@ -202,7 +201,6 @@ export function HubPage() {
         <div className="hub-state">
           <BeeCat mood="look" size={56} />
           <p className="hub-state-title">{q ? `Nothing matches “${q}”` : `No mods ${app ? `for ${appName}` : site ? `for ${site}` : kind === 'app' ? 'for apps' : ''} yet`}</p>
-          <p>{q ? 'Try fewer or different words.' : 'Made one you like? Share it and it shows up here.'}</p>
           {q ? (
             <button className="btn" onClick={() => setTyped('')}>
               Clear the search

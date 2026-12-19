@@ -10,11 +10,9 @@ import './cats-everywhere.css'
 
 export const meta: ExampleMeta = {
   id: 'cats-everywhere',
-  order: 7,
+  order: 9,
   site: 'news.example.com',
   ask: 'add cats to any webpage',
-  what: 'Every ad slot becomes a cat. Works on any site.',
-  kind: ['JS'],
 }
 
 const c = 'xm-cats-everywhere'

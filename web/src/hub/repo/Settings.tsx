@@ -90,7 +90,7 @@ function DetailsForm() {
         }}
         rows={8}
         maxLength={20000}
-        hint="Shown on the Code tab. The first lines are the summary on cards. Markdown works."
+        hint="The first lines show on cards. Markdown works."
       />
       <div className="rp-field">
         <label className="label" htmlFor="rp-set-license">
@@ -114,7 +114,7 @@ function DetailsForm() {
         </select>
         <Icon name="chevronDown" size={14} />
         </span>
-        <p className="help-text">What others may do with your code. MIT lets anyone use and change it, as long as they keep your name.</p>
+        <p className="help-text">What others may do with your code.</p>
       </div>
       {error ? (
         <p className="error-text" role="alert">
@@ -161,7 +161,6 @@ function ScreenshotSection() {
       <h2 id="rp-set-shot" className="rp-h3">
         Screenshot
       </h2>
-      <p className="rp-set-text">A picture of the page with your mod on. It’s the first thing people see on its card.</p>
       <div className="rp-shot-edit">
         <div className="rp-shot-frame">
           {repo.screenshot ? (
@@ -203,7 +202,7 @@ function ScreenshotSection() {
               Remove
             </button>
           ) : null}
-          <p className="help-text">PNG, JPEG or WebP. Big images are made smaller here, before they’re sent.</p>
+          <p className="help-text">PNG, JPEG or WebP.</p>
           {busy ? <p className="help-text">Saving…</p> : null}
           {status ? (
             <p className="rp-saved" role="status">
@@ -250,11 +249,11 @@ function VisibilitySection() {
       <p className="rp-set-state">
         {isPublic ? (
           <>
-            <b>Public.</b> Anyone can find it in Mods, read its code, install it, remix it and suggest changes.
+            <b>Public.</b> Anyone can find it, read its code and install it.
           </>
         ) : (
           <>
-            <b>Private.</b> Only you can see it. Its link shows “No mod here” to everyone else, and it isn’t in Mods.
+            <b>Private.</b> Only you can see it.
           </>
         )}
       </p>
