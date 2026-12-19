@@ -334,6 +334,8 @@ function renderChats() {
   $('recent-list').replaceChildren(...recent.map((c) => chatRow(c, false)));
 }
 
+const clock = (s) => (s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`);
+
 // The clock counts from when the request was sent, so closing and reopening the panel keeps it.
 function renderWorking() {
   const here = workingHere();
@@ -341,7 +343,7 @@ function renderWorking() {
   const opening = !here && ui.sending && !!status.opening;
   $('working').hidden = !here && !opening;
   $('working-text').textContent = opening ? 'Opening the BeeDazzle app' : 'Working';
-  $('elapsed').textContent = here ? `${Math.max(0, Math.round((Date.now() - (runOf(chatId).started || ui.busySince)) / 1000))}s` : '';
+  $('elapsed').textContent = here ? clock(Math.max(0, Math.round((Date.now() - (runOf(chatId).started || ui.busySince)) / 1000))) : '';
   $('empty').hidden = $('log').childElementCount > 0 || here || opening;
 }
 setInterval(() => { if (status.busy || status.opening) renderWorking(); }, 1000);
