@@ -220,13 +220,13 @@
       }
     },
     "x-garden": {
-      "hash": "b7dfd925b0cf7ef9",
+      "hash": "0d01c32e9426232e",
       "meta": {
         "id": "x-garden",
         "order": 7.5,
         "site": "x.com",
         "ask": "grow a garden around my x timeline",
-        "what": "Pixel ivy and flowers in the margins, with a country label and follow shortcut on each post.",
+        "what": "Brush through pixel ivy and send birds flying. See account regions and follow controls beside each post.",
         "kind": [
           "CSS",
           "JS"

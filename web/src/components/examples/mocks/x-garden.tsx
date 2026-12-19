@@ -1,7 +1,7 @@
 // Example mock: the published Garden mod (beedazzle.app/mods/paulantir0/garden) on X's dark theme. The
 // vines grow in the empty space beside the timeline, so this mock is a 1000px window drawn at 72%: the
 // 72px rail and the 600px column centred, no sidebar, as X lays them out at that width. After, the
-// mod's own pixel ivy (x-garden-*.png are the pictures its code draws, one pixel a tile), its greens on
+// mod’s own ivy, insects and birds (x-garden-*.png capture its reduced-motion layers), its greens on
 // the rail, the tabs and the lines, and its row under each name: the country from that account's About
 // page once you have opened it, and a shortcut to the post's follow menu. Every account is invented.
 
@@ -19,7 +19,7 @@ export const meta: ExampleMeta = {
   order: 7.5,
   site: 'x.com',
   ask: 'grow a garden around my x timeline',
-  what: 'Pixel ivy and flowers in the margins, with a country label and follow shortcut on each post.',
+  what: 'Brush through pixel ivy and send birds flying. See account regions and follow controls beside each post.',
   kind: ['CSS', 'JS'],
 }
 
@@ -89,7 +89,7 @@ const POSTS: Post[] = [
     when: '34m',
     text: 'Anyone else still making a playlist for every road trip?',
     counts: ['41', '8', '190', '5.1K'],
-    based: 'Account location',
+    based: 'Show regions',
   },
 ]
 
