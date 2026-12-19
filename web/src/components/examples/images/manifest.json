@@ -5,6 +5,20 @@
     1040
   ],
   "mocks": {
+    "calendar-sunset": {
+      "hash": "abe9b8009f81a501",
+      "meta": {
+        "id": "calendar-sunset",
+        "order": 3,
+        "site": "calendar.google.com",
+        "ask": "make google calendar look like a mountain sunset",
+        "what": "A sunset behind the week, glass events, and a card that swings as you drag it to a new time.",
+        "kind": [
+          "CSS",
+          "JS"
+        ]
+      }
+    },
     "canvas-whales": {
       "hash": "301c6849a170d934",
       "meta": {
@@ -42,6 +56,19 @@
         "what": "Draws only the messages near the screen, so a 900-message thread scrolls smoothly.",
         "kind": [
           "JS"
+        ]
+      }
+    },
+    "discord-liftoff": {
+      "hash": "ecd82ee277b293c4",
+      "meta": {
+        "id": "discord-liftoff",
+        "order": 5,
+        "site": "discord.com",
+        "ask": "put a rocket launch behind discord",
+        "what": "One launch photo across the servers, channels and chat, with panels you can see through.",
+        "kind": [
+          "CSS"
         ]
       }
     },
@@ -125,6 +152,20 @@
         ]
       }
     },
+    "linear-wheel": {
+      "hash": "30ce997fdde56664",
+      "meta": {
+        "id": "linear-wheel",
+        "order": 6.5,
+        "site": "linear.app",
+        "ask": "spin a wheel to pick my next linear issue",
+        "what": "Adds a wheel of your open issues. Spin it, then open the winner or put it in your calendar.",
+        "kind": [
+          "CSS",
+          "JS"
+        ]
+      }
+    },
     "wiki-cats": {
       "hash": "8fc2829cb71865ae",
       "meta": {
@@ -147,6 +188,33 @@
         "ask": "show which country every account on x is based in",
         "what": "Puts the country and join year from each account’s About page next to its name.",
         "kind": [
+          "JS"
+        ]
+      }
+    },
+    "x-bees": {
+      "hash": "b28b44b27d00bf5f",
+      "meta": {
+        "id": "x-bees",
+        "order": 13.5,
+        "site": "x.com",
+        "ask": "make bees fly out when i like a post",
+        "what": "Every Like lets out a little swarm of bees and pollen. A second later they’re gone.",
+        "kind": [
+          "JS"
+        ]
+      }
+    },
+    "x-garden": {
+      "hash": "b7dfd925b0cf7ef9",
+      "meta": {
+        "id": "x-garden",
+        "order": 7.5,
+        "site": "x.com",
+        "ask": "grow a garden around my x timeline",
+        "what": "Pixel ivy and flowers in the margins, with a country label and follow shortcut on each post.",
+        "kind": [
+          "CSS",
           "JS"
         ]
       }

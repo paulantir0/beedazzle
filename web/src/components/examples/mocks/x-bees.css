@@ -1,0 +1,383 @@
+/* Example mock: Pollinate on X (mocks/x-bees.tsx). The same window and measurements as
+   mocks/x-account-info.css. With `.on` the liked post's heart is pink and the swarm is over it. */
+
+
+.xm-x-bees {
+  background: #ffffff;
+  color: #000000;
+  font-family: TwitterChirp, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  font-size: 15px;
+  line-height: 20px;
+}
+
+.xm-x-bees-i {
+  display: block;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.xm-x-bees-f {
+  fill: currentColor;
+  fill-rule: evenodd;
+  stroke: none;
+}
+
+/* The rail: the X in a 56px row, the always-shown rows (48px, 28px icons), the Post button and
+   your avatar at the bottom. At 450px tall the rows run under the rail's 32px fade. */
+.xm-x-bees-side {
+  position: absolute;
+  left: 16.5px;
+  top: 0;
+  width: 72px;
+  height: 450px;
+}
+
+.xm-x-bees-logo {
+  position: absolute;
+  left: 12px;
+  top: 0;
+  width: 50px;
+  height: 50px;
+  color: #000000;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 50px;
+  text-align: center;
+}
+
+.xm-x-bees-rail {
+  position: absolute;
+  left: 12px;
+  top: 56px;
+  width: 48px;
+  height: 268px;
+  padding-top: 12px;
+  box-sizing: border-box;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent);
+}
+
+.xm-x-bees-item {
+  position: relative;
+  display: block;
+  width: 48px;
+  height: 48px;
+  padding: 10px;
+  box-sizing: border-box;
+  color: #000000;
+}
+
+.xm-x-bees-item .xm-x-bees-i {
+  width: 28px;
+  height: 28px;
+}
+
+/* New posts on Home: X's 7px pip. */
+.xm-x-bees-item-home::after {
+  content: '';
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #1d9bf0;
+}
+
+.xm-x-bees-badge {
+  position: absolute;
+  left: 25px;
+  top: 4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: 9999px;
+  background: #1d9bf0;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+}
+
+.xm-x-bees-post {
+  position: absolute;
+  left: 12px;
+  top: 324px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  background: #141414;
+  color: #ffffff;
+}
+
+.xm-x-bees-post .xm-x-bees-i {
+  width: 24px;
+  height: 24px;
+  stroke-width: 2;
+}
+
+.xm-x-bees-me {
+  position: absolute;
+  left: 16px;
+  top: 398px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 40%, #e3b08c 0 19%, transparent 20%),
+    radial-gradient(circle at 50% 31%, #2b211c 0 26%, transparent 27%),
+    radial-gradient(ellipse 64% 42% at 50% 102%, #d9d2c6 0 96%, transparent 100%),
+    linear-gradient(160deg, #9cc7b4, #5f8f7d);
+}
+
+/* The column. */
+.xm-x-bees-col {
+  position: absolute;
+  left: 88.5px;
+  top: 0;
+  width: 600px;
+  bottom: 0;
+  box-sizing: border-box;
+  border-left: 1px solid rgba(0, 0, 0, 0.15);
+  border-right: 1px solid rgba(0, 0, 0, 0.15);
+}
+
+/* "For you" / "Following": X's 52px tabs over a 0.5px rule, the selected one black with a 3px black
+   underline the width of the tab and its menu chevron 8px after the label; the plus for pinned
+   timelines at the end. */
+.xm-x-bees-tabs {
+  display: flex;
+  align-items: stretch;
+  border-bottom: 0.5px solid rgba(0, 0, 0, 0.15);
+  background: #ffffff;
+}
+
+.xm-x-bees-tab {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 52px;
+  color: #666666;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.xm-x-bees-tab.xm-x-bees-sel {
+  color: #000000;
+}
+
+.xm-x-bees-sel::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  border-radius: 9999px;
+  background: #000000;
+}
+
+.xm-x-bees-sel .xm-x-bees-i {
+  width: 16px;
+  height: 16px;
+  margin-left: 8px;
+  color: #666666;
+  stroke-width: 2;
+}
+
+.xm-x-bees-plus {
+  align-self: center;
+  width: 16px;
+  height: 16px;
+  margin: 0 20px 0 12px;
+  color: #000000;
+  stroke-width: 2.2;
+}
+
+/* A post: 12px 16px padding, a 40px avatar, 8px to the body. */
+.xm-x-bees-post-cell {
+  display: flex;
+  gap: 8px;
+  padding: 12px 16px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+.xm-x-bees-av {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  color: #ffffff;
+  font-size: 14px;
+  font-style: normal;
+  font-weight: 800;
+  line-height: 40px;
+  letter-spacing: -0.02em;
+  text-align: center;
+}
+
+.xm-x-bees-av-ines {
+  background:
+    radial-gradient(circle at 50% 66%, #5b3510 0 11%, transparent 12%),
+    radial-gradient(ellipse 34% 40% at 50% 54%, transparent 0 98%, #bfe0f2 100%),
+    repeating-linear-gradient(180deg, #f2b632 0 6px, #d8951c 6px 8px);
+}
+
+.xm-x-bees-av-city {
+  background:
+    radial-gradient(circle at 50% 40%, #8a5a3c 0 20%, transparent 21%),
+    radial-gradient(circle at 50% 32%, #1c1412 0 28%, transparent 29%),
+    radial-gradient(ellipse 64% 42% at 50% 102%, #f2b632 0 96%, transparent 100%),
+    linear-gradient(160deg, #bfe3c8, #6fae86);
+}
+
+.xm-x-bees-av-tomas {
+  background:
+    radial-gradient(circle at 50% 40%, #edc19f 0 20%, transparent 21%),
+    radial-gradient(circle at 50% 30%, #c0392b 0 26%, transparent 27%),
+    radial-gradient(ellipse 64% 42% at 50% 102%, #2f4a3a 0 96%, transparent 100%),
+    linear-gradient(180deg, #8ec5e8, #dfeef6 60%, #9fb7a0 61%);
+}
+
+.xm-x-bees-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.xm-x-bees-name {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 20px;
+  color: #666666;
+  white-space: nowrap;
+}
+
+.xm-x-bees-name b {
+  color: #000000;
+  font-weight: 600;
+}
+
+.xm-x-bees-meta {
+  margin-left: 4px;
+}
+
+/* X's middot: a "·" with 4px each side, then the time (a bare text node in the flex line). */
+.xm-x-bees-meta::after {
+  content: '\00b7';
+  padding: 0 4px;
+}
+
+/* Grok's "Explain this post" and the "…", 16px icons in 32px buttons pulled 5px past the edge. */
+.xm-x-bees-grok,
+.xm-x-bees-more {
+  position: absolute;
+  top: 0;
+  width: 16px;
+  height: 16px;
+}
+
+.xm-x-bees-grok {
+  right: 39px;
+  color: #666666;
+  stroke-width: 2.1;
+}
+
+.xm-x-bees-more {
+  right: 3px;
+  color: #b2b2b2;
+  stroke-width: 3.6;
+}
+
+.xm-x-bees-text {
+  margin-top: 2px;
+  white-space: pre-wrap;
+}
+
+/* Reply, repost, like, views in four equal columns (icon, 4px, count in tabular figures), then
+   bookmark and share: the row runs 8px past the body on both sides. */
+.xm-x-bees-acts {
+  display: flex;
+  align-items: center;
+  height: 20px;
+  margin: 12px -8px 0;
+}
+
+.xm-x-bees-act {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding-left: 10px;
+  color: #666666;
+  font-size: 13px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.xm-x-bees-act .xm-x-bees-i,
+.xm-x-bees-end {
+  width: 18.75px;
+  height: 18.75px;
+}
+
+.xm-x-bees-act:nth-child(4) .xm-x-bees-i {
+  stroke-width: 2;
+}
+
+/* Bookmark and share: 18.75px icons centred in X's two 36px buttons at the end of the row. */
+.xm-x-bees-end {
+  margin: 0 8.625px;
+  color: #666666;
+}
+
+/* Liked: X's pink, the heart filled. */
+.xm-x-bees-liked {
+  color: #f91880;
+}
+
+.xm-x-bees-liked .xm-x-bees-i {
+  fill: currentColor;
+}
+
+/* The swarm, centred on the heart: 360px square, the mod's own size. */
+.xm-x-bees-swarm {
+  position: absolute;
+  left: 398px;
+  top: 287px;
+  width: 400px;
+  height: 400px;
+  margin: -200px 0 0 -200px;
+  max-width: none;
+}
+
+/* Tomas's photo: clover under a pale sky, off the bottom of the window. */
+.xm-x-bees-photo {
+  position: relative;
+  height: 292px;
+  margin-top: 12px;
+  overflow: hidden;
+  border-radius: 16px;
+  background:
+    radial-gradient(circle at 12% 34%, #f6d7ee 0 4px, transparent 5px),
+    radial-gradient(circle at 27% 26%, #ffffff 0 3px, transparent 4px),
+    radial-gradient(circle at 44% 36%, #f3c3e2 0 5px, transparent 6px),
+    radial-gradient(circle at 63% 27%, #ffffff 0 3px, transparent 4px),
+    radial-gradient(circle at 78% 35%, #f6d7ee 0 4px, transparent 5px),
+    radial-gradient(circle at 92% 26%, #ffffff 0 3px, transparent 4px),
+    linear-gradient(180deg, #bfe0f2 0%, #e8f3ec 16%, #8fc06a 17%, #4f9146 60%, #2f6a35 100%);
+}
