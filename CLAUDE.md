@@ -96,7 +96,7 @@ docs/API.md is the contract between the parts; docs/SECURITY.md is the security 
   `?plan=free|payg|plus|pro|past_due|cancelling|off` on /dashboard/plan and `?billing=off` on /pricing show each state in
   the demo. The homepage renders pages/More.tsx (also available at /more), with the big
   "BeeDazzle" hero, draggable bee-cat mascots (components/BeeSky.tsx +
-  bees/scene.js, using the transparent web/src/assets/beedazzle/bee-cat.png illustration selected by Diana), the agents row, docs and privacy content. The examples (web/src/components/examples/Rows.tsx, a chunk of its own that components/Examples.tsx loads once the page is up):
+  bees/scene.js, using the transparent web/src/assets/beedazzle/bee-cat.png illustration selected by Diana), the agents row, docs and privacy content. The homepage shows the YouTube film (components/Film.tsx: our poster and controls over the embed, loaded on press); the examples row was taken off it on 2026-12-19 and is kept in the code. The examples (web/src/components/examples/Rows.tsx, a chunk of its own that components/Examples.tsx loads once the page is up):
   each file in web/src/components/examples/mocks is one before/after card of a site (the contract is in
   examples/README.md; /lab/examples in the demo build shows every mock at full size); the landing shows two pictures of
   each mock (examples/images, taken by `npm --prefix web run render:examples`, which the tests and the build require after
