@@ -1,7 +1,8 @@
-// Takes the README screenshots with headless Chrome over the DevTools protocol, at 2x.
-//   node test/visual/capture.mjs [web-url]
-// Serves the repo itself for the extension pages. Dashboard pages need the site's mock dev server
-// (npm --prefix web run dev:mock, default http://127.0.0.1:5197). Output: docs/screenshots/*.png
+// Takes the README's and the store listing's screenshots with headless Chrome over the DevTools protocol, at 2x.
+//   node test/visual/capture.mjs [web-url] [window-url]
+// Serves the repo itself for the extension pages. The website needs its mock dev server (npm --prefix web
+// run dev:mock, default http://127.0.0.1:5197) and the app's window its demo (npm run dev:window, default
+// http://127.0.0.1:8797/start). Output: docs/screenshots/*.png
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -12,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const outDir = path.join(root, 'docs/screenshots');
 const WEB = process.argv[2] || 'http://127.0.0.1:5197';
+const WINDOW = process.argv[3] || 'http://127.0.0.1:8797/start';
 fs.mkdirSync(outDir, { recursive: true });
 
 // A static server for the repo (the extension pages import ../../extension/*).
@@ -83,13 +85,15 @@ try {
       await sleep(1500);
     },
   });
-  await shot('panel', `${FILES}/test/visual/panel.html`, { width: 400, height: 720 });
-  const web = await fetch(WEB).then((r) => r.ok).catch(() => false);
+  const up = (url) => fetch(url).then((r) => r.ok).catch(() => false);
+  if (await up(WINDOW)) await shot('window', WINDOW, { width: 1280, height: 800, wait: 2500 });
+  else console.log(`skipped the app's window: nothing at ${WINDOW} (start npm run dev:window)`);
+  const web = await up(WEB);
   if (web) {
-    // #intro= freezes the landing's makeover: the headline half retyped, the button caught mid-dodge.
-    await shot('landing', `${WEB}/#intro=5.45`, { width: 1440, height: 900 });
-    await shot('setup', `${WEB}/dashboard/setup?fresh`)
-    for (const view of ['sites', 'activity', 'ips', 'security', 'connect']) await shot(view, `${WEB}/dashboard/${view}`);
+    await shot('landing', WEB, { width: 1440, height: 900, wait: 2500 });
+    // The store's pictures (store/art.html).
+    await shot('setup', `${WEB}/dashboard/setup?fresh`);
+    for (const view of ['sites', 'activity']) await shot(view, `${WEB}/dashboard/${view}`);
   } else {
     console.log(`skipped the website: nothing at ${WEB} (start npm --prefix web run dev:mock)`);
   }
