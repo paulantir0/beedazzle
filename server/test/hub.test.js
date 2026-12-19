@@ -129,6 +129,14 @@ test('the hub lists, searches and filters public mods', async () => {
   await maya('POST', '/api/hub/mods', { kind: 'app', name: 'Compact Spotify', description: 'Smaller sidebar.', app: 'spotify', app_name: 'Spotify', files: { 'style.css': '.sidebar{width:200px}' } });
   const sites = await stranger('GET', '/api/hub/mods?kind=site');
   assert.deepEqual(sites.body.mods.map((m) => m.slug), ['calm-youtube']);
+  assert.deepEqual((await v1('GET', '/mods')).body.mods.map((m) => m.kind), ['site'], 'legacy extension defaults to web');
+  assert.deepEqual((await stranger('GET', '/api/hub/mods?kind=unknown')).body.mods.map((m) => m.kind), ['site']);
+  const mixed = await stranger('GET', '/api/hub/mods?kind=all&sort=new');
+  assert.deepEqual(mixed.body.mods.map((m) => m.kind).sort(), ['app', 'site']);
+  assert.equal(mixed.body.next, null);
+  assert.deepEqual((await v1('GET', '/mods?kind=all&q=Spotify')).body.mods.map((m) => m.app), ['spotify']);
+  assert.deepEqual((await v1('GET', '/mods?kind=all&site=youtube.com')).body.mods.map((m) => m.slug), ['calm-youtube']);
+  assert.deepEqual((await stranger('GET', '/api/hub/mods?kind=all&sort=new&cursor=1')).body.mods.map((m) => m.id), [mixed.body.mods[1].id]);
   assert.equal(sites.body.mods[0].description, undefined, 'cards leave the description out');
   assert.deepEqual((await v1('GET', '/mods?kind=app&app=spotify')).body.mods.map((m) => m.app_name), ['Spotify']);
   assert.equal((await stranger('GET', '/api/hub/mods?kind=site&q=shorts')).body.mods.length, 1);
@@ -226,6 +234,10 @@ test('stars and remixes: a remix is a private copy that credits the original', a
   const remix = await sam('POST', '/api/hub/mods/maya/calm-youtube/remix');
   assert.equal(remix.status, 200);
   assert.equal(remix.body.repo.visibility, 'private');
+  for (const reader of [stranger, sam]) {
+    const mixed = (await reader('GET', '/api/hub/mods?kind=all')).body.mods;
+    assert.ok(!mixed.some((m) => m.id === remix.body.repo.id), 'even the owner only browses public results');
+  }
   assert.deepEqual(remix.body.repo.remixed_from, { handle: 'maya', slug: 'calm-youtube', name: 'Calm YouTube' });
   assert.equal((await stranger('GET', '/api/hub/mods/sam/calm-youtube')).status, 404, 'private');
   assert.equal((await stranger('GET', '/api/hub/mods/sam/calm-youtube/raw/1/style.css')).status, 404);
@@ -308,6 +320,7 @@ test('reports reach the admin, who can take a mod down; installed copies learn i
     assert.equal((await stranger('GET', '/api/hub/mods/maya/calm-youtube')).status, 404);
     const own = await maya('GET', '/api/hub/mods/maya/calm-youtube');
     assert.equal(own.body.repo.removed.reason, 'Sends keystrokes to another site.');
+    assert.ok(!(await v1('GET', '/mods?kind=all')).body.mods.some((m) => m.id === repo.id));
     assert.equal((await maya('PATCH', '/api/hub/mods/maya/calm-youtube', { visibility: 'public' })).body.code, 'removed');
     const check = await v1('GET', `/check?ids=${repo.id},rep_AAAAAAAAAAAAAAAA`);
     assert.equal(check.body.mods[repo.id].status, 'removed');

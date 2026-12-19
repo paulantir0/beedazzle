@@ -2097,7 +2097,7 @@ function list(q: URLSearchParams): Response {
   const text = (q.get('q') ?? '').trim().toLowerCase()
   const sort = q.get('sort') ?? 'popular'
   let mods = repos.filter(listed).map(card)
-  if (kind === 'site' || kind === 'app') mods = mods.filter((m) => m.kind === kind)
+  if (kind !== 'all') mods = mods.filter((m) => m.kind === (kind === 'app' ? 'app' : 'site'))
   if (app) mods = mods.filter((m) => m.app === app)
   if (site) mods = mods.filter((m) => m.sites.some((s) => s === site || s.endsWith(`.${site}`)))
   if (text) {

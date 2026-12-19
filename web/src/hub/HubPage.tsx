@@ -1,4 +1,4 @@
-// /mods: every public mod, as cards. Sites | Apps tabs (?kind=app), a search box (?q=), a sort
+// /mods: every public mod, as cards. Web and desktop filters, a search box (?q=), a sort
 // (?sort=popular|new|stars) and an optional filter to one app (?app=spotify) or site
 // (?site=youtube.com). Twelve at a time, with "Load more".
 
@@ -7,8 +7,9 @@ import { Link, useSearchParams } from 'react-router'
 import { BeeCat } from '../components/BeeCat'
 import { Icon } from '../components/Icon'
 import { setTitle } from '../lib/title'
-import { hub, type HubKind, type HubSort, type Repo } from './api'
+import { hub, type HubFilter, type HubSort, type Repo } from './api'
 import { HubLayout } from './HubLayout'
+import { browseKind, listings } from './platforms'
 import { RepoCard, RepoGridSkeleton } from './RepoCard'
 
 const SORTS: { id: HubSort; label: string }[] = [
@@ -21,9 +22,9 @@ type Load = { state: 'loading' } | { state: 'error'; message: string } | { state
 
 export function HubPage() {
   const [params, setParams] = useSearchParams()
+  const kind = browseKind(params)
   const app = params.get('app') ?? ''
-  const site = params.get('site') ?? ''
-  const kind: HubKind = app ? 'app' : site ? 'site' : params.get('kind') === 'app' ? 'app' : 'site'
+  const site = app ? '' : params.get('site') ?? ''
   const q = params.get('q') ?? ''
   const sortParam = params.get('sort')
   const sort: HubSort = SORTS.some((s) => s.id === sortParam) ? (sortParam as HubSort) : 'popular'
@@ -82,9 +83,9 @@ export function HubPage() {
     }
   }
 
-  const tabHref = (k: HubKind) => {
+  const tabHref = (k: HubFilter) => {
     const p = new URLSearchParams()
-    if (k === 'app') p.set('kind', 'app')
+    if (k !== 'all') p.set('kind', k)
     if (q) p.set('q', q)
     if (sort !== 'popular') p.set('sort', sort)
     const s = p.toString()
@@ -105,8 +106,9 @@ export function HubPage() {
   const clear = (key: 'app' | 'site') =>
     setParams((p) => {
       const next = new URLSearchParams(p)
-      next.delete(key)
-      if (key === 'app') next.set('kind', 'app')
+      next.delete('site')
+      next.delete('app')
+      next.set('kind', key)
       return next
     })
 
@@ -117,7 +119,7 @@ export function HubPage() {
       <div className="hub-head">
         <div>
           <h1 className="hub-title">Mods</h1>
-          <p className="hub-lede">Changes people made to websites and apps. See the code, install in one click.</p>
+          <p className="hub-lede">Discover mods for the web and desktop. Choose where to use one and review the code before you install.</p>
         </div>
         <Link className="hub-cta" to="/mods/new">
           <Icon name="upload" size={16} />
@@ -126,14 +128,17 @@ export function HubPage() {
       </div>
 
       <div className="hub-bar">
-        <nav className="hub-tabs" aria-label="Kind of mod">
+        <nav className="hub-tabs" aria-label="Platform">
+          <Link className="hub-tab" to={tabHref('all')} aria-current={kind === 'all' ? 'page' : undefined}>
+            All
+          </Link>
           <Link className="hub-tab" to={tabHref('site')} aria-current={kind === 'site' ? 'page' : undefined}>
             <Icon name="globe" size={15} />
-            Sites
+            Web
           </Link>
           <Link className="hub-tab" to={tabHref('app')} aria-current={kind === 'app' ? 'page' : undefined}>
             <Icon name="appWindow" size={15} />
-            Apps
+            Desktop
           </Link>
         </nav>
         <label className="hub-search">
@@ -142,7 +147,7 @@ export function HubPage() {
           <input
             className="field"
             type="search"
-            placeholder={kind === 'app' ? 'Search app mods' : 'Search by site or what it does'}
+            placeholder={kind === 'app' ? 'Search desktop mods' : kind === 'site' ? 'Search web mods' : 'Search mods, apps, sites or creators'}
             value={typed}
             onChange={(e) => setTyped(e.target.value)}
             autoComplete="off"
@@ -211,8 +216,8 @@ export function HubPage() {
       ) : (
         <>
           <div className="hub-grid">
-            {load.mods.map((m) => (
-              <RepoCard key={m.id} repo={m} />
+            {listings(load.mods).map(({ repo, pair }) => (
+              <RepoCard key={repo.id} repo={repo} pair={pair} />
             ))}
           </div>
           {load.next || more.error ? (

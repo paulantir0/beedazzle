@@ -3,8 +3,10 @@
 // opens the mod; the @handle and remix links inside stay their own.
 
 import { Link } from 'react-router'
+import { CopyButton } from '../components/CopyButton'
 import { Icon } from '../components/Icon'
 import type { Repo } from './api'
+import { isPublic, type PlatformPair } from './platforms'
 
 const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
 const whole = new Intl.NumberFormat('en')
@@ -53,13 +55,39 @@ export function RunsOn({ repo, max = 3 }: { repo: Pick<Repo, 'kind' | 'sites' | 
   )
 }
 
-export function RepoCard({ repo, showOwner = true }: { repo: Repo; showOwner?: boolean }) {
+export function PlatformLinks({ pair, current }: { pair: PlatformPair; current?: string }) {
+  return (
+    <nav className="repo-platforms" aria-label={`Choose where to use ${pair.site.name}`}>
+      {([pair.site, pair.app] as const).map((mod) => {
+        const label = mod.kind === 'site' ? 'Web' : 'Desktop'
+        const target = runsOnLabel(mod)
+        return (
+          <Link
+            key={mod.id}
+            to={repoPath(mod)}
+            aria-current={current === mod.id ? 'page' : undefined}
+            aria-label={`${mod.name} for ${target} · ${label}`}
+            title={`${label} · ${target}`}
+          >
+            <Icon name={mod.kind === 'site' ? 'globe' : 'appWindow'} size={13} />
+            {label}
+          </Link>
+        )
+      })}
+    </nav>
+  )
+}
+
+export function RepoCard({ repo, showOwner = true, pair }: { repo: Repo; showOwner?: boolean; pair?: PlatformPair }) {
   const where = runsOnLabel(repo)
+  const stars = repo.stars + (pair?.app.stars ?? 0)
+  const installs = repo.installs + (pair?.app.installs ?? 0)
+  const image = repo.screenshot || pair?.app.screenshot
   return (
     <article className="repo-card">
-      {repo.screenshot ? (
+      {image ? (
         <div className="repo-thumb">
-          <img src={repo.screenshot} alt="" loading="lazy" decoding="async" />
+          <img src={image} alt="" loading="lazy" decoding="async" />
           <Flags repo={repo} />
         </div>
       ) : (
@@ -88,24 +116,35 @@ export function RepoCard({ repo, showOwner = true }: { repo: Repo; showOwner?: b
           </p>
         ) : null}
         <div className="repo-runs" aria-label={repo.kind === 'app' ? 'App' : 'Runs on'}>
-          <RunsOn repo={repo} />
-          {repo.runs_code ? (
+          {pair ? (
+            <span className="repo-target">{runsOnLabel(pair.app)}</span>
+          ) : <RunsOn repo={repo} />}
+          {repo.runs_code || pair?.app.runs_code ? (
             <span className="hub-badge code" title="This mod runs JavaScript. Read it before you install.">
               <Icon name="code" size={11} />
               Runs code
             </span>
           ) : null}
         </div>
+        {pair ? <PlatformLinks pair={pair} /> : null}
       </div>
       <div className="repo-meta">
-        <span aria-label={`${repo.stars} stars`}>
+        <span aria-label={`${stars} stars`}>
           <Icon name="star" size={13} />
-          <Num n={repo.stars} />
+          <Num n={stars} />
         </span>
-        <span aria-label={`${repo.installs} installs`}>
+        <span aria-label={`${installs} installs`}>
           <Icon name="download" size={13} />
-          <Num n={repo.installs} unit={['install', 'installs']} />
+          <Num n={installs} unit={['install', 'installs']} />
         </span>
+        {isPublic(repo) ? (
+          <CopyButton
+            text={new URL(repoPath(repo), window.location.origin).href}
+            label="Copy link"
+            name={`Copy link to ${repo.name}`}
+            className="repo-meta-end"
+          />
+        ) : null}
       </div>
     </article>
   )

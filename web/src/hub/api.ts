@@ -4,6 +4,7 @@
 import { request } from '../api'
 
 export type HubKind = 'site' | 'app'
+export type HubFilter = HubKind | 'all'
 export type HubSort = 'popular' | 'new' | 'stars'
 
 export interface HubRef {
@@ -159,7 +160,7 @@ const enc = encodeURIComponent
 const base = (handle: string, slug: string) => `/api/hub/mods/${enc(handle)}/${enc(slug)}`
 
 export const hub = {
-  list: (q: { kind?: HubKind; app?: string; site?: string; q?: string; sort?: HubSort; cursor?: string | null } = {}) => {
+  list: (q: { kind?: HubFilter; app?: string; site?: string; q?: string; sort?: HubSort; cursor?: string | null } = {}) => {
     const p = new URLSearchParams()
     for (const [k, v] of Object.entries(q)) if (v) p.set(k, String(v))
     return request<{ mods: Repo[]; next: string | null }>('GET', `/api/hub/mods?${p}`)

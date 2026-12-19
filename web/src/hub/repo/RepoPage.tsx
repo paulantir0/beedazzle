@@ -13,7 +13,8 @@ import { shortDate } from '../../lib/time'
 import { setTitle } from '../../lib/title'
 import { hub, type Repo, type RepoPage as RepoPageData, type Version } from '../api'
 import { HubLayout } from '../HubLayout'
-import { Num, repoPath, userPath } from '../RepoCard'
+import { canPair, isPublic, listings, type PlatformPair } from '../platforms'
+import { Num, PlatformLinks, repoPath, userPath } from '../RepoCard'
 import { RemixButton, ReportButton, StarButton } from './Actions'
 import { CodeTab } from './CodeTab'
 import { RepoContext, useRepo, type RepoCtx } from './context'
@@ -29,9 +30,13 @@ import '../../styles/hub-repo.css'
 type Load = { state: 'loading' } | { state: 'missing'; message: string } | { state: 'error'; message: string } | { state: 'ready'; data: RepoPageData }
 
 export function RepoPage() {
-  const params = useParams()
-  const handle = params.handle ?? ''
-  const slug = params.slug ?? ''
+  const { handle = '', slug = '' } = useParams()
+  // Switching platforms must discard the previous package’s install sheet,
+  // pending callbacks and version cache. Tabs within a package still share them.
+  return <RepoView key={repoPath({ handle, slug })} handle={handle} slug={slug} />
+}
+
+function RepoView({ handle, slug }: { handle: string; slug: string }) {
   const [load, setLoad] = useState<Load>({ state: 'loading' })
   const [versions, setVersions] = useState<Version[] | null>(null)
   const cache = useRef(new Map<number, Promise<Version>>())
@@ -189,6 +194,30 @@ function RepoHeader() {
   const viewer = data.viewer
   const location = useLocation()
   const remixed = (location.state as { remixed?: boolean } | null)?.remixed && viewer.owner
+  const [pair, setPair] = useState<PlatformPair>()
+  const { handle, kind, id, sha } = repo
+  const pairedTarget = canPair(repo)
+
+  // A direct link can be opened without browsing the catalog first. Look up
+  // the creator’s public variants independently of list filters and pagination.
+  useEffect(() => {
+    setPair(undefined)
+    if (!pairedTarget) return
+    let live = true
+    hub
+      .user(handle)
+      .then(({ mods }) => {
+        if (!live) return
+        const match = listings(mods).find(({ pair }) => pair?.[kind].id === id)?.pair
+        if (match && match[kind].sha === sha) setPair(match)
+      })
+      .catch(() => {
+        // A failed optional lookup must never prevent review of this mod.
+      })
+    return () => {
+      live = false
+    }
+  }, [pairedTarget, handle, kind, id, sha, repo.name])
 
   return (
     <header className="rp-head">
@@ -222,6 +251,9 @@ function RepoHeader() {
         </Link>
         <span aria-hidden="true">/</span>
         <span className="rp-slug">{repo.slug}</span>
+        {isPublic(repo) ? (
+          <CopyButton className="rp-copy-link" text={new URL(repoPath(repo), window.location.origin).href} label="Copy link" name={`Copy link to ${repo.name}`} size="sm" />
+        ) : null}
         {repo.visibility === 'private' ? (
           <span className="hub-badge rp-private">
             <Icon name="lock" size={12} />
@@ -233,6 +265,7 @@ function RepoHeader() {
       <div className="rp-top">
         <div className="rp-titles">
           <h1 className="rp-name">{repo.name}</h1>
+          {pair?.[repo.kind].id === repo.id && isPublic(repo) ? <PlatformLinks pair={pair} current={repo.id} /> : null}
           {repo.remixed_from ? (
             <p className="rp-remixed">
               <HubIcon name="fork" size={14} />
