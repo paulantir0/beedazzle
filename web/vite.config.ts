@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv, type ProxyOptions } from 'vite'
 
@@ -25,7 +27,16 @@ export default defineConfig(({ mode }) => {
   const analytics = (mode === 'production' && !mock) || env.VITE_POSTHOG === '1'
   const ph = env.VITE_POSTHOG === '1' ? posthogProxy(env.VITE_POSTHOG_INGEST || 'https://us.i.posthog.com') : {}
   return {
-    plugins: [react()],
+    plugins: [react(), {
+      name: 'record-room-data',
+      apply: 'build',
+      buildStart() {
+        // This is an immutable mesh + images, never code or private playlist data.
+        const source = readFileSync(new URL('../extension/featured/needle/record-room.bin', import.meta.url))
+        const digest = createHash('sha256').update(source).digest('hex')
+        this.emitFile({ type: 'asset', fileName: 'mod-sets/record-room-' + digest + '.bin', source })
+      },
+    }],
     define: {
       // A compile-time constant so production builds drop the mock entirely.
       __TA_MOCK__: JSON.stringify(mock),
