@@ -166,6 +166,20 @@
         ]
       }
     },
+    "spotify-room": {
+      "hash": "9564992b502455ed",
+      "meta": {
+        "id": "spotify-room",
+        "order": 2.5,
+        "site": "open.spotify.com",
+        "ask": "turn my spotify library into a record store",
+        "what": "A 3D record shop with your albums in the bins. Walk the aisles, pull one out and play it.",
+        "kind": [
+          "CSS",
+          "JS"
+        ]
+      }
+    },
     "wiki-cats": {
       "hash": "8fc2829cb71865ae",
       "meta": {
