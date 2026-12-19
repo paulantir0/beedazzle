@@ -107,20 +107,23 @@ export async function startApp() {
 
 // Runs in the background worker, not the panel: requests keep going with the panel closed. A missed
 // poll (the app busy for a moment) is tried again within seconds; after a few in a row the app counts
-// as closed and the keepalive alarm looks again every 30 seconds.
+// as closed and the keepalive alarm looks again every 30 seconds. With another model picked, it carries on
+// only until the app's own requests are done.
 let polling = false;
+const working = (data) => data.browserBusy !== false && (Array.isArray(data.runs) ? data.runs.length > 0 : !!data.busy);
 export async function companionLoop({ status, reply, tool }) {
   if (polling) return;
   polling = true;
-  let missed = 0, shared = false;
+  let missed = 0, shared = false, left = 0;
   try {
     while (true) {
       const { brain, companionToken } = await chrome.storage.local.get(['brain', 'companionToken']);
-      if (brain && brain !== 'companion') return;
+      if (brain && brain !== 'companion' && !left) return;
       if (!companionToken) { await status({ mode: 'companion', connected: false, agentListening: false, notice: 'Open the BeeDazzle app on this computer, then click Connect.' }); return; }
       try {
         const data = await companionFetch('/ext/poll');
         missed = 0;
+        left = working(data) ? 2 : Math.max(0, left - 1); // once more after the last one, for its answer
         if (!shared) { shared = true; shareAccount().catch(() => {}); }
         await status({ mode: 'companion', linked: true, connected: true, agentListening: data.agentReady, busy: data.busy, browserBusy: data.browserBusy, runs: Array.isArray(data.runs) ? data.runs.filter((r) => r?.chat).map((r) => ({ chat: r.chat, started: r.started })) : undefined, agent: data.agent, agents: data.agents || [], notice: data.agentReady ? null : 'Sign in to Claude Code or Codex on this computer, then check again in the BeeDazzle app.' });
         for (const c of data.commands || []) {
@@ -141,7 +144,8 @@ export async function companionLoop({ status, reply, tool }) {
     }
   } finally { polling = false; }
 }
-function earlier(log) {
+/** A chat's last few requests with their answers, for a model that starts in the middle of it. */
+export function earlier(log) {
   const pairs = [];
   for (const e of log) {
     if (e.type === 'user') pairs.push({ request: e.text, reply: '' });

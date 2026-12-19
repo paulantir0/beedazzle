@@ -15,8 +15,8 @@ docs/API.md is the contract between the parts; docs/SECURITY.md is the security 
 - `extension/`: background.js (connection to the cloud or the local bridge, runs agent tools,
   keybind menu), sync.js (keeps the same changes in every browser signed in to the account; server/src/sync.js is the other side), actions.js (tab, page and mod operations), cdp.js (DevTools protocol: real input,
   screenshots, network/console capture), page-tools.js (functions injected into pages; each must be
-  self-contained), palette.js (the Ctrl+Shift+K menu), quickpanel.* (the side panel: one chat about the current site, an agent picker for the
-  app's Claude Code/Codex, the site's changes behind the site name, and dictation through dictate.js; mic.html asks
+  self-contained), palette.js (the Ctrl+Shift+K menu), quickpanel.* (the side panel: one chat about the current site, a model picker with Local models (the
+  app's Claude Code/Codex) and Cloud ones (BeeDazzle AI, an own key), the site's changes behind the site name, and dictation through dictate.js; mic.html asks
   for the microphone once, since the side panel can't), sidepanel.* (the older full panel, now "Advanced settings"),
   agent.js (the prompt, tools and Claude loop for API mode), providers.js (API mode with the user's own key: Anthropic,
   and OpenAI, Google Gemini and OpenRouter through one Chat Completions loop; and "BeeDazzle", BeeDazzle AI on the

@@ -94,7 +94,7 @@ stopped }` to the reply it hands the extension); a request from the app's window
 | `update_installed` | app (Linux/Windows) | `from`, `to`, `by` (`button` or `automatic`) |
 | `dictation_used` | both | `seconds`, `language` |
 | `setting_changed` | both | `setting` (its name only, never its value) |
-| `ai_provider_chosen` | extension | `provider` (`beedazzle`, `anthropic`, `openai`, `google`, `openrouter`), when Advanced settings saves a different provider |
+| `ai_provider_chosen` | extension | `provider` (`beedazzle`, `anthropic`, `openai`, `google`, `openrouter`), when Advanced settings saves a different provider or the panel's model picker switches to one |
 | `use_beedazzle_ai_clicked` | extension | (the panel's "Use BeeDazzle AI", offered while the app isn't ready; it switches to BeeDazzle AI) |
 | `add_own_key_clicked` | extension | `from` (`panel`, `advanced settings`): "Add your own key" once BeeDazzle AI's free credits are gone |
 | `error` | both | `type` (a short machine word, like `request`, `pairing`, `dictation`, `update`, `hub`), `message` (our own words) |

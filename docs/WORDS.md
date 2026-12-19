@@ -29,6 +29,7 @@ This is about what people read. Code, the API, storage keys, tool names and anal
 | Claude Code, Codex, ChatGPT, Cursor... acting through BeeDazzle | an **agent** ("Connect an agent", "your agent") | assistant, bot, AI client, MCP client (outside setup steps) | everywhere |
 | What an agent signs in with | an **agent token** (**Revoke**) or a **connector** (**Disconnect**) | API token, key (for these), app password | Connect, Security, emails |
 | Everything at once | **Disconnect everything** | panic, kill switch, revoke all | Security, emails |
+| Where the model that answers runs | **Local** (Claude Code or Codex, through the BeeDazzle app) or **Cloud** (BeeDazzle AI, your own key) | on-device, remote, hosted, provider, mode | the panel's model picker |
 | AI BeeDazzle pays for | **BeeDazzle AI** | BeeDazzle Cloud AI, hosted AI, our model | panel, Advanced settings, dashboard Usage |
 | What BeeDazzle AI spends | **credits** ("$10 of free credits", "credits left") | balance, tokens (for money), quota | Usage, panel, Advanced settings |
 | A person's own Anthropic/OpenAI key | **your own key** (an **API key** where the provider calls it that); **Add** / **Remove** | secret, token | Usage `#keys`, Advanced settings |

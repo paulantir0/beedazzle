@@ -1,6 +1,6 @@
 // The side panel: one conversation with your agent about the site in the current tab, a composer with
-// an agent picker (agent, model and how long it thinks) and dictation, and the site's saved changes
-// behind the site name at the top.
+// a model picker (a local model through the app, or a cloud one; how long it thinks) and dictation, and
+// the site's saved changes behind the site name at the top.
 import { activeTab, editable, modsFor, deleteMod, undoLatest } from './actions.js';
 import { availableChanges, forTab } from './featured-mods.js';
 import { bindSwitch, renderFeatured } from './featured-panel.js';
@@ -9,7 +9,7 @@ import { userScriptsOn, openChat, forgetChat } from './shared.js';
 import { Dictation } from './dictate.js';
 import { renderMarkdown } from './markdown.js';
 import { track, analyticsOn, setAnalytics } from './analytics.js';
-import { API_SETTING_KEYS, apiSettings, beedazzleModels, addKeyUrl } from './providers.js';
+import { PROVIDERS, API_SETTING_KEYS, apiSettings, beedazzleModels, addKeyUrl } from './providers.js';
 import { loadBalance, creditsText, outOfCredits } from './credits.js';
 
 const $ = (id) => document.getElementById(id);
@@ -17,10 +17,13 @@ const DEFAULT_API = 'https://api.beedazzle.app';
 // The app sends each agent's models, the model picked for it and the thinking level (resolved there,
 // so High unless another was picked). An older app sends neither: each agent is then one row.
 const AGENT_LABELS = { claude: 'Claude Code', codex: 'Codex' };
+const MODES = ['companion', 'cloud', 'local', 'api'];
 const ICON = {
   check: '<svg viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7"/></svg>',
   cross: '<svg viewBox="0 0 16 16"><path d="m4.5 4.5 7 7m0-7-7 7"/></svg>',
   chev: '<svg class="chev" viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></svg>',
+  laptop: '<svg class="place" viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="7" rx="1.2"/><path d="M1.5 12.8h13"/></svg>',
+  cloud: '<svg class="place" viewBox="0 0 16 16"><path d="M4.6 12.5h6.6a2.8 2.8 0 0 0 .5-5.55 3.9 3.9 0 0 0-7.5-.85A3.25 3.25 0 0 0 4.6 12.5Z"/></svg>',
   share: '<svg viewBox="0 0 16 16"><path d="M8 10V2.5M5 5.5l3-3 3 3"/><path d="M3 9v4h10V9"/></svg>',
 };
 
@@ -35,7 +38,9 @@ let chatId = ''; // the chat this site shows
 let run = { chat: '', started: 0 }; // the chat the last request was sent from, and when
 let ai = {}; // API mode's provider, model and sign-in (providers.js apiSettings)
 let balance = null; // BeeDazzle's AI credits (credits.js)
-const ui = { open: new Set(), busySince: 0, pairCode: null, connecting: false, opening: false, dictation: null, waitingForMic: false, micAfterSignIn: false, drawn: '', jump: false, sending: false, scripts: userScriptsOn(), openedScripts: false };
+let appAgents = {}; // the app's agents as last reported (background.js), for when it's closed or not in use
+let linked = false; // this browser is linked to the account, for agents that connect through it
+const ui = { open: new Set(), busySince: 0, pairCode: null, connecting: false, opening: false, dictation: null, waitingForMic: false, micAfterSignIn: false, pick: null, tab: 'local', drawn: '', jump: false, sending: false, scripts: userScriptsOn(), openedScripts: false };
 
 const hostOf = (tab) => (editable(tab) && /^https?:/.test(tab?.url) ? new URL(tab.url).hostname.replace(/^www\./, '') : null);
 const site = () => hostOf(current) || '';
@@ -57,10 +62,14 @@ async function refresh() {
   current = await activeTab();
   const [session, local] = await Promise.all([
     chrome.storage.session.get(['bridgeStatus', 'account', 'runChat', 'runStarted', 'syncState']),
-    chrome.storage.local.get(['accountToken', 'cloudToken', 'companionToken', 'chats', 'siteChats', ...API_SETTING_KEYS]),
+    chrome.storage.local.get(['accountToken', 'cloudToken', 'companionToken', 'chats', 'siteChats', 'brain', 'appAgents', ...API_SETTING_KEYS]),
   ]);
   ai = apiSettings(local);
-  status = session.bridgeStatus || {};
+  // A model picked just now counts at once: the background catches up in a moment.
+  status = { ...session.bridgeStatus, mode: MODES.includes(local.brain) ? local.brain : 'companion' };
+  appAgents = local.appAgents || {};
+  linked = !!local.cloudToken;
+  applyPick();
   chats = Array.isArray(local.chats) ? local.chats : [];
   chatId = local.siteChats?.[site()] || '';
   log = chats.find((c) => c.id === chatId)?.log || [];
@@ -75,13 +84,15 @@ async function refresh() {
   if (!status.busy) ui.busySince = 0;
   if (status.connected) ui.pairCode = null;
   // The credits come from the server once a minute at most (credits.js), and after each request.
-  if (beeAI() && ai.token) loadBalance().then((b) => { if (JSON.stringify(b) !== JSON.stringify(balance)) { balance = b; renderDock(); } }).catch(() => {});
+  if (beeAI()) showBalance();
   renderHeader();
   renderThread();
   renderChats();
   renderDock();
   if (!$('site-menu').hidden) await renderMods();
 }
+
+const showBalance = () => ai.token && loadBalance().then((b) => { if (JSON.stringify(b) !== JSON.stringify(balance)) { balance = b; renderDock(); } }).catch(() => {});
 
 // ---------- header ----------
 
@@ -102,8 +113,8 @@ function renderHeader() {
 
 // Under the site name: what the agent works through. With the app (the usual way) that is whether the
 // BeeDazzle app is connected; a paired app that is closed can be opened from here, and is opened on its
-// own when a message is sent. Advanced settings can pick BeeDazzle Cloud, the local bridge or a model
-// with the person's own API key instead.
+// own when a message is sent. With a cloud model picked (or, in Advanced settings, the local bridge) it
+// says that instead.
 const ELSEWHERE = { cloud: 'your BeeDazzle account', local: 'the local bridge' };
 function renderLink() {
   const mode = status.mode || 'companion';
@@ -115,7 +126,7 @@ function renderLink() {
   else if (companion) text = 'Not connected to the BeeDazzle app';
   else if (ELSEWHERE[mode]) [text, state] = [`${status.connected ? 'Connected to' : 'Not connected to'} ${ELSEWHERE[mode]}`, status.connected ? 'on' : 'off'];
   else if (beeAI()) [text, state] = ai.token ? ['Using BeeDazzle AI', 'on'] : ['Sign in to use BeeDazzle AI', 'off'];
-  else if (mode === 'api') [text, state] = status.connected ? [`Using your ${status.provider || 'own'} API key`, 'on'] : ['No API key yet', 'off'];
+  else if (mode === 'api') [text, state] = status.connected ? [`Using your ${PROVIDERS[ai.provider].name} API key`, 'on'] : ['No API key yet', 'off'];
   $('link').hidden = !text;
   $('link').dataset.state = state;
   $('link-text').textContent = text;
@@ -362,7 +373,7 @@ function renderWorking() {
   $('elapsed').textContent = here ? clock(Math.max(0, Math.round((Date.now() - (runOf(chatId).started || ui.busySince)) / 1000))) : '';
   $('empty').hidden = $('log').childElementCount > 0 || here || opening;
 }
-setInterval(() => { if (status.busy || status.opening) renderWorking(); }, 1000);
+setInterval(() => { if (status.busy || status.runs?.length || status.opening) renderWorking(); }, 1000);
 
 // ---------- setup, notes and the composer ----------
 
@@ -427,30 +438,22 @@ function renderDock() {
   $('send').setAttribute('aria-label', $('send').title);
   $('send').disabled = !stop && (ui.sending || !host || !typed || !ready);
 
-  const picker = app;
-  $('agent').hidden = !picker;
-  if (!picker && !$('agent-menu').hidden) closeMenus();
   renderPicker();
-  if (picker && !$('agent-menu').hidden) renderAgents();
-  renderCredits();
+  if (!$('agent-menu').hidden) renderModels();
 }
 
-// With BeeDazzle's AI, where the app's picker would be: the model and the credits left for it. Advanced
-// settings, a click away, changes the model.
-function renderCredits() {
-  const shown = beeAI() && !!ai.token;
-  $('credits').hidden = !shown;
-  if (!shown) return;
-  const model = beedazzleModels(balance).find((m) => m.id === ai.model)?.label || ai.model;
-  const left = creditsText(balance, ai.model);
-  $('credits').replaceChildren(el('span', 'model', model), ...(left ? [el('span', 'left', `· ${left}`)] : []));
-  $('credits').title = `${model}${left ? ` · ${left}` : ''}. Change the model in Advanced settings.`;
-}
+// ---------- the model picker ----------
+// Two lists behind one button. Local: Claude Code and Codex on this computer, through the app. Cloud:
+// BeeDazzle AI with the account's credits, then the person's own API keys and the agents connected to
+// their account, when they have any. Picking a model is all it takes to switch between them.
 
-// ---------- the agent picker: agent, model and thinking ----------
-
+const onApp = () => status.mode === 'companion';
+// The app's agents: as it says now, or as it last said when it's closed or a cloud model is in use. None
+// until this Chrome is connected to the app.
+const known = () => (onApp() && status.agents?.length ? status : appAgents);
 function agentList() {
-  const info = status.agents || [];
+  const info = known().agents || [];
+  if (!paired || !info.length) return [];
   const names = [...new Set([...Object.keys(AGENT_LABELS), ...info.map((a) => a.name)])];
   return names.map((name) => {
     const a = info.find((x) => x.name === name) || { name };
@@ -458,68 +461,130 @@ function agentList() {
   });
 }
 const modelOf = (a) => a?.models?.find((m) => m.id === (a.model ?? '')) || a?.models?.[0];
-// The thinking levels the selected agent's model offers, and which one is picked.
+// The thinking levels the local model in use offers, and which one is picked.
 function thinking() {
-  const a = agentList().find((x) => x.name === status.agent);
+  const a = onApp() ? agentList().find((x) => x.name === known().agent) : null;
   const levels = (a?.ready && modelOf(a)?.efforts) || [];
   return { a, levels, at: levels.findIndex((l) => l.id === a?.effort) };
 }
-// The button: the model and its thinking level in words ("Opus 5.5 · Extra high"), wrapping rather than cut off.
+const labelOf = (id) => beedazzleModels(balance).find((m) => m.id === id)?.label || id;
+
+// The model in use: where it runs, its name, and a quiet word after it (the thinking level, or the credits left).
+function inUse() {
+  if (onApp()) {
+    const { a, levels, at } = thinking();
+    const m = modelOf(a);
+    return { place: 'local', name: m?.label || a?.label || 'Choose a model', from: a?.label, extra: levels[at]?.label, said: at >= 0 ? `Thinking: ${levels[at].label}` : '' };
+  }
+  if (status.mode === 'local') return { place: 'local', name: 'Your agent', from: 'Local bridge' };
+  if (status.mode === 'cloud') return { place: 'cloud', name: 'Your agent', from: 'BeeDazzle account' };
+  const extra = beeAI() ? (ai.token ? creditsText(balance, ai.model) : '') : 'your own key';
+  return { place: 'cloud', name: labelOf(ai.model), from: beeAI() ? 'BeeDazzle AI' : PROVIDERS[ai.provider].name, extra, said: extra };
+}
+// The button: where the model runs, its name and the quiet word ("Opus 5.5 · High"), wrapping rather than cut off.
 function renderPicker() {
-  const { a, levels, at } = thinking();
-  const m = modelOf(a);
-  const parts = [el('span', 'model', m?.label || a?.label || 'Agent')];
-  if (at >= 0) parts.push(el('span', 'level', `·\u00a0${levels[at].label}`));
-  $('agent-name').replaceChildren(...parts);
-  const said = [a?.label, m?.label].filter(Boolean).join(', ');
-  $('agent').setAttribute('aria-label', `Model: ${said || 'none'}${at >= 0 ? `. Thinking: ${levels[at].label}` : ''}`);
-  $('agent').title = [a?.label, m?.label, at >= 0 && `${levels[at].label} thinking`].filter(Boolean).join(' · ');
+  const { place, name, from, extra, said } = inUse();
+  $('agent-place').innerHTML = place === 'cloud' ? ICON.cloud : ICON.laptop;
+  $('agent-name').replaceChildren(el('span', 'model', name), ...(extra ? [el('span', 'level', `·\u00a0${extra}`)] : []));
+  $('agent').setAttribute('aria-label', `${place === 'cloud' ? 'Cloud' : 'Local'} model: ${[from, name].filter(Boolean).join(', ')}${said ? `. ${said}` : ''}`);
+  $('agent').title = [place === 'cloud' ? 'Cloud' : 'Local', from, name, said].filter(Boolean).join(' · ');
 }
 
-// The menu: every agent's models under the agent's name, then the selected model's thinking levels as
-// a meter, each level named under its segment. One click picks a model or a level.
-let pickerDrawn = '';
-function renderAgents(force = false) {
+// One group of the list: a title with a quiet note, then a row for each choice.
+// choice: { key, label, note, on (in use), off (can't be picked), pick }
+function group(title, note, choices) {
+  const head = el('p', 'group');
+  head.setAttribute('role', 'presentation');
+  head.append(el('span', null, title));
+  if (note) head.append(el('span', 'state', note));
+  return [head, ...choices.map((c) => {
+    const row = el('button', 'item model');
+    row.type = 'button';
+    row.disabled = !!c.off;
+    row.tabIndex = -1;
+    row.dataset.key = c.key;
+    row.setAttribute('role', 'menuitemradio');
+    row.setAttribute('aria-checked', String(!!c.on));
+    row.append(el('span', 'name', c.label), ...(c.note ? [el('span', 'state', c.note)] : []));
+    row.insertAdjacentHTML('beforeend', ICON.check.replace('<svg', '<svg class="check" aria-hidden="true"'));
+    row.addEventListener('click', () => { closeMenus(); $('prompt').focus(); c.pick(); });
+    return row;
+  })];
+}
+
+function localModels() {
   const list = agentList();
-  const key = JSON.stringify([list, status.agent]);
+  const groups = list.map((a) => group(a.label, a.ready ? '' : a.installed ? 'Not signed in' : 'Not installed',
+    (a.models?.length ? a.models : [null]).map((m) => ({
+      key: `model:${a.name}:${m?.id ?? ''}`,
+      label: m ? m.label : a.label,
+      on: onApp() && a.name === known().agent && (!m || m.id === modelOf(a)?.id),
+      off: !a.ready,
+      pick: () => choose(a.name, m ? { model: m.id } : {}),
+    }))));
+  // Nothing known yet: the app has to connect, or (an update) to be open once.
+  if (!list.length) groups.push(group('Claude Code and Codex', '', [{ key: 'app', label: paired ? 'Open the BeeDazzle app' : 'Connect the BeeDazzle app', pick: useApp }]));
+  if (status.mode === 'local') groups.push(group('Your agents', '', [{ key: 'bridge', label: 'Through the local bridge', on: true, pick: () => {} }]));
+  return groups.flat();
+}
+
+function cloudModels() {
+  const bee = ai.models.beedazzle || PROVIDERS.beedazzle.fallbackModel;
+  const out = balance?.available === false;
+  const groups = [group('BeeDazzle AI', ai.token ? creditsText(balance, '') : 'Sign in to use', beedazzleModels(balance).map((m) => ({
+    key: `bee:${m.id}`, label: m.label, note: m.via === 'own_key' ? 'Your own key' : '', on: beeAI() && m.id === bee, off: out && m.via !== 'own_key', pick: () => useCloud('beedazzle', m.id),
+  })))];
+  const keys = Object.keys(PROVIDERS).filter((p) => p !== 'beedazzle' && ai.keys[p]);
+  if (keys.length) {
+    groups.push(group('Your own key', '', keys.map((p) => ({
+      key: `key:${p}`, label: labelOf(ai.models[p] || PROVIDERS[p].fallbackModel), note: PROVIDERS[p].name, on: status.mode === 'api' && ai.provider === p, pick: () => useCloud(p),
+    }))));
+  }
+  if (linked || status.mode === 'cloud') groups.push(group('Your agents', '', [{ key: 'account', label: 'Through your BeeDazzle account', on: status.mode === 'cloud', pick: () => useMode('cloud') }]));
+  return groups.flat();
+}
+
+// The menu: Local or Cloud, the chosen one's models, then (Local) the model's thinking levels as a meter,
+// each level named under its segment. One click picks a model or a level.
+let pickerDrawn = '';
+function renderModels(force = false) {
+  const key = JSON.stringify([ui.tab, status.mode, known(), ai, balance, paired, linked]);
   if (!force && key === pickerDrawn) return;
   pickerDrawn = key;
   const menu = $('agent-menu');
   const focused = menu.contains(document.activeElement) ? document.activeElement.dataset.key : null;
 
-  const models = el('div', 'models');
-  models.setAttribute('role', 'menu');
-  models.setAttribute('aria-label', 'Agent and model');
-  const rows = [];
-  for (const a of list) {
-    const head = el('p', 'group');
-    head.setAttribute('role', 'presentation');
-    head.append(el('span', null, a.label));
-    if (!a.ready) head.append(el('span', 'state', a.installed ? 'Not signed in' : 'Not installed'));
-    models.append(head);
-    for (const m of a.models?.length ? a.models : [null]) {
-      const checked = a.name === status.agent && (!m || m.id === modelOf(a)?.id);
-      const row = el('button', 'item model');
-      row.type = 'button';
-      row.disabled = !a.ready;
-      row.tabIndex = -1;
-      row.dataset.key = `model:${a.name}:${m?.id ?? ''}`;
-      row.setAttribute('role', 'menuitemradio');
-      row.setAttribute('aria-checked', String(checked));
-      row.append(el('span', 'name', m ? m.label : a.label));
-      row.insertAdjacentHTML('beforeend', ICON.check.replace('<svg', '<svg class="check" aria-hidden="true"'));
-      row.addEventListener('click', () => { closeMenus(); $('prompt').focus(); choose(a.name, m ? { model: m.id } : {}); });
-      models.append(row);
-      rows.push(row);
-    }
+  const tabs = el('div', 'tabs');
+  tabs.setAttribute('role', 'tablist');
+  tabs.setAttribute('aria-label', 'Where the model runs');
+  for (const [id, label, icon] of [['local', 'Local', ICON.laptop], ['cloud', 'Cloud', ICON.cloud]]) {
+    const tab = el('button', 'tab');
+    tab.type = 'button';
+    tab.id = `tab-${id}`;
+    tab.dataset.key = `tab:${id}`;
+    tab.tabIndex = ui.tab === id ? 0 : -1;
+    tab.setAttribute('role', 'tab');
+    tab.setAttribute('aria-selected', String(ui.tab === id));
+    tab.setAttribute('aria-controls', 'models');
+    tab.innerHTML = icon;
+    tab.append(label);
+    tab.addEventListener('click', () => { ui.tab = id; renderModels(); });
+    tabs.append(tab);
   }
+
+  const models = el('div', 'models');
+  models.id = 'models';
+  models.setAttribute('role', 'menu');
+  models.setAttribute('aria-label', ui.tab === 'cloud' ? 'Cloud models' : 'Local models');
+  models.append(...(ui.tab === 'cloud' ? cloudModels() : localModels()));
   // One stop for Tab: the checked model, else the first one that can be picked.
-  const stop = rows.find((r) => r.getAttribute('aria-checked') === 'true' && !r.disabled) || rows.find((r) => !r.disabled);
+  const rows = [...models.querySelectorAll('.item:not(:disabled)')];
+  const stop = rows.find((r) => r.getAttribute('aria-checked') === 'true') || rows[0];
   if (stop) stop.tabIndex = 0;
 
-  const parts = [models];
+  const parts = [tabs, models];
   const { a, levels, at } = thinking();
-  if (levels.length) {
+  if (ui.tab === 'local' && levels.length) {
     const box = el('div', 'thinking');
     const title = el('p', 'group', 'Thinking');
     title.id = 'thinking-title';
@@ -545,22 +610,66 @@ function renderAgents(force = false) {
   if (focused) menu.querySelector(`[data-key="${CSS.escape(focused)}"]`)?.focus();
 }
 
-// Shown at once; the app keeps the choice (and settles the level for the new model).
-async function choose(name, pick) {
+// A local model or thinking level on its way to the app, shown as picked until the app has it.
+function applyPick() {
+  if (!ui.pick || !onApp()) return;
+  const { name, patch } = ui.pick, from = known();
+  status = { ...status, agent: name, agents: (from.agents || []).map((x) => (x.name === name ? { ...x, ...patch } : x)) };
+}
+
+// A local model: switches to the app if a cloud model was in use, starts the app if it's closed, then
+// tells it. The app keeps the choice (and settles the level for the new model).
+async function choose(name, patch) {
   showError('');
-  track('setting_changed', { setting: 'effort' in pick ? 'thinking' : 'model' in pick ? 'model' : 'agent' });
-  const apply = (patch) => {
-    status = { ...status, agent: name, agents: (status.agents || []).map((x) => (x.name === name ? { ...x, ...patch } : x)) };
-    renderDock();
-  };
-  apply(pick);
+  track('setting_changed', { setting: 'effort' in patch ? 'thinking' : 'model' in patch ? 'model' : 'agent' });
+  const ready = onApp() && status.connected;
+  const pick = (ui.pick = { name, patch });
+  if (!onApp()) status = { ...status, mode: 'companion' };
+  applyPick();
+  renderLink();
+  renderDock();
   try {
-    const r = await companionFetch('/ext/agent', { name, ...pick });
-    if ('model' in r) apply({ model: r.model, effort: r.effort });
+    if (!ready) {
+      await chrome.storage.local.set({ brain: 'companion' });
+      await openApp();
+      if (ui.pick !== pick) return;
+    }
+    const r = await companionFetch('/ext/agent', { name, ...patch });
+    if (ui.pick !== pick) return;
+    if ('model' in r) pick.patch = { model: r.model, effort: r.effort };
+    applyPick();
+    renderDock();
   } catch (e) {
-    showError(e);
-    refresh().catch(() => {});
+    if (ui.pick === pick) showError(e);
+  } finally {
+    if (ui.pick === pick) ui.pick = null;
   }
+}
+
+async function useMode(brain, rest = {}) {
+  showError('');
+  ui.pick = null;
+  await chrome.storage.local.set({ ...rest, brain });
+}
+
+// A cloud model: BeeDazzle AI's `model` (signing in first when needed), or the one kept for an own key.
+// The keys kept for other providers stay.
+async function useCloud(provider, model) {
+  track('setting_changed', { setting: 'model' });
+  if (status.mode !== 'api' || ai.provider !== provider) track('ai_provider_chosen', { provider });
+  try {
+    const { models = {} } = await chrome.storage.local.get('models');
+    await useMode('api', { provider, ...(model ? { models: { ...models, [provider]: model } } : {}) });
+    if (provider !== 'beedazzle' || ai.token) return;
+    const r = await chrome.runtime.sendMessage({ type: 'beedazzle-account-link' });
+    if (r?.ok === false) throw new Error(r.error);
+  } catch (e) { showError(e); }
+}
+
+// No local model is known yet: the app's setup rows take over, and it opens (or Connect is pressed).
+async function useApp() {
+  await useMode('companion');
+  $(paired ? 'open-app' : 'connect').click();
 }
 
 // Opens upward from the composer: as tall as the room above it allows, the list scrolling inside.
@@ -574,7 +683,14 @@ $('agent').addEventListener('keydown', (e) => {
 });
 $('agent-menu').addEventListener('keydown', (e) => {
   const menu = $('agent-menu');
-  if (e.target.closest('.models')) {
+  if (e.target.closest('.tabs')) {
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault();
+      ui.tab = ui.tab === 'local' ? 'cloud' : 'local';
+      renderModels();
+      $(`tab-${ui.tab}`).focus();
+    } else if (e.key === 'ArrowDown') { e.preventDefault(); menu.querySelector('.models [tabindex="0"]')?.focus(); }
+  } else if (e.target.closest('.models')) {
     const items = [...menu.querySelectorAll('.models .item:not(:disabled)')];
     const i = items.indexOf(e.target);
     const go = (n) => items[(n + items.length) % items.length]?.focus();
@@ -622,7 +738,7 @@ for (const [button, menu] of MENUS) {
     closeMenus(button);
     if (opening) {
       if (menu === 'site-menu') await renderMods().catch(showError);
-      if (menu === 'agent-menu') renderAgents(true);
+      if (menu === 'agent-menu') { ui.tab = inUse().place; renderModels(true); showBalance(); }
     }
     $(menu).hidden = !opening;
     $(button).setAttribute('aria-expanded', String(opening));
@@ -695,16 +811,8 @@ $('scripts').addEventListener('click', () => {
   chrome.tabs.create({ url: `chrome://extensions/?id=${chrome.runtime.id}` }).catch(showError);
   renderDock();
 });
-// BeeDazzle's own AI instead of the app (Advanced settings switches back), signing in first when needed.
-// The keys kept for other providers stay.
-$('use-bee').addEventListener('click', () => (async () => {
-  showError('');
-  track('use_beedazzle_ai_clicked');
-  await chrome.storage.local.set({ brain: 'api', provider: 'beedazzle' });
-  if (ai.token) return;
-  const r = await chrome.runtime.sendMessage({ type: 'beedazzle-account-link' });
-  if (r?.ok === false) throw new Error(r.error);
-})().catch(showError));
+// BeeDazzle's own AI, offered while there is no app to use; the model picker switches back.
+$('use-bee').addEventListener('click', () => { track('use_beedazzle_ai_clicked'); useCloud('beedazzle'); });
 
 // The switch has no event: look every couple of seconds while it's off.
 setInterval(() => { if (userScriptsOn() !== ui.scripts) renderDock(); }, 2000);
@@ -740,8 +848,8 @@ async function send() {
 }
 $('composer').addEventListener('submit', (e) => {
   e.preventDefault();
-  // The app stops its own requests; API mode's run in the background.
-  const stop = () => (status.mode === 'api' ? chrome.runtime.sendMessage({ type: 'beedazzle-stop', chat: chatId }) : companionFetch('/ext/cancel', { chat: chatId }));
+  // The app stops its own requests; a cloud model's run in the background.
+  const stop = () => ((runOf(chatId).via || status.mode) === 'api' ? chrome.runtime.sendMessage({ type: 'beedazzle-stop', chat: chatId }) : companionFetch('/ext/cancel', { chat: chatId }));
   if (workingHere() && !$('prompt').value.trim()) stop().catch(showError);
   else send().catch(showError);
 });

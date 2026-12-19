@@ -33,7 +33,7 @@ over by themselves. A new extension version goes out by uploading its `--store` 
 
 ## Package
 
-Upload `dist/beedazzle-0.12.0.zip`. Name, summary, version and icons come from the manifest.
+Upload `dist/beedazzle-0.13.0.zip`. Name, summary, version and icons come from the manifest.
 
 ## Store listing
 
@@ -71,7 +71,7 @@ HOW IT WORKS
 3. Click Turn on next to "Allow User Scripts" and switch it on in Chrome, so saved changes can run.
 4. Ask for a change.
 
-No app or AI subscription? Choose "Use BeeDazzle AI" in the panel. Prefer another agent through your BeeDazzle account, or a model with your own API key? Choose it in Advanced settings.
+No app or AI subscription? Pick a Cloud model in the panel: BeeDazzle AI runs it with your credits. Prefer another agent through your BeeDazzle account, or a model with your own API key? Add it in Advanced settings.
 
 Privacy: with the app, pages go from Chrome to your own computer and then only to your agent's provider. Signed in to BeeDazzle, the changes you save are kept in your account so your other computers have them. Through your BeeDazzle account, page content passes through our server on its way to the agent you connected and is not stored. With BeeDazzle AI, your conversation and the page content it needs go through our server to Amazon Bedrock, which runs the model and doesn't store it; we keep the chat's text so you can read it on your dashboard, until you delete it. BeeDazzle counts which of its features are used (never what you type or the pages you visit) to make it better; turn off "Share usage analytics" in the panel's menu to stop it. Full policy: https://beedazzle.app/privacy
 ```

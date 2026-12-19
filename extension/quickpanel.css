@@ -225,19 +225,21 @@ button.step:hover span { color: var(--ink); }
 .bar { display: flex; align-items: center; gap: 4px; padding: 4px 6px 6px; }
 .agent { display: flex; align-items: center; gap: 6px; min-height: 30px; padding: 4px 6px 4px 8px; border-radius: 8px; font-size: 12.5px; line-height: 1.35; color: var(--muted); text-align: left; }
 .agent:hover, .agent[aria-expanded="true"] { background: var(--hover); color: var(--ink); }
-/* Agent and model in full: the model moves to a second line before either name is cut. */
+/* The model in full: what follows its name moves to a second line before either is cut. */
 .agent-name { display: flex; flex-wrap: wrap; column-gap: 4px; min-width: 0; }
 .agent-name span { overflow-wrap: anywhere; }
 .agent-name .level { color: var(--faint); }
 .agent:hover .agent-name .level, .agent[aria-expanded="true"] .agent-name .level { color: var(--muted); }
-/* BeeDazzle's AI in the picker's place: the model, then the credits left, quieter. */
-.credits { display: flex; flex-wrap: wrap; column-gap: 4px; min-width: 0; min-height: 30px; align-items: center; padding: 4px 8px; border-radius: 8px; font-size: 12.5px; line-height: 1.35; color: var(--muted); text-decoration: none; }
-.credits:hover { background: var(--hover); color: var(--ink); }
-.credits .left { color: var(--faint); }
-.credits:hover .left { color: var(--muted); }
+.where-runs { display: grid; flex: none; }
+.place { width: 15px; height: 15px; stroke-width: 1.4; }
 
-/* ---------- the agent picker ---------- */
+/* ---------- the model picker ---------- */
 .menu.picker { display: flex; flex-direction: column; width: min(320px, calc(100vw - 28px)); max-width: none; padding: 0; overflow: hidden; }
+/* Local or Cloud: where the model runs. */
+.picker .tabs { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 3px; margin: 6px 6px 0; padding: 3px; border-radius: 10px; background: var(--soft); }
+.picker .tab { display: flex; align-items: center; justify-content: center; gap: 6px; height: 28px; border-radius: 7px; font-weight: 500; color: var(--muted); }
+.picker .tab:hover { color: var(--ink); }
+.picker .tab[aria-selected="true"] { background: var(--card); color: var(--ink); font-weight: 600; box-shadow: 0 0 0 1px var(--line), 0 1px 2px rgb(0 0 0 / .06); }
 .picker .models { min-height: 0; overflow: hidden auto; overscroll-behavior: contain; padding: 6px; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 .picker .group { display: flex; justify-content: space-between; gap: 8px; margin: 8px 8px 4px; font-size: 11.5px; font-weight: 500; color: var(--muted); }
 .picker .group:first-child { margin-top: 3px; }
@@ -247,6 +249,7 @@ button.step:hover span { color: var(--ink); }
 .picker .model .check { flex: none; width: 14px; height: 14px; color: var(--ink); visibility: hidden; }
 .picker .model[aria-checked="true"] .check { visibility: visible; }
 .picker .model:disabled .name { font-weight: 400; }
+.picker .model .state { flex: none; font-size: 11.5px; color: var(--faint); }
 .picker .thinking { flex: none; padding: 2px 8px 8px; border-top: 1px solid var(--line); }
 .picker .thinking .group { margin: 9px 6px 2px; }
 /* The thinking meter: one segment per level, filled in honey up to the chosen one, its name below. */

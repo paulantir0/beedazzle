@@ -345,10 +345,14 @@ process.stdin.on('end', () => { fs.appendFileSync(process.env.FAKE_AGENT_LOG, JS
     assert.deepEqual(recent(launch.input), [{ request: 'Make the links blue', reply: 'Done.' }]);
     launch = await chat(6, { chat: 'chat-two', earlier: [{ request: 'Hide the banner', reply: 'Hidden.' }, { request: 5, reply: 'Not a request' }, null] });
     assert.deepEqual(recent(launch.input), [{ request: 'Hide the banner', reply: 'Hidden.' }]);
-    launch = await chat(7, { chat: 'chat-one', earlier: [{ request: 'Something else', reply: 'Ignored: the app remembers this chat.' }] });
+    // The app's own memory of a chat stands, unless the chat went on with a cloud model in between.
+    launch = await chat(7, { chat: 'chat-one', earlier: [{ request: 'Make the links blue', reply: 'Done.' }] });
     assert.equal(recent(launch.input).length, 2);
+    const between = [{ request: 'Make the links blue', reply: 'Done.' }, { request: 'Now a bigger font', reply: 'Bigger.' }];
+    launch = await chat(8, { chat: 'chat-one', earlier: between });
+    assert.deepEqual(recent(launch.input), between);
     // Not an id: the tab's own memory, which has the one request sent without a chat since the restart.
-    launch = await chat(8, { chat: '../not an id' });
+    launch = await chat(9, { chat: '../not an id' });
     assert.equal(recent(launch.input).length, 1);
 
     // Chats run side by side: one that works doesn't hold up another, a second request to the same chat
@@ -360,7 +364,7 @@ process.stdin.on('end', () => { fs.appendFileSync(process.env.FAKE_AGENT_LOG, JS
     const held = { text: 'Hold on, make it purple', tab_id: 7, url: 'https://example.com/page', title: 'Example page' };
     assert.equal((await ext('/ext/chat', { ...held, chat: 'chat-a' })).ok, true);
     assert.equal((await ext('/ext/chat', { ...held, tab_id: 8, chat: 'chat-b' })).ok, true);
-    await launched(10);
+    await launched(11);
     const both = await poll();
     assert.deepEqual([chatsOf(both.runs), both.busy, both.browserBusy], [['chat-a', 'chat-b'], true, true]);
     assert(both.runs.every((r) => r.kind === 'browser' && r.target === 'mac:com.google.Chrome' && r.started > 0 && r.origin === 'https://example.com'));
@@ -379,14 +383,14 @@ process.stdin.on('end', () => { fs.appendFileSync(process.env.FAKE_AGENT_LOG, JS
     const stats = Object.fromEntries(commands.filter((c) => c.kind === 'reply' && c.chat).map((c) => [c.chat, c.stats]));
     assert.deepEqual([stats['chat-a'].stopped, stats['chat-b'].stopped], [true, false]);
     assert(Object.values(stats).every((s) => Number.isInteger(s.seconds) && s.steps === 0 && Object.keys(s).every((k) => ['seconds', 'steps', 'tokens', 'cost_usd', 'stopped'].includes(k))));
-    launch = await chat(11, { chat: 'chat-a' });
+    launch = await chat(12, { chat: 'chat-a' });
     assert.match(recent(launch.input).at(-1).reply, /Stopped by the user/);
 
     // Mac windows stop a specific run, even with two requests for one browser.
     await fs.writeFile(hold, '');
     await ext('/ext/chat', { ...held, chat: 'one' });
     await ext('/ext/chat', { ...held, chat: 'two' });
-    await launched(13);
+    await launched(14);
     const runs = (await poll()).runs, after = messages.length;
     send({ type: 'cancel', runID: runs.find(r => r.chat === 'one').id });
     await wait(m => m.type === 'status' && messages.indexOf(m) >= after && m.runs.length === 1);
