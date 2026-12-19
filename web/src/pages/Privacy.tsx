@@ -236,6 +236,7 @@ export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
           <li>Amazon Web Services (Amazon Bedrock, United States) runs the Claude and GPT models for BeeDazzle AI, as described above.</li>
           <li>Anthropic or OpenAI, only for the requests BeeDazzle AI sends with your own key, if you add one.</li>
           <li>Stripe processes payments for plans and credits, as described under “Payments”.</li>
+          <li>YouTube plays the film on our homepage. Nothing loads from YouTube until you press play.</li>
           <li>Resend sends our email (sign-in codes and security alerts) and sees your email address and the message.</li>
           <li>Deepgram transcribes dictation: it receives the audio while you dictate, under its own terms and privacy policy.</li>
           <li>PostHog (United States) receives the usage analytics described above, unless you turn them off.</li>
