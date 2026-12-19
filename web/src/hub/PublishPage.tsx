@@ -17,6 +17,7 @@ import { HubLayout } from './HubLayout'
 import { Markdown } from './Markdown'
 import { repoPath, userPath } from './RepoCard'
 import { useHubSession } from './session'
+import { shrinkShot } from './shot'
 
 /** What the page starts from, whatever it came from. `files` never holds mod.json: it is written from the fields. */
 interface Source {
@@ -50,7 +51,6 @@ const COMMON_APPS = ['Discord', 'Spotify', 'Slack', 'Notion', 'Visual Studio Cod
 
 const PATTERN = /^(\*|https?):\/\/(\*|\*\.[^/*]+|[^/*]+)(\/.*)$/
 const APP_KEY = /^[a-z0-9][a-z0-9-]{0,79}$/
-const MAX_SHOT = 600 * 1024
 
 const appKey = (name: string) =>
   name
@@ -301,7 +301,7 @@ function PublishForm({ source, handle }: { source: Source; handle: string }) {
       return
     }
     try {
-      setShot(await shrink(file))
+      setShot(await shrinkShot(file))
     } catch (err) {
       setShotNote(errorText(err, 'Could not read that image.'))
     }
@@ -640,34 +640,4 @@ function CodeWarning({ kind, appName }: { kind: HubKind; appName: string }): Rea
       </p>
     </div>
   )
-}
-
-/** A picked image as a WebP data URL: at most 1600px wide and 600 KB. */
-async function shrink(file: File): Promise<string> {
-  // Decode the chosen file directly. The production CSP excludes blob: image URLs.
-  let img: ImageBitmap | undefined
-  try {
-    img = await createImageBitmap(file, { imageOrientation: 'from-image' })
-    for (const width of [1600, 1280, 960]) {
-      const w = Math.min(width, img.width)
-      const h = Math.max(1, Math.round((img.height * w) / img.width))
-      const canvas = document.createElement('canvas')
-      canvas.width = w
-      canvas.height = h
-      const ctx = canvas.getContext('2d')
-      if (!ctx) throw new Error('Could not read that image.')
-      ctx.drawImage(img, 0, 0, w, h)
-      for (const quality of [0.86, 0.75, 0.6]) {
-        const data = canvas.toDataURL('image/webp', quality)
-        if (!data.startsWith('data:image/webp')) throw new Error('This browser can’t make WebP images. Try Chrome.')
-        if (((data.length - data.indexOf(',') - 1) * 3) / 4 <= MAX_SHOT) return data
-      }
-    }
-    throw new Error('That image is too detailed to fit in 600 KB. Try a smaller part of the page.')
-  } catch (e) {
-    if (e instanceof Error && e.message.startsWith('Th')) throw e
-    throw new Error('Could not read that image.')
-  } finally {
-    img?.close()
-  }
 }
