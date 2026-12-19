@@ -1,0 +1,461 @@
+/* Example mock: Record room on Spotify (mocks/spotify-room.tsx), a 1200 x 750 window drawn at 60%.
+   Spotify's dark look: black frame, #121212 panels 8px apart with 8px corners. The controls over the
+   shop follow the mod's own stylesheet. */
+
+.xm-spotify-room {
+  background: #000;
+  color: #fff;
+  font-family: 'Spotify Mix UI', 'Circular', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  font-size: 14px;
+  line-height: 20px;
+}
+.xm-spotify-room-win {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 1200px;
+  height: 750px;
+  transform: scale(0.6);
+  transform-origin: 0 0;
+}
+.xm-spotify-room p,
+.xm-spotify-room h3 {
+  margin: 0;
+}
+.xm-spotify-room i {
+  font-style: normal;
+}
+.xm-spotify-room-i {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.xm-spotify-room-f {
+  fill: currentColor;
+  stroke: none;
+}
+
+/* Top bar */
+.xm-spotify-room-top {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.xm-spotify-room-round {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: #1f1f1f;
+  display: grid;
+  place-items: center;
+}
+.xm-spotify-room-round .xm-spotify-room-i {
+  width: 24px;
+  height: 24px;
+}
+.xm-spotify-room-find {
+  width: 430px;
+  height: 48px;
+  box-sizing: border-box;
+  padding: 0 14px;
+  border-radius: 24px;
+  background: #1f1f1f;
+  color: #b3b3b3;
+  font-size: 16px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.xm-spotify-room-find .xm-spotify-room-i {
+  width: 23px;
+  height: 23px;
+}
+.xm-spotify-room-find-end {
+  margin-left: auto;
+}
+.xm-spotify-room-bell {
+  position: absolute;
+  right: 74px;
+  color: #b3b3b3;
+}
+.xm-spotify-room-me {
+  position: absolute;
+  right: 16px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 6px solid #1f1f1f;
+  background: #f59b23;
+  color: #000;
+  font-weight: 700;
+  text-align: center;
+  line-height: 32px;
+  box-sizing: border-box;
+}
+
+/* Library */
+.xm-spotify-room-rail {
+  position: absolute;
+  left: 8px;
+  top: 64px;
+  width: 64px;
+  height: 606px;
+  border-radius: 8px;
+  background: #121212;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  color: #b3b3b3;
+}
+.xm-spotify-room-rail > .xm-spotify-room-i {
+  width: 24px;
+  height: 24px;
+  margin: 16px 0 4px;
+}
+.xm-spotify-room-rail > i {
+  width: 46px;
+  height: 46px;
+  flex: none;
+  border-radius: 4px;
+}
+.xm-spotify-room-liked,
+.xm-spotify-room-art {
+  background: linear-gradient(135deg, #450af5, #8e8ee5 58%, #c4efd9);
+  color: #fff;
+  display: grid;
+  place-items: center;
+}
+.xm-spotify-room-r1 { background: radial-gradient(circle at 70% 30%, #ffd9a0 0 22%, transparent 23%), linear-gradient(160deg, #d9572b, #5b1f4c); }
+.xm-spotify-room-r2 { background: repeating-radial-gradient(circle at 50% 50%, #1e3d59 0 4px, #f5f0e1 4px 8px); }
+.xm-spotify-room-r3 { background: linear-gradient(#7cc6c3 0 48%, #22656b 48% 72%, #123a44 72%); }
+.xm-spotify-room-r4 { background: conic-gradient(from 45deg, #e8c547, #d1495b, #30638e, #003d5b, #e8c547); }
+.xm-spotify-room .xm-spotify-room-r5 { border-radius: 50%; background: radial-gradient(circle at 50% 36%, #e7b795 0 22%, transparent 23%), radial-gradient(circle at 50% 100%, #37506b 0 46%, #9cb4a5 47%); }
+.xm-spotify-room-r6 { background: linear-gradient(135deg, #f2e9d8 50%, #22223b 50%); }
+.xm-spotify-room-r7 { background: radial-gradient(circle at 34% 66%, #f7b2ad 0 30%, transparent 31%), #5f4bb6; }
+.xm-spotify-room-r8 { background: repeating-linear-gradient(45deg, #14342b 0 6px, #60935d 6px 12px); }
+
+/* Covers */
+.xm-spotify-room-c0 { background: radial-gradient(circle at 50% 44%, #ffd36b 0 24%, #f08a4b 25% 34%, transparent 35%), linear-gradient(#26345f, #101634); }
+.xm-spotify-room-c1 { background: linear-gradient(transparent 62%, #f6c945 62% 70%, transparent 70%), linear-gradient(90deg, #17324a 46%, #2a5673 46%); }
+.xm-spotify-room-c2 { background: radial-gradient(circle at 30% 30%, #fff2b8 0 16%, transparent 17%), linear-gradient(150deg, #f4b41a, #c7631d); }
+.xm-spotify-room-c3 { background: linear-gradient(45deg, transparent 48%, #f4f1de 48% 52%, transparent 52%), linear-gradient(135deg, #81b29a 50%, #3d405b 50%); }
+.xm-spotify-room-c4 { background: radial-gradient(circle at 68% 34%, #f3d9c4 0 17%, transparent 18%), linear-gradient(#3b8ea5 0 55%, #b5651d 55%); }
+.xm-spotify-room-c5 { background: linear-gradient(90deg, #d62839 0 33%, #f7ede2 33% 66%, #28536b 66%); }
+
+/* The list, or the shop */
+.xm-spotify-room-main {
+  position: absolute;
+  left: 80px;
+  top: 64px;
+  width: 840px;
+  height: 606px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #121212;
+}
+.xm-spotify-room h3 {
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+.xm-spotify-room-hero {
+  height: 212px;
+  box-sizing: border-box;
+  padding: 0 24px 24px;
+  display: flex;
+  align-items: flex-end;
+  gap: 22px;
+  background: linear-gradient(#5038a0, #33246a);
+}
+.xm-spotify-room-hero .xm-spotify-room-art {
+  width: 148px;
+  height: 148px;
+  border-radius: 5px;
+  box-shadow: 0 4px 40px rgba(0, 0, 0, 0.5);
+}
+.xm-spotify-room-hero .xm-spotify-room-i {
+  width: 62px;
+  height: 62px;
+}
+.xm-spotify-room-hero h3 {
+  font-size: 76px;
+  line-height: 92px;
+}
+.xm-spotify-room-act {
+  height: 84px;
+  padding: 0 24px;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  color: #b3b3b3;
+  background: linear-gradient(#22194a, #121212);
+}
+.xm-spotify-room-go {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: #1ed760;
+  color: #000;
+  display: grid;
+  place-items: center;
+}
+.xm-spotify-room-go .xm-spotify-room-i {
+  width: 24px;
+  height: 24px;
+}
+.xm-spotify-room-shuf {
+  width: 28px;
+  height: 28px;
+  color: #1ed760;
+}
+.xm-spotify-room-sort {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.xm-spotify-room-row {
+  height: 52px;
+  margin: 0 24px;
+  display: grid;
+  grid-template-columns: 34px 300px 206px 1fr 40px;
+  align-items: center;
+  color: #b3b3b3;
+}
+.xm-spotify-room-head {
+  height: 34px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  margin-bottom: 4px;
+}
+.xm-spotify-room-track {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #b3b3b3;
+  white-space: nowrap;
+}
+.xm-spotify-room-track > i {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 4px;
+}
+.xm-spotify-room-track b {
+  display: block;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 500;
+}
+.xm-spotify-room-now > span:first-child,
+.xm-spotify-room-now b {
+  color: #1ed760;
+}
+
+/* Queue */
+.xm-spotify-room-side {
+  position: absolute;
+  left: 928px;
+  top: 64px;
+  width: 264px;
+  height: 606px;
+  box-sizing: border-box;
+  padding: 0 16px;
+  border-radius: 8px;
+  background: #121212;
+  overflow: hidden;
+}
+.xm-spotify-room-tabs {
+  height: 60px;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  color: #b3b3b3;
+  font-weight: 700;
+}
+.xm-spotify-room-tabs b {
+  color: #fff;
+  padding: 8px 0 6px;
+  border-bottom: 2px solid #1ed760;
+}
+.xm-spotify-room-tabs-end {
+  margin-left: auto;
+}
+.xm-spotify-room-h {
+  font-size: 15px;
+  font-weight: 700;
+  padding: 12px 0 8px;
+}
+.xm-spotify-room-side .xm-spotify-room-track {
+  height: 64px;
+}
+.xm-spotify-room-side .xm-spotify-room-track > i {
+  width: 48px;
+  height: 48px;
+}
+
+/* Player */
+.xm-spotify-room-bar {
+  position: absolute;
+  inset: auto 0 0;
+  height: 80px;
+  color: #b3b3b3;
+}
+.xm-spotify-room-bar > .xm-spotify-room-track {
+  position: absolute;
+  left: 16px;
+  top: 12px;
+}
+.xm-spotify-room-bar > .xm-spotify-room-track > i {
+  width: 56px;
+  height: 56px;
+}
+.xm-spotify-room-keys {
+  position: absolute;
+  left: 500px;
+  top: 8px;
+  width: 200px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.xm-spotify-room-pause {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #fff;
+  color: #000;
+  display: grid;
+  place-items: center;
+}
+.xm-spotify-room-time {
+  position: absolute;
+  left: 360px;
+  top: 48px;
+  width: 480px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+}
+.xm-spotify-room-time i {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #fff 35%, #4d4d4d 35%);
+}
+.xm-spotify-room-vol {
+  position: absolute;
+  right: 18px;
+  top: 30px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.xm-spotify-room-vol i {
+  width: 88px;
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #fff 70%, #4d4d4d 70%);
+}
+
+/* The mod */
+.xm-spotify-room-shop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.xm-spotify-room-over {
+  position: absolute;
+  inset: 0 0 auto;
+  padding: 18px 20px 40px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 15px;
+  background: linear-gradient(rgba(0, 0, 0, 0.62), transparent);
+}
+.xm-spotify-room-over .xm-spotify-room-art {
+  width: 52px;
+  height: 52px;
+  border-radius: 4px;
+}
+.xm-spotify-room-over h3 {
+  font-size: 25px;
+  line-height: 28px;
+}
+.xm-spotify-room-switch {
+  padding: 3px;
+  border-radius: 24px;
+  background: rgba(16, 16, 16, 0.92);
+  display: flex;
+  font-size: 16px;
+}
+.xm-spotify-room-switch > * {
+  height: 38px;
+  padding: 0 15px;
+  border-radius: 20px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.xm-spotify-room-switch b {
+  background: #1ed760;
+  color: #071b0d;
+}
+.xm-spotify-room-pill {
+  height: 40px;
+  padding: 0 15px;
+  border-radius: 20px;
+  background: rgba(14, 14, 14, 0.9);
+  font-size: 15px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+.xm-spotify-room-exit {
+  margin-left: auto;
+}
+.xm-spotify-room-hint {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 40px 20px 20px;
+  display: flex;
+  align-items: flex-end;
+  gap: 9px;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.55));
+}
+.xm-spotify-room-wasd {
+  display: grid;
+  grid-template-columns: repeat(3, 32px);
+  gap: 4px;
+  margin-right: 6px;
+}
+.xm-spotify-room-wasd i {
+  height: 31px;
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  border-radius: 5px;
+  background: rgba(24, 24, 24, 0.88);
+  box-sizing: border-box;
+  font-weight: 700;
+  line-height: 29px;
+  text-align: center;
+}
+.xm-spotify-room-wasd i:first-child {
+  grid-column: 2;
+}
+.xm-spotify-room-wasd i:not(:first-child) {
+  grid-row: 2;
+}
