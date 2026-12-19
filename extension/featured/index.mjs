@@ -4,7 +4,7 @@ export const featured = Object.freeze([
   ['needle', 'Record room', 'open.spotify.com', 'Walk the aisles, flip through your albums and play a record on the stereo.', 'spotify'],
   ['liftoff', 'Liftoff', 'discord.com', 'A SpaceX launch behind your own Discord workspace.', 'discord'],
   ['shuffle', 'Next up', 'linear.app', 'Spin a wheel of real issues in the current Linear list.', 'linear'],
-  ['orbit', 'Garden', 'x.com', 'Pixel vines for X, with location links and quick follow controls.'],
+  ['orbit', 'Garden', 'x.com', 'Pixel vines, account regions from X’s About page and quick follow controls.'],
   ['pollinate', 'Pollinate', 'x.com', 'A burst of bees and pollen drifts away from every Like.'],
   ['alpine', 'Last light', 'calendar.google.com', 'Mountain light, glass event cards and a swaying quarter-hour drag guide.'],
 ].map(([key, name, host, description, app = null]) => Object.freeze({ key, name, host, description, app })));

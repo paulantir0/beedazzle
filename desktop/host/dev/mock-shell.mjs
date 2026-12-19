@@ -96,11 +96,11 @@ export class MockShell {
       pairing: pairing ? { id: 'p1', code: '4F2K-9Q' } : null,
       browserConnected: !empty,
       connections: empty ? [] : [{ id: 'k1', name: 'Claude Code in my terminal' }], connectionExport: null, externalActivity: '',
-      autostart: true, version: '0.20.0',
+      autostart: true, version: '0.20.1',
       account: { signedIn: !empty, linking: null, message: '' }, focus: null,
       sideBee: true, show: null, analytics: { on: true, sends: true },
-      update: { version: '0.20.0', status: update === 'updated' ? 'current' : update, latest: update === 'current' || update === 'updated' ? null : '0.17.1', progress: 42, auto: true, installable: true, checkedAt: now,
-        error: update === 'failed' ? 'Couldn’t update: the download’s checksum is wrong. Nothing was changed.' : '', updated: update === 'updated' ? '0.20.0' : null },
+      update: { version: '0.20.1', status: update === 'updated' ? 'current' : update, latest: update === 'current' || update === 'updated' ? null : '0.17.1', progress: 42, auto: true, installable: true, checkedAt: now,
+        error: update === 'failed' ? 'Couldn’t update: the download’s checksum is wrong. Nothing was changed.' : '', updated: update === 'updated' ? '0.20.1' : null },
       bee: { on: true, available: true, mode: bee === 'docked' ? 'ask' : 'float', app: ['docked', 'list'].includes(bee) ? null : bee, open: true, opened: 1, ...(['docked', 'list'].includes(bee) ? { running: ['discord', 'slack', 'code'] } : {}) },
     };
     this.dictations = new Map();

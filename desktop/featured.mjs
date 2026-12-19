@@ -12,7 +12,7 @@ import { isMacApp } from './mac-apps.mjs';
 // matching name alone never grants permission to replace somebody's edits.
 const previousWeb = {
   needle: ['0746684dbab001ed3d6d7d6526cdc2c827a913e08765253f9249447108ee15dd', '3ac4e2178a1fe679c8aeca8acbd6e2747a7fbb0e9c94dbf5b0a44f8244b77649', '4d8083446d008871ce6122d48498145414842111661203f5f549e7aa98d99e0a'],
-  orbit: ['173fc46ff91154b64abb3b4ec7efb311fc10893edd730645a2b483f73acfab9e', '0477899f43799f013207942ad35727c58dd6137c2a166b7725bd3bdd0b788c9c'],
+  orbit: ['a49fc6b9fdf6f6f55cf1ad0933a8ca9cba865abedae827b5f02ef596ee37587c', '173fc46ff91154b64abb3b4ec7efb311fc10893edd730645a2b483f73acfab9e', '5c1f935ce2463a62a45298a60af550b3cd0ecd24086b5597bc3f8a48cd47d78e', '0477899f43799f013207942ad35727c58dd6137c2a166b7725bd3bdd0b788c9c'],
 };
 function previousRelease(key, saved, item) {
   if (!saved?.id || saved.name !== item.name || saved.enabled === false || !previousWeb[key]) return false;

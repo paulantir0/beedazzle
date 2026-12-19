@@ -229,6 +229,8 @@ const known = new Map(),
   records = new Map();
 const requests = new Map();
 const channelTag = /^#bd-orbit-([0-9a-f]{32})$/.exec(location.hash)?.[1];
+const batchTag = /^#bd-orbit-([0-9a-f]{32})-visible$/.exec(location.hash)?.[1];
+const initialAccount = /^\/(\w{1,15})\/about\/?$/i.exec(location.pathname)?.[1].toLowerCase();
 const handle = (link) =>
   link?.origin === location.origin && /^\/[\w]{1,15}\/?$/.test(link.pathname)
     ? link.pathname.split('/')[1].toLowerCase()
@@ -259,6 +261,116 @@ const validLabel = (value) =>
   !/[\x00-\x1f]/.test(value) &&
   !/^(?:account based in|unknown|not available|learn more|not specified|not shown)$/i.test(value.trim());
 
+// When X prevents an embedded About view, the visitor can check the
+// visible bylines together. Use a single ordinary X tab, no server or storage.
+let separateTab = false, checking = false;
+function checkVisible(record) {
+  if (checking) return false;
+  const names = new Set([record.account]);
+  for (const { account, slot, line } of records.values()) {
+    if (names.size >= 4) break;
+    if (known.has(account) || requests.has(account) || !line.isConnected || !shown(slot) || getName(slot) !== account) continue;
+    const r = line.getBoundingClientRect();
+    if (r.bottom > 0 && r.top < innerHeight && r.width > 0) names.add(account);
+  }
+  const id = crypto.randomUUID().replaceAll('-', '');
+  const channel = new BroadcastChannel('bd-orbit-' + id);
+  const key = '#bd-orbit-' + id + '-visible';
+  const remaining = [...names];
+  let timer, finished = false;
+  const stop = () => {
+    if (finished) return;
+    checking = false;
+    finished = true;
+    clearTimeout(timer);
+    for (const user of names) if (requests.get(user) === stop) requests.delete(user);
+    if (record.link.hash === key) record.link.hash = '';
+    channel.close();
+    queue();
+  };
+  checking = true;
+  record.link.hash = key;
+  for (const user of names) requests.set(user, stop);
+  pending?.finish(null, 'cancel');
+  queue();
+  timer = setTimeout(stop, 55000);
+  channel.onmessage = ({ data }) => {
+    if (closed || data?.account !== remaining[0]) return;
+    const user = remaining[0];
+    if (data.stop) return stop();
+    if (!validLabel(data.label) && data.missing !== true) return;
+    remaining.shift();
+    if (validLabel(data.label)) remember(known, user, data.label.trim());
+    else remember(missed, user, Date.now() + 10 * 60000);
+    requests.delete(user);
+    while (remaining.length && (known.has(remaining[0]) ||
+      ![...records.values()].some(r => r.account === remaining[0] && r.slot.isConnected && getName(r.slot) === r.account))) remaining.shift();
+    channel.postMessage({ answer: user, next: remaining[0] || null });
+    queue();
+    if (!remaining.length) stop();
+  };
+  return true;
+}
+function checkPage(user, id) {
+  const href = location.href;
+  const channel = new BroadcastChannel('bd-orbit-' + id);
+  const box = document.createElement('aside');
+  box.setAttribute('aria-label','Garden account check');
+  box.style.cssText = 'position:fixed;z-index:2147483601;bottom:28px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:16px;max-width:92vw;padding:10px 12px 10px 18px;background:#103b2c;color:#fff;box-shadow:0 3px 20px #0003;border-radius:22px;font:500 14px system-ui';
+  const status = document.createElement('span');
+  status.textContent = 'Garden is checking @' + user + ' on X';
+  const cancel = document.createElement('button');
+  cancel.textContent = 'Stop';
+  cancel.type = 'button';
+  cancel.style.cssText = 'border:none;padding:6px 12px;border-radius:18px;background:#e6f6ea;color:#183c2c;cursor:pointer;font:600 13px system-ui';
+  box.append(status, cancel);
+  paper.append(box);
+  let replied = false, ended = false, timer, go;
+  const stop = (notify = true) => {
+    if (ended) return;
+    ended = true;
+    clearTimeout(timer);
+    clearTimeout(go);
+    box.remove();
+    if (notify) channel.postMessage({account:user,stop:true});
+    channel.close();
+    window.removeEventListener('pagehide', stop);
+    document.removeEventListener('pointerdown', stop, true);
+    document.removeEventListener('keydown', stop, true);
+  };
+  // Any interaction hands this tab back to the visitor.
+  window.addEventListener('pagehide', stop);
+  document.addEventListener('pointerdown', stop, true);
+  document.addEventListener('keydown', stop, true);
+  onCleanup(stop);
+  function report(label) {
+    if (replied || ended) return;
+    if (href !== location.href) return stop();
+    replied = true;
+    clearTimeout(timer);
+    timer = setTimeout(stop, 5500);
+    channel.postMessage({account:user,label,missing:!label});
+  }
+  channel.onmessage = ({ data }) => {
+    if (ended || !replied || data?.answer !== user || go || location.href !== href) return;
+    if (data.next !== null && (typeof data.next !== 'string' || !/^\w{1,15}$/.test(data.next))) return;
+    const next = data.next;
+    status.textContent = next ? 'Checking @' + next + ' next' : 'Regions updated in your feed';
+    go = setTimeout(() => {
+      if (location.href !== href || closed) return stop();
+      stop(false);
+      if (next) location.replace('/' + next + '/about#bd-orbit-' + id + '-visible');
+      else window.close();
+    }, next ? 1200 : 450);
+  };
+  timer = setTimeout(() => {
+    const main = document.querySelector('[data-testid=primaryColumn],main');
+    if (!main || !accountsIn(main).has(user) || /too many requests|rate limit|verify you are human/i.test(main.innerText)) return stop();
+    report(null);
+  }, 9300);
+  return report;
+}
+
 // A normal visible About tab returns only the exact account label it displays.
 // One short-lived channel per requested handle. Nothing is saved across sessions.
 function requestLabel(record, event) {
@@ -269,6 +381,10 @@ function requestLabel(record, event) {
     return;
   }
   if (!trusted(event) || !globalThis.BroadcastChannel || requests.size >= 8) return;
+  if (separateTab && !known.has(account)) {
+    if (!checkVisible(record)) event.preventDefault();
+    return;
+  }
   requests.get(account)?.();
   const id = crypto.randomUUID().replaceAll('-', '');
   const channel = new BroadcastChannel('bd-orbit-' + id);
@@ -316,6 +432,8 @@ function readCountry(row) {
   }
   if (lines[0] === 'Account based in' && validLabel(lines[1])) return lines[1];
 }
+const reportBatch = batchTag && initialAccount && globalThis.BroadcastChannel && window === window.top ?
+  checkPage(initialAccount, batchTag) : null;
 let sent = false;
 function visibleLabels() {
   // Some versions of X also expose the same explicit About field on a user card.
@@ -331,29 +449,145 @@ function visibleLabels() {
     if (label) remember(known, account, label);
   }
 }
-function locationInfo() {
-  // Use X's About field only. The profile's editable location is unrelated.
-  const match = /^\/(\w{1,15})\/about\/?$/i.exec(location.pathname);
-  if (!match) return;
-  const account = match[1].toLowerCase();
-  for (const row of document.querySelectorAll('[role=tab],[role=listitem],[role=button],' + basedIn)) {
+function accountCountry(doc, account) {
+  // A redirect or a recycled page must never assign a different user's label.
+  if (doc.location.origin !== location.origin || doc.location.pathname.toLowerCase().replace(/\/$/, '') !== '/' + account + '/about') return;
+  for (const row of doc.querySelectorAll('[role=tab],[role=listitem],[role=button],' + basedIn)) {
     if (!row.textContent.includes('Account based in') || row.closest(userCard)) continue;
     const scope = row.closest('[role=dialog],[data-testid=primaryColumn],main');
     if (!scope) continue;
     const label = readCountry(row);
     if (!label) continue;
     const users = accountsIn(scope);
-    if (users.size !== 1 || !users.has(account)) continue;
-    remember(known, account, label);
-    if (channelTag && !sent && globalThis.BroadcastChannel) {
-      const reply = new BroadcastChannel('bd-orbit-' + channelTag);
-      reply.postMessage({ account, label });
-      reply.close();
-      sent = true;
-    }
-    return;
+    if (users.size === 1 && users.has(account)) return label;
   }
 }
+function locationInfo() {
+  const account = /^\/(\w{1,15})\/about\/?$/i.exec(location.pathname)?.[1].toLowerCase();
+  if (!account) return;
+  const label = accountCountry(document, account);
+  if (!label) return;
+  remember(known, account, label);
+  if (reportBatch && account === initialAccount) reportBatch(label);
+  if (channelTag && !sent && globalThis.BroadcastChannel) {
+    const reply = new BroadcastChannel('bd-orbit-' + channelTag);
+    reply.postMessage({ account, label });
+    reply.close();
+    sent = true;
+  }
+}
+
+// Read the same X About view a click opens. No API keys, profile fields,
+// background tabs, cross-site lookups, or persistent browsing history.
+const seenAt = new Map(), missed = new Map(), unavailable = new Map(), starts = [];
+let pending = null, wake = 0, nextAt = 0, failures = 0;
+const viewport = window === window.top && location.origin === 'https://x.com' && 'IntersectionObserver' in window
+  ? new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (entry.isIntersecting && entry.intersectionRatio > 0) seenAt.set(entry.target, Date.now());
+        else seenAt.delete(entry.target);
+      }
+      plan();
+    }) : null;
+
+function watchLater(delay) {
+  clearTimeout(wake);
+  wake = setTimeout(plan, Math.max(40, delay));
+}
+function plan() {
+  if (closed || !viewport || pending || separateTab || document.hidden || blocked() || location.pathname.endsWith('/about')) return;
+  clearTimeout(wake);
+  const now = Date.now();
+  while (starts.length && starts[0] <= now - 60000) starts.shift();
+  const allowed = Math.max(nextAt, starts.length >= 10 ? starts[0] + 60000 : 0);
+  let defer = Infinity, pick, best = Infinity;
+  for (const record of records.values()) {
+    const {line, slot, account} = record;
+    if (!seenAt.has(line) || known.has(account) || requests.has(account) || !line.isConnected) continue;
+    const when = Math.max(allowed, seenAt.get(line) + 580, missed.get(account) || 0);
+    if (when > now) {
+      defer = Math.min(defer, when - now);
+      continue;
+    }
+    const r = line.getBoundingClientRect();
+    if (r.bottom <= 0 || r.top >= innerHeight || !shown(slot) || getName(slot) !== account) continue;
+    const rank = Math.abs(r.top - innerHeight * .38);
+    if (rank < best) { best = rank; pick = account; }
+  }
+  if (pick) loadAbout(pick);
+  else if (isFinite(defer)) watchLater(defer);
+}
+
+function loadAbout(account) {
+  const frame = document.createElement('iframe');
+  frame.title = 'X account information';
+  frame.tabIndex = -1;
+  frame.inert = true;
+  frame.setAttribute('aria-hidden', 'true');
+  frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+  frame.referrerPolicy = 'no-referrer';
+  frame.style.cssText = 'position:fixed;top:0;left:0;width:760px;height:720px;clip-path:inset(0 759px 719px 0);opacity:0;pointer-events:none;border:0;z-index:-1';
+  let notice = 'X did not load the account page.';
+  const start = Date.now();
+  starts.push(start);
+  let tick;
+  function finish(label, reason) {
+    if (pending?.frame !== frame) return;
+    clearTimeout(tick);
+    pending = null;
+    frame.remove();
+    if (closed) return;
+    if (label) {
+      remember(known, account, label);
+      missed.delete(account);
+      unavailable.delete(account);
+      failures = 0;
+    } else if (reason !== 'cancel') {
+      remember(unavailable, account, notice);
+      remember(missed, account, Date.now() + 10 * 60000);
+      if (++failures >= 3 || reason === 'limited') nextAt = Date.now() + 15 * 60000;
+    }
+    nextAt = Math.max(nextAt, start + 2000);
+    queue();
+    plan();
+  }
+  function check() {
+    if (closed || document.hidden || !frame.isConnected || known.has(account) || requests.has(account)) return finish(null, 'cancel');
+    if (![...records.values()].some(r => r.account === account && r.line.isConnected && seenAt.has(r.line))) return finish(null, 'cancel');
+    if (Date.now() - start > 10500) return finish();
+    try {
+      const doc = frame.contentDocument;
+      if (doc && doc.location.origin === location.origin && doc.body) {
+        const label = accountCountry(doc, account);
+        if (label) return finish(label);
+        const scope = doc.querySelector('[data-testid=primaryColumn],main');
+        notice = doc.location.pathname.toLowerCase().replace(/\/$/, '') !== '/' + account + '/about' ? 'X redirected the account page.' :
+          !scope ? (doc.body.innerText.trim() ? 'X cannot display this page inside the feed.' : 'The account page did not finish loading.') :
+          !scope.textContent.includes('Account based in') ? 'X did not show a country or region.' :
+          !accountsIn(scope).has(account) ? 'X did not confirm this account handle.' : 'The account label was not clear.';
+        if (doc.location.pathname.startsWith('/i/flow/') ||
+          /rate limit exceeded|too many requests|verify you are human/i.test(doc.querySelector('main,[role=alert]')?.innerText || '')) return finish(null, 'limited');
+      } else {
+        notice = 'Check the visible authors in one X About tab.';
+        if (Date.now() - start > 4200) {
+          separateTab = !!globalThis.BroadcastChannel;
+          return finish();
+        }
+      }
+    } catch { notice = 'X did not allow the account lookup.'; return finish(); }
+    tick = setTimeout(check, 220);
+  }
+  pending = {account, frame, finish};
+  frame.src = location.origin + '/' + account + '/about';
+  paper.append(frame);
+  tick = setTimeout(check, 360);
+  queue();
+}
+function activePage() {
+  if (document.hidden) pending?.finish(null, 'cancel');
+  else plan();
+}
+document.addEventListener('visibilitychange', activePage);
 
 // Native controls are rechecked on click because X recycles timeline rows.
 // Conflicting labels, owners or actions must never result in a delegated click.
@@ -519,9 +753,9 @@ function setText(el, text) {
 function refresh(record, controls, article, self) {
   const { account, link, label, tag, button } = record;
   const country = known.get(account),
-    busy = requests.has(account);
-  setText(label, country || (busy ? 'Checking X…' : 'Account location'));
-  const hint = (country ? 'Account based in ' + country + ' · ' : '') + 'See @' + account + ' on X About (new tab)';
+    busy = requests.has(account) || pending?.account === account;
+  setText(label, country || (busy ? 'Checking X…' : separateTab ? 'Show regions' : missed.has(account) ? 'View on X' : 'View location'));
+  const hint = separateTab && !country ? 'Check @' + account + ' and up to three other visible authors in one X About tab' : (country ? 'Account based in ' + country + ' · ' : unavailable.has(account) ? unavailable.get(account) + ' ' : '') + 'See @' + account + ' on X About (new tab)';
   if (link.title !== hint) {
     link.title = hint;
     link.setAttribute('aria-label', hint);
@@ -592,9 +826,14 @@ function update() {
       record.anchor !== anchor ||
       record.line.closest('article') !== article
     ) {
-      record?.line.remove();
+      if (record) {
+        viewport?.unobserve(record.line);
+        seenAt.delete(record.line);
+        record.line.remove();
+      }
       record = card(slot, account, anchor);
       records.set(slot, record);
+      viewport?.observe(record.line);
     }
     used.add(slot);
     refresh(record, controls, article, self);
@@ -602,8 +841,11 @@ function update() {
   for (const [slot, record] of records)
     if (!used.has(slot)) {
       record.line.remove();
+      viewport?.unobserve(record.line);
+      seenAt.delete(record.line);
       records.delete(slot);
     }
+  plan();
 }
 let timer = 0,
   closed = false;
@@ -654,6 +896,13 @@ window.addEventListener('pageshow', queue);
 update();
 onCleanup(() => {
   closed = true;
+  viewport?.disconnect();
+  pending?.finish(null, 'cancel');
+  clearTimeout(wake);
+  document.removeEventListener('visibilitychange', activePage);
+  seenAt.clear();
+  missed.clear();
+  unavailable.clear();
   observer.disconnect();
   colorWatch.disconnect();
   clearTimeout(timer);

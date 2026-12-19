@@ -129,7 +129,7 @@ try {
   assert.ok(await art.evaluate((host) => host.inert && getComputedStyle(host).pointerEvents === 'none'));
   assert.deepEqual(requests, ['/home']);
   assert.equal(await quick.innerText(), 'Follow');
-  assert.equal(await card.locator('a').innerText(), 'Account location');
+  assert.equal(await card.locator('a').innerText(), 'View location');
   assert.equal(await page.locator('[data-bd-flight-card=pines] button').innerText(), 'Profile ↗');
   assert.ok(await card.evaluate((n) => n.previousElementSibling.matches('.row')));
   await quick.evaluate((b) => b.click());

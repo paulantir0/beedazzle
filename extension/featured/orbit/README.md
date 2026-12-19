@@ -4,9 +4,11 @@ Garden adds pixel ivy, hanging flowers and a soft green backdrop to X. The canop
 
 ## Account labels
 
-Choose the globe beside an author to open X’s About tab. When X shows the English **Account based in** field for the matching account, Garden brings its country or region back to every visible post by that author. The same field can also appear on X’s own account card. This label describes where X says the account is based. It makes no claim about nationality.
+Click **Show regions** beside an author. One X tab opens the About pages of up to four authors on your screen, one after another, and closes when done. Press **Stop** or use the tab yourself to keep it open and cancel the rest. When X shows the English **Account based in** field for the matching handle, you see its country or region on every post by that author. Click a region to see X’s own About page. The label describes where X says the account is based. It makes no claim about nationality.
 
-The globe stays available if the field is hidden or unavailable. Garden does no background profile lookups and discards the labels when the tab reloads. It leaves author names, photos, quoted posts and attachments intact.
+Garden also tries to read About by itself, inside the page, for posts that stay on screen. X blocks that for people who are signed in, so expect to click. If X allows it, Garden checks one author at a time and at most ten a minute, pauses while the tab is hidden and backs off on errors.
+
+Every check is a normal visit to X from your own account. Garden never sends handles to other services, and forgets the labels when you reload the tab. It leaves author names, photos, quoted posts and attachments intact.
 
 ## Follow controls
 
