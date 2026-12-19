@@ -1,3 +1,4 @@
+import { appFeatureKey } from './featured-files.mjs';
 import fs from 'node:fs/promises';
 import { APPS, AppEndpoint, freePort, portFree, ownsListener, rendererResources } from './cdp.mjs';
 import { isMacApp } from './mac-apps.mjs';
@@ -39,7 +40,11 @@ export class InstalledApps {
   details(app) {
     const name = NAMES[app] || (isMacApp(app) ? this.state.macApps?.[app]?.name : this.state.installed[app]?.name);
     if (this.isNative(app)) return { name: typeof name === 'string' && name ? name : null, mods: this.native.modsFor(app), native: true };
-    const mods = this.patches(app + ':installed').map(m => ({ id: m.id, name: typeof m.name === 'string' ? m.name : '', description: typeof m.description === 'string' ? m.description : '', enabled: m.enabled !== false, updatedAt: Number.isFinite(m.updatedAt) ? m.updatedAt : null }));
+    const mods = this.patches(app + ':installed').map(m => {
+      const featuredKey = appFeatureKey(m);
+      return { id: m.id, name: typeof m.name === 'string' ? m.name : '', description: typeof m.description === 'string' ? m.description : '',
+        enabled: m.enabled !== false, updatedAt: Number.isFinite(m.updatedAt) ? m.updatedAt : null, ...(featuredKey ? { featuredKey } : {}) };
+    });
     return { name: typeof name === 'string' && name ? name : null, mods };
   }
   isNative(app) { return !!this.native && !!this.state.installed[app]?.native; }

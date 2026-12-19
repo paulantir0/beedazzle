@@ -1,4 +1,5 @@
 import net from 'node:net';
+import { appFeatureKey, recordRoomBytes } from './featured-files.mjs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { Script } from 'node:vm';
@@ -185,8 +186,8 @@ export function bootSource(app, runtime, mods) {
 export class Renderer {
   constructor(cdp, app, runtime, mode = 'isolated') {
     this.cdp = cdp; this.app = app; this.runtime = runtime; this.mode = mode; this.world = 'BeeDazzle'; this.context = null; this.script = null; this.signature = null;
-    cdp.on('Runtime.executionContextsCleared', () => { this.context = null; });
-    cdp.on('Runtime.executionContextDestroyed', e => { if (e.executionContextId === this.context) this.context = null; });
+    cdp.on('Runtime.executionContextsCleared', () => { this.context = this.sceneContext = null; });
+    cdp.on('Runtime.executionContextDestroyed', e => { if (e.executionContextId === this.context) this.context = this.sceneContext = null; });
   }
   async contextID() {
     if (this.context !== null) return this.context;
@@ -203,7 +204,26 @@ export class Renderer {
     if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text || 'App script failed.');
     return result.result?.value;
   }
+  // Only a matching, bundled change gets this fixed asset, once per isolated
+  // Spotify document. The page never receives a filesystem or network bridge.
+  async prepareRecordRoom(mods) {
+    if (this.mode !== 'isolated' || !this.app?.origins?.includes('https://xpui.app.spotify.com')) return;
+    const enabled = mods.some(m => m.enabled !== false && m.name === 'Record room' && appFeatureKey(m) === 'needle');
+    if (!enabled && !this.sceneContext) return;
+    const context = await this.contextID();
+    if (enabled && this.sceneContext === context) return;
+    if (!enabled) {
+      if (this.sceneContext === context) await this.evaluate('delete globalThis.__bdRecordRoomSet');
+      this.sceneContext = null;
+      return;
+    }
+    const allowed = guard(this.app) + ' && location.origin === "https://xpui.app.spotify.com"';
+    if (!await this.evaluate(allowed)) return;
+    const sent = await this.evaluate(`(()=>{ if (!(${allowed})) return false; globalThis.__bdRecordRoomSet=${JSON.stringify(recordRoomBytes())}; return true; })()`);
+    if (sent) this.sceneContext = context;
+  }
   async invoke(name, input) {
+    if (name === 'apply_mods') await this.prepareRecordRoom(input.mods);
     if (name === 'run_js') {
       const source = `(async()=>{if(!${guard(this.app)}) throw Error('This window left the selected app.'); ${input.code}\n})()`;
       new Script(source);

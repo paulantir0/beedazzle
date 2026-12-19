@@ -223,6 +223,7 @@ let showSeen;
 function render(next) {
   const first = !state;
   state = next;
+  if (receipt?.app === 'web' && !state.browserConnected) receipt = null;
   $('gate').hidden = true; $('app').hidden = false;
   if (boxMode) { renderBox(); dispatchEvent(new CustomEvent('beedazzle:render', { detail: state })); return; } // [mac] mac.js: the box's Mac parts
   if (!appById(current) && current !== ANOTHER) current = (state.apps.find(a => a.group === 'ready' && a.state === 'ready') || state.apps[0])?.id || ANOTHER;
@@ -421,12 +422,14 @@ function headNote(app) {
 
 function renderHeadActions(app) {
   const id = app?.id || ANOTHER, said = (state.messages?.[chatOf(id)] || []).length > 0;
-  keyed($('head-actions'), [id, app?.name, app?.group, app?.state, app?.changes, !!app?.native, !!app?.download, said, !!runFor(id)], () => headActions(app, id, said));
+  keyed($('head-actions'), [id, app?.name, app?.group, app?.state, app?.changes, !!app?.native, !!app?.download, said, !!runFor(id), hasFeatured(id)], () => headActions(app, id, said));
 }
 function headActions(app, id, said) {
   const actions = [];
   const menu = $('app-menu');
   glide(menu);
+  if (hasFeatured(id) && app?.state === 'ready') actions.push(el('button', { class: 'button small', type: 'button', onclick: () => openHome(id) },
+    svg(ICONS.toggles), document.createTextNode('Built-in mods')));
   if (app && app.group === 'ready') {
     const empty = !said;
     if (app.state === 'enable' && !empty) actions.push(el('button', { class: 'button small primary', type: 'button', text: turnOn(app), disabled: !!runFor(app.id), onclick: () => act('enable-app', { app: app.id }) }));
@@ -1162,6 +1165,7 @@ function renderDictateCard() {
 const pendingMods = new Map(); // mod id -> on
 const modOn = m => pendingMods.has(m.id) ? pendingMods.get(m.id) : m.enabled !== false;
 async function setMod(app, mod, on) {
+  if (receipt?.app === app && receipt.key === mod.featuredKey) receipt = null;
   pendingMods.set(mod.id, on); repaint();
   try { await command('toggle-mod', { app, id: mod.id, on }); }
   catch (e) { showError(e.message); }
@@ -1189,9 +1193,137 @@ function openHome(app = '') {
   if (dict.on) finishDictation();
   saveDraft(); closeMenus(); dictateCard = false;
   setView('home', app);
+  receipt = null;
   if (app && !opened.has(app)) { opened.add(app); saveOpened(); toggled = app; }
   homeKey = '';
   render(state); $('home-body').scrollTop = 0;
+}
+
+// One button adds one built-in mod, to exactly one destination. The shell sends
+// metadata only. The site changes keep their switches in Chrome.
+const hasFeatured = id => state.featured?.some(f => id === 'web' || f.targets.includes(id));
+let featuredMode = 'desktop';
+const adding = new Map();
+let receipt = null;
+async function addFeatured(f, app) {
+  if (adding.has(app.id)) return;
+  adding.set(app.id, f.key);
+  receipt = null;
+  repaint();
+  try {
+    const { value } = await command('featured-install', { app: app.id, key: f.key });
+    const action = { 'already-on': 'is already on', enabled: 'is back on', added: 'was added' }[value.status];
+    if (!action) throw Error('Check your changes before trying again. The app did not confirm the install.');
+    const web = app.group === 'web';
+    receipt = { app: app.id, key: f.key, badge: value.status === 'added' ? 'Added' : 'On', text: web
+      ? `${f.name} ${action} for ${f.host}.` + (value.reload ? ' Reload the tab to see it.' : '')
+      : `${f.name} ${action} for ${app.name}.` + (app.state === 'closed' ? ' It will apply when the app opens.' : '') };
+  } catch (e) {
+    receipt = { app: app.id, key: f.key, error: true, text: e.message };
+  } finally {
+    adding.delete(app.id);
+    repaint();
+  }
+}
+function featuredRow(f, app) {
+  const web = app.group === 'web', pending = adding.get(app.id) === f.key;
+  const saved = !web && state.mods?.[app.id]?.find(m => m.featuredKey === f.key);
+  const busy = state.companion !== 'running' || adding.has(app.id) || state.adding?.includes(app.id) || !!runFor(app.id);
+  const setup = app.state === 'enable', waiting = app.state === 'connecting';
+  const title = waiting ? 'Connecting…' : pending ? 'Adding…' : setup ? `Set up ${app.name}`
+    : web ? 'Add to Chrome' : app.state === 'closed' ? `Save for ${app.name}` : `Add to ${app.name}`;
+  const result = receipt?.app === app.id && receipt.key === f.key && (web ? state.browserConnected : receipt.error || (saved && modOn(saved))) ? receipt : null;
+  const manage = () => {
+    const row = $('home-body').querySelector(`[data-key="${CSS.escape(app.id + '|' + saved.id)}"]`);
+    row?.scrollIntoView({ block: 'center' });
+    row?.querySelector('input')?.focus({ preventScroll: true });
+  };
+  const button = web && result && !result.error ? el('span', { class: 'feature-done' }, svg(ICONS.check), document.createTextNode(result.badge))
+    : saved ? el('button', { class: 'button small quiet', type: 'button',
+    'aria-label': `Manage ${f.name} in ${app.name}`, onclick: manage }, svg(ICONS.toggles), document.createTextNode('Manage'))
+    : web && !state.browserConnected ? null : el('button', { class: 'button small', type: 'button',
+      disabled: busy || waiting, 'aria-label': `${title} · ${f.name}${web ? ' · ' + f.host : ''}`,
+      title: web ? `Open ${f.host} in Chrome first` : app.state === 'closed' ? `Apply when ${app.name} opens` : title,
+      onclick: () => setup ? pick(app.id) : addFeatured(f, app) },
+      !setup && !pending && !waiting ? svg(ICONS.plus) : null, document.createTextNode(title));
+  return el('li', { class: 'mod featured-row', 'data-key': `builtin|${app.id}|${f.key}` },
+    web ? null : appIcon(app, 'large'),
+    el('div', { class: 'mod-text' }, el('strong', {}, document.createTextNode(f.name),
+      el('small', { text: web ? f.host : app.name })),
+    el('p', { text: saved ? (modOn(saved) ? 'On' : 'Off') + ' in Your changes' : f.description }),
+    result ? el('p', { class: result.error ? 'feature-error' : 'feature-ok', role: result.error ? 'alert' : 'status', text: result.text }) : null),
+    button);
+}
+function featuredGroup(one) {
+  const entries = state.featured || [], browser = appById('web');
+  if (!entries.length) return null;
+  const desktop = entries.flatMap(f => f.targets.filter(id => !one || id === one.id).map(id => [f, appById(id)]));
+  const web = one ? one.group === 'web' : browser && (featuredMode === 'web' || !desktop.length);
+  const list = web ? entries.map(f => [f, browser]) : desktop;
+  if (!list.length) return null;
+  const choice = (mode, name) => el('button', { type: 'button', 'aria-pressed': String(featuredMode === mode),
+    text: name, onclick: () => {
+      featuredMode = mode;
+      receipt = null;
+      repaint();
+      $('home-body').querySelector('.featured-choose [aria-pressed=true]')?.focus({ preventScroll: true });
+    } });
+  const picker = !one && browser && desktop.length ? el('div', { class: 'featured-choose', role: 'group', 'aria-label': 'Mod destination' },
+    choice('desktop', 'Desktop'), choice('web', 'Chrome')) : null;
+  const intro = web ? state.browserConnected
+    ? 'Open the site in your active Chrome tab. Manage its switches in the BeeDazzle extension.'
+    : 'Connect the BeeDazzle extension to use these mods on websites.'
+    : 'Choose a mod for a desktop app. Its switch appears in Your changes.';
+  return el('section', { class: 'mod-group featured', 'aria-label': 'Built-in mods' },
+    el('header', {}, el('div', { class: 'who' }, el('h2', { text: 'Built-in mods' })), picker),
+    el('div', { class: 'featured-intro' }, el('p', { text: intro }),
+      web && !state.browserConnected ? el('button', { type: 'button', class: 'button small', text: 'Set up Chrome', onclick: () => {
+        openSettings();
+        $('ext-title').scrollIntoView({ block: 'center' });
+        $('open-extension-store').focus({ preventScroll: true });
+      } }) : null),
+    el('ul', { class: 'mods' }, ...list.map(([f, app]) => featuredRow(f, app))));
+}
+// A connected private Minecraft world has two explicit local switches. It never appears as
+// an attachable desktop process and cannot receive JavaScript or a replacement jar from the hub.
+function minecraftGroup(mc) {
+  const apply = (rule, on, target) => {
+    target.disabled = true;
+    const send = rule === 'preset'
+      ? command('minecraft-preset', { world: mc.world })
+      : command('minecraft-rule', { world: mc.world, rule, on });
+    send.catch(e => {
+      showError(e.message); homeKey = ''; renderHome();
+    }).finally(() => {
+      setTimeout(() => { if (target.isConnected) { homeKey = ''; renderHome(); } }, 1700);
+    });
+  };
+  const row = (rule, name, copy) => {
+    const input = el('input', { type: 'checkbox', role: 'switch', checked: mc[rule], 'aria-label': name,
+      onchange: e => apply(rule, e.target.checked, e.target) });
+    return el('li', { class: 'mod' + (mc[rule] ? '' : ' off'), 'data-key': 'minecraft|' + rule },
+      el('label', { class: 'switch mod-switch' }, input, el('span', { class: 'track' })),
+      el('div', { class: 'mod-text' }, el('strong', { text: name }), el('p', { text: copy })));
+  };
+  const both = mc.gold && mc.bees;
+  const preset = el('button', { class: 'button small' + (both ? ' quiet' : ' primary'), type: 'button',
+    disabled: both || mc.restore, text: both ? 'Applied' : 'Apply', 'aria-label': 'Apply Gold & honey',
+    onclick: e => apply('preset', true, e.currentTarget) });
+  const undo = el('button', { class: 'button small', type: 'button', disabled: !mc.blocks || mc.restore,
+    text: mc.restore ? 'Restoring…' : 'Restore blocks', onclick: e => apply('restore', true, e.currentTarget) });
+  return el('section', { class: 'mod-group', 'aria-label': 'Minecraft changes' },
+    el('header', {}, el('div', { class: 'who' }, el('h2', { text: 'Minecraft: Java Edition' }),
+      el('small', { text: 'Connected  ·  Saved for this world  ·  F8 in game' })),
+      el('span', { class: 'tally', text: (Number(mc.gold) + Number(mc.bees)) + ' of 2 on' })),
+    el('ul', { class: 'mods' },
+      el('li', { class: 'mod', 'data-key': 'minecraft|preset' }, el('div', { class: 'mod-text' },
+        el('strong', { text: 'Gold & honey' }),
+        el('p', { text: 'Turn blocks I touch to gold. Release 12 bees when my arrows hit.' })), preset),
+      row('gold', 'Gold touch', 'Changes solid blocks and paths in this save. Tap with an empty hand or walk into them.'),
+      row('bees', 'Bee arrows', 'Twelve bees fly out when one of your arrows lands.'),
+      el('li', { class: 'mod', 'data-key': 'minecraft|restore' }, el('div', { class: 'mod-text' },
+        el('strong', { text: mc.blocks + (mc.blocks === 1 ? ' block tracked' : ' blocks tracked') }),
+        el('p', { text: mc.restore ? 'Visit any distant areas to finish restoring.' : 'Restoring turns off gold touch and keeps later edits.' })), undo)));
 }
 let homeKey = '';
 function renderHome() {
@@ -1200,17 +1332,26 @@ function renderHome() {
   const one = homeApp ? appById(homeApp) : null;
   if (homeApp && !one) { setView('home'); return renderHome(); }
   const apps = one ? [one] : withMods, mods = apps.flatMap(a => state.mods?.[a.id] || []), on = onOf(mods);
-  const key = JSON.stringify([homeApp, apps.map(a => [a.id, a.name, a.state, a.note, a.icon ? 1 : 0, (state.mods?.[a.id] || []).map(m => [m.id, m.name, m.description, modOn(m), m.updatedAt, pendingMods.has(m.id)])]), state.spend, state.browserConnected, !!runFor(homeApp),
-    state.hub?.links, state.hub?.shares, !!state.hub?.signedIn, sharing]);
+  const key = JSON.stringify([homeApp, apps.map(a => [a.id, a.name, a.state, a.note, a.icon ? 1 : 0, (state.mods?.[a.id] || []).map(m => [m.id, m.name, m.description, m.featuredKey, modOn(m), m.updatedAt, pendingMods.has(m.id)])]), state.spend, state.browserConnected, !!runFor(homeApp),
+    state.hub?.links, state.hub?.shares, !!state.hub?.signedIn, sharing, state.minecraft, state.featured, state.adding,
+    state.companion, runs().map(r => r.app), state.featured?.flatMap(f => f.targets.map(id => {
+      const app = appById(id);
+      return [app?.state, app?.name, !!app?.icon];
+    }))]);
   if (key === homeKey) return;
   homeKey = key;
   const focused = document.activeElement?.closest?.('#home-body [data-key]')?.dataset.key;
   // The header: the mark (or the app), and how many changes are on.
   const icon = one ? appIcon(one, 'large') : el('img', { src: '/icon.png', alt: '', width: 26, height: 26 });
   $('home-icon').replaceChildren(icon);
-  $('home-title').textContent = one ? `${one.name} changes` : 'Your changes';
-  $('home-note').textContent = !mods.length ? '' : on === mods.length ? `${mods.length === 1 ? 'Your change is' : `All ${mods.length} are`} on` : `${on} of ${mods.length} on`;
-  $('home-actions').replaceChildren(...(one && one.group !== 'other' ? [browseButton(one), el('button', { class: 'button small', type: 'button', onclick: () => pick(one.id) }, svg(ICONS.compose), document.createTextNode('Ask for a change'))] : [browseButton(null)]));
+  $('home-title').textContent = one?.group === 'web' ? 'Chrome mods' : one ? `${one.name} changes` : 'Your changes';
+  const game = one ? null : state.minecraft;
+  const totalChanges = mods.length + (game ? 2 : 0);
+  const activeChanges = on + (game ? Number(game.gold) + Number(game.bees) : 0);
+  $('home-note').textContent = !totalChanges ? '' : activeChanges === totalChanges
+    ? (totalChanges === 1 ? 'Your change is on' : 'All ' + totalChanges + ' are on')
+    : activeChanges + ' of ' + totalChanges + ' on';
+  $('home-actions').replaceChildren(...(one && one.group !== 'other' ? [browseButton(one), el('button', { class: 'button small', type: 'button', onclick: () => pick(one.id) }, svg(ICONS.compose), document.createTextNode('Open chat'))] : [browseButton(null)]));
   // What the agents' work would have cost at API prices: today and since BeeDazzle started counting.
   const spend = state.spend || {}, today = spend.today || {}, total = spend.total || {};
   const figure = (label, u) => el('div', { class: 'figure' }, el('span', { class: 'label', text: label }),
@@ -1235,15 +1376,17 @@ function renderHome() {
         el('button', { class: 'icon-button mod-delete', type: 'button', 'aria-label': `Delete “${m.name}”`, title: 'Delete', disabled: !!runFor(a.id), onclick: e => deleteMod(e.currentTarget, a.id, m) }, svg(ICONS.trash))))));
   };
   const web = state.apps.find(a => a.group === 'web');
-  const sites = !one && web ? el('p', { class: 'home-sites' }, svg(ICONS.globe), document.createTextNode(state.browserConnected
+  const builtins = featuredGroup(one);
+  const sites = !one && web && !builtins ? el('p', { class: 'home-sites' }, svg(ICONS.globe), document.createTextNode(state.browserConnected
     ? 'Website changes live in Chrome: open the site and click BeeDazzle in the toolbar to turn them on or off.'
     : 'Website changes live in Chrome once the BeeDazzle extension is connected.')) : null;
-  const empty = !mods.length ? el('div', { class: 'welcome home-empty' }, el('img', { src: '/icon.png', alt: '', width: 52, height: 52, class: 'mark' }),
+  const world = game ? minecraftGroup(game) : null;
+  const empty = !mods.length && !world && !builtins ? el('div', { class: 'welcome home-empty' }, el('img', { src: '/icon.png', alt: '', width: 52, height: 52, class: 'mark' }),
     el('h2', { text: one ? `No saved changes in ${one.name}` : 'No saved changes yet' }),
     el('p', { text: one ? `Ask for a change in ${one.name} and it shows up here with a switch.` : 'Pick an app on the left and say what should change. Every change you keep shows up here with a switch to turn it off and on.' }),
     one ? el('div', { class: 'actions' }, el('button', { class: 'button primary', type: 'button', text: 'Ask for a change', onclick: () => pick(one.id) }), browseButton(one, 'button')) : null) : null;
   const body = $('home-body'), scroll = body.scrollTop;
-  body.replaceChildren(el('div', { class: 'home-inner' }, ...[ledger, empty, ...(mods.length ? apps.map(group) : []), sites].filter(Boolean)));
+  body.replaceChildren(el('div', { class: 'home-inner' }, ...[world, ledger, empty, ...(mods.length ? apps.map(group) : []), builtins, sites].filter(Boolean)));
   body.scrollTop = scroll;
   if (focused) body.querySelector(`[data-key="${CSS.escape(focused)}"] :is(input, button)`)?.focus();
 }
@@ -1253,11 +1396,11 @@ function renderHome() {
 // code and the app it changes; nothing changes until Install. "Share publicly" turns a saved change into a
 // draft that opens on beedazzle.app, where it is checked and published.
 const hubOf = () => state?.hub || { offers: [], links: {}, shares: {}, signedIn: false };
-const HUB_FILES = ['style.css', 'script.js', 'native.js'];
+const HUB_FILES = ['style.css', 'script.js', 'native.js', 'minecraft.json'];
 let sharing = ''; // app|change id whose "Share publicly?" is open
 function browseButton(app, cls = 'button small quiet') {
   return el('button', { class: cls, type: 'button', title: app ? `Mods other people made for ${app.name}, on beedazzle.app` : 'Mods other people made, on beedazzle.app',
-    onclick: () => act('hub-browse', app ? { app: app.id } : {}) }, svg(ICONS.hub), document.createTextNode(app ? `Browse mods for ${app.name}` : 'Browse mods'));
+    onclick: () => act('hub-browse', app ? { app: app.id } : {}) }, svg(ICONS.hub), document.createTextNode('Browse mods'));
 }
 // Under a change: where it came from on the hub (or that it was shared), an author's update, and Share.
 function modHub(app, mod) {
@@ -1289,7 +1432,7 @@ function openShare(key) { sharing = sharing === key ? '' : key; homeKey = ''; re
 function shareButton(app, mod) {
   const link = hubOf().links?.[app.id]?.[mod.id];
   // Someone else's mod (its page has Suggest a change and Remix): the space stays, so the rows line up.
-  if (link && !link.own) return el('span', { class: 'icon-button mod-share-button placeholder', 'aria-hidden': 'true' });
+  if (mod.featuredKey || (link && !link.own)) return el('span', { class: 'icon-button mod-share-button placeholder', 'aria-hidden': 'true' });
   return el('button', { class: 'icon-button mod-share-button', type: 'button', 'aria-label': `Share “${mod.name}” publicly`, title: 'Share publicly', 'aria-expanded': String(sharing === `${app.id}|${mod.id}`),
     onclick: () => openShare(`${app.id}|${mod.id}`) }, svg(ICONS.share));
 }
@@ -1317,10 +1460,14 @@ function paintOffer(o, app, count) {
   $('hub-offer-prev').hidden = $('hub-offer-next').hidden = count < 2;
   $('hub-offer-prev').disabled = offerAt === 0; $('hub-offer-next').disabled = offerAt === count - 1;
   const runsCode = !!(o.files['script.js'] || o.files['native.js']);
+  const game = !o.problem && o.app?.id === 'minecraft-java';
+  const preset = game ? JSON.parse(o.files['minecraft.json']) : null;
   const notes = [
     o.mod.summary && el('p', { class: 'hub-summary', text: o.mod.summary }),
     update && o.version.message && el('p', { class: 'hub-summary' }, el('strong', { text: 'What’s new: ' }), document.createTextNode(o.version.message)),
     o.problem ? el('p', { class: 'hub-note bad', text: o.problem })
+      : game ? el('p', { class: 'hub-note' }, svg(ICONS.check), document.createTextNode(
+          'This world will use gold touch ' + (preset.touch === 'gold' ? 'on' : 'off') + ' and bee arrows ' + (preset.arrows === 'bees' ? 'on' : 'off') + '. Gold changes actual blocks and paths in your save. Use Restore blocks or F8 to undo.'))
       : el('p', { class: 'hub-note' + (runsCode ? ' warn' : '') }, svg(runsCode ? ICONS.off : ICONS.check), document.createTextNode(runsCode
         ? `This mod runs code inside ${name}${o.files['native.js'] ? ' while it runs' : ''}. Code can read what ${name} shows and act as you, so install it only if you trust ${by}.`
         : `This mod only changes how ${name} looks (CSS). It can’t run code.`)),
@@ -1342,13 +1489,13 @@ function paintOffer(o, app, count) {
       el('button', { class: 'button primary', type: 'button', text: o.busy ? (update ? 'Updating…' : 'Installing…') : update ? 'Update' : 'Install', disabled: o.busy || (o.needsEnable && app?.state === 'enable'), onclick: () => answerOffer(o, true) })];
   $('hub-offer-foot').replaceChildren(
     el('button', { class: 'link small', type: 'button', onclick: () => act('hub-open-url', { key: o.key }) }, document.createTextNode('See it on beedazzle.app')),
-    el('span', { class: 'hub-undo', text: o.problem ? '' : 'Undo takes it back, like any change.' }), ...actions);
+    el('span', { class: 'hub-undo', text: o.problem ? '' : game ? 'Change these rules in Your changes or with F8.' : 'Undo takes it back, like any change.' }), ...actions);
 }
 async function answerOffer(o, yes) {
   try {
     if (!yes) { await command('hub-decline', { key: o.key }); return; }
     const done = (await command('hub-accept', { key: o.key })).value;
-    if (done?.app && !boxMode) openHome(done.app);
+    if (done?.app && !boxMode) openHome(done.app === 'minecraft-java' ? '' : done.app);
   } catch (e) { showError(e.message); }
 }
 // The code, or for an update the lines that change with a little context around them.

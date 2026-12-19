@@ -10,6 +10,8 @@ import Anthropic from './lib/anthropic.mjs';
 import { companionLoop, companionChat, companionFetch, startApp, appRunning, shareAccount } from './companion.js';
 import { track, flushAnalytics, refreshAccount, identify } from './analytics.js';
 import { startHub } from './hub.js';
+import { isPackaged } from './featured-mods.js';
+import { isRecordRoomRequest, readRecordRoom } from './featured/needle/asset.js';
 
 const VERSION = chrome.runtime.getManifest().version;
 const LOCAL_BRIDGE = 'http://127.0.0.1:8799';
@@ -571,14 +573,31 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   return false;
 });
 
+// Send one fixed, data-only 3D asset to the opt-in Spotify user script.
+// An extension-relative URL never comes from a request or website.
+chrome.runtime.onUserScriptMessage?.addListener((msg, sender, reply) => {
+  if (msg?.beedazzle === 'error') {
+    recordError(msg, sender).catch(() => {});
+    return;
+  }
+  if (!isRecordRoomRequest(msg, sender)) return;
+  (async () => {
+    const mods = Object.values(await getMods());
+    const active = mods.filter(m => m.enabled !== false && m.name === 'Record room' &&
+      m.matches?.length === 1 && m.matches[0] === 'https://open.spotify.com/*');
+    if (!(await Promise.all(active.map(m => isPackaged(m, 'needle')))).some(Boolean)) return null;
+    return readRecordRoom();
+  })().then(reply, () => reply(null));
+  return true;
+});
+
 // Errors that mods throw on page loads, kept for the next message to the agent.
-chrome.runtime.onUserScriptMessage?.addListener(async (msg, sender) => {
-  if (msg?.beedazzle !== 'error') return;
+async function recordError(msg, sender) {
   const mod = (await getMods())[msg.mod];
   const { pageErrors = [] } = await chrome.storage.session.get('pageErrors');
   pageErrors.push({ modName: mod?.name ?? msg.mod, url: msg.url ?? sender.url, message: String(msg.message).slice(0, 1000) });
   await chrome.storage.session.set({ pageErrors: pageErrors.slice(-20) });
-});
+}
 
 // ---------- wiring ----------
 

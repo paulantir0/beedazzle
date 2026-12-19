@@ -3,6 +3,7 @@
 // Chromium .pak files), a snap, flatpaks, icon themes and a fake /proc. No real process is
 // listed, signalled or started.
 import test from 'node:test';
+import { allowedAppURL, captureRendererScope } from '../desktop/cdp.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -367,7 +368,7 @@ test('launch: flags go before a bare --; flatpak run and sh -c keep their shape'
   try {
     const a = w.make();
     w.spawnHook = argv => w.procs.add(4800, w.p('opt/Browser/browser'), [w.p('opt/Browser/browser'), ...argv.slice(1)]);
-    assert.deepEqual(await a.launch({ app: 'app:browser', expectedPID: 0, port: 9600 }), { pid: 4800, path: w.p('opt/Browser/browser'), resources: w.p('opt/Browser') + '/' });
+    assert.deepEqual(await a.launch({ app: 'app:browser', expectedPID: 0, port: 9600 }), { pid: 4800, path: w.p('opt/Browser/browser') });
     assert.deepEqual(w.spawned.at(-1).argv, [w.p('opt/Browser/browser'), '--new-window', ...FLAGS(9600), '--']);
 
     w.spawnHook = argv => w.procs.add(4801, '/app/notes/notes', ['/app/notes/notes', ...argv.slice(6)], { flatpak: 'org.example.Notes' });
@@ -396,7 +397,13 @@ test('launch finds a relaunched app by the listener on its port, and remembers a
     const a = w.make();
     // The launcher rewrote the process title: no flag in it, but the app owns the loopback listener.
     w.spawnHook = async () => { await w.procs.add(4900, w.p('opt/Player/player-bin'), ['player'], { socket: 7001 }); await w.procs.listen(9700, 7001); };
-    assert.deepEqual(await a.launch({ app: 'app:player', expectedPID: 0, port: 9700 }), { pid: 4900, path: w.p('opt/Player/player-bin'), resources: w.p('opt/Player') + '/' });
+    const player = await a.launch({ app: 'app:player', expectedPID: 0, port: 9700 });
+    assert.deepEqual(player, { pid: 4900, path: w.p('opt/Player/player-bin') });
+    const url = 'https://xpui.app.spotify.com/collection/tracks';
+    const scope = captureRendererScope(player.path, [{ type: 'page', url }], player.resources, 'linux');
+    assert.equal(scope.resources, null);
+    assert.equal(allowedAppURL(scope, url), true);
+    assert.equal(allowedAppURL(scope, 'file://' + w.p('opt/Player/local.html')), false);
     assert.deepEqual(w.spawned.at(-1).argv, [w.p('bin/player'), ...FLAGS(9700)]);
 
     // A launcher that started a binary somewhere else, with exactly this port, listening on it.

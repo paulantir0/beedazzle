@@ -9,11 +9,12 @@
 // - shares: "Share publicly" drafts waiting to be published on beedazzle.app.
 import { createHash, randomUUID } from 'node:crypto';
 import { slug } from './apps.mjs';
+import { GAME_KEY, RULES, readPreset } from './minecraft.mjs';
 
 export const HUB_WEB = 'https://beedazzle.app';
 const fail = text => Object.assign(new Error(text), { expected: true });
 const PART = /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/, REPO = /^[A-Za-z0-9_-]{1,80}$/, SHA = /^[0-9a-f]{64}$/, QUEUE = /^inq_[A-Za-z0-9]{1,80}$/;
-const RUNS = ['style.css', 'script.js', 'native.js'];
+const RUNS = ['style.css', 'script.js', 'native.js', RULES];
 const OFFERS = 5, FILE_LIMIT = 200_000;
 const clip = (value, max) => typeof value === 'string' ? value.replace(/[\x00-\x09\x0b-\x1f\x7f]+/g, ' ').trim().slice(0, max) : '';
 
@@ -49,9 +50,9 @@ export class Hub {
   // value; openUrl(url): the browser; openWindow(): BeeDazzle's window; turnOff(app, id): a change's switch off.
   // track(event, props): usage analytics (../analytics.mjs, docs/ANALYTICS.md): the app the mod is for by its hub
   // name, its kind and how it came; never its name, author or code.
-  constructor({ account, api, web = HUB_WEB, fetch = globalThis.fetch, submit, openUrl = async () => {}, openWindow = async () => {}, apps = () => [], turnOff = async () => {}, track = () => {},
+  constructor({ account, minecraft, api, web = HUB_WEB, fetch = globalThis.fetch, submit, openUrl = async () => {}, openWindow = async () => {}, apps = () => [], turnOff = async () => {}, track = () => {},
     note = () => {}, onChange = () => {}, now = Date.now, tickMs = 5000, queueMs = 20000, updateMs = 6 * 3600e3 }) {
-    Object.assign(this, { account, api: api.replace(/\/+$/, ''), web: web.replace(/\/+$/, ''), fetch, submit, openUrl, openWindow, apps, turnOff, track, note, onChange, now, tickMs, queueMs, updateMs });
+    Object.assign(this, { account, minecraft, api: api.replace(/\/+$/, ''), web: web.replace(/\/+$/, ''), fetch, submit, openUrl, openWindow, apps, turnOff, track, note, onChange, now, tickMs, queueMs, updateMs });
     this.offers = []; this.links = {}; this.updates = {}; this.shares = {};
     this.queueAt = 0; this.checkedAt = 0; this.refused = false; this.handled = new Set(); this.removedSeen = new Set();
   }
@@ -136,6 +137,7 @@ export class Hub {
     if (!PART.test(handle || '') || !PART.test(name || '') || !Number.isInteger(n) || n < 1) throw fail('Unknown mod.');
     const same = this.offers.find(o => o.mod.handle.toLowerCase() === handle.toLowerCase() && o.mod.slug.toLowerCase() === name.toLowerCase() && o.version.n === n);
     if (same) {
+      if (sha && sha !== same.version.sha) throw fail('This version does not match the requested files.');
       if (queue && !same.queue.includes(queue)) same.queue.push(queue);
       this.changed(); if (open) await this.openWindow();
       return same;
@@ -156,7 +158,18 @@ export class Hub {
     // Pinned: the files are the version's (their sha), and the version is the one the link or the queue named.
     if (hubSha(files) !== version.sha || (sha && sha !== version.sha)) o.problem = 'The files BeeDazzle received don’t match the version you chose, so nothing can be installed. Try Install on beedazzle.app again.';
     else if (repo.kind !== 'app') o.problem = 'This mod changes websites. Install it from beedazzle.app in Chrome with the BeeDazzle extension.';
-    else if (!Object.keys(o.files).length) o.problem = 'This mod has no style.css, script.js or native.js for BeeDazzle to install.';
+    else if (o.mod.app === GAME_KEY || Object.hasOwn(files, RULES)) {
+      // Only the built-in behaviors can be activated. A source repository never supplies client code.
+      try {
+        if (o.mod.app !== GAME_KEY || !this.minecraft) throw fail('Use BeeDazzle with the Minecraft Java add-on to install these rules.');
+        const manifest = JSON.parse(files['mod.json'] || '{}');
+        if (manifest.kind !== 'app' || manifest.app !== GAME_KEY) throw fail('The game and manifest do not match.');
+        readPreset(files);
+        const active = await this.minecraft.target();
+        o.world = active.world;
+        o.app = { id: GAME_KEY, name: 'Minecraft: Java Edition', native: false };
+      } catch (error) { o.problem = error.expected ? error.message : 'Invalid Minecraft change.'; }
+    } else if (!Object.keys(o.files).length) o.problem = 'This mod has no style.css, script.js or native.js for BeeDazzle to install.';
     else if (o.files['native.js'] && (o.files['style.css'] || o.files['script.js'])) o.problem = 'This mod mixes a Windows app change with a web change. BeeDazzle can’t install it.';
     else if (Object.values(o.files).some(t => t.length > 100_000)) o.problem = 'One of this mod’s files is over 100 KB, more than BeeDazzle installs.';
     else await this.place(o);
@@ -210,7 +223,8 @@ export class Hub {
     o.busy = true; this.changed();
     let result;
     try {
-      result = await this.submit({ type: 'hub-install', target: targetOf(o.app.id), mod: { id: o.mod.id, handle: o.mod.handle, slug: o.mod.slug, version: o.version.n, name: o.mod.name, description: o.mod.summary }, files: o.files });
+      if (o.world) result = await this.minecraft.update(o.world, readPreset(o.files));
+      else result = await this.submit({ type: 'hub-install', target: targetOf(o.app.id), mod: { id: o.mod.id, handle: o.mod.handle, slug: o.mod.slug, version: o.version.n, name: o.mod.name, description: o.mod.summary }, files: o.files });
     } catch (e) { o.busy = false; this.changed(); this.track('error', { type: 'hub', message: 'a mod from the hub could not be installed' }); throw e; }
     this.offers = this.offers.filter(x => x !== o); this.changed();
     this.count('mod_installed', o);
@@ -312,7 +326,7 @@ export class Hub {
   }
 }
 
-const kindOf = files => files['native.js'] || (files['script.js'] && !files['style.css']) ? 'js' : files['script.js'] ? 'css+js' : 'css';
+const kindOf = files => files[RULES] ? 'rules' : files['native.js'] || (files['script.js'] && !files['style.css']) ? 'js' : files['script.js'] ? 'css+js' : 'css';
 const appSlugOf = (id, rows) => appKey(id, rows.find(a => a.id === id)?.name || id.replace(/^app:/, '')) || 'other';
 
 // The companion's target for an app the window names (shell.mjs targetOf, kept here so this file stands alone).

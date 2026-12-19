@@ -298,6 +298,7 @@ async function applyTakeDowns(status) {
 async function share(id) {
   const mod = (await getMods())[id];
   if (!mod) return { ok: false, error: 'That change isn’t saved any more.' };
+  if (mod.featuredKey) return { ok: false, error: 'This change already comes with BeeDazzle.' };
   const files = {};
   if (mod.css?.trim()) files['style.css'] = mod.css;
   if (mod.js?.trim()) files['script.js'] = mod.js;

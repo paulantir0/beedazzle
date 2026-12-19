@@ -1,0 +1,286 @@
+/* One photo is fixed across the header, rail and scrolling time grid. Native
+   controls, overlays, event hues and time grid geometry stay in Calendar. */
+@media screen and (forced-colors: none) {
+  html[data-bd-alpine='hours'] {
+    --bd-photo: url('__PHOTO__');
+    --bd-evening: linear-gradient(180deg, #121c2e9e, #1b243356 14%, #1414230f 38%, #16152c07 67%, #17152934);
+    --bd-rule: #ffffff39;
+    --bd-ice: #d4e5ff;
+  }
+  /* The public Calendar embed uses a separate time rail and a semantic
+     header alongside main. Keep the native controls and contrast legible. */
+  html[data-bd-alpine='hours'] :is(main, [role='main']) [role='grid'] :is(.R6TFwe, .lqYlwe > :only-child, .oS7yvd > .PyEKPe) {
+    color: #fff9f8 !important;
+    background: #12172868 !important;
+    text-shadow: 0 1px 3px #020512ac;
+  }
+  html[data-bd-alpine='hours'] :is(main, [role='main']) > div:has(> div > [role='grid']) {
+    background: transparent !important;
+  }
+  html[data-bd-alpine='hours'] header:has(+ main),
+  html[data-bd-alpine='hours'] main ~ footer {
+    color: #fff !important;
+    background: #0c112486 !important;
+    --gm3-sys-color-on-surface: #fff;
+    --gm3-sys-color-on-surface-variant: #fff8fe;
+    --gm3-sys-color-outline: #ffffff8c;
+    --gm3-sys-color-outline-variant: #ffffff54;
+  }
+  html[data-bd-alpine='hours'] header:has(+ main) :is(button, [role='button'], h1, [aria-live], nav, nav span),
+  html[data-bd-alpine='hours'] main ~ footer :is(a, button, span) {
+    color: #fff !important;
+    border-color: #ffffff60 !important;
+  }
+  html[data-bd-alpine='hours'] header:has(+ main) :is(button, [role='button']):hover {
+    background-color: #ffffff18 !important;
+  }
+  html[data-bd-alpine='hours']
+    :is(body, :is(main, [role='main']) [role='grid']:has([role='gridcell'][data-column-index])) {
+    background: var(--bd-evening), var(--bd-photo), #26263b !important;
+    background-attachment: fixed !important;
+    background-position: center 47.4% !important;
+    background-size: cover !important;
+    background-repeat: no-repeat !important;
+  }
+  html[data-bd-alpine='hours'] :is(main, [role='main'], body > div:has([role='main'])) {
+    background-color: transparent !important;
+  }
+  html[data-bd-alpine='hours']
+    :is(
+      [role='banner'],
+      [role='navigation'],
+      [role='main'] > header,
+      [role='main'] > section,
+      :is(main, [role='main']) [role='grid']:has([role='gridcell'][data-column-index])
+    ) {
+    --gm3-sys-color-on-surface: #fff9fa;
+    --gm3-sys-color-on-surface-variant: #f0eaf4;
+    --gm3-sys-color-outline: #e6deeb;
+    --gm3-sys-color-outline-variant: var(--bd-rule);
+    color: #fff9fe !important;
+    border-color: var(--bd-rule) !important;
+  }
+  html[data-bd-alpine='hours'] :is([role='banner'], [role='main'] > header) {
+    background-color: #16182766 !important;
+  }
+  html[data-bd-alpine='hours'] [role='navigation'] {
+    background-color: #10172363 !important;
+  }
+  html[data-bd-alpine='hours'] [role='main'] > section {
+    background-color: #11182535 !important;
+  }
+  html[data-bd-alpine='hours'] :is(main, [role='main']) [role='grid']:has([role='gridcell'][data-column-index]) {
+    isolation: isolate;
+    box-shadow:
+      inset 0 0 0 1px var(--bd-rule),
+      inset 0 0 0 200vmax #11182530 !important;
+    scrollbar-color: #ffffff62 transparent;
+  }
+  html[data-bd-alpine='hours']
+    :is(main, [role='main'])
+    [role='grid']
+    :is(
+      [role='columnheader'],
+      [role='rowheader'],
+      [role='gridcell'][data-column-index],
+      [role='row'],
+      [role='gridcell'] > [role='presentation'],
+      [role='row'] [class^='gZ8fdb'],
+      aside
+    ):not([data-eventid]) {
+    background-color: transparent !important;
+    color: #fff8fe !important;
+    border-color: var(--bd-rule) !important;
+    text-shadow: 0 1px 3px #0b142c88;
+  }
+  html[data-bd-alpine='hours'] [role='columnheader'] [aria-current='date'] {
+    background-color: var(--bd-ice) !important;
+    color: #173969 !important;
+    text-shadow: none;
+  }
+  /* The bottom gradient darkens whatever background hue the user chose.
+     The tiny inset rail picks up the same hue through a second translucent layer. */
+  html[data-bd-alpine='hours']
+    :is(main, [role='main'])
+    [role='gridcell'][data-column-index]
+    [data-eventchip][data-eventid][role='button'] {
+    background-image: linear-gradient(#ffffffa3 0 0), linear-gradient(153deg, #141921a6, #141921b8) !important;
+    background-size:
+      3px max(7px, calc(100% - 13px)),
+      100% 100% !important;
+    background-position:
+      4px center,
+      center !important;
+    background-repeat: no-repeat !important;
+    border-color: #ffffff32 !important;
+    border-radius: 7px !important;
+    box-shadow:
+      inset 0 0 0 1px #ffffff24,
+      0 2px 5px #08182b1a;
+    color: #fff !important;
+    text-shadow: 0 1px 1px #08182b42;
+    transition: box-shadow 130ms ease;
+  }
+  html[data-bd-alpine='hours']
+    :is(main, [role='main'])
+    [role='gridcell'][data-column-index]
+    [data-eventchip][data-eventid][role='button']
+    :is(span, div) {
+    color: inherit !important;
+  }
+  html[data-bd-alpine='hours']
+    :is(main, [role='main'])
+    [role='gridcell'][data-column-index]
+    [data-eventchip][data-eventid][role='button']:not(:hover, :focus-visible, [data-bd-carry])
+    > :is(time, div + span:not(:empty)) {
+    color: #e0efff !important;
+  }
+  html[data-bd-alpine='hours']
+    :is(main, [role='main'])
+    [role='gridcell'][data-column-index]
+    [data-eventchip][data-eventid][role='button']:is(:hover, :focus-visible) {
+    background-image: linear-gradient(#2464bb 0 0), linear-gradient(150deg, #d3e6ff, #c5defe) !important;
+    box-shadow:
+      inset 0 0 0 1px #ffffff88,
+      0 3px 10px #15243c42;
+    color: #072958 !important;
+    text-shadow: none;
+  }
+  html[data-bd-alpine='hours']
+    :is(main, [role='main'])
+    [role='gridcell'][data-column-index]
+    [data-eventchip][data-eventid][role='button'][data-bd-carry] {
+    background-image: none !important;
+    background-color: #b5d7fe38 !important;
+    border-color: transparent !important;
+    box-shadow: inset 0 0 0 1px #d4e8ff9c;
+    color: #fff !important;
+    text-shadow: 0 1px 3px #07162eaa;
+  }
+  #bd-alpine-card,
+  #bd-alpine-drop {
+    position: fixed;
+    inset: 0 auto auto 0;
+    box-sizing: border-box;
+    pointer-events: none;
+    user-select: none;
+    will-change: transform;
+    color: #072958;
+    font:
+      500 13px/1.3 'Google Sans',
+      Roboto,
+      system-ui,
+      sans-serif;
+    -webkit-font-smoothing: antialiased;
+    direction: inherit;
+    text-align: start;
+  }
+  #bd-alpine-card {
+    display: flex;
+    flex-flow: column;
+    justify-content: center;
+    gap: 3px;
+    z-index: 2147483615;
+    padding: 0 10px 0 14px;
+    border-radius: 7px;
+    background:
+      linear-gradient(#2464bb 0 0) 4px center / 3px max(7px, calc(100% - 13px)) no-repeat,
+      linear-gradient(150deg, #eff6ff, #dceaff);
+    border: 1px solid #ffffffde;
+    box-shadow:
+      0 9px 20px #06162d54,
+      0 2px 6px #09133130;
+    overflow: hidden;
+  }
+  #bd-alpine-card[hidden],
+  #bd-alpine-drop[hidden] {
+    display: none !important;
+  }
+  #bd-alpine-card > * {
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow: hidden;
+    flex: none;
+  }
+  #bd-alpine-card strong {
+    font-size: 14px;
+    font-weight: 620;
+    line-height: 1.2;
+  }
+  #bd-alpine-card[data-short] {
+    padding-inline: 11px 4px;
+    gap: 0;
+  }
+  #bd-alpine-card[data-short] strong {
+    font-size: 12px;
+  }
+  #bd-alpine-card[data-short] > span {
+    display: none;
+  }
+  #bd-alpine-drop {
+    z-index: 2147483614;
+    border-radius: 8px;
+    background: #d9ecff30;
+    box-shadow:
+      0 0 0 2px #c4e3ffcc,
+      0 0 0 4px #d9ecff2e;
+  }
+  #bd-alpine-drop > span {
+    position: absolute;
+    top: var(--badge-y, -17px);
+    right: calc(100% + var(--badge-gap));
+    padding: 5px 11px;
+    white-space: nowrap;
+    border: 1px solid #a7d2ff82;
+    background: #0d2446;
+    color: #edf6ff;
+    border-radius: 7px;
+    text-align: center;
+    font-size: 14px;
+    font-weight: 550;
+    font-variant-numeric: tabular-nums;
+    box-shadow: 0 3px 7px #06132b4f;
+  }
+  #bd-alpine-drop::before,
+  #bd-alpine-drop::after {
+    content: '';
+    position: absolute;
+    right: calc(100% + 5px);
+    top: -3px;
+    width: calc(var(--badge-gap) - 5px);
+    height: 2px;
+    background: #bedcff;
+  }
+  #bd-alpine-drop::after {
+    width: 6px;
+    height: 6px;
+    top: -5px;
+    border-radius: 50%;
+    background: #e0efff;
+  }
+  #bd-alpine-drop[data-side='right'] > span {
+    left: calc(100% + var(--badge-gap));
+    right: auto;
+  }
+  #bd-alpine-drop[data-side='right']::before,
+  #bd-alpine-drop[data-side='right']::after {
+    left: calc(100% + 5px);
+    right: auto;
+  }
+  #bd-alpine-drop[data-side='inside'] > span {
+    right: 0;
+    top: var(--badge-y, -45px);
+  }
+  #bd-alpine-drop[data-side='inside']::before,
+  #bd-alpine-drop[data-side='inside']::after {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-bd-alpine]
+    :is(main, [role='main'])
+    [role='gridcell'][data-column-index]
+    [data-eventchip][data-eventid][role='button'] {
+    transition: none;
+  }
+}

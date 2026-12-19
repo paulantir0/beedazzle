@@ -43,7 +43,8 @@ export function cssCode(mod) {
 // Runs the mod's JS. Before it runs, cleanups registered by an earlier run of the same mod
 // on this page are called, so revising a mod doesn't stack two copies of it.
 export function jsCode(mod) {
-  return `(async () => {
+  const guard = mod.featuredKey ? `\n  if (location.origin !== ${J(new URL(mod.matches[0]).origin)}) throw new Error('The tab changed sites.');` : '';
+  return `(async () => {${guard}
   const __bd = (globalThis.__beedazzle ??= {});
   for (const fn of (__bd[${J(mod.id)}] ?? []).splice(0)) { try { fn(); } catch {} }
   const __cleanups = (__bd[${J(mod.id)}] = []);
@@ -107,7 +108,8 @@ export async function registerAll() {
 }
 
 // A bundled function, never eval: safe to run with chrome.scripting before User Scripts is enabled.
-export function updateCSS(id, css) {
+export function updateCSS(id, css, origin) {
+  if (origin && location.origin !== origin) throw new Error('The tab changed sites.');
   for (const el of document.querySelectorAll('style[data-beedazzle]')) if (el.dataset.beedazzle === id) el.remove();
   if (css) {
     const el = document.createElement('style'); el.dataset.beedazzle = id; el.textContent = css;

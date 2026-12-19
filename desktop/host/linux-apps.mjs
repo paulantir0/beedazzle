@@ -332,7 +332,8 @@ export function createLinuxApps({ fs, env, home, which, run, tmp, snapRoot = '/s
       if (res.has('app.asar') || res.has('electron.asar') || res.has('default_app.asar') || (pak && res.has('app') && await exists(path.join(dir, 'resources/app/package.json'))))
         return { engine: 'electron', dir, resources: path.join(dir, 'resources') + '/' };
     }
-    if (here.has('libcef.so') || pak) return { engine: 'chromium', dir, resources: dir + '/' };
+    // CEF's binary directory isn't an Electron resources directory. Keep file: out of scope.
+    if (here.has('libcef.so') || pak) return { engine: 'chromium', dir };
     return null;
   }
   async function near(file) {

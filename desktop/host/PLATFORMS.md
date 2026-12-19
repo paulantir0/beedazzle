@@ -20,6 +20,21 @@ fixtures and Java runtime injection; Linux also has no native engine. Requests f
 native engine (`desktop/windows-native/engine`, Frida bundled in the download): apps with no
 Electron or Chromium engine are changed inside their running process, never restarted.
 
+## Minecraft Java Edition
+
+The shared shell has a separate, opt-in path for private Minecraft Java Edition 26.1.2 worlds.
+See [Gold & honey setup and test coverage](../../docs/SHOWCASE.md). One launcher option loads
+the local add-on. F8 works independently of the shell. On Windows, Linux and macOS,
+`minecraft.mjs` watches a short-lived status file in the game directory, without reading
+accounts, launch options or saves. Set `BEEDAZZLE_MINECRAFT_HOME` to use a different game
+directory. No process attachment or general Java tool is involved.
+
+The desktop window sends `minecraft-preset` or `minecraft-rule` to the shared shell. A current
+world ID is required on every write. Hub offers of type `minecraft-java` can supply only the
+two fixed rules in `minecraft.json`, with an optional README and the usual manifest. The host
+checks the file fingerprint on receipt and rechecks the selected world before writing. A game preset
+never passes through the desktop script installer.
+
 ## Platform adapter contract
 
 `desktop/host/<os>.mjs` exports `createAdapter(options)`. Every option is injectable so tests run

@@ -1,0 +1,317 @@
+/* One continuous exposure. Only the client shell owns the photograph. */
+@media (forced-colors: none) {
+  #app-mount {
+    --bd-pad-photo: url('__PHOTO__');
+    --bd-pad-edge: #cee5ff2d;
+    --bd-pad-quiet: #d2e1f5;
+    --bd-pad-pane: #07172bb0;
+    --bd-pad-card: #112439;
+    --bd-pad-rail: #051122a6;
+    --bd-pad-top: #0b1d32bf;
+    --bd-pad-dock: #122b42cb;
+    --bd-pad-member: #09182aba;
+    --bd-pad-focus: 60.15vw;
+    --bd-pad-fade: max(38.7vw, 470px);
+    --bd-pad-chat:
+      linear-gradient(180deg, #03112974, transparent 26% 83%, #06182776),
+      linear-gradient(90deg, #071524ed, #071524da 28%, #08192eb2 52%, #0b1b2a33 79%, #14213100) left center /
+        var(--bd-pad-fade) 100% no-repeat;
+    --bd-pad-vignette: linear-gradient(180deg, #051a3744, transparent 25% 78%, #08121fad);
+    --bd-pad-width: max(100vw, 227.907vh);
+    --bd-pad-x: clamp(100vw - var(--bd-pad-width), var(--bd-pad-focus) - 0.491 * var(--bd-pad-width), 0px);
+  }
+
+  /* An optional leading class should not matter. Match the shell by structure
+     so login, settings, shared screens and detached calls keep their own UI. */
+  #app-mount [class*='base_']:has(> [class*='content_'] > [class*='sidebar_']) {
+    color-scheme: dark;
+    color: var(--text-default) !important;
+    background:
+      var(--bd-pad-vignette),
+      var(--bd-pad-photo) var(--bd-pad-x) 61.17% / var(--bd-pad-width) auto no-repeat #09182a !important;
+
+    &,
+    & > [class*='content_'] > :is([class*='sidebar_'], [class*='page_']) {
+      --background-primary: transparent !important;
+      --background-secondary: transparent !important;
+      --background-secondary-alt: var(--bd-pad-card) !important;
+      --background-tertiary: transparent !important;
+      --background-base-lowest: transparent !important;
+      --background-base-lower: transparent !important;
+      --background-base-low: transparent !important;
+      --background-surface-high: #15283c !important;
+      --background-surface-higher: #1f3247 !important;
+      --background-surface-highest: #253d56 !important;
+      --background-floating: #101f33 !important;
+      --background-modifier-hover: #bfdcff1c !important;
+      --background-modifier-selected: #3579b091 !important;
+      --background-mod-selected: #3579b091 !important;
+      --background-mod-normal: #b4d4f20e !important;
+      --background-mod-subtle: #d1e6ff18 !important;
+      --background-message-hover: #0817298a !important;
+      --border-subtle: var(--bd-pad-edge) !important;
+      --border-faint: #cee5ff19 !important;
+      --header-primary: #fff !important;
+      --header-secondary: var(--bd-pad-quiet) !important;
+      --channels-default: var(--bd-pad-quiet) !important;
+      --text-normal: #edf3fc !important;
+      --text-default: #edf3fc !important;
+      --text-muted: #bfcee0 !important;
+      --text-secondary: var(--bd-pad-quiet) !important;
+      --text-subtle: var(--bd-pad-quiet) !important;
+      --text-link: #9fdfff !important;
+      --interactive-normal: #dce8f7 !important;
+      --interactive-text-default: #dce8f7 !important;
+      --interactive-icon-default: #ccdae8 !important;
+      --interactive-hover: #fff !important;
+      --interactive-active: #fff !important;
+      --interactive-icon-active: #fff !important;
+      --channeltextarea-background: var(--bd-pad-dock) !important;
+      --chat-background-default: transparent !important;
+      --chat-background: transparent !important;
+      --input-background: #071629ad !important;
+      --scrollbar-auto-thumb: #bad6f261 !important;
+      --scrollbar-auto-track: transparent !important;
+      --scrollbar-thin-thumb: #bad6f261 !important;
+    }
+
+    & > :is([class^='bar_'], [class*=' bar_']) {
+      background: #06101eb8 !important;
+      box-shadow: inset 0 -1px var(--bd-pad-edge);
+    }
+    & > [class*='content_'],
+    & > [class*='content_'] > :is([class*='sidebar_'], [class*='page_']) {
+      background: transparent !important;
+    }
+    & > [class*='content_'] > [class*='sidebar_'] {
+      & > nav[class*='guilds_'] {
+        background: var(--bd-pad-rail) !important;
+        box-shadow: inset -1px 0 var(--bd-pad-edge);
+      }
+      & :is([class*='sidebarList_'], nav[class*='privateChannels_']) {
+        background: var(--bd-pad-pane) !important;
+        border-color: var(--bd-pad-edge) !important;
+      }
+      &
+        :is(
+          [class*='sidebarList_'] > [class*='container_'],
+          [class*='sidebarList_'] nav[class*='privateChannels_'],
+          nav > [class*='scroller_'],
+          [class*='unreadMentionsIndicator_'] + [class*='scroller_']
+        ) {
+        background: transparent !important;
+      }
+      & :is([class*='panels_'], [class*='searchBar_'], [class*='header_'][class*='clickable_']) {
+        background: var(--bd-pad-dock) !important;
+        border-color: var(--bd-pad-edge) !important;
+      }
+      /* Preserve the server header and its controls. Expose the same sky behind it. */
+      & [class*='sidebarList_']:has([class*='bannerVisible_']) {
+        background: linear-gradient(#06111fd4, #10253729 119px, var(--bd-pad-pane) 120px) !important;
+      }
+      & [class*='bannerVisible_'] [class*='bannerImage_'] {
+        opacity: 0 !important;
+      }
+      & [class*='bannerVisible_'] [class*='header_'][class*='clickable_'] {
+        background: linear-gradient(#000000a6, transparent) !important;
+      }
+      & [class*='panels_'] > [class*='container_'] {
+        background: transparent !important;
+      }
+      &
+        [class*='sidebarList_']
+        :is([class*='modeSelected_'] [class*='link_'], [aria-selected='true'][class*='interactive_']) {
+        background-color: #3579b091 !important;
+        box-shadow: inset 0 0 0 1px #d3ebff38;
+      }
+      & :is([aria-selected='true'], [class*='modeSelected_']) [class*='name_'] {
+        color: white !important;
+      }
+    }
+
+    & > [class*='content_'] > [class*='page_'] {
+      &
+        :is(
+          [class*='tabBody_'],
+          [class*='members_'],
+          [class*='chatContent_'],
+          [class*='messagesWrapper_'],
+          [class*='chatGradient_']
+        ),
+      & [class*='form_']::before {
+        background: transparent !important;
+      }
+      & :is([class^='member_'], [class*=' member_']):not(:hover, [aria-selected='true']) {
+        background-color: transparent !important;
+      }
+      &
+        > :is(
+          [class^='chat_'],
+          [class*=' chat_'],
+          main[class*='container_'],
+          [class*='container_']:has(> main, > [class*='tabBody_'])
+        ),
+      & > [class*='chatLayerWrapper_'] > [class*='chat_'] {
+        background: var(--bd-pad-chat) !important;
+      }
+      /* The title bar has its own tint. Start the text gradient below it. */
+      & > :is([class^='chat_'], [class*=' chat_']):has(> [class*='title_']) {
+        --bd-pad-history: calc(100% - var(--custom-channel-header-height, 48px));
+        background-position: left bottom !important;
+        background-size:
+          100% var(--bd-pad-history),
+          var(--bd-pad-fade) var(--bd-pad-history) !important;
+        background-repeat: no-repeat !important;
+      }
+      & :is([class*='membersWrap_'], [class*='nowPlayingColumn_'], [class*='searchResultsWrap_']) {
+        background: var(--bd-pad-member) !important;
+        border-color: var(--bd-pad-edge) !important;
+        box-shadow: inset 1px 0 var(--bd-pad-edge);
+      }
+      & :is([class*='title_'][class*='container_'], section[class*='container_']:has(> [class*='toolbar_'])) {
+        background: var(--bd-pad-top) !important;
+        border-color: var(--bd-pad-edge) !important;
+        box-shadow: inset 0 -1px var(--bd-pad-edge);
+      }
+      & [class*='nowPlayingColumn_'] > [class*='container_'] {
+        background: transparent !important;
+      }
+      & [class*='toolbar_'] [class*='searchBar_'] {
+        background-color: #071629ad !important;
+      }
+      & [class*='channelTextArea_'] {
+        background: var(--bd-pad-dock) !important;
+        border-color: var(--bd-pad-edge) !important;
+      }
+      & [class*='channelTextArea_'] [class*='themedBackground_'] {
+        background: transparent !important;
+      }
+      & [class*='channelTextArea_'] :is(input, textarea)::placeholder,
+      & [class*='channelTextArea_'] [class*='placeholder_'] {
+        color: #c6d7ed !important;
+        opacity: 1;
+      }
+      &
+        :is(
+          [class*='messageContent_'],
+          [class*='username_'],
+          [class*='repliedMessage_'],
+          [class*='timestamp_'],
+          [class*='typing_']
+        ) {
+        text-shadow:
+          0 1px 2px #040e1b,
+          0 0 3px #040e1b,
+          0 0 5px #040e1bec,
+          0 0 9px #040e1be0;
+      }
+    }
+
+    /* Modals, previews, code and media keep a solid backing and native affordances. */
+    &
+      :is(
+        [role='dialog'],
+        [role='menu'],
+        [class*='popout_'],
+        [class*='menu_'],
+        [class*='popoutContainer_'],
+        [class*='embedFull_'],
+        [class*='attachment_'],
+        pre
+      ) {
+      --background-base-low: #172536 !important;
+      --background-base-lower: #142235 !important;
+      --background-base-lowest: #101c2b !important;
+      --background-primary: #142235 !important;
+      --background-secondary: #192a3b !important;
+      --background-tertiary: #111d2d !important;
+      text-shadow: none;
+    }
+  }
+
+  /* Keep the client-only indicator inside the channel toolbar, clear of window buttons. */
+  @media (min-width: 1260px) {
+    #app-mount
+      [class*='base_']
+      > [class*='content_']:has(> [class*='sidebar_'])
+      > [class*='page_']
+      [class*='title_'][class*='container_']
+      > [class*='toolbar_']::before {
+      content: 'SpaceX   ·   Only on this device';
+      pointer-events: none;
+      margin-inline: 10px 14px;
+      padding: 0 14px 0 36px;
+      align-self: center;
+      background: #0a182991
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%239cdaff' stroke-width='1.8' stroke-linecap='round'%3E%3Crect x='2' y='3' width='20' height='14' rx='2'/%3E%3Cpath d='M12 17v4M8 21h8'/%3E%3C/svg%3E")
+        11px center / 16px 16px no-repeat;
+      border: 1px solid #c5e7ff33;
+      color: #e7f7ff;
+      font:
+        500 13px/27px system-ui,
+        sans-serif;
+      border-radius: 24px;
+      white-space: pre;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  }
+
+  /* A single brief flare behind the rocket on activation. No loop or audio. */
+  @media (prefers-reduced-motion: no-preference) and (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) {
+    @keyframes bd-pad-ignition {
+      0%,
+      100% {
+        opacity: 0;
+      }
+      36% {
+        opacity: 0.83;
+      }
+    }
+    #app-mount [class*='base_']:has(> [class*='content_'] > [class*='sidebar_'])::before {
+      content: '';
+      position: absolute;
+      pointer-events: none;
+      inset: 0;
+      opacity: 0;
+      background: radial-gradient(
+        ellipse 24vw 32vh at var(--bd-pad-focus) 73%,
+        #fff4cfb8,
+        #ffa2473a 39%,
+        transparent
+      );
+      animation: bd-pad-ignition 0.74s ease-out both;
+    }
+  }
+
+  /* Tight windows put the rocket behind messages. Raise contrast and move the
+     launch toward the far side of the conversation. */
+  @media (max-width: 1150px) {
+    #app-mount {
+      --bd-pad-focus: 66vw;
+      --bd-pad-fade: 100%;
+      --bd-pad-chat:
+        linear-gradient(#05152963, transparent 29% 70%, #06182678),
+        linear-gradient(90deg, #071524e8 5%, #08192ec4 44%, #0b1b2a4a 82%);
+    }
+  }
+  @media (max-width: 840px) {
+    #app-mount {
+      --bd-pad-focus: 77vw;
+      --bd-pad-chat: linear-gradient(100deg, #071524e8, #08192ca3);
+      --bd-pad-pane: #08182bd4;
+    }
+  }
+  @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+    #app-mount {
+      --bd-pad-photo: none;
+      --bd-pad-pane: #09182b;
+      --bd-pad-chat: linear-gradient(#0f1d30, #0f1d30);
+      --bd-pad-rail: #081729;
+      --bd-pad-member: #09182a;
+      --bd-pad-dock: #192e46;
+      --bd-pad-top: #142940;
+    }
+  }
+}

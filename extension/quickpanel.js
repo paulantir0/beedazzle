@@ -1,7 +1,9 @@
 // The side panel: one conversation with your agent about the site in the current tab, a composer with
 // an agent picker (agent, model and how long it thinks) and dictation, and the site's saved changes
 // behind the site name at the top.
-import { activeTab, editable, modsFor, setEnabled, deleteMod, undoLatest } from './actions.js';
+import { activeTab, editable, modsFor, deleteMod, undoLatest } from './actions.js';
+import { availableChanges, forTab } from './featured-mods.js';
+import { bindSwitch, renderFeatured } from './featured-panel.js';
 import { companionFetch, pairWithApp } from './companion.js';
 import { userScriptsOn, openChat, forgetChat } from './shared.js';
 import { Dictation } from './dictate.js';
@@ -86,6 +88,9 @@ function renderHeader() {
   const host = hostOf(current);
   $('host').textContent = host || 'No website';
   $('menu-host').textContent = host || 'this page';
+  const suggestions = forTab(current);
+  $('site-offer').hidden = !suggestions.length;
+  $('offer-name').textContent = suggestions.length ? 'Explore ' + suggestions.map(s => s.name).join(' and ') : '';
   const icon = host && current.favIconUrl;
   $('favicon').hidden = !icon;
   if (icon && $('favicon').src !== icon) $('favicon').src = icon;
@@ -139,22 +144,25 @@ function hubLine(source, st) {
   return line;
 }
 
+let modsRender = 0;
 async function renderMods() {
+  const ticket = ++modsRender, tab = current;
   const rows = [];
-  const mods = editable(current) ? await modsFor(current) : [];
+  const mods = editable(tab) ? await modsFor(tab) : [];
   const { hubStatus = {} } = await chrome.storage.local.get('hubStatus');
+  const { installed, available } = await availableChanges(tab, mods);
+  if (ticket !== modsRender || tab !== current) return;
   if (mods.some((m) => m.source) && Date.now() - hubAsked > 5 * 60e3) {
     hubAsked = Date.now();
     chrome.runtime.sendMessage({ type: 'beedazzle-hub-check' }).catch(() => {});
   }
   for (const mod of mods) {
     const row = el('div', 'mod');
+    if (installed.has(mod.id)) row.dataset.featured = installed.get(mod.id);
     const toggle = el('input', 'switch');
     toggle.type = 'checkbox';
-    toggle.checked = mod.enabled !== false;
-    toggle.disabled = !!mod.source?.removed;
+    bindSwitch(toggle, mod, tab, refresh);
     toggle.setAttribute('aria-label', `Turn “${mod.name}” on or off`);
-    toggle.addEventListener('change', () => setEnabled(mod.id, toggle.checked, current).then(refresh).catch(showError));
     const remove = el('button', 'remove');
     remove.type = 'button';
     remove.title = 'Delete';
@@ -163,7 +171,7 @@ async function renderMods() {
     remove.addEventListener('click', () => deleteMod(mod.id).then(refresh).catch(showError));
     row.append(toggle, el('span', 'name', mod.name));
     // Your own changes can go on the hub: a draft opens on beedazzle.app to review and publish.
-    if (!mod.source) {
+    if (!mod.source && !mod.featuredKey && !installed.has(mod.id)) {
       const share = el('button', 'share');
       share.type = 'button';
       share.title = 'Share publicly';
@@ -182,8 +190,9 @@ async function renderMods() {
     rows.push(row);
     if (mod.source) rows.push(hubLine(mod.source, hubStatus[mod.source.repo_id]));
   }
-  if (!rows.length) rows.push(el('p', 'none', 'No changes yet.'));
+  if (!rows.length && !available.length) rows.push(el('p', 'none', 'No changes yet.'));
   $('mods').replaceChildren(...rows);
+  renderFeatured(tab, available, refresh);
   $('undo').disabled = !editable(current);
 }
 
@@ -576,6 +585,11 @@ function grow() {
 // ---------- menus ----------
 
 const MENUS = [['site', 'site-menu'], ['history', 'history-menu'], ['me', 'me-menu'], ['agent', 'agent-menu']];
+$('site-offer').addEventListener('click', (event) => {
+  event.stopPropagation();
+  $('site').focus();
+  if ($('site-menu').hidden) $('site').click();
+});
 function closeMenus(except) {
   for (const [button, menu] of MENUS) {
     if (button === except) continue;
