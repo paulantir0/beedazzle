@@ -224,7 +224,7 @@ test('webhook signatures: wrong, unsigned, old, from the future, replayed; two s
   assert.equal((await deliver(event, { header: `t=${t}` })).status, 400);
   assert.equal((await deliver(event, { secret: 'whsec_wrong' })).status, 400);
   assert.equal((await deliver(event, { t: t - 301 })).status, 400, 'older than five minutes');
-  assert.equal((await deliver(event, { t: t + 301 })).status, 400, 'from the future');
+  assert.equal((await deliver(event, { t: t + 310 })).status, 400, 'from the future'); // room for the clock to tick meanwhile
   // A good signature for another body doesn't carry over.
   assert.equal((await deliver(event, { header: signatureHeader(raw.replace('prod_x', 'prod_y'), WEBHOOK_SECRET, t) })).status, 400);
   // Several v1 signatures: one good one is enough; v0 is ignored.
