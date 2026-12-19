@@ -93,7 +93,3 @@ More: [builds and releases](docs/DEVELOPMENT.md) · [API](docs/API.md) · [secur
 ## License
 
 The code is [MIT](LICENSE). That doesn't cover the BeeDazzle name, logo and bee-cat art, or photos, fonts and other files from third parties, which keep their own terms.
-
-## Credits
-
-Design and bee-cat by [di4rm4d4](https://github.com/di4rm4d4). Type: Fraunces and Inter (OFL). Design passes used [unslop](https://github.com/heydamir/unslop) by Damir Sokolovsky (CC BY 4.0), Anthropic's [frontend-design](https://github.com/anthropics/skills), Vercel's [Web Interface Guidelines](https://github.com/vercel-labs/web-interface-guidelines) and [apple-hig-skills](https://github.com/raintree-technology/apple-hig-skills). An earlier homepage was inspired by Joel Califa's [Swarm](https://github.com/califa/swarm-site).
