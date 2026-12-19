@@ -8,222 +8,635 @@ function shape(parent, kind, attrs) {
   parent.append(e);
   return e;
 }
-const art = document.createElement('div');
-art.id = 'bd-orbit-art';
-art.setAttribute('aria-hidden', 'true');
-art.inert = true;
-// The garden is painted at one physical pixel per tile, then nearest-neighbour
-// scaled. Each plant is one canvas layer outside X's own interactive surface.
-const sprig = ['..h', 'halh', '.dld..hh', '..dalhhl', '...dbld', '....dlh', '.....dl', '.......d'];
-const ivy = ['hhl....', 'hhalah.', 'dllaall', 'dhlaall', '.dlhldd', '..dldl.', '...d..l'];
-const bud = ['.pp..', 'pqqp.', 'qrsqp', '.ssq.', '..s..'];
-const daisy = ['..qq...', '.qppq..', 'qpwqpqq', 'qpwwppq', '.qpwqq.', '.qqppq.', '...qq..'];
-const amber = [
-  '....yy....',
-  '..ywwyy...',
-  '.ywwwwwy..',
-  'yooywywyy.',
-  'oooyyooyyy',
-  '.ttxxxxx..',
-  '....qp....',
-  '....qp....',
-  '...pqqp...',
-];
-const green = {
-  b: '#326443',
-  d: '#184835',
-  l: '#558d43',
-  a: '#84bc52',
-  h: '#b2db73',
-  p: '#eeebb4',
-  q: '#fff7d8',
-  r: '#b29c63',
-  s: '#dbac4b',
-  w: '#ffba36',
-  y: '#e88538',
-  o: '#b54b2c',
-  t: '#613523',
-  x: '#88472f',
-};
-const shade = { ...green, d: '#133f32', l: '#246448', a: '#3f8653', h: '#7db66b' };
-const lilac = { ...green, p: '#c9b0ee', q: '#ebe5ff', r: '#a481c8', s: '#895eae' };
-const golden = { ...green, p: '#f9b743', q: '#ffe78f', r: '#bb642c', s: '#ef813d' };
-function border(side, top) {
-  const img = document.createElement('canvas');
-  img.width = 104;
-  img.height = top ? 178 : 102;
-  img.className = 'bd-vine ' + (side ? 'east' : 'west') + ' ' + (top ? 'top' : 'bottom');
-  const pen = img.getContext('2d');
-  if (!pen) return;
-  let seed = 700 + side * 743 + (top ? 82 : 0);
-  const rand = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
-  const dot = (x, y, color, w = 1, h = 1) => {
-    pen.fillStyle = color;
-    pen.fillRect(Math.floor(x), Math.floor(y), w, h);
+const garden = (() => {
+  if (!document.createElement('canvas').getContext('2d')) return { fit() {}, remove() {} };
+  const art = document.createElement('div');
+  art.id = 'bd-orbit-art';
+  art.setAttribute('aria-hidden', 'true');
+  art.inert = true;
+  // One tile per pixel for the source art. Four canvases keep the animated
+  // corners outside X's interactive surface, regardless of the number of stems.
+  const sprig = ['..h', 'halh', '.dld..hh', '..dalhhl', '...dbld', '....dlh', '.....dl', '.......d'];
+  const ivy = ['hhl....', 'hhalah.', 'dllaall', 'dhlaall', '.dlhldd', '..dldl.', '...d..l'];
+  const bud = ['.pp..', 'pqqp.', 'qrsqp', '.ssq.', '..s..'];
+  const daisy = ['..qq...', '.qppq..', 'qpwqpqq', 'qpwwppq', '.qpwqq.', '.qqppq.', '...qq..'];
+  const amber = [
+    '....yy....',
+    '..ywwyy...',
+    '.ywwwwwy..',
+    'yooywywyy.',
+    'oooyyooyyy',
+    '.ttxxxxx..',
+    '....qp....',
+    '....qp....',
+    '...pqqp...',
+  ];
+  const green = {
+    b: '#326443',
+    d: '#184835',
+    l: '#558d43',
+    a: '#84bc52',
+    h: '#b2db73',
+    p: '#eeebb4',
+    q: '#fff7d8',
+    r: '#b29c63',
+    s: '#dbac4b',
+    w: '#ffba36',
+    y: '#e88538',
+    o: '#b54b2c',
+    t: '#613523',
+    x: '#88472f',
   };
-  const stamp = (x, y, rows, palette, dir = 1, scale = 1) => {
-    rows.forEach((line, j) => {
-      for (let k = 0; k < line.length; k++)
-        if (line[k] !== '.') dot(x + k * dir * scale, y + j * scale, palette[line[k]], scale, scale);
+  const shade = { ...green, d: '#133f32', l: '#246448', a: '#3f8653', h: '#7db66b' };
+  const lilac = { ...green, p: '#c9b0ee', q: '#ebe5ff', r: '#a481c8', s: '#895eae' };
+  const golden = { ...green, p: '#f9b743', q: '#ffe78f', r: '#bb642c', s: '#ef813d' };
+  // Draw the little visitors once, on the same grid as the ivy. Reflections are
+  // handled by the east margin. The two songbirds have different plumage.
+  function sprite(rows, colors) {
+    const tile = document.createElement('canvas');
+    tile.width = Math.max(...rows.map((row) => row.length));
+    tile.height = rows.length;
+    const brush = tile.getContext('2d');
+    rows.forEach((row, y) => {
+      for (let x = 0; x < row.length; x++) {
+        if (row[x] === '.') continue;
+        brush.fillStyle = colors[row[x]];
+        brush.fillRect(x, y, 1, 1);
+      }
     });
-  };
-  if (top) {
-    // A far canopy and near, climbing stems. Keep all the silhouettes irregular.
-    for (let layer = 0; layer < 2; layer++) {
-      // Separate the distant ivy from the foreground so they can descend
-      // at slightly different speeds, as in the original launch-film layers.
-      if (layer === 1) {
-        const under = img.cloneNode(false);
-        under.getContext('2d').drawImage(img, 0, 0);
-        const back = new Image();
-        back.alt = '';
-        back.draggable = false;
-        back.className = img.className + ' back';
-        back.onerror = () => {
-          pen.save();
-          pen.globalCompositeOperation = 'destination-over';
-          pen.drawImage(under, 0, 0);
-          pen.restore();
-          back.remove();
-        };
-        back.src = under.toDataURL();
-        art.append(back);
-        pen.clearRect(0, 0, img.width, img.height);
-      }
-      const theme = layer ? green : shade;
-      for (let i = 0; i < (layer ? 6 : 9); i++) {
-        const anchor = 3 + i * (layer ? 16 : 11);
-        const reach = (layer ? 114 : 153) * (1 - anchor / 106) ** 1.56;
-        const n = Math.floor((0.72 + rand() * 0.61) * reach) + 3;
-        const phase = rand() * 5;
-        for (let y = 0; y < n; y++) {
-          const x = anchor + Math.sin(phase + y / 8) * 2.7 + Math.sin(phase + y / 23) * 1.9;
-          dot(x, y, theme.b, 2, 1);
-          dot(x, y, theme.a);
-          if (y % 7 === 1) {
-            const left = y % 14 > 4 ? -1 : 1;
-            stamp(x, y - 1, ivy, theme, left);
-            if (rand() < 0.26 || y > n - 10) stamp(x + left * 4, y + 3, sprig, theme, left);
-          }
-        }
-        if (i % 3 !== 0 && n > 12) {
-          const x = anchor + Math.sin(phase + n / 8) * 2.7 + Math.sin(phase + n / 23) * 1.9;
-          const colors = layer === 0 || i % 2 === 0 ? lilac : golden;
-          for (let j = 0; j < (i % 2 ? 4 : 7); j++) {
-            dot(x, n + j * 3, theme.l, 1, 4);
-            stamp(x - 2 + Math.round(Math.cos(j * 3) * (1.7 - j * 0.23)), n + j * 3, bud, colors);
-          }
-          if (i % 2 === 0) dot(x, n + 26, colors.q);
-        }
-      }
-      for (let k = 0; k < 65; k++) {
-        const x = rand() * 105;
-        const y = rand() * 33 * (1 - x / 101) - 6;
-        stamp(x, y, ivy, rand() < 0.4 ? shade : theme, rand() < 0.45 ? -1 : 1, rand() < 0.37 ? 2 : 1);
-      }
-    }
-    for (let i = 0; i < 27; i++) {
-      const x = rand() * 73 + 5,
-        y = 42 + rand() * 116;
-      if (x / 75 + y / 212 > 1.28) continue;
-      dot(x, y, i % 2 ? '#fbdf8e' : '#88c36d');
-      if (i % 7 === 2) {
-        dot(x - 1, y, '#f8c963', 3, 1);
-        dot(x, y - 1, '#fff9bb', 1, 3);
-      }
-    }
-  } else {
-    const frond = (x, y, length, slope, palette) => {
-      for (let n = 0; n < length; n++) {
-        const t = n / length;
-        const at = x + slope * (t * length * 0.3 + t * t * length * 0.32);
-        dot(at, y - n, palette.l, 2);
-        if (n % 5 === 0) {
-          const sz = 1 - t * 0.87;
-          for (const side of [-1, 1])
-            for (let j = 0; j < 10 * sz; j++) {
-              dot(at + j * side, y - n - j * 0.72, palette.a, 1, Math.ceil((j < 3 ? 1 : 2.4) * sz));
-              if (j > 1 && j < 7 * sz) dot(at + j * side, y - n - j * 0.72, palette.h);
-            }
-        }
-      }
+    return tile;
+  }
+  const feather = { d: '#16374b', b: '#336493', s: '#609cbb', h: '#91d6cd', p: '#fff5ce',
+    w: '#fffdf0', o: '#e57832', y: '#ffbc4b', e: '#13232d' };
+  const robin = { ...feather, d: '#342942', b: '#754539', s: '#b06947', h: '#ec9650', o: '#db432c', y: '#ff8930' };
+  const plumage = [feather, robin].map((colors) => {
+    const head = [
+      '..........dddd....',
+      '.........dhhhbd...',
+      '........dhsssbbd..',
+      '........dssbdwed..',
+      '......dddbbpeeedyy',
+      '....ddbbbsspppdoo.',
+      '...dbsshhbsdyyo...',
+      '..dbbssbbbdyyyo...',
+      '.dddbbbdddyypo....',
+      'dsbbdddpppppo.....',
+      'bbdd..dppppd......',
+      'dd.....dddd.......',
+      '.......e..e.......',
+      '.......ee.ee......',
+    ];
+    return {
+      open: sprite(head, colors),
+      blink: sprite(head.map((row) => row.replace('dwe', 'bbb').replace('eee', 'dee')), colors),
+      wings: [
+        ['..dd....', '.dhsd...', 'dbssbd..', '.dbssbd.', '..dbbbd.', '...dbbsd', '....ddd.'],
+        ['...ddddd', '.ddshssd', 'dssbbbdd', 'dddddd..'],
+        ['....ddd.', '...dbssd', '..dbssd.', '.dbsbd..', '.dsbd...', '..dd....'],
+      ].map((rows) => sprite(rows, colors)),
     };
-    for (let i = 0; i < 11; i++) {
-      const x = rand() * 86;
-      frond(x, 103, (16 + rand() * 45) * (1 - x / 107), rand() * 1.8 - 1.03, shade);
-    }
-    frond(8, 105, side ? 74 : 67, 0.7, green);
-    frond(9, 107, 50, 0.08, shade);
-    frond(20, 108, 47, 0.88, shade);
-    for (let i = 0; i < 13; i++) {
-      const x = Math.round(rand() * 81);
-      const h = (12 + rand() * 46) * (1 - x / 107);
-      for (let y = 0; y < h; y++) {
-        dot(x, 103 - y, green.l);
-        if (y % 7 === 6) stamp(x, 101 - y, ivy, y % 3 === 0 ? green : shade, y % 2 ? -1 : 1);
+  });
+  const monarch = { d: '#4c3043', t: '#ffe7a1', o: '#ee762a', s: '#da4022', w: '#fff6ce' };
+  const lilacWing = { ...monarch, d: '#402e60', o: '#9764de', s: '#67368e', t: '#e1c3ff' };
+  const butterflies = [monarch, lilacWing].map((colors) => [
+    ['ddd.....ddd','dwtdd.ddtwd','dtotdddtotd','.dooodoood.','..dssdssd..','.dtosdsotd.','.dodd.ddod.','..dd...dd..'],
+    ['..dd...dd..','..dwd.dwd..','..dtd.dtd..','...dodod...','...dsdsd...','..dtodotd..','...dd.dd...'],
+    ['...dd..d...','...dwd.d...','...dtdd....','....dod....','...dtod....','...ddd.....'],
+  ].map((rows) => sprite(rows, colors)));
+  const beetle = sprite(['..ddd..','.drerd.','drdrred','drrrdrd','.dwewd.','..ded..'],
+    { d: '#3e2026', e: '#371f2d', r: '#f3492b', w: '#fff0c3' });
+  const bee = sprite(['..ww.w..','.wcwcww.','..bbbbb.','.bybybeb','tybybyyb','.bbbbbb.'],
+    { b: '#432824', w: '#fffdeb', c: '#a9d9e4', t: '#8c552c', e: '#141624', y: '#ffc728' });
+
+  const corners = [];
+  // Both edges feel the same travelling gust. The tips lag the roots and each
+  // stem stores its own spring after the pointer has left.
+  const breeze = (t) => Math.sin(t * 1.34) + 0.53 * Math.sin(t * 2.13 + 1.7) + 0.34 * Math.sin(t * 0.67);
+  function border(side, top) {
+    const img = document.createElement('canvas');
+    img.width = 104;
+    img.height = top ? 178 : 102;
+    img.className = 'bd-vine ' + (side ? 'east' : 'west') + ' ' + (top ? 'top' : 'bottom');
+    let pen = img.getContext('2d');
+    if (!pen) return;
+    let seed = 700 + side * 743 + (top ? 82 : 0);
+    const rand = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+    // Cache each stem separately. A few short horizontal bands let a stem arc
+    // from its fixed root without stretching the square pixels of the leaves.
+    const stems = [];
+    let active;
+    function grow(root, distance, draw) {
+      const tile = img.cloneNode(false);
+      const base = pen;
+      pen = tile.getContext('2d');
+      active = { root, distance, tile, bands: [], offset: 0, speed: 0 };
+      draw();
+      const bands = active.bands.filter(Boolean);
+      if (bands.length) {
+        for (const band of bands) {
+          band.x = (band.left + band.right) / 2;
+          band.t = Math.min(1, (top ? band.y + 3 : tile.height - band.y - 3) / Math.max(8, distance));
+        }
+        stems.push({ ...active, bands });
       }
-      stamp(x - 3, 100 - h, daisy, i % 3 === 0 ? golden : green);
+      active = null;
+      pen = base;
     }
-    for (let i = 0; i < 54; i++)
-      stamp(rand() * 97, 96 + rand() * 5, ivy, i % 2 ? green : shade, rand() > 0.5 ? -1 : 1);
-    stamp(side ? 48 : 7, 83, amber, green, 1, 2);
-    stamp(side ? 62 : 23, 90, amber, green);
-    for (let i = 0; i < 15; i++) {
-      const x = 6 + rand() * 66,
-        y = 29 + rand() * 53;
-      dot(x, y, '#f3d889');
-      if (i === 2 || i === 8) {
-        dot(x - 1, y, '#fff095', 3, 1);
-        dot(x, y - 1, '#fffccf', 1, 3);
+    const dot = (x, y, color, w = 1, h = 1) => {
+      if (active) {
+        const left = Math.floor(x);
+        const start = Math.max(0, Math.floor(y));
+        for (let i = start; i < Math.min(img.height, Math.floor(y) + h); i++) {
+          const k = Math.floor(i / 6);
+          const band = active.bands[k] ??= { y: k * 6, left, right: left + w };
+          band.left = Math.min(band.left, left);
+          band.right = Math.max(band.right, left + w);
+        }
+      }
+      pen.fillStyle = color;
+      pen.fillRect(Math.floor(x), Math.floor(y), w, h);
+    };
+    const stamp = (x, y, rows, palette, dir = 1, scale = 1) => {
+      rows.forEach((line, j) => {
+        for (let k = 0; k < line.length; k++)
+          if (line[k] !== '.') dot(x + k * dir * scale, y + j * scale, palette[line[k]], scale, scale);
+      });
+    };
+    if (top) {
+      // A far canopy and near, climbing stems. Keep all the silhouettes irregular.
+      for (let layer = 0; layer < 2; layer++) {
+        // Separate the distant ivy from the foreground so they can descend
+        // at slightly different speeds.
+        // The offline guide disallows data images. Bake both canopies into
+        // the same foreground there and keep its restrictive policy intact.
+        if (layer === 1 && location.protocol !== 'file:') {
+          const under = img.cloneNode(false);
+          under.getContext('2d').drawImage(img, 0, 0);
+          const back = new Image();
+          back.alt = '';
+          back.draggable = false;
+          back.className = img.className + ' back';
+          back.onerror = () => {
+            const base = bed.getContext('2d');
+            base.globalCompositeOperation = 'destination-over';
+            base.drawImage(under, 0, 0);
+            if (reduced.matches) paint(0, 0, null, true);
+            back.remove();
+          };
+          back.src = under.toDataURL();
+          art.append(back);
+          pen.clearRect(0, 0, img.width, img.height);
+        }
+        const theme = layer ? green : shade;
+        for (let i = 0; i < (layer ? 6 : 9); i++) {
+          const anchor = 3 + i * (layer ? 16 : 11);
+          const reach = (layer ? 114 : 153) * (1 - anchor / 106) ** 1.56;
+          const n = Math.floor((0.72 + rand() * 0.61) * reach) + 3;
+          const phase = rand() * 5;
+          grow(anchor, n + 5, () => {
+            for (let y = 0; y < n; y++) {
+              const x = anchor + Math.sin(phase + y / 8) * 2.7 + Math.sin(phase + y / 23) * 1.9;
+              dot(x, y, theme.b, 2, 1);
+              dot(x, y, theme.a);
+              if (y % 7 === 1) {
+                const left = y % 14 > 4 ? -1 : 1;
+                stamp(x, y - 1, ivy, theme, left);
+                if (rand() < 0.26 || y > n - 10) stamp(x + left * 4, y + 3, sprig, theme, left);
+              }
+            }
+            if (i % 3 !== 0 && n > 12) {
+              const x = anchor + Math.sin(phase + n / 8) * 2.7 + Math.sin(phase + n / 23) * 1.9;
+              const colors = layer === 0 || i % 2 === 0 ? lilac : golden;
+              for (let j = 0; j < (i % 2 ? 4 : 7); j++) {
+                dot(x, n + j * 3, theme.l, 1, 4);
+                stamp(x - 2 + Math.round(Math.cos(j * 3) * (1.7 - j * 0.23)), n + j * 3, bud, colors);
+              }
+              if (i % 2 === 0) dot(x, n + 26, colors.q);
+            }
+          });
+        }
+        for (let k = 0; k < 65; k++) {
+          const x = rand() * 105;
+          const y = rand() * 33 * (1 - x / 101) - 6;
+          stamp(x, y, ivy, rand() < 0.4 ? shade : theme, rand() < 0.45 ? -1 : 1, rand() < 0.37 ? 2 : 1);
+        }
+      }
+      for (let i = 0; i < 27; i++) {
+        const x = rand() * 73 + 5,
+          y = 42 + rand() * 116;
+        if (x / 75 + y / 212 > 1.28) continue;
+        dot(x, y, i % 2 ? '#fbdf8e' : '#88c36d');
+        if (i % 7 === 2) {
+          dot(x - 1, y, '#f8c963', 3, 1);
+          dot(x, y - 1, '#fff9bb', 1, 3);
+        }
+      }
+    } else {
+      const frond = (x, y, length, slope, palette) => {
+        grow(x, length, () => {
+          for (let n = 0; n < length; n++) {
+            const t = n / length;
+            const at = x + slope * (t * length * 0.3 + t * t * length * 0.32);
+            dot(at, y - n, palette.l, 2);
+            if (n % 5 === 0) {
+              const sz = 1 - t * 0.87;
+              for (const side of [-1, 1])
+                for (let j = 0; j < 10 * sz; j++) {
+                  dot(at + j * side, y - n - j * 0.72, palette.a, 1, Math.ceil((j < 3 ? 1 : 2.4) * sz));
+                  if (j > 1 && j < 7 * sz) dot(at + j * side, y - n - j * 0.72, palette.h);
+                }
+            }
+          }
+        });
+      };
+      for (let i = 0; i < 11; i++) {
+        const x = rand() * 86;
+        frond(x, 103, (16 + rand() * 45) * (1 - x / 107), rand() * 1.8 - 1.03, shade);
+      }
+      frond(8, 105, side ? 74 : 67, 0.7, green);
+      frond(9, 107, 50, 0.08, shade);
+      frond(20, 108, 47, 0.88, shade);
+      for (let i = 0; i < 13; i++) {
+        const x = Math.round(rand() * 81);
+        const h = (12 + rand() * 46) * (1 - x / 107);
+        grow(x, h, () => {
+          for (let y = 0; y < h; y++) {
+            dot(x, 103 - y, green.l);
+            if (y % 7 === 6) stamp(x, 101 - y, ivy, y % 3 === 0 ? green : shade, y % 2 ? -1 : 1);
+          }
+          stamp(x - 3, 100 - h, daisy, i % 3 === 0 ? golden : green);
+        });
+      }
+      for (let i = 0; i < 54; i++)
+        stamp(rand() * 97, 96 + rand() * 5, ivy, i % 2 ? green : shade, rand() > 0.5 ? -1 : 1);
+      stamp(side ? 48 : 7, 83, amber, green, 1, 2);
+      stamp(side ? 62 : 23, 90, amber, green);
+      for (let i = 0; i < 15; i++) {
+        const x = 6 + rand() * 66,
+          y = 29 + rand() * 53;
+        dot(x, y, '#f3d889');
+        if (i === 2 || i === 8) {
+          dot(x - 1, y, '#fff095', 3, 1);
+          dot(x, y - 1, '#fffccf', 1, 3);
+        }
+      }
+    }
+    const perchX = side ? 49 : 43;
+    const perchY = side ? 40 : 34;
+    if (!top) {
+      // A short, forked perch rooted in the bank of ferns.
+      for (let x = 0; x < perchX + 13; x++) {
+        const level = perchY + Math.floor(Math.max(0, perchX - 5 - x) ** 1.7 * 0.033);
+        dot(x, level, '#583f33', 1, x < 12 ? 4 : 2);
+        dot(x, level, x % 7 < 4 ? '#966239' : '#c28e51');
+      }
+      for (let j = 0; j < 14; j++) {
+        dot(8 + j, perchY + (side ? 13 : 9) - j, '#604332', 2);
+        dot(10 + j, perchY + (side ? 13 : 9) - j, '#ab783d');
+      }
+      stamp(22, perchY - (side ? 4 : 8), ivy, green, -1);
+      stamp(12, perchY + (side ? 6 : 2), sprig, shade, -1);
+      stamp(17, perchY + (side ? 17 : 12), ivy, green);
+      stamp(23, perchY + (side ? 19 : 14), bud, golden);
+      stamp(perchX - 12, perchY - 4, sprig, shade, -1);
+      stamp(perchX + 10, perchY - 3, sprig, green);
+      stamp(perchX + 8, perchY + 2, ivy, shade, -1);
+      stamp(perchX + 16, perchY, bud, lilac);
+    }
+    const bed = img.cloneNode(false);
+    bed.getContext('2d').drawImage(img, 0, 0);
+    const W = img.width, H = img.height;
+    // Half-tile offsets avoid three-CSS-pixel jumps on a wide timeline.
+    img.width *= 2;
+    img.height *= 2;
+    pen.imageSmoothingEnabled = false;
+    const visitors = plumage[side], wings = butterflies[side];
+    const dust = [];
+    let flight = 0, startled = false, lastDust = 0, birdX = perchX, birdY = perchY;
+    function scatter(x, y, push, count) {
+      for (let i = 0; i < count && dust.length < 22; i++) {
+        dust.push({ x, y, vx: push * 17 + rand() * 24 - 12, vy: -9 - rand() * 17,
+          ttl: 0.72 + rand() * 0.64, color: ['#ffbd50', '#ffed94', '#a1cc51', '#dcadff'][i % 4] });
+      }
+    }
+    function draw(tile, x, y) {
+      pen.drawImage(tile, Math.round(x * 2) / 2, Math.round(y * 2) / 2);
+    }
+    function paint(t, dt, hand, still) {
+      const clock = still ? 0 : t + side * 2.9;
+      const wind = still ? 0 : breeze(t - side * 0.67) * (side ? -1 : 1);
+      if (still) {
+        dust.length = 0;
+        flight = 0;
+      }
+      pen.setTransform(2, 0, 0, 2, 0, 0);
+      pen.clearRect(0, 0, W, H);
+      let touched = false;
+      for (const stem of stems) {
+        let push = 0, at = 0;
+        if (hand) {
+          // Distance from the curved stem, rather than its bounding rectangle.
+          for (const band of stem.bands) {
+            const dx = band.x + stem.offset * band.t - hand.x;
+            const dy = band.y + 3 - hand.y;
+            const weight = 1 - (dx * dx + dy * dy) / 289;
+            if (weight > at) {
+              at = weight;
+              push = Math.sign(dx || hand.vx || 1) * weight * 12 + hand.vx * weight * 4;
+            }
+          }
+          if (at > 0.34) touched = true;
+        }
+        if (still) stem.speed = stem.offset = 0;
+        // Damped return. Bound the integration step after a tab suspension.
+        stem.speed += ((push - stem.offset) * 135 - stem.speed * 14) * dt;
+        stem.offset += stem.speed * dt;
+        const flex = Math.min(1, stem.distance / 50);
+        const sway = (wind * 1.75 + Math.sin(clock * 2.2 - stem.root * 0.092) * 0.67) * flex;
+        const bend = (y) => {
+          if (still) return 0;
+          const u = Math.min(1.08, Math.max(0, (top ? y : H - y) / Math.max(8, stem.distance)));
+          const near = hand ? Math.max(0, 1 - Math.abs(y - hand.y) / 35) : 0;
+          const lag = Math.sin(clock * 2.45 + stem.root * 0.16 - y * 0.062) * 0.92;
+          return u * (sway * u + lag * flex) + stem.offset * Math.min(1, u * 1.7 + near * Math.min(0.7, u * 3));
+        };
+        let end = bend(stem.bands[0].y);
+        for (const band of stem.bands) {
+          const start = end;
+          end = bend(band.y + 6);
+          const width = band.right - band.left;
+          pen.setTransform(2, 0, (end - start) / 3, 2, start * 2, band.y * 2);
+          pen.drawImage(stem.tile, band.left, band.y, width, 6, band.left, 0, width, 6);
+        }
+      }
+      pen.setTransform(2, 0, 0, 2, 0, 0);
+      pen.drawImage(bed, 0, 0);
+      // Disturb a few petals only when brushing the actual foliage.
+      if (touched && hand.moving && t - lastDust > 0.065) {
+        scatter(hand.x, hand.y, hand.vx, 4);
+        lastDust = t;
+      }
+      if (top) {
+        // A ladybird follows the curling edge of an ivy stem.
+        const vine = stems[2];
+        const index = Math.floor((vine.bands.length - 1) * (0.63 + 0.23 * Math.sin(clock * 0.52)));
+        const leaf = vine.bands[index];
+        draw(beetle, leaf.x - 2 + (vine.offset + wind) * leaf.t, leaf.y);
+        const x = 59 + Math.sin(clock * 0.72) * 13 + Math.sin(clock * 1.46) * 4;
+        const y = 74 + Math.sin(clock * 0.91) * 12 + Math.sin(clock * 2.1) * 3;
+        const flutter = Math.round(1 - Math.cos(clock * 14));
+        draw(wings[flutter], x + wind * 1.5, y);
+        draw(bee, 25 + Math.cos(clock * 1.6) * 9, 119 + Math.sin(clock * 2.8) * 5 + Math.sin(clock * 0.83) * 7);
+      } else {
+        // Hop along the branch, blink, then startle into a short arcing flight.
+        const beat = clock % 7.4;
+        const hop = Math.max(0, 1 - Math.abs(beat - 2.4) / 0.22);
+        if (!hand || Math.hypot(perchX - hand.x, perchY - 7 - hand.y) > 19) startled = false;
+        if (!still && hand && !flight && !startled && Math.hypot(birdX - hand.x, birdY - 7 - hand.y) < 14) {
+          startled = true;
+          flight = 0.001;
+          scatter(perchX, perchY, 0.4, 6);
+        }
+        const lift = Math.sin(flight * Math.PI);
+        birdX = perchX + 29 * lift + 4 * Math.sin(flight * Math.PI * 2) + 2.6 * hop;
+        birdY = perchY - 18 * lift - 4 * hop - 1.5 * lift * Math.sin(flight * Math.PI * 8);
+        pen.save();
+        pen.translate(Math.round(birdX * 2) / 2, Math.round(birdY * 2) / 2);
+        if (flight > 0.5 || (!flight && beat > 4.7 && beat < 6.4)) pen.scale(-1, 1);
+        if (!flight && beat > 1 && beat < 1.52) pen.rotate(0.18 * Math.sin((beat - 1) * 6));
+        draw(beat > 3.6 && beat < 3.74 ? visitors.blink : visitors.open, -9, -14);
+        if (flight) draw(visitors.wings[Math.round(1 + Math.sin(flight * 90))], -7, -11 - 4 * Math.cos(flight * 90));
+        pen.restore();
+        if (flight) {
+          flight += dt * 0.58;
+          if (flight >= 1) flight = 0;
+        }
+      }
+      for (let i = dust.length - 1; i >= 0; i--) {
+        const p = dust[i];
+        p.ttl -= dt;
+        if (p.ttl <= 0) { dust.splice(i, 1); continue; }
+        p.x += dt * (p.vx + wind * 5);
+        p.y += dt * p.vy;
+        p.vy += dt * 39;
+        p.vx *= Math.exp(-dt * 1.85);
+        pen.globalAlpha = Math.min(1, p.ttl * 3);
+        dot(p.x, p.y, p.color, 1 + (p.ttl > 0.84 ? 1 : 0));
+      }
+      pen.globalAlpha = 1;
+    }
+    corners.push({ side, top, paint, height: H });
+    paint(0, 0, null, true);
+    art.append(img);
+  }
+  function pollen(side) {
+    const layer = document.createElement('div');
+    layer.className = 'bd-pollen ' + (side ? 'east' : 'west');
+    layer.style.position = 'absolute';
+    // Staggered, irregular specks that drift only in the empty margins.
+    for (let i = 0; i < 14; i++) {
+      const flake = document.createElement('i');
+      const j = i * 2 + side;
+      flake.style.left = 4 + ((j * 19.182) % 89) + '%';
+      flake.style.setProperty('--phase', -((0.42271 * j) % 1) * 12 + 's');
+      flake.style.setProperty('--fall', 10 + j % 7 + 's');
+      flake.style.setProperty('--swing', 5 + j % 12 + 'px');
+      flake.style.setProperty('--seed', ((j * 37) % 69) + 12 + '%');
+      flake.style.setProperty('--s', 1 + (j % 3) + 'px');
+      layer.append(flake);
+    }
+    art.append(layer);
+  }
+  for (const side of [0, 1]) {
+    border(side, true);
+    border(side, false);
+    pollen(side);
+  }
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const forced = matchMedia('(forced-colors: active)');
+  const mediaSelector = [
+    'video', '[data-testid*="videoPlayer" i]', '[data-testid="videoComponent"]', '[data-testid="videoDock"]',
+    '[data-testid="mediaViewer"]', '[data-testid="floatingPlayer"]', 'iframe[allow*="fullscreen" i]',
+  ].join(',');
+  let players = [], cutouts = [], frame = 0, clipping = 0, previous = 0, clock = 0, mouse = null;
+  const margins = [0, 0];
+  let width = 0, height = 0;
+  const moving = () => !document.hidden && !art.hidden && !forced.matches && !reduced.matches && margins.some((w) => w >= 38);
+  function animate(now) {
+    frame = 0;
+    if (!moving()) return;
+    const ago = mouse ? now - mouse.time : Infinity;
+    // Quiet pixel motion at 30 fps, full-rate while the leaves spring back.
+    if (!previous || now - previous >= (ago < 1050 ? 15 : 32)) {
+      const dt = previous ? Math.min(0.04, (now - previous) / 1000) : 0;
+      previous = now;
+      clock += dt;
+      for (const corner of corners) {
+        const { side, top } = corner;
+        if (margins[side] < 38) continue;
+        const scale = Math.min(margins[side], height * (top ? 0.35 : 0.32)) / 104;
+        let hand = null;
+        if (mouse && mouse.side === side && scale > 0) {
+          const y = top ? mouse.y / scale : corner.height + (mouse.y - height) / scale;
+          if (y > -6 && y < corner.height + 6) {
+            hand = { x: mouse.x / scale, y, moving: ago < 90, vx: ago < 90 ? mouse.vx : 0 };
+          }
+        }
+        corner.paint(clock, dt, hand, false);
+      }
+    }
+    frame = requestAnimationFrame(animate);
+  }
+  let atRest = true;
+  function syncMotion() {
+    if (moving()) {
+      atRest = false;
+      if (!frame) frame = requestAnimationFrame(animate);
+    } else {
+      cancelAnimationFrame(frame);
+      frame = previous = 0;
+      mouse = null;
+      if (!atRest && reduced.matches && !forced.matches && !art.hidden) {
+        atRest = true;
+        for (const corner of corners) corner.paint(0, 0, null, true);
       }
     }
   }
-  art.append(img);
-}
-function pollen(side) {
-  const layer = document.createElement('div');
-  layer.className = 'bd-pollen ' + (side ? 'east' : 'west');
-  layer.style.position = 'absolute';
-  // Staggered, irregular specks that drift only in the empty margins.
-  for (let i = 0; i < 14; i++) {
-    const flake = document.createElement('i');
-    const j = i * 2 + side;
-    flake.style.left = 4 + ((j * 19.182) % 89) + '%';
-    flake.style.setProperty('--phase', -((0.42271 * j) % 1) * 12 + 's');
-    flake.style.setProperty('--seed', ((j * 37) % 69) + 12 + '%');
-    flake.style.setProperty('--s', 1 + (j % 3) + 'px');
-    layer.append(flake);
+  function leave() { mouse = null; }
+  function point(event) {
+    if (!frame || event.pointerType === 'touch' || !event.isPrimary) return;
+    const side = event.clientX > width / 2 ? 1 : 0;
+    const x = side ? width - event.clientX : event.clientX;
+    const y = event.clientY;
+    if (x < 0 || x >= margins[side] || cutouts.some((r) => r.side === side && y >= r.from && y <= r.to)) return leave();
+    const vx = mouse?.side === side ? Math.max(-1, Math.min(1, (x - mouse.x) / 8)) : 0;
+    mouse = { x, y, side, vx, time: performance.now() };
   }
-  art.append(layer);
-}
-for (const side of [0, 1]) {
-  border(side, true);
-  border(side, false);
-  pollen(side);
-}
-function fit() {
-  const visible = (selector) => {
-    const elem = document.querySelector(selector);
-    return elem?.getClientRects().length ? elem : null;
-  };
-  const rail = visible('header[role=banner] nav');
-  const feed = visible('[data-testid="primaryColumn"]') || visible('main');
-  const aside = visible('[data-testid="sidebarColumn"]');
-  const w = html.clientWidth;
-  const boxes = [rail, feed, aside, visible('header[role=banner] [data-testid="SideNav_NewTweet_Button"]')]
-    .filter(Boolean)
-    .map((n) => n.getBoundingClientRect());
-  const size = (key, margin) => {
-    const px = Math.min(312, Math.max(0, Math.floor(margin) - 12)) + 'px';
-    if (art.style.getPropertyValue(key) !== px) art.style.setProperty(key, px);
-  };
-  size('--west', boxes.length ? Math.min(...boxes.map((b) => b.left)) : 0);
-  size('--east', boxes.length ? w - Math.max(...boxes.map((b) => b.right)) : 0);
-}
-const layout = new ResizeObserver(fit);
-layout.observe(paper);
-window.addEventListener('resize', fit);
-paper.prepend(art);
+
+  // A docked player can float into either margin, independently of the feed.
+  // Punch out the whole occupied strip including the controls. Merge overlapping
+  // player and child rectangles before making the even-odd path.
+  let previousClip = '';
+  function clipPlayers() {
+    cancelAnimationFrame(clipping);
+    clipping = 0;
+    const gaps = [];
+    let theatre = !!document.fullscreenElement;
+    for (const player of players) {
+      const r = player.getBoundingClientRect();
+      if (!r.width || !r.height || r.bottom <= 0 || r.top >= height || r.right <= 0 || r.left >= width) continue;
+      if (player.closest('[role="dialog"],dialog[open],[data-testid="mediaViewer"]')) {
+        theatre = true;
+        break;
+      }
+      for (const side of [0, 1]) {
+        if (margins[side] && (side ? width - r.right : r.left) < margins[side] + 10) {
+          gaps.push({ side, from: Math.max(0, Math.floor(r.top) - 16), to: Math.min(height, Math.ceil(r.bottom) + 48) });
+        }
+      }
+    }
+    cutouts = [];
+    for (const r of gaps.sort((a, b) => a.side - b.side || a.from - b.from)) {
+      const last = cutouts.at(-1);
+      if (last && last.side === r.side && r.from <= last.to) last.to = Math.max(last.to, r.to);
+      else cutouts.push(r);
+    }
+    let path = 'M0 0H' + width + 'V' + height + 'H0Z';
+    for (const { side, from, to } of cutouts) {
+      const edge = side ? width : 0;
+      const end = side ? width - margins[1] - 2 : margins[0] + 2;
+      path += 'M' + edge + ' ' + from + 'H' + end + 'V' + to + 'H' + edge + 'Z';
+      if (mouse?.side === side && mouse.y >= from && mouse.y <= to) leave();
+    }
+    const clip = cutouts.length ? 'path(evenodd, "' + path + '")' : '';
+    if (clip !== previousClip) {
+      previousClip = clip;
+      art.style.clipPath = clip;
+    }
+    if (art.hidden !== theatre) art.hidden = theatre;
+    syncMotion();
+  }
+  function moved() {
+    if (players.length && !clipping) clipping = requestAnimationFrame(clipPlayers);
+  }
+  const sizing = new ResizeObserver(moved);
+  const playerStyle = new MutationObserver(moved);
+  function trackPlayers() {
+    const list = [...document.querySelectorAll(mediaSelector)];
+    if (list.length === players.length && list.every((node, i) => node === players[i])) return;
+    sizing.disconnect();
+    playerStyle.disconnect();
+    players = list;
+    for (const player of players) {
+      sizing.observe(player);
+      playerStyle.observe(player, { attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
+    }
+  }
+  function fit() {
+    const visible = (selector) => {
+      const elem = document.querySelector(selector);
+      return elem?.getClientRects().length ? elem : null;
+    };
+    const rail = visible('header[role=banner] nav');
+    const feed = visible('[data-testid="primaryColumn"]') || visible('main');
+    const aside = visible('[data-testid="sidebarColumn"]');
+    width = html.clientWidth;
+    height = innerHeight;
+    const boxes = [rail, feed, aside, visible('header[role=banner] [data-testid="SideNav_NewTweet_Button"]')]
+      .filter(Boolean)
+      .map((n) => n.getBoundingClientRect());
+    const size = (key, margin) => {
+      const free = Math.min(312, Math.max(0, Math.floor(margin) - 12));
+      const px = free + 'px';
+      margins[key === '--west' ? 0 : 1] = free;
+      if (art.style.getPropertyValue(key) !== px) art.style.setProperty(key, px);
+    };
+    size('--west', boxes.length ? Math.min(...boxes.map((b) => b.left)) : 0);
+    size('--east', boxes.length ? width - Math.max(...boxes.map((b) => b.right)) : 0);
+    clipPlayers();
+  }
+  // A new dock can appear between timeline updates. Clip it in the same
+  // rendering turn instead of waiting for the debounced author-card work.
+  const playerMount = new MutationObserver((changes) => {
+    const hasPlayer = (node) => node.nodeType === 1 && (node.matches(mediaSelector) || node.querySelector(mediaSelector));
+    const changed = changes.some(({ type, target, addedNodes, removedNodes }) => type === 'attributes'
+      ? players.includes(target) || target.matches(mediaSelector)
+      : Array.prototype.some.call(addedNodes, hasPlayer) || Array.prototype.some.call(removedNodes, hasPlayer));
+    if (changed) {
+      trackPlayers();
+      clipPlayers();
+    }
+  });
+  trackPlayers();
+  playerMount.observe(paper, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-testid', 'allow'] });
+  const layout = new ResizeObserver(fit);
+  layout.observe(paper);
+  window.addEventListener('resize', fit);
+  paper.prepend(art);
+  const listeners = new AbortController();
+  const passive = { passive: true, signal: listeners.signal };
+  window.addEventListener('pointermove', point, passive);
+  window.addEventListener('blur', leave, passive);
+  document.addEventListener('pointerleave', leave, passive);
+  document.addEventListener('pointercancel', leave, passive);
+  document.addEventListener('scroll', moved, { ...passive, capture: true });
+  document.addEventListener('fullscreenchange', clipPlayers, passive);
+  document.addEventListener('visibilitychange', syncMotion, passive);
+  reduced.addEventListener('change', syncMotion, passive);
+  forced.addEventListener('change', syncMotion, passive);
+  function remove() {
+    listeners.abort();
+    playerMount.disconnect();
+    sizing.disconnect();
+    playerStyle.disconnect();
+    layout.disconnect();
+    window.removeEventListener('resize', fit);
+    cancelAnimationFrame(frame);
+    cancelAnimationFrame(clipping);
+    art.remove();
+  }
+  return { fit, remove };
+})();
 const known = new Map(),
   relations = new Map(),
   records = new Map();
@@ -807,7 +1220,7 @@ function update() {
   const mode = dark ? 'night' : 'day';
   if (html.dataset.bdOrbit !== mode) html.dataset.bdOrbit = mode;
   locationInfo();
-  fit();
+  garden.fit();
   if (blocked()) return;
   visibleLabels();
   const self = handle(document.querySelector('a[data-testid="AppTabBar_Profile_Link"]'));
@@ -906,11 +1319,9 @@ onCleanup(() => {
   observer.disconnect();
   colorWatch.disconnect();
   clearTimeout(timer);
-  layout.disconnect();
-  window.removeEventListener('resize', fit);
+  garden.remove();
   window.removeEventListener('popstate', queue);
   window.removeEventListener('pageshow', queue);
-  art.remove();
   delete html.dataset.bdOrbit;
   for (const record of records.values()) record.line.remove();
   for (const done of requests.values()) done();

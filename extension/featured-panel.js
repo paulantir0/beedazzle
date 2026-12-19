@@ -60,10 +60,11 @@ export function renderFeatured(tab, entries, refresh) {
     const description = element('p', entry.description);
     description.id = 'about-' + entry.key;
     summary.append(element('strong', entry.name), description);
-    const button = element('button', 'Add');
+    const action = entry.updateId ? 'Update' : 'Add';
+    const button = element('button', action);
     button.type = 'button';
     button.dataset.addFeatured = entry.key;
-    button.setAttribute('aria-label', 'Add ' + entry.name);
+    button.setAttribute('aria-label', action + ' ' + entry.name);
     button.setAttribute('aria-describedby', description.id);
     const task = site + ':' + entry.key;
     button.disabled = pending.has(task);
@@ -73,7 +74,7 @@ export function renderFeatured(tab, entries, refresh) {
       button.disabled = true;
       featuredError(null);
       try {
-        await addFeatured(entry.key, tab);
+        await addFeatured(entry.key, tab, entry.updateId);
         await refresh();
         if (site === scope) document.querySelector('[data-featured="' + entry.key + '"] input')?.focus();
       } catch (error) {

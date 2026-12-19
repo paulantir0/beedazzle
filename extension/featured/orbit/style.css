@@ -42,6 +42,9 @@ html[data-bd-orbit] body {
   contain: strict;
   z-index: 1;
 }
+#bd-orbit-art[hidden] {
+  display: none !important;
+}
 #bd-orbit-art .bd-vine {
   pointer-events: none;
   position: absolute;
@@ -97,6 +100,10 @@ html[data-bd-orbit] body {
 #bd-orbit-art .bd-pollen i:nth-child(4n)::after {
   transform: scale(0.63, 2.6);
 }
+html[data-bd-orbit='night'] #bd-orbit-art .bd-pollen i {
+  color: #ffec86;
+  box-shadow: 0 0 5px 1px #d7f26e80;
+}
 @keyframes bd-orbit-sprout {
   from {
     transform: translate(-13%, -58%);
@@ -129,15 +136,15 @@ html[data-bd-orbit] body {
     opacity: 0;
   }
   27% {
-    transform: translate(9px, 24vh);
+    transform: translate(var(--swing), 24vh);
     opacity: 0.63;
   }
   49% {
-    transform: translate(13px, 44vh);
+    transform: translate(calc(-0.6 * var(--swing)), 44vh);
     opacity: 0.82;
   }
   77% {
-    transform: translate(1px, 69vh);
+    transform: translate(var(--swing), 69vh);
     opacity: 0.53;
   }
   100% {
@@ -171,7 +178,7 @@ html[data-bd-orbit] body {
   }
   #bd-orbit-art .bd-pollen i {
     top: 2%;
-    animation: bd-orbit-drift 12s var(--phase) linear 5 both;
+    animation: bd-orbit-drift var(--fall) var(--phase) linear infinite both;
   }
   [data-bd-flight-card] {
     transform-origin: left center;

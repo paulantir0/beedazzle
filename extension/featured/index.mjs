@@ -4,10 +4,20 @@ export const featured = Object.freeze([
   ['needle', 'Record room', 'open.spotify.com', 'Walk the aisles, flip through your albums and play a record on the stereo.', 'spotify'],
   ['liftoff', 'Liftoff', 'discord.com', 'A SpaceX launch behind your own Discord workspace.', 'discord'],
   ['shuffle', 'Next up', 'linear.app', 'Spin a wheel of real issues in the current Linear list.', 'linear'],
-  ['orbit', 'Garden', 'x.com', 'Pixel vines, account regions from X’s About page and quick follow controls.'],
+  ['orbit', 'Garden', 'x.com', 'Brush through swaying pixel vines, birds and butterflies. See account regions and quick follow controls on X.'],
   ['pollinate', 'Pollinate', 'x.com', 'A burst of bees and pollen drifts away from every Like.'],
   ['alpine', 'Last light', 'calendar.google.com', 'Mountain light, glass event cards and a swaying quarter-hour drag guide.'],
 ].map(([key, name, host, description, app = null]) => Object.freeze({ key, name, host, description, app })));
+
+// Exact unmodified releases, shared by the desktop installer and both
+// extension panels. Hash JSON.stringify([js, css]) after normalizing LF.
+export const previousGarden = Object.freeze([
+  '8c6332f45150836149741f4be73f34dec482a1395d3a3931bd83e0983a9e985d',
+  'a49fc6b9fdf6f6f55cf1ad0933a8ca9cba865abedae827b5f02ef596ee37587c',
+  '173fc46ff91154b64abb3b4ec7efb311fc10893edd730645a2b483f73acfab9e',
+  '5c1f935ce2463a62a45298a60af550b3cd0ecd24086b5597bc3f8a48cd47d78e',
+  '0477899f43799f013207942ad35727c58dd6137c2a166b7725bd3bdd0b788c9c',
+]);
 
 export function feature(key) {
   const item = featured.find(entry => entry.key === key);
