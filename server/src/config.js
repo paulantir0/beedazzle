@@ -115,6 +115,13 @@ export const LIMITS = {
   aiMinOutputTokens: 4096, // near the end of the credits a request may be given fewer output tokens, never fewer than this
   aiKeysPerHour: 10, // own keys added (each is checked with the provider)
   aiUsageDays: 400, // how long the ledger keeps each request
+  // Syncing changes between browsers (sync.js), in characters of CSS and JavaScript.
+  syncMods: 1000, // changes an account keeps
+  syncModBytes: 1_000_000, // one change
+  syncAccountBytes: 30_000_000, // all of an account's
+  syncReplyBytes: 4_000_000, // one answer; the browser asks again for the rest
+  syncMaxBodyBytes: 7 * 1024 * 1024, // one request (Caddy lets 8 MB through)
+  syncDeletedDays: 400, // how long a deleted change is remembered
   aiChatBytes: 1_000_000, // the most text kept of one chat (ai-chats.js trims the oldest tool answers first)
   // Agent servers (servers.js), per server unless it says otherwise.
   serverExecSeconds: 300, // the longest one server_exec runs

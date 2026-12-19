@@ -13,7 +13,7 @@ docs/API.md is the contract between the parts; docs/SECURITY.md is the security 
 
 ## Layout
 - `extension/`: background.js (connection to the cloud or the local bridge, runs agent tools,
-  keybind menu), actions.js (tab, page and mod operations), cdp.js (DevTools protocol: real input,
+  keybind menu), sync.js (keeps the same changes in every browser signed in to the account; server/src/sync.js is the other side), actions.js (tab, page and mod operations), cdp.js (DevTools protocol: real input,
   screenshots, network/console capture), page-tools.js (functions injected into pages; each must be
   self-contained), palette.js (the Ctrl+Shift+K menu), quickpanel.* (the side panel: one chat about the current site, an agent picker for the
   app's Claude Code/Codex, the site's changes behind the site name, and dictation through dictate.js; mic.html asks

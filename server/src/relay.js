@@ -1,30 +1,13 @@
 // The browser relay: each linked extension holds a WebSocket here. Agent tool calls are routed to
 // the user's browser over it; chat messages typed in the extension come back the same way.
 import { WebSocketServer } from 'ws';
-import { capture } from './analytics.js';
 import { LIMITS } from './config.js';
 import { clip, domainOf, newId, now } from './util.js';
 
 const HELLO_TIMEOUT_MS = 10_000;
 const PING_MS = 20_000;
 
-// The site a mod is about, from its first match pattern.
-export function modDomain(matches) {
-  const p = Array.isArray(matches) && matches[0] ? String(matches[0]) : '';
-  if (p === '<all_urls>') return 'all sites';
-  const m = /^[^:]+:\/\/(\*\.)?([^/]+)/.exec(p);
-  return m ? m[2].replace(/^\*$/, 'all sites') : 'unknown';
-}
-
-// A mod installed from the mod hub says where it came from; only these fields, in these shapes, are kept.
-export function hubSource(src) {
-  if (!src || typeof src !== 'object' || !/^rep_[A-Za-z0-9]{16}$/.test(String(src.repo_id ?? ''))) return null;
-  const word = (v) => (/^[a-z0-9][a-z0-9-]{0,79}$/.test(String(v ?? '')) ? String(v) : null);
-  const version = Number(src.version);
-  return JSON.stringify({ repo_id: src.repo_id, handle: word(src.handle), slug: word(src.slug), version: Number.isInteger(version) && version > 0 ? version : null });
-}
-
-export function createRelay({ h, sec, tokens, limit }) {
+export function createRelay({ h, sec, tokens, limit, sync }) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 32 * 1024 * 1024 });
   const conns = new Map(); // browserId -> connection
   const inbox = new Map(); // userId -> queued chat messages
@@ -153,7 +136,8 @@ export function createRelay({ h, sec, tokens, limit }) {
         return;
       }
       case 'mods':
-        if (Array.isArray(msg.mods)) syncMods(conn, msg.mods);
+        // Extensions before 0.12.0; later ones use /v1/mods/sync.
+        if (Array.isArray(msg.mods)) sync.fromRelay({ userId: conn.userId, tokenId: conn.browserId, actor: { type: 'browser', id: conn.browserId, name: conn.name }, ip: conn.ip }, msg.mods);
         return;
       case 'focus':
         conn.lastActive = now();
@@ -161,37 +145,6 @@ export function createRelay({ h, sec, tokens, limit }) {
       case 'pong':
         return;
     }
-  }
-
-  // Keep the server's copy of a browser's mods in step with the extension.
-  function syncMods(conn, mods) {
-    const t = now();
-    const seenIds = new Set();
-    h.tx(() => {
-      for (const m of mods.slice(0, 1000)) {
-        if (!m || typeof m.id !== 'string' || !Array.isArray(m.matches)) continue;
-        const id = clip(m.id, 80);
-        seenIds.add(id);
-        const old = h.get('SELECT updated_at, browser_id FROM mods WHERE user_id = ? AND id = ?', conn.userId, id);
-        const updated = Number(m.updatedAt ?? m.updated_at ?? t);
-        if (old && old.updated_at === updated && old.browser_id === conn.browserId) continue;
-        h.run(`INSERT INTO mods (user_id, id, browser_id, domain, name, description, matches, css, js, enabled, created_at, updated_at, source)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-               ON CONFLICT (user_id, id) DO UPDATE SET browser_id = excluded.browser_id, domain = excluded.domain, name = excluded.name,
-                 description = excluded.description, matches = excluded.matches, css = excluded.css, js = excluded.js,
-                 enabled = excluded.enabled, updated_at = excluded.updated_at, source = excluded.source`,
-          conn.userId, id, conn.browserId, modDomain(m.matches), clip(String(m.name ?? 'Untitled'), 120), clip(String(m.description ?? ''), 500),
-          JSON.stringify(m.matches.slice(0, 20).map((x) => clip(String(x), 300))), clip(String(m.css ?? ''), 200_000), clip(String(m.js ?? ''), 200_000),
-          m.enabled === false ? 0 : 1, Number(m.createdAt ?? m.created_at ?? t), updated, hubSource(m.source));
-        sec.record(conn.userId, { action: 'mod_saved', ip: conn.ip, actor: { type: 'browser', id: conn.browserId, name: conn.name }, target: modDomain(m.matches), detail: { id, name: clip(String(m.name ?? ''), 120), enabled: m.enabled !== false } });
-        capture(conn.userId, 'mod_saved', { domain: modDomain(m.matches) });
-      }
-      for (const row of h.all('SELECT id, domain, name FROM mods WHERE user_id = ? AND browser_id = ?', conn.userId, conn.browserId)) {
-        if (seenIds.has(row.id)) continue;
-        h.run('DELETE FROM mods WHERE user_id = ? AND id = ?', conn.userId, row.id);
-        sec.record(conn.userId, { action: 'mod_deleted', ip: conn.ip, actor: { type: 'browser', id: conn.browserId, name: conn.name }, target: row.domain, detail: { id: row.id, name: row.name } });
-      }
-    });
   }
 
   // The browser a call goes to: the requested one, else the most recently active connected one.

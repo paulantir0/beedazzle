@@ -18,7 +18,7 @@ import { ViewHeader } from './ViewHeader'
 import '../styles/app/security.css'
 
 /**
- * Everything that can use the account and where from: sessions, browsers, dictation sign-ins, agents,
+ * Everything that can use the account and where from: sessions, browsers, computers signed in, agents,
  * the IP addresses they came from (`#ips`; /dashboard/ips redirects here) and the email alerts about
  * them (`#alerts`), then Disconnect everything.
  */
@@ -385,7 +385,7 @@ function BrowsersSection({ browsers }: { browsers: Poll<LinkedBrowser[]> }) {
 
 const minutes = (seconds: number) => Math.round(seconds / 60)
 
-/** Sign-ins for dictation only: the BeeDazzle app on a computer, or the extension's panel. Shown once there is one. */
+/** The BeeDazzle app and the extension's panel, where they are signed in. Shown once there is one. */
 function DesktopsSection({ desktops }: { desktops: Poll<{ desktops: LinkedDesktop[]; dictation: DictationUsage }> }) {
   const row = useRowAction()
   const list = desktops.data?.desktops ?? []
@@ -394,17 +394,17 @@ function DesktopsSection({ desktops }: { desktops: Poll<{ desktops: LinkedDeskto
   return (
     <Section
       id="desktops-title"
-      title="Dictation"
+      title="Signed in on your computers"
       count={list.length}
       lede={
         <>
-          These can only use dictation
+          The BeeDazzle app and extension. They keep your changes in sync and can use dictation and BeeDazzle AI.
           {usage ? (
             <>
-              : {minutes(usage.seconds)} of {minutes(usage.limit_seconds)} minutes used today
+              {' '}
+              {minutes(usage.seconds)} of {minutes(usage.limit_seconds)} dictation minutes used today.
             </>
           ) : null}
-          .
         </>
       }
     >
@@ -440,7 +440,7 @@ function DesktopsSection({ desktops }: { desktops: Poll<{ desktops: LinkedDeskto
               {row.asking === d.id ? (
                 <td className="cell-act cell-confirm" colSpan={4}>
                   <Confirm
-                    question="Sign out? Dictation stops working there until it signs in again."
+                    question="Sign out? Changes stop syncing there, and dictation stops, until it signs in again."
                     confirmLabel="Sign out"
                     danger
                     onCancel={() => row.setAsking(null)}
@@ -630,7 +630,7 @@ function DangerZone({ onDone }: { onDone: () => Promise<void> }) {
       <div className="danger-row">
         <div className="danger-text">
           <p className="danger-title">Disconnect everything</p>
-          <p className="section-lede">Revokes every agent, unlinks every browser and signs out dictation. You stay signed in here.</p>
+          <p className="section-lede">Revokes every agent, unlinks every browser and signs out the BeeDazzle app and extension everywhere. You stay signed in here.</p>
         </div>
         <div className="danger-action">
           {asking ? (

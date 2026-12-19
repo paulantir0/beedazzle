@@ -36,8 +36,9 @@ This is about what people read. Code, the API, storage keys, tool names and anal
 | What someone pays for | a **plan**: **Free**, **Pay as you go**, **Plus**, **Pro**; **Choose Plus**, **Change plan**, **Cancel plan** | subscription, tier, membership, upgrade package | /pricing, Plan, emails, Terms |
 | The three kinds of credits, spent in this order | **free credits**, **monthly credits** (a plan's, each month), **prepaid credits** (bought in packs: **Buy credits**, "Buy $10 of credits") | allowance, quota, balance, top-up, wallet | /pricing, Plan, Usage, AI refusals |
 | Where the plan is shown and changed | **Plan** (the dashboard page), **Pricing** (the public page) | Billing, Subscription, Account | dashboard nav, landing nav, Terms |
-| Voice input | **dictation** / **dictate** ("Dictate with your voice") | speech, voice typing, transcription | panel, app, Security's Dictation |
-| A dictation-only sign-in (the app or the panel) | a **dictation sign-in**; **Sign out** | link, unlink, device (for these) | Security's Dictation, emails, link page |
+| Voice input | **dictation** / **dictate** ("Dictate with your voice") | speech, voice typing, transcription | panel, app, Security |
+| The app or the panel signed in to the account | a **sign-in**; **Sign out** | dictation sign-in, link, unlink, device (for these) | Security's Signed in on your computers, emails, link page |
+| Changes reaching every browser signed in to the account | **sync** ("Synced to your account", "Your changes sync") | back up, upload, cloud save | panel, Security, privacy policy |
 | A dashboard sign-in | a **session**; **Sign out** | login, device | Security's Sessions |
 | A Linux machine BeeDazzle runs for a person's agents | a **server** ("Your servers"); **Start** / **Stop** / **Delete**; states **Starting**, **Running**, **Stopping**, **Stopped**, **Failed** | container, instance, task, VM, sandbox, box | dashboard Servers, emails, docs |
 | A server that sleeps when idle and keeps its files | **Kept** ("Sleeps when idle, keeps its files") | persistent, keep | Servers |

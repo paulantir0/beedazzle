@@ -195,9 +195,9 @@ test('the desktop app links with the device flow and gets a dictation-only token
   assert.deepEqual(JSON.parse(row.scopes), ['dictation']);
 
   await settle(20);
-  const alert = sentForTests.slice(mails).find((m) => /A dictation sign-in was added/.test(m.subject));
+  const alert = sentForTests.slice(mails).find((m) => /A computer signed in to your BeeDazzle account/.test(m.subject));
   assert.ok(alert, 'the owner is emailed');
-  assert.match(alert.text, /use dictation and install mods you pick on beedazzle\.app\/mods\. It can't see or control your browsers or agents, and it can't publish anything\. If this wasn't you, sign it out in Security/);
+  assert.match(alert.text, /add, edit and delete your changes, which run in every browser signed in to your account, use dictation and BeeDazzle AI, and install mods you pick on beedazzle\.app\/mods\. If this wasn't you, sign it out in Security/);
 
   const list = (await web('GET', '/api/desktops')).body;
   assert.equal(list.desktops.length, 1);

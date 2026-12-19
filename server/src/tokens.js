@@ -17,8 +17,9 @@ export const SCOPES = {
 export const ALL_SCOPES = Object.keys(SCOPES);
 
 // Kinds of rows in the tokens table: the secret's prefix, the id prefix, the default name, and the
-// fixed permissions (agents choose theirs). A desktop token is the BeeDazzle app on a computer and
-// can only use dictation; a browser token can only hold the relay connection.
+// fixed permissions (agents choose theirs). A desktop token is the BeeDazzle app on a computer, or
+// the extension's panel: dictation, and what each endpoint lets it do (syncing changes, BeeDazzle AI, the mod
+// hub's app calls). A browser token holds the relay connection, and can sync and use BeeDazzle AI too.
 const KINDS = {
   agent: { secret: 'bd_agent', id: 'tok', name: 'Agent' },
   browser: { secret: 'bd_browser', id: 'brw', name: 'Chrome', scopes: [] },
@@ -73,7 +74,7 @@ function agentPrompt(url, secret) {
 export function createTokens({ h, sec }) {
   function create(userId, { kind, name, scopes, ip, ua }) {
     const count = h.get('SELECT COUNT(*) AS n FROM tokens WHERE user_id = ? AND revoked_at IS NULL', userId).n;
-    if (count >= LIMITS.maxTokensPerUser) fail(400, 'too_many_tokens', 'You have too many agent tokens, browsers and dictation sign-ins. Revoke, unlink or sign out some first.');
+    if (count >= LIMITS.maxTokensPerUser) fail(400, 'too_many_tokens', 'You have too many agent tokens, browsers and sign-ins. Revoke, unlink or sign out some first.');
     const k = Object.hasOwn(KINDS, kind) ? KINDS[kind] : fail(500, 'server_error', 'Unknown token kind.');
     const secret = newSecret(k.secret);
     const id = newId(k.id);

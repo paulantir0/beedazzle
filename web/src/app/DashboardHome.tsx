@@ -85,7 +85,7 @@ export function DashboardHome() {
               <StatGrid s={s} ai={ai.data ?? null} />
             ) : null}
           </Loadable>
-          {usesApp ? <p className="home-note">Changes made in the BeeDazzle app aren’t counted here.</p> : null}
+          {usesApp ? <p className="home-note">Changes to the apps on your computer aren’t counted here.</p> : null}
           {s && !nothing ? (
             <div className="home-links">
               <TLink className="btn btn-sm" to="/dashboard/sites">

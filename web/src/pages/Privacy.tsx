@@ -6,7 +6,7 @@ import { useBillingAvailable } from '../lib/billing'
 import { setTitle } from '../lib/title'
 import '../styles/doc.css'
 
-const UPDATED = '18 December 2026'
+const UPDATED = '19 December 2026'
 const CONTACT = 'support@beedazzle.app'
 
 /** The privacy policy. Linked from the Chrome Web Store listing, the site footer and Settings. */
@@ -61,7 +61,7 @@ export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
             you can read them on your dashboard's Usage page, until you delete them or your account. Chats with a key kept only in the extension, or with the
             BeeDazzle app, never reach us.
           </li>
-          <li>We store your email address, the changes you save, your linked browsers and tokens, and an activity log of what agents did and from which IP address.</li>
+          <li>We store your email address, the changes you save to websites (so they reach every browser you're signed in on), your linked browsers and tokens, and an activity log of what agents did and from which IP address.</li>
           <li>If you pay for a plan or credits, Stripe handles your card. We keep only what you bought, what it cost and when.</li>
           <li>
             We use PostHog to see how BeeDazzle is used: pages and clicks on our website, screen recordings of it with what you type hidden, and counts of what you do
@@ -75,8 +75,13 @@ export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
         <p>
           The extension can read and change pages on any site. It acts only when you or an agent you connected asks it to: it reads a page, clicks or types, takes a
           screenshot, reads the page's network requests and console messages, reads cookies for a site, or saves a change. Changes are CSS and JavaScript stored in
-          Chrome's extension storage and run by Chrome's user scripts feature on the sites they name, until you turn them off or delete them. A small script
+          Chrome's extension storage, kept in sync with your account while you're signed in, and run by Chrome's user scripts feature on the sites they name, until you turn them off or delete them. A small script
           packaged with the extension runs on every page to apply your saved CSS changes for that site; it reads only the extension's own storage and sends nothing.
+        </p>
+        <p>
+          <strong>Syncing.</strong> While you're signed in to your BeeDazzle account, each change you save, edit, turn on or off or delete in the extension goes to
+          api.beedazzle.app, and from there to the other browsers signed in to your account. It happens in every mode below. Signed out, your changes stay in that
+          browser. Changes the BeeDazzle app makes to other apps on your computer are not synced.
         </p>
         <p>
           The extension attaches Chrome's debugger to a tab only when an agent's request needs it (real input events, screenshots of background tabs, network and
@@ -93,7 +98,7 @@ export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
           <li>
             <strong>The BeeDazzle app</strong> (the default). The extension talks to the app on your own computer (127.0.0.1). The app runs your request in Claude
             Code or Codex, which you install and sign in to yourself, and passes it the page content it asks for. Your chats and the app's settings stay in its data
-            folder on your computer. The app contacts our server only to sign in to your BeeDazzle account and for dictation (below).
+            folder on your computer. The app contacts our server only for what your BeeDazzle account does there: signing in, dictation (below), and mods you share or install.
           </li>
           <li>
             <strong>Your agents, through your BeeDazzle account</strong>. Results of agent requests, such as page text, screenshots and logs, go over an encrypted WebSocket to
@@ -141,7 +146,7 @@ export function PrivacyContent({ embedded = false }: { embedded?: boolean }) {
             was created and last used. Token secrets are stored only as hashes.
           </li>
           <li>
-            <strong>Changes:</strong> the name, description, sites and CSS/JavaScript of each change you save, synced from your linked browsers so the dashboard can list them.
+            <strong>Changes:</strong> the name, description, sites and CSS/JavaScript of each change you save in a browser signed in to your account, so your other browsers and the dashboard have them. Deleting a change deletes our copy; we keep only its id, for 400 days, so your other browsers delete theirs.
           </li>
           <li>
             <strong>Activity log:</strong> each sign-in, security change and agent tool call, with the tool's name, the site's domain (not the full address or page

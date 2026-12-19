@@ -1,11 +1,11 @@
 // "What you've done" on the dashboard's Home: counts over what the server already keeps (changes
-// synced from linked browsers, and the activity log's saves and agent tool calls). No table of its own.
+// synced from the account's browsers, and the activity log's saves and agent tool calls). No table of its own.
 import { LIMITS } from './config.js';
 import { fail } from './http.js';
 import { now } from './util.js';
 
 const WEEK = 7 * 86_400_000;
-// modDomain() in relay.js names these when a change has no single site.
+// modDomain() in sync.js names these when a change has no single site.
 const NOT_A_SITE = new Set(['all sites', 'unknown', '']);
 
 export function accountStats(h, user, t = now()) {

@@ -56,8 +56,8 @@ const el = (tag, cls, text) => {
 async function refresh() {
   current = await activeTab();
   const [session, local] = await Promise.all([
-    chrome.storage.session.get(['bridgeStatus', 'account', 'runChat', 'runStarted']),
-    chrome.storage.local.get(['accountToken', 'companionToken', 'chats', 'siteChats', ...API_SETTING_KEYS]),
+    chrome.storage.session.get(['bridgeStatus', 'account', 'runChat', 'runStarted', 'syncState']),
+    chrome.storage.local.get(['accountToken', 'cloudToken', 'companionToken', 'chats', 'siteChats', ...API_SETTING_KEYS]),
   ]);
   ai = apiSettings(local);
   status = session.bridgeStatus || {};
@@ -68,6 +68,7 @@ async function refresh() {
   account = session.account || {};
   signedIn = !!local.accountToken;
   paired = !!local.companionToken;
+  renderSync(signedIn || !!local.cloudToken, session.syncState || {});
   // The mic asked to sign in first: once the sign-in lands, it carries on into dictation.
   if (signedIn && ui.micAfterSignIn) { ui.micAfterSignIn = false; toggleMic().catch(showError); }
   if (status.busy && !ui.busySince) ui.busySince = Date.now();
@@ -120,6 +121,21 @@ function renderLink() {
   $('link-text').textContent = text;
   $('open-app').hidden = !open;
   $('open-app').disabled = ui.opening;
+}
+
+// Whether this site's changes are on the account, and so in its other browsers (sync.js).
+function renderSync(has, { error, skipped }) {
+  const ask = (text) => {
+    const button = el('button', 'quiet', text);
+    button.type = 'button';
+    button.addEventListener('click', () => { closeMenus(); chrome.runtime.sendMessage({ type: 'beedazzle-account-link' }).catch(showError); });
+    return button;
+  };
+  const line = !has ? [ask('Sign in'), ' to have your changes on all your computers.']
+    : error === 'signin' ? ['Your sign-in ended. ', ask('Sign in'), ' to keep syncing.']
+      : error ? ['Couldn’t sync just now. BeeDazzle keeps trying.']
+        : [skipped ? `Synced, except ${skipped} ${skipped === 1 ? 'change that is' : 'changes that are'} too big.` : 'Synced to your account.'];
+  $('sync').replaceChildren(...line);
 }
 
 // Mods from the hub (hub.js) say where they came from, and what the hub last said about them. The

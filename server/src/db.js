@@ -641,6 +641,23 @@ export const MIGRATIONS = [
   UPDATE ai_usage SET charged_micros = cost_micros, paid_free_micros = CASE WHEN via = 'credits' THEN cost_micros ELSE 0 END;
   UPDATE ai_usage SET hold_free_micros = reserved_micros WHERE settled_at IS NULL AND via = 'credits';
   `,
+  // 10: changes sync between an account's browsers (sync.js). `mods_rev` counts every save and delete on
+  // the account, and each change carries the count it was saved at; a deleted change leaves a marker, so
+  // a browser that was off deletes its copy instead of bringing it back. `featured` is the key of a
+  // change that comes with the extension.
+  `
+  ALTER TABLE users ADD COLUMN mods_rev INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE mods ADD COLUMN rev INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE mods ADD COLUMN featured TEXT;
+  CREATE TABLE mods_deleted (
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    id TEXT NOT NULL,
+    browser_id TEXT,
+    deleted_at INTEGER NOT NULL,
+    rev INTEGER NOT NULL,
+    PRIMARY KEY (user_id, id)
+  );
+  `,
 ];
 
 export function openDb(file = path.join(config.dataDir, 'beedazzle.db')) {

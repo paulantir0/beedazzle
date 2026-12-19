@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { capture, flush } from './analytics.js';
 import { config } from './config.js';
 import { fail } from './http.js';
+import { shownSource } from './sync.js';
 import { setupSnippets, SCOPES } from './tokens.js';
 import { publicUser } from './auth.js';
 import { googleEnabled } from './google.js';
@@ -86,7 +87,7 @@ export function registerDashboard(r, { h, sec, auth, google, tokens, relay, dict
 
   r.route('GET', '/api/sites', (ctx) => {
     const { user } = need(ctx);
-    const names = new Map(h.all("SELECT id, name FROM tokens WHERE user_id = ? AND kind = 'browser'", user.id).map((b) => [b.id, b.name]));
+    const names = new Map(h.all("SELECT id, name FROM tokens WHERE user_id = ? AND kind IN ('browser', 'desktop')", user.id).map((b) => [b.id, b.name]));
     const sites = new Map();
     for (const m of h.all('SELECT * FROM mods WHERE user_id = ? ORDER BY updated_at DESC', user.id)) {
       const site = sites.get(m.domain) ?? { domain: m.domain, mods: [], updated_at: m.updated_at };
@@ -94,7 +95,7 @@ export function registerDashboard(r, { h, sec, auth, google, tokens, relay, dict
         id: m.id, name: m.name, description: m.description, matches: JSON.parse(m.matches), enabled: !!m.enabled,
         kinds: [m.css.trim() && 'css', m.js.trim() && 'js'].filter(Boolean),
         browser: m.browser_id ? { id: m.browser_id, name: names.get(m.browser_id) ?? 'Unlinked browser' } : null,
-        source: m.source ? JSON.parse(m.source) : null,
+        source: shownSource(m.source),
         created_at: m.created_at, updated_at: m.updated_at,
       });
       sites.set(m.domain, site);
@@ -104,7 +105,7 @@ export function registerDashboard(r, { h, sec, auth, google, tokens, relay, dict
   r.route('GET', '/api/mods/:id', (ctx) => {
     const { user } = need(ctx);
     const m = h.get('SELECT * FROM mods WHERE user_id = ? AND id = ?', user.id, ctx.params.id) ?? fail(404, 'not_found', 'No such change.');
-    return { mod: { id: m.id, domain: m.domain, name: m.name, description: m.description, matches: JSON.parse(m.matches), enabled: !!m.enabled, css: m.css, js: m.js, source: m.source ? JSON.parse(m.source) : null, created_at: m.created_at, updated_at: m.updated_at } };
+    return { mod: { id: m.id, domain: m.domain, name: m.name, description: m.description, matches: JSON.parse(m.matches), enabled: !!m.enabled, css: m.css, js: m.js, source: shownSource(m.source), created_at: m.created_at, updated_at: m.updated_at } };
   });
 
   // ---- activity and addresses ----
@@ -185,7 +186,7 @@ export function registerDashboard(r, { h, sec, auth, google, tokens, relay, dict
   });
   r.route('DELETE', '/api/desktops/:id', (ctx) => {
     const { user } = need(ctx);
-    if (!ctx.params.id.startsWith('dsk_')) fail(404, 'not_found', 'No such dictation sign-in.');
+    if (!ctx.params.id.startsWith('dsk_')) fail(404, 'not_found', 'No such sign-in.');
     const t = tokens.revoke(user.id, ctx.params.id);
     dictation.stopToken(ctx.params.id);
     sec.record(user.id, { action: 'desktop_unlinked', ip: ctx.ip, actor: actor(ctx), target: t.name, ua: ctx.ua });
@@ -206,7 +207,7 @@ export function registerDashboard(r, { h, sec, auth, google, tokens, relay, dict
   r.route('DELETE', '/api/tokens/:id', (ctx) => {
     const { user } = need(ctx);
     if (ctx.params.id.startsWith('brw_')) fail(400, 'use_browsers', 'Unlink browsers in Security, under Browsers.');
-    if (ctx.params.id.startsWith('dsk_')) fail(400, 'use_desktops', 'Sign out dictation sign-ins in Security, under Dictation.');
+    if (ctx.params.id.startsWith('dsk_')) fail(400, 'use_desktops', 'Sign the app and the extension out in Security, under Signed in on your computers.');
     const t = tokens.revoke(user.id, ctx.params.id);
     sec.record(user.id, { action: 'token_revoked', ip: ctx.ip, actor: actor(ctx), target: t.name, detail: { kind: t.kind }, ua: ctx.ua });
     return { ok: true };
