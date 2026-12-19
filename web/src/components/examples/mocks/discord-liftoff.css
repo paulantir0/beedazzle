@@ -1,0 +1,823 @@
+/* Example mock: Liftoff on Discord (mocks/discord-liftoff.tsx), a 1120 x 700 window drawn at 64%.
+   Before, the same default dark look as mocks/discord-themes.css. With `.on` the same boxes wear
+   the mod's colors, copied from its stylesheet (the rules for windows up to 1150px wide), over its
+   photo. Every color that changes is a variable. */
+
+
+.xm-discord-liftoff {
+  --frame: #121214;
+  --rail: #121214;
+  --head: transparent;
+  --sel-line: none;
+  --side: #121214;
+  --chat: #1a1a1e;
+  --line: rgba(151, 151, 159, 0.12);
+  --ink: #fbfbfb;
+  --text: #efeff1;
+  --muted: #96979e;
+  --chan: #81828a;
+  --icon: #abacb2;
+  --sel: #29292e;
+  --pill: #fbfbfb;
+  --srv: #242429;
+  --srv-ink: #efeff1;
+  --search: #121214;
+  --field: #222327;
+  --field-line: rgba(151, 151, 159, 0.04);
+  --hint: #6c6d76;
+  --ping-bg: rgba(248, 163, 0, 0.08);
+  --ping-bar: #f0b232;
+  --at-bg: rgba(88, 101, 242, 0.24);
+  --at: #a9bbff;
+  --react: rgba(151, 151, 159, 0.12);
+  --react-line: rgba(151, 151, 159, 0.12);
+  --mine: rgba(88, 101, 242, 0.24);
+  --mine-line: #5865f2;
+  --mine-ink: #b9c8ff;
+  --panel: #202024;
+  --panel-line: rgba(151, 151, 159, 0.04);
+  --shadow: none;
+  --red: #d22d39;
+
+  background: var(--frame);
+  color: var(--text);
+  font-family: 'gg sans', 'Noto Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  font-size: 16px;
+  line-height: 22px;
+}
+
+.xm-discord-liftoff.on {
+  --frame: rgba(6, 16, 30, 0.72);
+  --rail: rgba(5, 17, 34, 0.65);
+  --side: rgba(7, 23, 43, 0.69);
+  --chat:
+    linear-gradient(rgba(5, 21, 41, 0.39), transparent 29% 70%, rgba(6, 24, 38, 0.47)),
+    linear-gradient(90deg, rgba(7, 21, 36, 0.91) 5%, rgba(8, 25, 46, 0.77) 44%, rgba(11, 27, 42, 0.29) 82%);
+  --line: rgba(206, 229, 255, 0.18);
+  --ink: #ffffff;
+  --text: #edf3fc;
+  --muted: #bfcee0;
+  --chan: #d2e1f5;
+  --icon: #ccdae8;
+  --sel: rgba(53, 121, 176, 0.57);
+  --sel-line: inset 0 0 0 1px rgba(211, 235, 255, 0.22);
+  --pill: #ffffff;
+  --srv: #15283c;
+  --field: rgba(18, 43, 66, 0.8);
+  --field-line: rgba(206, 229, 255, 0.18);
+  --hint: #c6d7ed;
+  --head: rgba(11, 29, 50, 0.75);
+  --panel: rgba(18, 43, 66, 0.8);
+  --panel-line: rgba(206, 229, 255, 0.18);
+  --react: rgba(180, 212, 242, 0.1);
+  --react-line: rgba(206, 229, 255, 0.16);
+  --shadow: 0 1px 2px #040e1b, 0 0 3px #040e1b, 0 0 5px rgba(4, 14, 27, 0.93), 0 0 9px rgba(4, 14, 27, 0.88);
+
+  background: #09182a;
+}
+
+.xm-discord-liftoff-win {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1120px;
+  height: 700px;
+  transform: scale(0.642857);
+  transform-origin: 0 0;
+}
+
+/* The mod's photo, placed by its own sums for a 1120 x 700 window: as wide as 227.9% of the height,
+   with the rocket at 66% of the width and 61% of the overflow cut from the top. */
+.xm-discord-liftoff-photo {
+  position: absolute;
+  left: -44px;
+  top: -120.8px;
+  width: 1595.3px;
+  height: auto;
+  max-width: none;
+  visibility: hidden;
+}
+
+.xm-discord-liftoff.on .xm-discord-liftoff-photo {
+  visibility: visible;
+}
+
+.xm-discord-liftoff-tint {
+  position: absolute;
+  inset: 0;
+}
+
+.xm-discord-liftoff.on .xm-discord-liftoff-tint {
+  background: linear-gradient(180deg, rgba(5, 26, 55, 0.27), transparent 25% 78%, rgba(8, 18, 31, 0.68));
+}
+
+/* Icons. */
+.xm-discord-liftoff-i {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  fill: currentColor;
+  fill-rule: evenodd;
+}
+
+.xm-discord-liftoff-s {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Title bar: the server's name in the middle, inbox and help on the right. */
+.xm-discord-liftoff-bar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  right: 0;
+  height: 32px;
+  background: var(--frame);
+  color: var(--ink);
+}
+
+.xm-discord-liftoff-bar-name {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 32px;
+}
+
+.xm-discord-liftoff-mini {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  margin-right: 8px;
+  vertical-align: -3px;
+  border-radius: 5px;
+  background: linear-gradient(160deg, #4d74c4, #1b2f63);
+}
+
+.xm-discord-liftoff-bar .xm-discord-liftoff-i {
+  position: absolute;
+  top: 6px;
+  width: 20px;
+  height: 20px;
+  color: var(--icon);
+}
+
+.xm-discord-liftoff-bar-inbox {
+  right: 54px;
+}
+
+.xm-discord-liftoff-bar-help {
+  right: 18px;
+}
+
+/* Server rail. */
+.xm-discord-liftoff-rail {
+  position: absolute;
+  left: 0;
+  top: 32px;
+  width: 72px;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  background: var(--rail);
+}
+
+.xm-discord-liftoff-srv {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--srv);
+  color: var(--srv-ink);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 40px;
+}
+
+.xm-discord-liftoff-home .xm-discord-liftoff-i {
+  width: 24px;
+  height: 24px;
+}
+
+.xm-discord-liftoff-srv-launch .xm-discord-liftoff-i {
+  width: 30px;
+  height: 30px;
+}
+
+/* The pill at the rail's edge: tall for the open server, a dot for unread. */
+.xm-discord-liftoff-cur::before,
+.xm-discord-liftoff-new::before {
+  content: '';
+  position: absolute;
+  left: -16px;
+  top: 0;
+  width: 4px;
+  height: 40px;
+  border-radius: 0 4px 4px 0;
+  background: var(--pill);
+}
+
+.xm-discord-liftoff-new::before {
+  top: 16px;
+  height: 8px;
+}
+
+.xm-discord-liftoff-sep {
+  flex: none;
+  width: 32px;
+  height: 1px;
+  background: var(--line);
+}
+
+.xm-discord-liftoff-srv-launch {
+  background: linear-gradient(160deg, #4d74c4, #1b2f63);
+  color: #f2ffe6;
+}
+
+.xm-discord-liftoff-srv-moon {
+  background:
+    radial-gradient(circle at 60% 38%, #26306a 0 9px, transparent 9.5px),
+    radial-gradient(circle at 48% 48%, #ffd56b 0 11px, transparent 11.5px),
+    #26306a;
+}
+
+.xm-discord-liftoff-srv-vinyl {
+  background:
+    radial-gradient(circle at 50% 50%, #f5e9dc 0 2px, #e2455f 2.5px 6px, #161616 6.5px 9px, #2a2a2a 9.5px 10px, #161616 10.5px 14px, transparent 14.5px),
+    linear-gradient(135deg, #ffb35c, #ff5e7a);
+}
+
+.xm-discord-liftoff-srv-text {
+  letter-spacing: 0.02em;
+}
+
+/* A little pixel creature, drawn with one 3px square and its shadows. */
+.xm-discord-liftoff-srv-arcade {
+  background: linear-gradient(160deg, #4a3a9a, #22195a);
+}
+
+.xm-discord-liftoff-srv-arcade::after {
+  content: '';
+  position: absolute;
+  left: 8px;
+  top: 10px;
+  width: 3px;
+  height: 3px;
+  color: #7cf5c8;
+  box-shadow:
+    6px 0, 18px 0,
+    9px 3px, 15px 3px,
+    6px 6px, 9px 6px, 12px 6px, 15px 6px, 18px 6px,
+    3px 9px, 6px 9px, 12px 9px, 18px 9px, 21px 9px,
+    0 12px, 3px 12px, 6px 12px, 9px 12px, 12px 12px, 15px 12px, 18px 12px, 21px 12px, 24px 12px,
+    0 15px, 6px 15px, 9px 15px, 12px 15px, 15px 15px, 18px 15px, 24px 15px,
+    0 18px, 6px 18px, 18px 18px, 24px 18px,
+    9px 21px, 15px 21px;
+}
+
+.xm-discord-liftoff-srv-add::before,
+.xm-discord-liftoff-srv-add::after {
+  content: '';
+  position: absolute;
+  left: 12px;
+  top: 19px;
+  width: 16px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--srv-ink);
+}
+
+.xm-discord-liftoff-srv-add::after {
+  transform: rotate(90deg);
+}
+
+.xm-discord-liftoff-badge {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: 8px;
+  background: var(--red);
+  box-shadow: 0 0 0 3px #121214;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+}
+
+.xm-discord-liftoff.on .xm-discord-liftoff-badge {
+  box-shadow: 0 0 0 3px rgba(8, 22, 40, 0.95);
+}
+
+/* The content area: channel list and chat, its top left corner rounded under the bar. */
+.xm-discord-liftoff-main {
+  position: absolute;
+  left: 72px;
+  top: 32px;
+  right: 0;
+  bottom: 0;
+  overflow: hidden;
+  border-top: 1px solid var(--line);
+  border-left: 1px solid var(--line);
+  border-top-left-radius: 12px;
+}
+
+.xm-discord-liftoff-side {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 302px;
+  background: var(--side);
+}
+
+.xm-discord-liftoff-guild {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 49px;
+  padding: 0 12px 0 16px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.xm-discord-liftoff-guild .xm-discord-liftoff-i {
+  width: 18px;
+  height: 18px;
+}
+
+.xm-discord-liftoff-cat {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 20px;
+  padding: 16px 8px 4px 16px;
+  color: var(--chan);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.xm-discord-liftoff-cat .xm-discord-liftoff-i {
+  width: 14px;
+  height: 14px;
+  stroke-width: 2.6;
+}
+
+.xm-discord-liftoff-ch {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  margin: 0 8px 2px;
+  padding: 0 8px;
+  border-radius: 6px;
+  color: var(--chan);
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 20px;
+  text-shadow: var(--shadow);
+}
+
+.xm-discord-liftoff-ch .xm-discord-liftoff-i {
+  width: 20px;
+  height: 20px;
+  opacity: 0.9;
+}
+
+.xm-discord-liftoff-ch-sel {
+  background: var(--sel);
+  box-shadow: var(--sel-line);
+  color: var(--ink);
+}
+
+.xm-discord-liftoff-ch-new {
+  color: var(--ink);
+}
+
+.xm-discord-liftoff-ch-new::before {
+  content: '';
+  position: absolute;
+  left: -8px;
+  top: 12px;
+  width: 4px;
+  height: 8px;
+  border-radius: 0 4px 4px 0;
+  background: var(--pill);
+}
+
+.xm-discord-liftoff-count {
+  margin-left: auto;
+  min-width: 16px;
+  height: 16px;
+  border-radius: 8px;
+  background: var(--red);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  text-shadow: none;
+}
+
+/* People in the voice channel. */
+.xm-discord-liftoff-vc {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  margin: 0 8px 0 44px;
+  padding: 0 8px;
+  color: var(--chan);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 18px;
+  text-shadow: var(--shadow);
+}
+
+.xm-discord-liftoff-vc .xm-discord-liftoff-av {
+  width: 24px;
+  height: 24px;
+}
+
+.xm-discord-liftoff-vc .xm-discord-liftoff-i {
+  margin-left: auto;
+  width: 16px;
+  height: 16px;
+}
+
+.xm-discord-liftoff-live {
+  margin-left: auto;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--red);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 16px;
+  letter-spacing: 0.02em;
+  text-shadow: none;
+}
+
+/* Chat. */
+.xm-discord-liftoff-chat {
+  position: absolute;
+  left: 302px;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  background: var(--chat);
+}
+
+.xm-discord-liftoff-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 49px;
+  padding: 0 8px 0 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--head);
+  color: var(--icon);
+}
+
+.xm-discord-liftoff-head .xm-discord-liftoff-i {
+  width: 20px;
+  height: 20px;
+  margin: 0 6px;
+}
+
+.xm-discord-liftoff-head .xm-discord-liftoff-head-hash {
+  margin: 0 1px 0 -1px;
+  color: var(--chan);
+}
+
+.xm-discord-liftoff-head b {
+  margin-right: auto;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+/* Messages, anchored to the bottom like Discord's. */
+.xm-discord-liftoff-log {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 49px;
+  bottom: 108px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  overflow: hidden;
+  text-shadow: var(--shadow);
+}
+
+.xm-discord-liftoff-msg {
+  position: relative;
+  flex: none;
+  margin-top: 17px;
+  padding: 2px 16px 2px 72px;
+}
+
+.xm-discord-liftoff-msg > .xm-discord-liftoff-av {
+  position: absolute;
+  left: 16px;
+  top: 4px;
+}
+
+.xm-discord-liftoff-who {
+  line-height: 22px;
+  white-space: nowrap;
+}
+
+.xm-discord-liftoff-who b {
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.xm-discord-liftoff-who time {
+  margin-left: 4px;
+  color: var(--chan);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.xm-discord-liftoff-msg p {
+  margin: 0;
+  color: var(--text);
+  font-size: 16px;
+  line-height: 22px;
+}
+
+.xm-discord-liftoff-n-moss {
+  color: #1abc9c;
+}
+
+.xm-discord-liftoff-n-fern {
+  color: #57d17a;
+}
+
+.xm-discord-liftoff-n-lant {
+  color: #f1c40f;
+}
+
+.xm-discord-liftoff-n-moth {
+  color: #c39bf5;
+}
+
+.xm-discord-liftoff-ping {
+  background: var(--ping-bg);
+}
+
+.xm-discord-liftoff-ping::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--ping-bar);
+}
+
+.xm-discord-liftoff-at {
+  padding: 0 2px;
+  border-radius: 3px;
+  background: var(--at-bg);
+  color: var(--at);
+  font-weight: 500;
+}
+
+.xm-discord-liftoff-reacts {
+  display: flex;
+  gap: 4px;
+  padding: 4px 0 2px;
+}
+
+.xm-discord-liftoff-react {
+  display: flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 8px 0 7px;
+  box-sizing: border-box;
+  border: 1px solid var(--react-line);
+  border-radius: 8px;
+  background: var(--react);
+  color: var(--icon);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 16px;
+  word-spacing: 3px;
+  text-shadow: none;
+}
+
+.xm-discord-liftoff-mine {
+  border-color: var(--mine-line);
+  background: var(--mine);
+  color: var(--mine-ink);
+}
+
+/* Message box and the typing line under it. */
+.xm-discord-liftoff-box {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 32px;
+  height: 58px;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 0 12px 0 21px;
+  box-sizing: border-box;
+  border: 1px solid var(--field-line);
+  border-radius: 8px;
+  background: var(--field);
+  color: var(--hint);
+  font-size: 16px;
+  line-height: 22px;
+  white-space: nowrap;
+}
+
+.xm-discord-liftoff-box .xm-discord-liftoff-i {
+  width: 20px;
+  height: 20px;
+  color: var(--icon);
+}
+
+.xm-discord-liftoff-box-plus {
+  margin-right: -14px;
+}
+
+.xm-discord-liftoff-gif {
+  flex: none;
+  width: 20px;
+  height: 14px;
+  margin-left: auto;
+  border-radius: 3px;
+  background: var(--icon);
+  color: #222227;
+  font-size: 8px;
+  font-weight: 800;
+  line-height: 14px;
+  text-align: center;
+}
+
+.xm-discord-liftoff-typing {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 0;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 24px;
+  text-shadow: var(--shadow);
+}
+
+.xm-discord-liftoff-typing b {
+  margin-right: 4px;
+  font-weight: 700;
+}
+
+.xm-discord-liftoff-dots {
+  width: 24px;
+  height: 6px;
+  margin: 0 6px 0 2px;
+  background:
+    radial-gradient(circle at 3px 3px, currentColor 0 2.6px, transparent 3px),
+    radial-gradient(circle at 12px 3px, currentColor 0 2.6px, transparent 3px),
+    radial-gradient(circle at 21px 3px, currentColor 0 2.6px, transparent 3px);
+  opacity: 0.85;
+}
+
+/* User panel, floating over the bottom of the rail and the channel list. */
+.xm-discord-liftoff-me {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  width: 359px;
+  height: 58px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 18px 0 11px;
+  box-sizing: border-box;
+  border: 1px solid var(--panel-line);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--icon);
+}
+
+.xm-discord-liftoff-me > .xm-discord-liftoff-i {
+  width: 20px;
+  height: 20px;
+  margin-left: 12px;
+}
+
+.xm-discord-liftoff-me > .xm-discord-liftoff-av {
+  width: 32px;
+  height: 32px;
+}
+
+.xm-discord-liftoff-me > .xm-discord-liftoff-av::after {
+  content: '';
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #3c9e5f;
+  box-shadow: 0 0 0 3px #202024;
+}
+
+.xm-discord-liftoff.on .xm-discord-liftoff-me > .xm-discord-liftoff-av::after {
+  box-shadow: 0 0 0 3px #132c44;
+}
+
+.xm-discord-liftoff-me-name {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.xm-discord-liftoff-me-name small {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 16px;
+}
+
+/* Avatars: little pictures made of gradients. */
+.xm-discord-liftoff-av {
+  position: relative;
+  flex: none;
+  display: block;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  --skin: #e8b896;
+  --hair: #3a2a22;
+  --shirt: #4f6d8f;
+  --bgc: #b9c8d8;
+  background:
+    radial-gradient(circle at 50% 40%, var(--skin) 0 20%, transparent 21%),
+    radial-gradient(circle at 50% 33%, var(--hair) 0 27%, transparent 28%),
+    radial-gradient(ellipse 64% 42% at 50% 102%, var(--shirt) 0 96%, transparent 100%),
+    var(--bgc);
+}
+
+.xm-discord-liftoff-av-moss {
+  --skin: #d9a47e;
+  --hair: #2e211b;
+  --shirt: #3f7a5a;
+  --bgc: #cfdcc6;
+}
+
+.xm-discord-liftoff-av-moth {
+  --skin: #f2c9ab;
+  --hair: #7b5bb5;
+  --shirt: #2d2b3d;
+  --bgc: #c9b7f0;
+}
+
+.xm-discord-liftoff-av-fern {
+  background:
+    radial-gradient(ellipse 30% 46% at 34% 60%, #a6dd72 0 60%, transparent 62%),
+    radial-gradient(ellipse 26% 40% at 66% 42%, #6fbf57 0 60%, transparent 62%),
+    radial-gradient(ellipse 22% 34% at 52% 78%, #3f8f45 0 60%, transparent 62%),
+    linear-gradient(160deg, #2e5f34, #173a22);
+}
+
+.xm-discord-liftoff-av-lant {
+  background:
+    radial-gradient(circle at 64% 34%, #fff6c2 0 7%, #ffcd4f 13%, rgba(255, 190, 60, 0) 36%),
+    radial-gradient(ellipse 48% 28% at 42% 66%, #3f7fc9 0 60%, transparent 64%),
+    linear-gradient(170deg, #12305f, #07152f);
+}

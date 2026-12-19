@@ -16,6 +16,9 @@ adding or changing a mock, run that and commit `images/`; nothing else needs edi
   desktop, 340px on a phone).
 - It is drawn twice, stacked: once with `after` false, once with `after` true, and a wipe crosses
   between them. So the two states must line up: same layout, same positions, only the change differs.
+- A change that only shows in a wider window (the margins beside X's timeline, a dialog with three panes)
+  may draw that window and scale it: one `xm-<id>-win` box of, say, 1000 x 625 inside the root, with
+  `transform: scale(0.72)`. Keep the same 16:10 shape, and the site's real layout at that width.
 - Pure render from the prop: no state, effects, timers or refs. Movement is CSS animation only.
 - Every class name starts with `xm-<id>-`. No global selectors, no ids.
 - No interactive elements (no button, a, input): the cards are decoration, hidden from screen readers.
@@ -36,6 +39,8 @@ adding or changing a mock, run that and commit `images/`; nothing else needs edi
 - Fonts: the site's own font-family stack, as long as it falls back to system fonts. No
   `@font-face`, no web fonts, no network requests: pictures are inline SVG or CSS (gradients make
   good photos and thumbnails).
+- A mock of a mod published in the marketplace uses that mod's own artwork and colors. Its picture files
+  sit beside it as `mocks/<id>-*.avif|png|svg` (they count in the mock's hash, and never reach the landing).
 - At most about 160 elements per state. Animation is optional and subtle, transform and opacity
   only, at most three moving things, and it stops under `prefers-reduced-motion: reduce`. The
   pictures are taken with reduced motion, so the landing shows that still state; the animation runs

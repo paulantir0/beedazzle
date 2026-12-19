@@ -1,0 +1,466 @@
+/* Example mock: Garden on X's dark theme (mocks/x-garden.tsx): a 1000px window drawn at 72%, with the
+   same measurements as mocks/x-account-info.css and the dark theme's colors. With `.on` the mod's
+   "night" colors, copied from its stylesheet, and its vines in the margins. */
+
+
+
+.xm-x-garden {
+  --bg: #000000;
+  --col: #000000;
+  --ink: #e7e9ea;
+  --nav: #e7e9ea;
+  --soft: #71767b;
+  --rule: #2f3336;
+  --line: #1d9bf0;
+  --btn: #eff3f4;
+  --btn-ink: #0f1419;
+  --accent: #9fe6b4;
+
+  background: var(--bg);
+  color: var(--ink);
+  font-family: TwitterChirp, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  font-size: 15px;
+  line-height: 20px;
+}
+
+.xm-x-garden.on {
+  --bg: linear-gradient(91deg, #12392a, #0c2c22 18%, #081b15 32% 62%, #0c2c22 82%, #12392a);
+  --col: #081b15;
+  --nav: #f3fff2;
+  --rule: rgba(127, 173, 141, 0.28);
+  --line: #9fe6b4;
+  --btn: #9fe6b4;
+  --btn-ink: #081b15;
+}
+
+.xm-x-garden-win {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1000px;
+  height: 625px;
+  transform: scale(0.72);
+  transform-origin: 0 0;
+}
+
+/* The vines: 144px of margin each side, less the 12px the mod keeps clear of X. */
+.xm-x-garden-art img {
+  position: absolute;
+  width: 144px;
+  height: auto;
+  max-width: none;
+  image-rendering: pixelated;
+}
+
+.xm-x-garden-art .xm-x-garden-west {
+  left: 0;
+}
+
+.xm-x-garden-art .xm-x-garden-east {
+  right: 0;
+  transform: scaleX(-1);
+}
+
+.xm-x-garden-art .xm-x-garden-top {
+  top: 0;
+}
+
+.xm-x-garden-art .xm-x-garden-bottom {
+  bottom: 0;
+}
+
+.xm-x-garden-i {
+  display: block;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.xm-x-garden-f {
+  fill: currentColor;
+  fill-rule: evenodd;
+  stroke: none;
+}
+
+/* The rail: the X in a 56px row, the always-shown rows (48px, 28px icons), the Post button and
+   your avatar at the bottom. At 450px tall the rows run under the rail's 32px fade. */
+.xm-x-garden-side {
+  position: absolute;
+  left: 164px;
+  top: 0;
+  width: 72px;
+  height: 625px;
+}
+
+.xm-x-garden-logo {
+  position: absolute;
+  left: 12px;
+  top: 0;
+  width: 50px;
+  height: 50px;
+  color: var(--nav);
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 50px;
+  text-align: center;
+}
+
+.xm-x-garden-rail {
+  position: absolute;
+  left: 12px;
+  top: 56px;
+  width: 48px;
+  height: 443px;
+  padding-top: 12px;
+  box-sizing: border-box;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent);
+}
+
+.xm-x-garden-item {
+  position: relative;
+  display: block;
+  width: 48px;
+  height: 48px;
+  padding: 10px;
+  box-sizing: border-box;
+  color: var(--nav);
+}
+
+.xm-x-garden-item .xm-x-garden-i {
+  width: 28px;
+  height: 28px;
+}
+
+/* New posts on Home: X's 7px pip. */
+.xm-x-garden-item-home::after {
+  content: '';
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #1d9bf0;
+}
+
+.xm-x-garden-badge {
+  position: absolute;
+  left: 25px;
+  top: 4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: 9999px;
+  background: #1d9bf0;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+}
+
+.xm-x-garden-post {
+  position: absolute;
+  left: 12px;
+  top: 396px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  background: var(--btn);
+  color: var(--btn-ink);
+}
+
+.xm-x-garden-post .xm-x-garden-i {
+  width: 24px;
+  height: 24px;
+  stroke-width: 2;
+}
+
+.xm-x-garden-me {
+  position: absolute;
+  left: 16px;
+  top: 573px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 40%, #e3b08c 0 19%, transparent 20%),
+    radial-gradient(circle at 50% 31%, #2b211c 0 26%, transparent 27%),
+    radial-gradient(ellipse 64% 42% at 50% 102%, #d9d2c6 0 96%, transparent 100%),
+    linear-gradient(160deg, #9cc7b4, #5f8f7d);
+}
+
+/* The column. */
+.xm-x-garden-col {
+  position: absolute;
+  left: 236px;
+  top: 0;
+  width: 600px;
+  bottom: 0;
+  background: var(--col);
+  box-sizing: border-box;
+  border-left: 1px solid var(--rule);
+  border-right: 1px solid var(--rule);
+}
+
+/* "For you" / "Following": X's 52px tabs over a 0.5px rule, the selected one black with a 3px black
+   underline the width of the tab and its menu chevron 8px after the label; the plus for pinned
+   timelines at the end. */
+.xm-x-garden-tabs {
+  display: flex;
+  align-items: stretch;
+  border-bottom: 1px solid var(--rule);
+  background: transparent;
+}
+
+.xm-x-garden-tab {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 52px;
+  color: var(--soft);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.xm-x-garden-tab.xm-x-garden-sel {
+  color: var(--ink);
+}
+
+.xm-x-garden-sel::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  width: 56px;
+  margin-left: -40px;
+  bottom: 0;
+  height: 3px;
+  border-radius: 9999px;
+  background: var(--line);
+}
+
+.xm-x-garden-sel .xm-x-garden-i {
+  width: 16px;
+  height: 16px;
+  margin-left: 8px;
+  color: var(--soft);
+  stroke-width: 2;
+}
+
+.xm-x-garden-plus {
+  align-self: center;
+  width: 16px;
+  height: 16px;
+  margin: 0 20px 0 12px;
+  color: var(--ink);
+  stroke-width: 2.2;
+}
+
+/* A post: 12px 16px padding, a 40px avatar, 8px to the body. */
+.xm-x-garden-post-cell {
+  display: flex;
+  gap: 8px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.xm-x-garden-av {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  color: #ffffff;
+  font-size: 14px;
+  font-style: normal;
+  font-weight: 800;
+  line-height: 40px;
+  letter-spacing: -0.02em;
+  text-align: center;
+}
+
+.xm-x-garden-av-ines {
+  background:
+    radial-gradient(ellipse 80% 40% at 30% 100%, #171b3b 0 96%, transparent 100%),
+    radial-gradient(circle at 56% 58%, #ffb876 0 34%, transparent 35%),
+    linear-gradient(160deg, #4b3a6e, #2a2350);
+}
+
+.xm-x-garden-av-city {
+  background: radial-gradient(circle at 50% 50%, #fffce1 0 10%, #153536 11% 30%, #a7d6ce 31%);
+}
+
+.xm-x-garden-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.xm-x-garden-name {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 20px;
+  color: var(--soft);
+  white-space: nowrap;
+}
+
+.xm-x-garden-name b {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.xm-x-garden-meta {
+  margin-left: 4px;
+}
+
+/* X's middot: a "·" with 4px each side, then the time (a bare text node in the flex line). */
+.xm-x-garden-meta::after {
+  content: '\00b7';
+  padding: 0 4px;
+}
+
+/* Grok's "Explain this post" and the "…", 16px icons in 32px buttons pulled 5px past the edge. */
+.xm-x-garden-grok,
+.xm-x-garden-more {
+  position: absolute;
+  top: 0;
+  width: 16px;
+  height: 16px;
+}
+
+.xm-x-garden-grok {
+  right: 39px;
+  color: var(--soft);
+  stroke-width: 2.1;
+}
+
+.xm-x-garden-more {
+  right: 3px;
+  color: var(--soft);
+  stroke-width: 3.6;
+}
+
+.xm-x-garden-text {
+  margin-top: 2px;
+  white-space: pre-wrap;
+}
+
+/* Reply, repost, like, views in four equal columns (icon, 4px, count in tabular figures), then
+   bookmark and share: the row runs 8px past the body on both sides. */
+.xm-x-garden-acts {
+  display: flex;
+  align-items: center;
+  height: 20px;
+  margin: 12px -8px 0;
+}
+
+.xm-x-garden-act {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding-left: 10px;
+  color: var(--soft);
+  font-size: 13px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.xm-x-garden-act .xm-x-garden-i,
+.xm-x-garden-end {
+  width: 18.75px;
+  height: 18.75px;
+}
+
+.xm-x-garden-act:nth-child(4) .xm-x-garden-i {
+  stroke-width: 2;
+}
+
+/* Bookmark and share: 18.75px icons centred in X's two 36px buttons at the end of the row. */
+.xm-x-garden-end {
+  margin: 0 8.625px;
+  color: var(--soft);
+}
+
+/* With the mod: the open page's row in the rail is a green pill. */
+.xm-x-garden.on .xm-x-garden-item-home {
+  border-radius: 32px;
+  background: rgba(159, 230, 180, 0.1);
+  box-shadow: inset 0 0 0 1px var(--rule);
+}
+
+/* The mod's row under each name. */
+.xm-x-garden-label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  margin: 5px 0 6px;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 16px;
+}
+
+.xm-x-garden-label svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+}
+
+.xm-x-garden-label em {
+  position: relative;
+  margin-left: 8px;
+  padding: 3px 12px;
+  border: 1px solid rgba(127, 173, 141, 0.28);
+  border-radius: 30px;
+  background: #081b15;
+  font-style: normal;
+}
+
+/* The sprig the mod puts on its buttons, drawn with one pixel's shadows. */
+.xm-x-garden-label em::after {
+  content: '';
+  position: absolute;
+  right: 3px;
+  top: 4px;
+  width: 1px;
+  height: 1px;
+  transform: scale(1.4);
+  --stem: #478954;
+  --leaf: #91c653;
+  --tip: #b2db73;
+  --bloom: #ffdf7b;
+  box-shadow:
+    -2px -7px var(--stem), -1px -7px var(--stem), -2px -6px var(--stem), -1px -6px var(--leaf),
+    0 -6px var(--tip), 3px -6px var(--bloom), 4px -6px var(--bloom), -1px -5px var(--leaf),
+    0 -5px var(--stem), 1px -5px var(--stem), 3px -5px var(--bloom), 4px -5px var(--bloom),
+    -5px -4px var(--stem), -4px -4px var(--stem), 0 -4px var(--stem), -5px -3px var(--stem),
+    -4px -3px var(--leaf), -3px -3px var(--leaf), 0 -3px var(--stem), 2px -3px var(--tip),
+    3px -3px var(--tip), -3px -2px var(--stem), -2px -2px var(--stem), -1px -2px var(--stem),
+    0 -2px var(--stem), 1px -2px var(--leaf), 0 -1px var(--stem), 0 0 var(--stem), 0 1px var(--stem),
+    1px 1px var(--stem);
+}
+
+.xm-x-garden-photo {
+  display: block;
+  width: 516px;
+  height: 290px;
+  margin-top: 12px;
+  border-radius: 16px;
+  background: linear-gradient(#4d6093, #f09b7d 58%, #ffc078 70%, #6c658a);
+}

@@ -128,8 +128,8 @@ export function ExampleCard({ meta, delay = 0, moving = true, still = false, dra
   )
 }
 
-/** Seconds for one copy of a row to drift past. */
-const DRIFT = 80
+/** Seconds for one card to drift past, so a longer row moves no faster. */
+const DRIFT = 13.3
 
 function Row({ items, reverse, offset, live }: { items: ExampleMeta[]; reverse?: boolean; offset: number; live: boolean }) {
   const rowRef = useRef<HTMLDivElement>(null)
@@ -150,7 +150,7 @@ function Row({ items, reverse, offset, live }: { items: ExampleMeta[]; reverse?:
     const row = rowRef.current
     const track = trackRef.current
     if (!row || !track || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    const D = DRIFT * 1000
+    const D = DRIFT * items.length * 1000
     let half = track.scrollWidth / 2
     let v = 0
     let raf = 0
@@ -285,7 +285,7 @@ function Row({ items, reverse, offset, live }: { items: ExampleMeta[]; reverse?:
       row.removeEventListener('wheel', wheel)
       track.style.transform = ''
     }
-  }, [reverse])
+  }, [reverse, items.length])
 
   // The list twice, so the drift can loop without a seam. The second copy is for the eye only.
   return (

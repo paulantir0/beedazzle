@@ -1,0 +1,474 @@
+/* Example mock: Google Calendar's Week view (mocks/calendar-sunset.tsx), weekends off, at its real
+   size in a 720px window. Before, Calendar's light look: page #f8fafd, text #1f1f1f, secondary
+   #444746, outlines #747775, grid lines #dde3ea, today #0b57d0, 48px hours, events 12px with an 8px
+   corner. With `.on` the same boxes wear the mod's colors, copied from its stylesheet, over its photo
+   (Tobias Bjørkli on Pexels). Every color that changes is a variable. */
+
+.xm-calendar-sunset {
+  --bar: transparent;
+  --sheet: #ffffff;
+  --head: #ffffff;
+  --ink: #1f1f1f;
+  --soft: #444746;
+  --edge: #747775;
+  --rule: #dde3ea;
+  --now: #0b57d0;
+  --now-ink: #ffffff;
+  --glow: none;
+
+  background: #f8fafd;
+  color: var(--ink);
+  font-family: 'Google Sans', 'Google Sans Text', Roboto, Arial, sans-serif;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.xm-calendar-sunset.on {
+  --bar: rgba(22, 24, 39, 0.4);
+  --sheet: rgba(17, 24, 37, 0.19);
+  --head: rgba(18, 23, 40, 0.3);
+  --ink: #fff9fe;
+  --soft: #fff8fe;
+  --edge: rgba(230, 222, 235, 0.7);
+  --rule: rgba(255, 255, 255, 0.22);
+  --now: #d4e5ff;
+  --now-ink: #173969;
+  --glow: 0 1px 3px rgba(11, 20, 44, 0.53);
+
+  background: #26263b;
+}
+
+/* The mod's photo and evening shade, placed as it places them: to cover the window, 47.4% down. */
+.xm-calendar-sunset-photo,
+.xm-calendar-sunset-evening {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 720px;
+  height: 450px;
+  max-width: none;
+  visibility: hidden;
+}
+
+.xm-calendar-sunset-photo {
+  object-fit: cover;
+  object-position: center 47.4%;
+}
+
+.xm-calendar-sunset-evening {
+  background: linear-gradient(180deg, rgba(18, 28, 46, 0.62), rgba(27, 36, 51, 0.34) 14%, rgba(20, 20, 35, 0.06) 38%, rgba(22, 21, 44, 0.03) 67%, rgba(23, 21, 41, 0.2));
+}
+
+.xm-calendar-sunset.on .xm-calendar-sunset-photo,
+.xm-calendar-sunset.on .xm-calendar-sunset-evening {
+  visibility: visible;
+}
+
+.xm-calendar-sunset-i {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.xm-calendar-sunset-f {
+  fill: currentColor;
+  stroke: none;
+}
+
+/* The top bar. */
+.xm-calendar-sunset-bar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  right: 0;
+  height: 64px;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  padding: 0 14px 0 20px;
+  background: var(--bar);
+  color: var(--soft);
+}
+
+.xm-calendar-sunset-logo {
+  position: relative;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  margin: 0 18px 0 18px;
+  box-sizing: border-box;
+  border-radius: 7px;
+  background: linear-gradient(#4a8af4 0 0) top / 100% 8px no-repeat, #ffffff;
+  box-shadow: 0 0 0 1px rgba(60, 64, 67, 0.22);
+  color: #2f6fe0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 37px;
+  text-align: center;
+}
+
+.xm-calendar-sunset-today {
+  flex: none;
+  height: 36px;
+  margin-right: 10px;
+  padding: 0 20px;
+  box-sizing: border-box;
+  border: 1px solid var(--edge);
+  border-radius: 18px;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 34px;
+}
+
+.xm-calendar-sunset-bar .xm-calendar-sunset-i {
+  margin: 0 4px;
+}
+
+.xm-calendar-sunset-bar .xm-calendar-sunset-menu {
+  margin: 0;
+}
+
+.xm-calendar-sunset-month {
+  flex: 1;
+  margin-left: 10px;
+  color: var(--ink);
+  font-size: 22px;
+  font-weight: 400;
+  line-height: 28px;
+  white-space: nowrap;
+}
+
+.xm-calendar-sunset-bar .xm-calendar-sunset-i + .xm-calendar-sunset-i {
+  margin-left: 8px;
+}
+
+.xm-calendar-sunset-view {
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: 36px;
+  margin: 0 14px 0 10px;
+  padding: 0 4px 0 16px;
+  box-sizing: border-box;
+  border: 1px solid var(--edge);
+  border-radius: 18px;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.xm-calendar-sunset-view .xm-calendar-sunset-i {
+  width: 20px;
+  height: 20px;
+}
+
+.xm-calendar-sunset-me {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 40%, #d9a07a 0 20%, transparent 21%),
+    radial-gradient(circle at 50% 32%, #33211a 0 27%, transparent 28%),
+    radial-gradient(ellipse 64% 42% at 50% 102%, #e07a5f 0 96%, transparent 100%),
+    linear-gradient(160deg, #cfe0ee, #8fb0c9);
+}
+
+/* The days: the name over the number, today's in a circle. */
+.xm-calendar-sunset-week {
+  position: absolute;
+  left: 8px;
+  top: 64px;
+  width: 704px;
+  height: 78px;
+  box-sizing: border-box;
+  border-radius: 24px 24px 0 0;
+  background: var(--head);
+  text-shadow: var(--glow);
+}
+
+.xm-calendar-sunset-zone {
+  position: absolute;
+  left: 0;
+  bottom: 4px;
+  width: 48px;
+  color: var(--soft);
+  font-size: 10px;
+  line-height: 14px;
+  text-align: right;
+}
+
+.xm-calendar-sunset-day {
+  position: absolute;
+  top: 10px;
+  width: 128px;
+  color: var(--soft);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  letter-spacing: 0.03em;
+  text-align: center;
+}
+
+.xm-calendar-sunset-day:nth-child(2) {
+  left: 56px;
+}
+
+.xm-calendar-sunset-day:nth-child(3) {
+  left: 184px;
+}
+
+.xm-calendar-sunset-day:nth-child(4) {
+  left: 312px;
+}
+
+.xm-calendar-sunset-day:nth-child(5) {
+  left: 440px;
+}
+
+.xm-calendar-sunset-day:nth-child(6) {
+  left: 568px;
+}
+
+.xm-calendar-sunset-day b {
+  display: block;
+  width: 46px;
+  height: 46px;
+  margin: 0 auto;
+  border-radius: 50%;
+  color: var(--ink);
+  font-size: 26px;
+  font-weight: 400;
+  line-height: 46px;
+  letter-spacing: 0;
+}
+
+.xm-calendar-sunset-is-today {
+  color: var(--now);
+}
+
+.xm-calendar-sunset-is-today b {
+  background: var(--now);
+  color: var(--now-ink);
+  text-shadow: none;
+}
+
+/* The time grid. */
+.xm-calendar-sunset-grid {
+  position: absolute;
+  left: 0;
+  top: 142px;
+  width: 720px;
+  bottom: 0;
+  overflow: hidden;
+}
+
+.xm-calendar-sunset-grid::before {
+  content: '';
+  position: absolute;
+  left: 8px;
+  top: 0;
+  width: 704px;
+  bottom: 0;
+  box-sizing: border-box;
+  border-top: 1px solid var(--rule);
+  background: var(--sheet);
+}
+
+.xm-calendar-sunset-hour {
+  position: absolute;
+  left: 56px;
+  right: 8px;
+  height: 1px;
+  background: var(--rule);
+}
+
+.xm-calendar-sunset-hour i {
+  position: absolute;
+  right: 100%;
+  top: -8px;
+  margin-right: 4px;
+  color: var(--soft);
+  font-size: 11px;
+  font-style: normal;
+  line-height: 16px;
+  white-space: nowrap;
+  text-shadow: var(--glow);
+}
+
+.xm-calendar-sunset-col {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 128px;
+  box-sizing: border-box;
+  border-left: 1px solid var(--rule);
+}
+
+.xm-calendar-sunset-ev {
+  position: absolute;
+  left: 0;
+  width: 116px;
+  box-sizing: border-box;
+  padding: 4px 8px;
+  overflow: hidden;
+  border-radius: 8px;
+  background-color: var(--hue);
+  color: #ffffff;
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.xm-calendar-sunset-ev b {
+  display: block;
+  font-weight: 500;
+}
+
+.xm-calendar-sunset-peacock {
+  --hue: #039be5;
+}
+
+.xm-calendar-sunset-blueberry {
+  --hue: #3f51b5;
+}
+
+.xm-calendar-sunset-sage {
+  --hue: #0b8043;
+}
+
+.xm-calendar-sunset-tomato {
+  --hue: #d50000;
+}
+
+.xm-calendar-sunset-grape {
+  --hue: #8e24aa;
+}
+
+/* With the mod: the event's own color under dark glass, and a thin light rail. */
+.xm-calendar-sunset.on .xm-calendar-sunset-ev {
+  padding-left: 13px;
+  border-radius: 7px;
+  background-image: linear-gradient(rgba(255, 255, 255, 0.64) 0 0), linear-gradient(153deg, rgba(20, 25, 33, 0.65), rgba(20, 25, 33, 0.72));
+  background-position:
+    4px center,
+    center;
+  background-repeat: no-repeat;
+  background-size:
+    3px calc(100% - 13px),
+    100% 100%;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.17),
+    0 2px 5px rgba(8, 24, 43, 0.1);
+  color: #e0efff;
+  text-shadow: 0 1px 1px rgba(8, 24, 43, 0.26);
+}
+
+.xm-calendar-sunset.on .xm-calendar-sunset-ev b {
+  color: #ffffff;
+}
+
+/* Where the dragged event was. */
+.xm-calendar-sunset.on .xm-calendar-sunset-left-behind {
+  background-image: none;
+  background-color: rgba(181, 215, 254, 0.22);
+  box-shadow: inset 0 0 0 1px rgba(212, 232, 255, 0.61);
+  color: #ffffff;
+  text-shadow: 0 1px 3px rgba(7, 22, 46, 0.67);
+}
+
+/* Where it would land, with the time. */
+.xm-calendar-sunset-drop {
+  position: absolute;
+  width: 116px;
+  height: 46px;
+  border-radius: 8px;
+  background: rgba(217, 236, 255, 0.19);
+  box-shadow:
+    0 0 0 2px rgba(196, 227, 255, 0.8),
+    0 0 0 4px rgba(217, 236, 255, 0.18);
+}
+
+.xm-calendar-sunset-drop b {
+  position: absolute;
+  right: calc(100% + 22px);
+  top: -16px;
+  padding: 5px 10px;
+  border: 1px solid rgba(167, 210, 255, 0.51);
+  border-radius: 7px;
+  background: #0d2446;
+  box-shadow: 0 3px 7px rgba(6, 19, 43, 0.31);
+  color: #edf6ff;
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.xm-calendar-sunset-drop::before,
+.xm-calendar-sunset-drop::after {
+  content: '';
+  position: absolute;
+  right: calc(100% + 5px);
+  top: -2px;
+  width: 17px;
+  height: 2px;
+  background: #bedcff;
+}
+
+.xm-calendar-sunset-drop::after {
+  top: -4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #e0efff;
+}
+
+/* The card in hand, hanging a little off level from the pointer. */
+.xm-calendar-sunset-card {
+  position: absolute;
+  width: 116px;
+  height: 46px;
+  box-sizing: border-box;
+  padding: 6px 4px 0 13px;
+  border: 1px solid rgba(255, 255, 255, 0.87);
+  border-radius: 7px;
+  background:
+    linear-gradient(#2464bb 0 0) 4px center / 3px calc(100% - 13px) no-repeat,
+    linear-gradient(150deg, #eff6ff, #dceaff);
+  box-shadow:
+    0 9px 20px rgba(6, 22, 45, 0.33),
+    0 2px 6px rgba(9, 19, 49, 0.19);
+  color: #072958;
+  font-size: 11.5px;
+  line-height: 15px;
+  white-space: nowrap;
+  transform: rotate(-3.2deg);
+  transform-origin: 70% 30%;
+}
+
+.xm-calendar-sunset-card b {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 16px;
+}
+
+.xm-calendar-sunset-hand {
+  position: absolute;
+  right: -6px;
+  top: 33px;
+  width: 26px;
+  height: 26px;
+  fill: #ffffff;
+  stroke: #1f1f1f;
+  stroke-width: 1.3;
+  stroke-linejoin: round;
+  transform: rotate(3.2deg);
+}

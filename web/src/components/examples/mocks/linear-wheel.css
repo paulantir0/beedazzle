@@ -1,0 +1,647 @@
+/* Example mock: Linear, dark theme (mocks/linear-wheel.tsx): a 960 x 600 window drawn at 75%. Before,
+   the app's own look: a 220px sidebar on #0f1011, the page a #141516 card with a hairline border,
+   Inter at 13px, 36px group bars and 40px rows. With `.on` the mod's dialog is over it, with the
+   sizes and the "night" colors of its stylesheet. */
+
+.xm-linear-wheel {
+  background: #0f1011;
+  color: #e3e4e6;
+  font-family: 'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-size: 13px;
+  line-height: 18px;
+  letter-spacing: -0.01em;
+}
+
+.xm-linear-wheel-win {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 960px;
+  height: 600px;
+  transform: scale(0.75);
+  transform-origin: 0 0;
+}
+
+.xm-linear-wheel-i {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.xm-linear-wheel-push {
+  margin-left: auto;
+}
+
+/* Sidebar. */
+.xm-linear-wheel-side {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 220px;
+  height: 600px;
+  box-sizing: border-box;
+  padding: 10px 10px 0;
+  color: #b0b1b5;
+}
+
+.xm-linear-wheel-team {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  margin-bottom: 12px;
+  padding: 0 4px 0 6px;
+  color: #e3e4e6;
+  font-weight: 550;
+}
+
+.xm-linear-wheel-team b {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  background: #d9488b;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 20px;
+  text-align: center;
+}
+
+.xm-linear-wheel-team .xm-linear-wheel-i {
+  color: #949599;
+}
+
+.xm-linear-wheel-team > b + .xm-linear-wheel-i {
+  margin-left: -4px;
+}
+
+.xm-linear-wheel-nav {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-weight: 500;
+}
+
+.xm-linear-wheel-nav .xm-linear-wheel-i {
+  color: #8f9095;
+}
+
+.xm-linear-wheel-nav em {
+  margin-left: auto;
+  color: #8f9095;
+  font-size: 12px;
+  font-style: normal;
+}
+
+.xm-linear-wheel-sub {
+  margin-left: 18px;
+}
+
+.xm-linear-wheel-here {
+  background: #1e1f21;
+  color: #f1f1f3;
+}
+
+.xm-linear-wheel-here .xm-linear-wheel-i {
+  color: #d5d6da;
+}
+
+.xm-linear-wheel-group {
+  display: flex;
+  align-items: center;
+  height: 26px;
+  margin-top: 16px;
+  padding: 0 8px;
+  color: #7f8085;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.xm-linear-wheel-bee {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #ffd739 0 28%, #2a2416 28% 46%, #ffd739 46% 64%, #2a2416 64% 82%, #ffd739 82%);
+}
+
+/* The page. */
+.xm-linear-wheel-main {
+  position: absolute;
+  left: 220px;
+  top: 8px;
+  width: 732px;
+  height: 600px;
+  box-sizing: border-box;
+  border: 1px solid #232427;
+  border-radius: 8px 8px 0 0;
+  background: #141516;
+}
+
+.xm-linear-wheel-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 16px;
+  border-bottom: 1px solid #1f2023;
+  font-weight: 500;
+}
+
+.xm-linear-wheel-head span {
+  color: #6b6c71;
+}
+
+.xm-linear-wheel-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 44px;
+  padding: 0 16px 0 12px;
+  border-bottom: 1px solid #1f2023;
+  color: #949599;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.xm-linear-wheel-tabs > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  box-sizing: border-box;
+  border: 1px solid #26272b;
+  border-radius: 13px;
+}
+
+.xm-linear-wheel-tabs > .xm-linear-wheel-tab-on {
+  border-color: #313237;
+  background: #242529;
+  color: #e9e9ec;
+}
+
+.xm-linear-wheel-tabs > .xm-linear-wheel-open {
+  border-color: transparent;
+  border-radius: 6px;
+  background: #292a2e;
+  color: #d4d4d9;
+}
+
+.xm-linear-wheel-tabs > .xm-linear-wheel-i + .xm-linear-wheel-i {
+  margin-left: 8px;
+}
+
+.xm-linear-wheel-status {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 36px;
+  padding: 0 16px 0 38px;
+  background: #1a1b1d;
+  font-weight: 500;
+}
+
+.xm-linear-wheel-status em {
+  color: #7f8085;
+  font-style: normal;
+}
+
+.xm-linear-wheel-status .xm-linear-wheel-i {
+  color: #7f8085;
+}
+
+.xm-linear-wheel-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 43px;
+  padding: 0 16px;
+  border-bottom: 1px solid #1a1b1d;
+}
+
+.xm-linear-wheel-row b {
+  flex: 1;
+  color: #e9e9ec;
+  font-weight: 500;
+}
+
+.xm-linear-wheel-id {
+  width: 56px;
+  color: #7f8085;
+}
+
+.xm-linear-wheel-row time {
+  width: 44px;
+  color: #7f8085;
+  font-size: 12px;
+  text-align: right;
+}
+
+/* Priority: three bars, lit from the left. */
+.xm-linear-wheel-bars {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  --on: #b5b6ba;
+  --off: #4b4c51;
+  background:
+    linear-gradient(var(--on) 0 0) 0 100% / 3px 6px no-repeat,
+    linear-gradient(var(--two, var(--on)) 0 0) 5px 100% / 3px 9px no-repeat,
+    linear-gradient(var(--three, var(--on)) 0 0) 10px 100% / 3px 12px no-repeat;
+}
+
+.xm-linear-wheel-p1 {
+  --two: var(--off);
+  --three: var(--off);
+}
+
+.xm-linear-wheel-p2 {
+  --three: var(--off);
+}
+
+/* Status: a half-filled amber ring, or an empty one. */
+.xm-linear-wheel-doing,
+.xm-linear-wheel-todo {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  box-sizing: border-box;
+  border: 1.6px solid #f0bf00;
+  border-radius: 50%;
+  background: conic-gradient(#f0bf00 0 50%, transparent 50%) content-box;
+  padding: 1.6px;
+}
+
+.xm-linear-wheel-todo {
+  border-color: #d5d6da;
+  background: none;
+}
+
+.xm-linear-wheel-tag {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid #27282c;
+  border-radius: 11px;
+  color: #a6a7ac;
+  font-size: 12px;
+}
+
+.xm-linear-wheel-tag::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--dot);
+}
+
+.xm-linear-wheel-tag-design {
+  --dot: #bb87fc;
+}
+
+.xm-linear-wheel-tag-bug {
+  --dot: #eb5757;
+}
+
+.xm-linear-wheel-tag-video {
+  --dot: #f2994a;
+}
+
+.xm-linear-wheel-tag-feature {
+  --dot: #4ea7fc;
+}
+
+.xm-linear-wheel-av {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 40%, #e8b896 0 20%, transparent 22%),
+    radial-gradient(circle at 50% 32%, var(--hair) 0 28%, transparent 30%),
+    radial-gradient(ellipse 64% 42% at 50% 102%, var(--shirt) 0 96%, transparent 100%),
+    var(--back);
+}
+
+.xm-linear-wheel-av-a {
+  --hair: #2e211b;
+  --shirt: #3f7a5a;
+  --back: #cfdcc6;
+}
+
+.xm-linear-wheel-av-b {
+  --hair: #b5512f;
+  --shirt: #2d2b3d;
+  --back: #f0d3b7;
+}
+
+.xm-linear-wheel-av-c {
+  --hair: #20222c;
+  --shirt: #d9a441;
+  --back: #b7c9f0;
+}
+
+/* The mod's dialog. */
+.xm-linear-wheel-shade {
+  position: absolute;
+  inset: 0;
+  background: rgba(9, 9, 14, 0.72);
+}
+
+.xm-linear-wheel-dialog {
+  position: absolute;
+  left: 14px;
+  top: 30px;
+  width: 932px;
+  height: 540px;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: 195px 428px 1fr;
+  overflow: hidden;
+  border: 1px solid #242529;
+  border-radius: 11px;
+  background: #141518;
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.5);
+  color: #eeeff3;
+}
+
+.xm-linear-wheel-title {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 43px;
+  padding: 0 16px 0 20px;
+  color: #d4d4d9;
+  font-weight: 525;
+}
+
+.xm-linear-wheel-title em {
+  color: #a4a5b0;
+  font-size: 12.5px;
+  font-style: normal;
+  font-weight: 450;
+}
+
+.xm-linear-wheel-title .xm-linear-wheel-push {
+  color: #a4a5b0;
+}
+
+.xm-linear-wheel-title-pool {
+  margin-bottom: 7px;
+  padding-left: 17px;
+  background: #1b1c1f;
+}
+
+.xm-linear-wheel-pool {
+  border-right: 1px solid #242529;
+}
+
+.xm-linear-wheel-pick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 31px;
+  margin: 0 6px 6px;
+  padding: 0 7px;
+  border-radius: 5px;
+  color: #d4d4d9;
+  font-size: 12.5px;
+}
+
+.xm-linear-wheel-pick i {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.xm-linear-wheel-pick span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.xm-linear-wheel-pick .xm-linear-wheel-i {
+  width: 15px;
+  height: 15px;
+  color: #b6bdff;
+}
+
+.xm-linear-wheel-picked {
+  background: #242531;
+  box-shadow: inset 2px 0 #abb5fd;
+  color: #eeeff3;
+  font-weight: 540;
+}
+
+.xm-linear-wheel-stage {
+  position: relative;
+}
+
+.xm-linear-wheel-wheel {
+  position: absolute;
+  left: 17px;
+  top: 66px;
+  width: 393px;
+  height: 393px;
+  border-radius: 50%;
+  background: radial-gradient(circle closest-side, #141518 0 92.4%, #191a1e 92.8%);
+  box-shadow: 0 0 0 1px rgba(238, 239, 243, 0.11);
+}
+
+.xm-linear-wheel-face {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.xm-linear-wheel-marks {
+  fill: none;
+  stroke: #898b97;
+  stroke-width: 1.46;
+  opacity: 0.59;
+}
+
+.xm-linear-wheel-slice > path:first-child {
+  fill: color-mix(in srgb, #1e1f23, currentColor 4%);
+  stroke: #111215;
+  stroke-width: 2.1;
+}
+
+.xm-linear-wheel-odd > path:first-child {
+  fill: color-mix(in srgb, #222327, currentColor 4%);
+}
+
+.xm-linear-wheel-slice .xm-linear-wheel-edge {
+  fill: none;
+  stroke: #898b97;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  opacity: 0.41;
+}
+
+.xm-linear-wheel-slice .xm-linear-wheel-stripe {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3.3;
+  stroke-linecap: round;
+  opacity: 0.94;
+}
+
+.xm-linear-wheel-code {
+  fill: #a4a5b0;
+  font-family: 'Roboto Mono', ui-monospace, Menlo, Consolas, monospace;
+  font-size: 15px;
+  font-weight: 460;
+  letter-spacing: 0.08px;
+}
+
+.xm-linear-wheel-caption {
+  fill: #eeeff3;
+  font-weight: 580;
+  letter-spacing: -0.32px;
+}
+
+.xm-linear-wheel-won > path:first-child {
+  fill: #404672;
+  stroke: #abb5fd;
+}
+
+.xm-linear-wheel-won .xm-linear-wheel-edge {
+  stroke: #abb5fd;
+  stroke-width: 4;
+  opacity: 1;
+}
+
+.xm-linear-wheel-won .xm-linear-wheel-code {
+  fill: #eeeff3;
+}
+
+.xm-linear-wheel-pointer {
+  fill: #abb5fd;
+  stroke: #141518;
+  stroke-width: 2;
+}
+
+.xm-linear-wheel-pin {
+  fill: #141518;
+  opacity: 0.6;
+}
+
+.xm-linear-wheel-hub {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 74.7px;
+  height: 74.7px;
+  margin: -37.3px 0 0 -37.3px;
+  border-radius: 50%;
+  background: #292a2e;
+  box-shadow:
+    0 0 0 3px #141518,
+    0 0 0 4px #333438,
+    0 4px 14px rgba(5, 5, 24, 0.4);
+  color: #b6bdff;
+}
+
+.xm-linear-wheel-hub .xm-linear-wheel-i {
+  width: 27px;
+  height: 27px;
+}
+
+.xm-linear-wheel-stage p {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 22px;
+  margin: 0;
+  color: #a4a5b0;
+  font-size: 12.5px;
+  font-weight: 450;
+  text-align: center;
+}
+
+.xm-linear-wheel-details {
+  position: relative;
+  border-left: 1px solid #242529;
+}
+
+.xm-linear-wheel-next {
+  position: absolute;
+  left: 14px;
+  top: 187px;
+  width: 280px;
+}
+
+.xm-linear-wheel-up {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #b6bdff;
+  font-weight: 550;
+}
+
+.xm-linear-wheel-next small {
+  display: block;
+  margin-top: 18px;
+  color: #a4a5b0;
+  font-family: 'Roboto Mono', ui-monospace, Menlo, Consolas, monospace;
+  font-size: 13px;
+}
+
+.xm-linear-wheel-next b {
+  display: block;
+  margin: 4px 0 20px;
+  font-size: 19.1px;
+  font-weight: 635;
+  line-height: 24px;
+  letter-spacing: -0.023em;
+}
+
+.xm-linear-wheel-cal,
+.xm-linear-wheel-go {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 35px;
+  margin-right: 6px;
+  padding: 0 8px;
+  box-sizing: border-box;
+  border: 1px solid #7984dc;
+  border-radius: 6px;
+  background: #5d68c4;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 550;
+  vertical-align: top;
+}
+
+.xm-linear-wheel-go {
+  margin: 0;
+  border-color: #1d1e22;
+  background: #1d1e22;
+  color: #eeeff3;
+}
+
+.xm-linear-wheel-again {
+  display: block;
+  margin: 12px 0 0 8px;
+  color: #a4a5b0;
+  font-size: 12px;
+  font-weight: 510;
+}
