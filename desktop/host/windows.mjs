@@ -758,7 +758,12 @@ export function createAdapter(options = {}) {
       const deadline = now() + START_WAIT;
       for (;;) {
         const main = pickMain(await processes(learned.get(app) || image).catch(() => []), install.root, port) || (isAppId(app) ? await listener(app, install, port) : null);
-        if (main) return { pid: main.ProcessId, path: install.root, resources: install.engine === 'chromium' ? win.dirname(main.ExecutablePath) + '\\' : win.join(win.dirname(main.ExecutablePath), 'resources') + '\\' };
+        if (main) {
+          const result = { pid: main.ProcessId, path: install.root };
+          // CEF uses its verified web origin. Only Electron ships a renderer resources directory.
+          if (install.engine !== 'chromium') result.resources = win.join(win.dirname(main.ExecutablePath), 'resources') + '\\';
+          return result;
+        }
         if (now() >= deadline) throw new Error(`${name} did not start with the connection enabled. If it is updating, wait for it to finish, then click Reconnect.`);
         await sleep(500);
       }

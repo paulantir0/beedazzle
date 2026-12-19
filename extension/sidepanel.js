@@ -8,8 +8,10 @@ import { MODELS as CLAUDE_MODELS } from './agent.js';
 import { PROVIDERS, API_SETTING_KEYS, apiSettings, listModels, pickModel, runChat, providerErrorText, errorAction, beedazzleModels, chatFormat, usageUrl, addKeyUrl } from './providers.js';
 import { loadBalance, creditsSentence, outOfCredits } from './credits.js';
 import { getMods, userScriptsOn, registerAll, editLog, openChat, siteOf } from './shared.js';
-import { activeTab, editable, modsFor, modSummary, execTool, deleteMod, setEnabled, readPage, describeTool, describeResult } from './actions.js';
+import { activeTab, editable, modsFor, modSummary, execTool, deleteMod, readPage, describeTool, describeResult } from './actions.js';
 import { track, analyticsOn, setAnalytics } from './analytics.js';
+import { availableChanges } from './featured-mods.js';
+import { bindSwitch, renderFeatured } from './featured-panel.js';
 
 const $ = (id) => document.getElementById(id);
 const J = JSON.stringify;
@@ -366,22 +368,24 @@ async function renderSite() {
     $('site-host').textContent = "This page can't be changed";
     $('site-count').textContent = '';
     list.replaceChildren();
+    renderFeatured(tab, [], renderSite);
     return;
   }
   const url = new URL(tab.url);
   const mods = await modsFor(tab);
+  const { available, installed } = await availableChanges(tab, mods);
   if (ticket !== siteRender) return;
   $('site-host').textContent = url.protocol === 'file:' ? 'Local file' : url.host;
   $('site-count').textContent = mods.length ? `${mods.length} change${mods.length === 1 ? '' : 's'}` : 'No changes yet';
   list.replaceChildren(
     ...mods.map((mod) => {
       const li = document.createElement('li');
+      if (installed.has(mod.id)) li.dataset.featured = installed.get(mod.id);
       li.classList.toggle('off', mod.enabled === false);
       const toggle = document.createElement('input');
       toggle.type = 'checkbox';
-      toggle.checked = mod.enabled !== false;
+      bindSwitch(toggle, mod, tab, renderSite);
       toggle.title = toggle.checked ? 'Turn off' : 'Turn on';
-      toggle.addEventListener('change', async () => setEnabled(mod.id, toggle.checked, await activeTab()));
       toggle.setAttribute('aria-label', `${mod.enabled !== false ? 'Turn off' : 'Turn on'} ${mod.name}`);
       const name = document.createElement('span');
       name.className = 'mod-text';
@@ -404,7 +408,7 @@ async function renderSite() {
       });
       const remove = document.createElement('button');
       remove.type = 'button';
-      remove.className = 'ghost';
+      remove.className = 'ghost remove';
       remove.textContent = 'Delete';
       remove.addEventListener('click', () => {
         if (remove.dataset.armed) return deleteMod(mod.id);
@@ -419,6 +423,7 @@ async function renderSite() {
       return li;
     }),
   );
+  renderFeatured(tab, available, renderSite);
 }
 
 // ---------- settings ----------

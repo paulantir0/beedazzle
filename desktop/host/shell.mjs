@@ -7,7 +7,9 @@ import { CHROME_APP } from '../browser.mjs';
 import { AGENTS, EFFORT_LABELS, modelCatalog, modelChoices, resolveChoice } from '../models.mjs';
 import { Account, API } from './account.mjs';
 import { Dictation } from './dictation.mjs';
-import { Hub, HUB_WEB } from './hub.mjs';
+import { Minecraft, gameFolder } from './minecraft.mjs';
+import { Hub, HUB_WEB, appKey } from './hub.mjs';
+import { featured } from '../../extension/featured/index.mjs';
 import { MEDIA_NAME, saveMedia, readMedia } from '../media.mjs';
 import { Analytics } from '../analytics.mjs';
 
@@ -135,6 +137,7 @@ export class Shell {
     this.catalog = { ...Object.fromEntries(Object.entries(AGENTS).map(([n, a]) => [n, a.models])) };
     // Per app: the saved changes last seen (id -> updatedAt), a request in flight, change cards held until its reply.
     this.mods = new Map(); this.asking = new Map(); this.held = new Map(); this.undoing = new Map(); this.focus = null;
+    this.adding = new Set(); // one install at a time per app, across all open windows
     // The chat each window page shows (page id -> { app, chat }), and per app the one last opened or
     // asked in, where answers nobody asked for (an undo's, a change saved from elsewhere) go.
     this.viewing = new Map(); this.focusChat = new Map();
@@ -144,7 +147,8 @@ export class Shell {
     this.analytics = analytics || new Analytics({ dataDir, env: { ...process.env, ...env } });
     this.account = new Account({ dataDir, api, fetch, name: `BeeDazzle on ${adapter.label}`, openUrl: url => adapter.openExternal(url), onChange: view => { this.publish(); this.followAccount(view); this.hub?.accountChanged(); } });
     // The mod hub (hub.mjs): sharing a change, mods waiting for a yes, authors' updates.
-    this.hub = new Hub({ account: this.account, api, web: env.BEEDAZZLE_WEB || HUB_WEB, fetch, submit: m => this.submit(m), openUrl: url => adapter.openExternal(url),
+    this.minecraft = new Minecraft({ home: gameFolder({ env }), changed: () => this.publish() });
+    this.hub = new Hub({ minecraft: this.minecraft, account: this.account, api, web: env.BEEDAZZLE_WEB || HUB_WEB, fetch, submit: m => this.submit(m), openUrl: url => adapter.openExternal(url),
       openWindow: () => this.openWindow?.(), apps: () => this.apps(), turnOff: (app, id) => this.hubRemoved(app, id), note: text => this.change({ error: text }), onChange: () => this.publish(),
       track: (event, props) => this.analytics.track(event, props) });
     this.dictation = new Dictation({ account: this.account, api, ...(connect ? { connect } : {}), userAgent: `BeeDazzle (${adapter.label})`, onUsed: used => this.analytics.track('dictation_used', used) });
@@ -172,13 +176,14 @@ export class Shell {
   }
   subscribe(write) { this.subscribers.add(write); write(this.stopping ? QUIT : JSON.stringify(this.view()) + '\n'); return () => this.subscribers.delete(write); }
   view() {
-    const s = this.state;
+    const s = this.state, apps = this.apps();
     return {
       os: s.os, companion: s.companion, error: s.error, version: s.version,
       agents: s.agents.map(({ plan, ...a }) => ({ ...a, label: AGENTS[a.name]?.label || a.name, models: modelChoices(this.modelsOf(a.name)) })),
       selectedAgent: s.selectedAgent, selectedModel: Object.fromEntries(Object.keys(AGENTS).map(n => [n, this.modelOf(n)])),
       selectedEffort: Object.fromEntries(Object.keys(AGENTS).map(n => [n, this.effortOf(n)])),
-      apps: this.apps(), suggestions: this.ideas(), chats: this.chatIndex(), messages: this.openMessages(), lastChange: this.lastChanges(), runs: s.runs, focus: this.focus,
+      apps, suggestions: this.ideas(), chats: this.chatIndex(), messages: this.openMessages(), lastChange: this.lastChanges(), runs: s.runs, focus: this.focus,
+      featured: this.featuredFor(apps), adding: [...this.adding],
       pairing: s.pairing ? { id: s.pairing.id, code: s.pairing.code } : null,
       browserConnected: s.browserConnected, connections: s.connections, connectionExport: s.connectionExport,
       externalActivity: s.externalActivity, autostart: s.autostart, account: this.account.view(),
@@ -186,7 +191,7 @@ export class Shell {
       mods: Object.fromEntries([...this.installed].filter(([, info]) => info.mods.length).map(([id, info]) => [id, info.mods])),
       spend: this.spendView(),
       sideBee: this.prefs.sideBee !== false, bee: this.bee, show: this.show,
-      update: this.update, hub: this.hub.view(),
+      update: this.update, hub: this.hub.view(), minecraft: this.minecraft.status,
       analytics: { on: this.analytics.enabled(), sends: !this.analytics.blocked },
     };
   }
@@ -397,7 +402,7 @@ export class Shell {
     this.change({ autostart: await this.adapter.autostart.enabled().catch(() => false) });
     this.loadApps();
     await this.startCompanion();
-    this.hub.start();
+    this.hub.start(); this.minecraft.start();
   }
   async loadApps(refresh = false) {
     if (!this.adapter.listApps) { this.appsLoaded = true; return; }
@@ -537,7 +542,10 @@ export class Shell {
     for (const a of apps) {
       const id = String(a?.app || '');
       if (!this.isAppId(id)) continue;
-      const mods = Array.isArray(a.mods) ? a.mods.filter(x => x && typeof x.id === 'string').map(x => ({ id: x.id, name: String(x.name || 'A change'), description: String(x.description || ''), enabled: x.enabled !== false, updatedAt: Number(x.updatedAt) || 0 })) : [];
+      const mods = Array.isArray(a.mods) ? a.mods.filter(x => x && typeof x.id === 'string').map(x => ({
+        id: x.id, name: String(x.name || 'A change'), description: String(x.description || ''), enabled: x.enabled !== false,
+        updatedAt: Number(x.updatedAt) || 0, ...(featured.some(f => f.key === x.featuredKey) && { featuredKey: x.featuredKey }),
+      })) : [];
       this.installed.set(id, { status: String(a.status || 'checking'), message: String(a.message || ''), installed: !!a.installed, enabled: !!a.enabled, changes: Number(a.changes) || 0, name: typeof a.name === 'string' ? a.name : null, mods, native: a.native === true });
       this.diffMods(id, mods);
     }
@@ -592,6 +600,29 @@ export class Shell {
   // An app id this shell takes, and one of an app it knows. [mac] The Mac shell (mac.mjs) adds mac:<bundle id>.
   isAppId(id) { return typeof id === 'string' && APP_ID.test(id); }
   knownApp(id) { return this.isAppId(id) && (APPS.includes(id) || this.listed.some(a => a.id === id) || this.installed.has(id)); }
+  // Names and destinations only. The companion reads bundled files itself. An app
+  // discoverable only through native controls (including Mac accessibility) has no DOM.
+  featuredFor(apps) {
+    const available = apps.filter(a => a.group === 'ready' && !a.native && a.state !== 'missing' &&
+      (!a.id.startsWith('mac:') || this.installed.has(a.id)));
+    return featured.map(f => ({ ...f, targets: f.app ? available.filter(a => appKey(a.id, a.name) === f.app).map(a => a.id) : [] }));
+  }
+  async installFeatured(id, key) {
+    const apps = this.apps(), app = apps.find(a => a.id === id);
+    const entry = this.featuredFor(apps).find(f => f.key === key);
+    if (!entry || !app || (id === WEB ? app.group !== 'web' : !entry.targets.includes(id)))
+      throw fail('Choose a built-in mod for this app.');
+    if (this.state.companion !== 'running') throw fail('Wait for BeeDazzle to finish starting.');
+    if (id === WEB && !this.state.browserConnected) throw fail('Connect the BeeDazzle extension in Chrome first.');
+    if (app.state === 'enable') throw fail(`Set up ${app.name} in BeeDazzle first.`);
+    if (!['ready', 'closed'].includes(app.state)) throw fail(`Wait for ${app.name} to connect.`);
+    if (this.adding.has(id) || this.asking.has(id) || this.state.runs.some(r => r.app === id))
+      throw fail(`Wait for the current change in ${app.name} to finish.`);
+    this.adding.add(id); this.publish();
+    try {
+      return await this.submit({ type: 'featured-install', target: targetOf(id), key: entry.key });
+    } finally { this.adding.delete(id); this.publish(); }
+  }
   async command(body) {
     const app = () => { if (!this.knownApp(body.app)) throw fail('Choose an app from the list.'); return body.app; };
     const appOrWeb = () => body.app === WEB ? WEB : app();
@@ -735,7 +766,17 @@ export class Shell {
       case 'account-signout': this.dictation.closeAll(); await this.account.signOut(); return;
       // The mod hub: share a change (a draft to publish on beedazzle.app), say yes or no to a mod waiting here,
       // ask for an author's newer version, open the hub filtered to an app, or a mod's own page.
-      case 'hub-share': await this.hub.share(app(), id()); return;
+      case 'minecraft-rule': await this.minecraft.change(body); return;
+      case 'minecraft-preset': await this.minecraft.update(body.world, { gold: true, bees: true }); return;
+      case 'featured-install': {
+        if (Object.keys(body).some(k => !['type', 'app', 'key'].includes(k))) throw fail('Choose only an app and a built-in mod.');
+        return this.installFeatured(appOrWeb(), body.key);
+      }
+      case 'hub-share': {
+        const a = app(), change = id();
+        if (this.installed.get(a)?.mods.some(m => m.id === change && m.featuredKey)) throw fail('Built-in mods already come with BeeDazzle.');
+        await this.hub.share(a, change); return;
+      }
       case 'hub-accept': return this.hub.accept(offer());
       case 'hub-decline': await this.hub.decline(offer()); return;
       case 'hub-update': await this.hub.update(app(), id()); return;
@@ -799,7 +840,7 @@ export class Shell {
       if (appId !== WEB && !this.isAppId(appId)) throw fail('Choose an app from the list.');
       if (!Array.isArray(uploads) || uploads.length > UPLOAD_COUNT) throw fail(`Attach up to ${UPLOAD_COUNT} files.`);
       const files = uploads.map(u => { const f = this.uploads.get(u); if (!f) throw fail('Attach the file again.'); return f; });
-      if (this.asking.has(appId) || this.state.runs.some(r => r.app === appId && !r.panel)) throw fail('This one is still working. Stop it or wait for it to finish.');
+      if (this.adding.has(appId) || this.asking.has(appId) || this.state.runs.some(r => r.app === appId && !r.panel)) throw fail('This one is still working. Stop it or wait for it to finish.');
       chat ||= pick(appId);
       this.look(appId, chat.id, page);
       const history = historyOf(chat);
@@ -865,7 +906,7 @@ export class Shell {
     this.stopping = true;
     // Its windows close themselves; the next start (an update, or the person) opens a new one.
     for (const write of this.subscribers) { try { write(QUIT); } catch {} }
-    this.dictation.closeAll(); this.account.cancel(); this.hub.stop();
+    this.dictation.closeAll(); this.account.cancel(); this.hub.stop(); this.minecraft.stop();
     clearTimeout(this.chatTimer); await this.writeChats().catch(() => {});
     const child = this.child;
     if (child) {

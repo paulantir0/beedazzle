@@ -5,6 +5,7 @@ import { getMods, putMods, newModId, registerAll, runInTab, updateCSS, jsCode, u
 import { pageOutline, pageText, queryPage, findText } from './page-tools.js';
 import { act, captureTab, consoleLog, networkLog, send as cdpSend } from './cdp.js';
 import { track } from './analytics.js';
+import { forTab, isPackaged, packagedChange, sameChange, sameSite } from './featured-mods.js';
 
 const J = JSON.stringify;
 // Usage analytics: which kind of change on which site (its domain), never its code.
@@ -56,7 +57,8 @@ export const modSummary = (m) => ({ id: m.id, name: m.name, description: m.descr
 export async function applyNow(mod, tab) {
   const errors = [];
   if (userScriptsOn()) await runInTab(tab.id, undoCode(mod.id));
-  try { await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: updateCSS, args: [mod.id, mod.css || ''] }); }
+  const origin = mod.featuredKey ? new URL(mod.matches[0]).origin : null;
+  try { await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: updateCSS, args: [mod.id, mod.css || '', origin] }); }
   catch (e) { errors.push(`CSS: ${e.message}`); }
   if (mod.js.trim()) {
     const r = await runInTab(tab.id, jsCode(mod));
@@ -65,14 +67,16 @@ export async function applyNow(mod, tab) {
   return errors;
 }
 
-// Takes a mod off every open tab it applies to. JS changes can't always be undone in place,
-// so those tabs reload.
+// All packaged changes register cleanup. Stop them in place so switching off
+// Record room leaves Spotify playing. For other scripts, keep the reload.
 export async function takeOff(mod) {
   let tabs = [];
   try {
     tabs = await chrome.tabs.query({ url: mod.matches });
   } catch {}
+  const clean = mod.featuredKey && mod.js.trim() && userScriptsOn() && await isPackaged(mod, mod.featuredKey);
   for (const t of tabs) {
+    if (clean && (await runInTab(t.id, undoCode(mod.id))).ok) continue;
     if (mod.js.trim()) chrome.tabs.reload(t.id);
     else await chrome.scripting.executeScript({ target: { tabId: t.id }, func: updateCSS, args: [mod.id, ''] }).catch(() => {});
   }
@@ -81,15 +85,48 @@ export async function takeOff(mod) {
 export async function saveMod(input, tab) {
   return navigator.locks.request('beedazzle-mod-edit', () => saveModLocked(input, tab));
 }
+
+// Invoked only by the two extension panels. The key selects packaged assets,
+// never caller-supplied paths, match patterns, or code. Loading may take long
+// enough for the user to switch tabs, so re-check inside the shared edit lock.
+export async function addFeatured(key, tab) {
+  const item = forTab(tab).find((entry) => entry.key === key);
+  if (!item) throw new Error('This change is unavailable on this site.');
+  const input = await packagedChange(key);
+  const result = await navigator.locks.request('beedazzle-mod-edit', () => saveModLocked(input, tab, key));
+  if (result.isError) {
+    let reason = result.content;
+    try { reason = JSON.parse(reason).errors?.join(' ') || reason; } catch {}
+    throw new Error(reason);
+  }
+  return JSON.parse(result.content);
+}
 async function remember(before, after) {
   const { modHistory = [] } = await chrome.storage.local.get('modHistory');
   await chrome.storage.local.set({ modHistory: [...modHistory, { before, after }].slice(-30) });
 }
-async function saveModLocked(input, tab) {
+async function saveModLocked(input, tab, addedKey) {
   const mods = await getMods();
   const existing = input.id ? mods[input.id] : null;
   if (input.id && !existing) return { content: `No saved mod has id "${input.id}". Leave out id to create a new mod.`, isError: true };
   if (!input.name?.trim() || !Array.isArray(input.matches) || !input.matches.length) return { content: 'A name and at least one site match are required.', isError: true };
+  // The desktop's existing save_mod command sends the first-party source
+  // without a key. Keep the same provenance and avoid double installation.
+  let key = addedKey || (existing?.featuredKey && sameSite(existing, input) ? existing.featuredKey : null);
+  if (!key && !existing) {
+    const item = forTab(tab).find((entry) => entry.name === input.name && input.matches[0] === 'https://' + entry.host + '/*');
+    if (item && await isPackaged(input, item.key)) key = item.key;
+  }
+  if (key && !existing) {
+    const saved = Object.values(mods).find((m) => (m.featuredKey === key && sameSite(m, input)) || sameChange(m, input));
+    if (saved) {
+      if (saved.source?.removed || saved.enabled === false || !sameChange(saved, input))
+        return { isError: true, content: 'A saved copy already exists. Check its switch or edits in your site menu.' };
+      return { content: J({ id: saved.id, saved: true, alreadyInstalled: true, ranOnCurrentTab: false }) };
+    }
+    if (Object.values(mods).some((m) => sameSite(m, input) && m.name === input.name))
+      return { isError: true, content: 'A different change already has this name. Rename or remove that copy first.' };
+  }
   if (input.js?.trim() && !userScriptsOn()) return { content: 'Turn on Allow User Scripts in Chrome → Extensions → BeeDazzle → Details to save JavaScript. CSS works without it.', isError: true };
   const now = Date.now();
   const mod = {
@@ -102,6 +139,7 @@ async function saveModLocked(input, tab) {
     enabled: true,
     createdAt: existing?.createdAt ?? now,
     updatedAt: now,
+    ...(key ? { featuredKey: key } : {}),
     // A mod from the hub (hub.js) stays someone else's, now changed here.
     ...(existing?.source ? { source: { ...existing.source, edited: true } } : {}),
   };
@@ -113,6 +151,8 @@ async function saveModLocked(input, tab) {
   } catch (e) {
     return { content: `Invalid match pattern: ${e?.message || e}`, isError: true };
   }
+  if (addedKey && (!here || !isCurrentSite(await activeTab(), tab, addedKey)))
+    return { isError: true, content: 'The selected tab changed. Open the site menu and try again.' };
   mods[mod.id] = mod;
   await putMods(mods);
   const registerErrors = await registerAll();
@@ -136,6 +176,10 @@ async function saveModLocked(input, tab) {
   await remember(existing, mod);
   changed('mod_saved', mod, { kind: kindOf(mod), new: !existing });
   return { content: J({ id: mod.id, saved: true, ranOnCurrentTab: true, errors: [] }) };
+}
+
+function isCurrentSite(active, tab, key) {
+  return active?.id === tab.id && forTab(active).some((item) => item.key === key);
 }
 
 export async function undoLatest(tab) {

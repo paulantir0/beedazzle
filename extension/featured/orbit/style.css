@@ -1,0 +1,456 @@
+/* The garden sits outside the reading measure. Author text and attachments keep X's own styles. */
+html[data-bd-orbit] {
+  --orb-paper: #f8fcf6;
+  --orb-ink: #213d2d;
+  --orb-accent: #136743;
+  --orb-line: #57896d40;
+  --orb-near: #eff8e7;
+  --orb-far: #e6f0d8;
+  --orb-stem: #42753c;
+  --orb-leaf: #84ad48;
+  --orb-tip: #b9cc50;
+  --orb-bloom: #efaa32;
+}
+html[data-bd-orbit='night'] {
+  --orb-paper: #081b15;
+  --orb-ink: #f3fff2;
+  --orb-accent: #9fe6b4;
+  --orb-line: #7fad8d47;
+  --orb-near: #0c2c22;
+  --orb-far: #12392a;
+  --orb-stem: #478954;
+  --orb-leaf: #91c653;
+  --orb-tip: #b2db73;
+  --orb-bloom: #ffdf7b;
+}
+html[data-bd-orbit] body {
+  background-image: linear-gradient(
+    91deg,
+    var(--orb-far),
+    var(--orb-near) 18%,
+    var(--orb-paper) 32% 62%,
+    var(--orb-near) 82%,
+    var(--orb-far)
+  ) !important;
+  background-attachment: fixed !important;
+}
+#bd-orbit-art {
+  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  contain: strict;
+  z-index: 1;
+}
+#bd-orbit-art .bd-vine {
+  pointer-events: none;
+  position: absolute;
+  height: auto;
+  image-rendering: pixelated;
+}
+#bd-orbit-art .west {
+  left: 0;
+  width: var(--west, 0px);
+}
+#bd-orbit-art .east {
+  right: 0;
+  scale: -1 1;
+  width: var(--east, 0px);
+}
+#bd-orbit-art .top {
+  top: 0;
+  max-width: 35vh;
+}
+#bd-orbit-art .bottom {
+  bottom: 0;
+  max-width: 32vh;
+}
+#bd-orbit-art .bd-pollen {
+  inset-block: 0;
+  max-width: 35vh;
+  overflow: hidden;
+}
+#bd-orbit-art .bd-pollen i {
+  position: absolute;
+  top: var(--seed);
+  width: var(--s);
+  height: var(--s);
+  background: currentColor;
+  color: #e1af41;
+  opacity: 0.58;
+}
+#bd-orbit-art .bd-pollen i:nth-child(3n + 1) {
+  color: #6c972b;
+}
+#bd-orbit-art .bd-pollen i:nth-child(3n + 2) {
+  color: #a978c4;
+}
+#bd-orbit-art .bd-pollen i:nth-child(4n)::before,
+#bd-orbit-art .bd-pollen i:nth-child(4n)::after {
+  content: '';
+  background: currentColor;
+  position: absolute;
+  inset: 0;
+  opacity: 0.73;
+  transform: scale(2.6, 0.63);
+}
+#bd-orbit-art .bd-pollen i:nth-child(4n)::after {
+  transform: scale(0.63, 2.6);
+}
+@keyframes bd-orbit-sprout {
+  from {
+    transform: translate(-13%, -58%);
+    opacity: 0;
+  }
+  65% {
+    opacity: 1;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes bd-orbit-bloom {
+  from {
+    transform: translate(-13%, 72%);
+    opacity: 0;
+  }
+  65% {
+    opacity: 1;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes bd-orbit-drift {
+  0% {
+    transform: translate(0, 0);
+    opacity: 0;
+  }
+  27% {
+    transform: translate(9px, 24vh);
+    opacity: 0.63;
+  }
+  49% {
+    transform: translate(13px, 44vh);
+    opacity: 0.82;
+  }
+  77% {
+    transform: translate(1px, 69vh);
+    opacity: 0.53;
+  }
+  100% {
+    transform: translate(-7px, 90vh);
+    opacity: 0;
+  }
+}
+@keyframes bd-orbit-appear {
+  from {
+    opacity: 0;
+    transform: translateY(5px) scale(0.955);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #bd-orbit-art .top {
+    animation: bd-orbit-sprout 1180ms 83ms cubic-bezier(0.16, 0.67, 0.23, 1) backwards;
+  }
+  #bd-orbit-art .top.back {
+    animation-duration: 1080ms;
+    animation-delay: 0ms;
+  }
+  #bd-orbit-art .bottom {
+    animation: bd-orbit-bloom 1160ms 166ms cubic-bezier(0.16, 0.67, 0.23, 1) backwards;
+  }
+  #bd-orbit-art .bd-pollen {
+    animation: bd-orbit-appear 1120ms 240ms ease-out backwards;
+  }
+  #bd-orbit-art .bd-pollen i {
+    top: 2%;
+    animation: bd-orbit-drift 12s var(--phase) linear 5 both;
+  }
+  [data-bd-flight-card] {
+    transform-origin: left center;
+    animation: bd-orbit-appear 250ms ease-out both;
+  }
+  [data-bd-flight-card] button {
+    transition:
+      min-width 0.164s ease,
+      background-color 0.148s,
+      border-color 0.148s,
+      transform 0.13s ease;
+  }
+  [data-bd-flight-card] button:active {
+    transform: scale(0.926);
+  }
+}
+html[data-bd-orbit] [data-testid='primaryColumn'] {
+  background-color: var(--orb-paper) !important;
+  border-color: var(--orb-line) !important;
+}
+html[data-bd-orbit] main [data-testid='cellInnerDiv'] > div {
+  border-color: var(--orb-line) !important;
+}
+html[data-bd-orbit]
+  [data-testid='sidebarColumn']
+  :is([aria-label][role='region'], aside[role='complementary'], form[role='search']) {
+  position: relative;
+  background: color-mix(in srgb, var(--orb-paper) 92%, transparent) !important;
+  box-shadow: inset 0 0 0 1px var(--orb-line);
+  border-color: var(--orb-line) !important;
+  border-radius: 16px;
+}
+html[data-bd-orbit] [data-testid='sidebarColumn'] form[role='search'] {
+  border-radius: 32px;
+}
+html[data-bd-orbit] [data-testid='sidebarColumn'] form[role='search']:focus-within {
+  box-shadow: inset 0 0 0 1.5px var(--orb-accent);
+}
+html[data-bd-orbit] [data-testid='sidebarColumn'] :is(h2, h2 span, [role='heading'], [role='heading'] span),
+html[data-bd-orbit] header[role='banner'] nav :is(a, span, svg, [role='button']) {
+  color: var(--orb-ink) !important;
+}
+html[data-bd-orbit] header[role='banner'] nav a[aria-current='page'] > div {
+  position: relative;
+  border-radius: 32px;
+  background-color: color-mix(in srgb, var(--orb-accent) 10%, transparent) !important;
+  box-shadow: inset 0 0 0 1px var(--orb-line);
+}
+html[data-bd-orbit='day'] header[role='banner'] nav a[aria-current='page'] > div {
+  background-color: #dbedd6 !important;
+  box-shadow: inset 0 0 0 1px #b1d4bb;
+}
+html[data-bd-orbit] header[role='banner'] nav a:not([aria-current]):hover > div {
+  position: relative;
+  background-color: color-mix(in srgb, var(--orb-accent) 9%, transparent) !important;
+}
+html[data-bd-orbit] header[role='banner'] [data-testid='SideNav_NewTweet_Button'] {
+  position: relative;
+  background-color: var(--orb-accent) !important;
+  color: var(--orb-paper) !important;
+}
+html[data-bd-orbit] header[role='banner'] [data-testid='SideNav_NewTweet_Button'] :is(span, svg) {
+  color: var(--orb-paper) !important;
+}
+html[data-bd-orbit] [data-testid='primaryColumn'] [role='tablist'] [aria-selected='true'] [dir] {
+  color: var(--orb-ink) !important;
+}
+html[data-bd-orbit] [data-testid='primaryColumn'] [role='tablist'] [aria-selected='true'] [dir] + div:empty {
+  background-color: var(--orb-accent) !important;
+}
+[data-bd-flight-card] {
+  align-items: center;
+  gap: 13px;
+  margin: 5px 0 6px;
+  display: flex;
+  flex-wrap: wrap;
+  max-width: 100%;
+  width: fit-content;
+  color: var(--orb-accent);
+  font:
+    500 13px/16px TwitterChirp,
+    Chirp,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    Arial,
+    sans-serif;
+}
+[data-bd-flight-card] a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  color: inherit;
+  text-decoration: none;
+}
+[data-bd-flight-card] a b {
+  font-weight: inherit;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-bd-flight-card] a:hover {
+  text-decoration: underline;
+}
+[data-bd-flight-card] a[aria-busy='true'] {
+  opacity: 0.72;
+}
+[data-bd-flight-card] :is(a, button):focus-visible {
+  outline: 2px solid var(--orb-accent);
+  outline-offset: 3px;
+}
+[data-bd-flight-card] span[aria-hidden],
+[data-bd-flight-card] button[hidden] {
+  display: none !important;
+}
+html[data-bd-orbit]
+  article[data-testid='tweet']
+  :is(button, [role='button']):is([data-testid$='-follow'], [data-testid$='-unfollow']) {
+  position: relative;
+  border-color: var(--orb-accent) !important;
+}
+html[data-bd-orbit] article[data-testid='tweet'] :is(button, [role='button'])[data-testid$='-follow'] {
+  background-color: var(--orb-accent) !important;
+  color: var(--orb-paper) !important;
+}
+html[data-bd-orbit] article[data-testid='tweet'] :is(button, [role='button'])[data-testid$='-follow'] span {
+  color: var(--orb-paper) !important;
+}
+[data-bd-flight-card] svg {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+}
+[data-bd-flight-card] button {
+  appearance: none;
+  position: relative;
+  box-sizing: border-box;
+  font: inherit;
+  font-weight: 700;
+  border-radius: 30px;
+  border: 1px solid color-mix(in srgb, var(--orb-accent) 63%, transparent);
+  color: var(--orb-accent);
+  background: var(--orb-paper);
+  cursor: pointer;
+  padding: 3px 12px;
+  line-height: 16px;
+  min-width: 74px;
+  min-height: 24px;
+}
+[data-bd-flight-card] button[data-action='follow'] {
+  background: var(--orb-accent);
+  color: var(--orb-paper);
+}
+[data-bd-flight-card] button[data-action='unfollow'] {
+  min-width: 93px;
+}
+[data-bd-flight-card] button:is([data-action='profile'], [data-action='menu']) {
+  font-weight: 500;
+  border-color: var(--orb-line);
+}
+[data-bd-flight-card] button[data-action='unfollow']:not(.bd-fresh):is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--orb-paper) 91%, #fb5555);
+  color: transparent;
+  border-color: #fa5870;
+}
+html[data-bd-orbit='day']
+  [data-bd-flight-card]
+  button[data-action='unfollow']:not(.bd-fresh):is(:hover, :focus-visible) {
+  background: #fff0f2;
+}
+[data-bd-flight-card] button[data-action='unfollow']:not(.bd-fresh):is(:hover, :focus-visible)::before {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  content: 'Unfollow';
+  color: #ca2545;
+}
+html[data-bd-orbit='night']
+  [data-bd-flight-card]
+  button[data-action='unfollow']:not(.bd-fresh):is(:hover, :focus-visible)::before {
+  color: #ff97a3;
+}
+[data-bd-flight-card] button[data-action='follow']:hover {
+  background-color: color-mix(in srgb, var(--orb-accent) 74%, #000);
+}
+[data-bd-flight-card] button:is([data-action='profile'], [data-action='menu']):hover {
+  border-color: var(--orb-accent);
+}
+/* Small native-size pixel sprigs, clipped to their owners' hit area. */
+html[data-bd-orbit]
+  article[data-testid='tweet']
+  button:is([data-testid$='-follow'], [data-testid$='-unfollow'])::after,
+[data-bd-flight-card] button:not([data-action='profile'])::after,
+html[data-bd-orbit]
+  header[role='banner']
+  :is(nav a[aria-current='page'] > div, nav a:hover > div, [data-testid='SideNav_NewTweet_Button'])::after,
+html[data-bd-orbit] header[role='banner'] [data-testid='SideNav_NewTweet_Button']::before,
+html[data-bd-orbit]
+  [data-testid='sidebarColumn']
+  :is([aria-label][role='region'], aside[role='complementary'])::after {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset-block-start: 4px;
+  inset-inline-end: 3px;
+  width: 1px;
+  height: 1px;
+  transform: scale(1.4);
+  box-shadow:
+    -2px -7px var(--orb-stem),
+    -1px -7px var(--orb-stem),
+    -2px -6px var(--orb-stem),
+    -1px -6px var(--orb-leaf),
+    0px -6px var(--orb-tip),
+    3px -6px var(--orb-bloom),
+    4px -6px var(--orb-bloom),
+    -1px -5px var(--orb-leaf),
+    0px -5px var(--orb-stem),
+    1px -5px var(--orb-stem),
+    3px -5px var(--orb-bloom),
+    4px -5px var(--orb-bloom),
+    -5px -4px var(--orb-stem),
+    -4px -4px var(--orb-stem),
+    0px -4px var(--orb-stem),
+    -5px -3px var(--orb-stem),
+    -4px -3px var(--orb-leaf),
+    -3px -3px var(--orb-leaf),
+    0px -3px var(--orb-stem),
+    2px -3px var(--orb-tip),
+    3px -3px var(--orb-tip),
+    -3px -2px var(--orb-stem),
+    -2px -2px var(--orb-stem),
+    -1px -2px var(--orb-stem),
+    0px -2px var(--orb-stem),
+    1px -2px var(--orb-leaf),
+    0px -1px var(--orb-stem),
+    0px 0px var(--orb-stem),
+    0px 1px var(--orb-stem),
+    1px 1px var(--orb-stem);
+}
+html[data-bd-orbit] header[role='banner'] :is(nav a[aria-current='page'] > div, nav a:hover > div)::after,
+html[data-bd-orbit]
+  [data-testid='sidebarColumn']
+  :is([aria-label][role='region'], aside[role='complementary'])::after {
+  inset-block-start: 7px;
+  inset-inline-end: 14px;
+  transform: scale(1.65);
+}
+html[data-bd-orbit] header[role='banner'] [data-testid='SideNav_NewTweet_Button']::after {
+  inset-block-start: 10px;
+  inset-inline-end: 16px;
+  transform: scale(2.2);
+}
+html[data-bd-orbit] header[role='banner'] [data-testid='SideNav_NewTweet_Button']::before {
+  inset-block-start: auto;
+  inset-block-end: 14px;
+  inset-inline-end: auto;
+  inset-inline-start: 12px;
+  transform: scale(-1.22, 1.22);
+}
+@media (max-width: 680px) {
+  [data-bd-flight-card] {
+    gap: 8px;
+  }
+  [data-bd-flight-card] button {
+    min-height: 30px;
+  }
+}
+@media (forced-colors: active) {
+  #bd-orbit-art,
+  [data-bd-flight-card] button::after {
+    display: none;
+  }
+  [data-bd-flight-card] a {
+    color: LinkText;
+  }
+  [data-bd-flight-card] button[data-action='unfollow']:not(.bd-fresh):is(:hover, :focus-visible)::before {
+    content: none;
+  }
+}

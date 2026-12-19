@@ -37,7 +37,7 @@ function fakeFetch({ fail = 0 } = {}) {
   };
   return { fetch, calls };
 }
-const make = (where, extra = {}) => new Analytics({ dataDir: where.dataDir, root: where.root, env: {}, version: '0.19.3', platform: 'linux', arch: 'x64', ...extra });
+const make = (where, extra = {}) => new Analytics({ dataDir: where.dataDir, root: where.root, env: {}, version: '0.20.0', platform: 'linux', arch: 'x64', ...extra });
 
 test('sends nothing under CI, in a test run, when turned off, or from a source checkout, unless a test points it somewhere', async () => {
   const where = await installed();
@@ -103,7 +103,7 @@ test('only the listed properties leave, scrubbed, in batches with the common pro
     }
     assert.equal(finished.event, 'request_finished');
     assert.deepEqual(finished.properties, { via: 'app', from: 'window', agent: 'claude', app: 'discord', ok: true, seconds: 12, steps: 4, tokens: 1200, cost_usd: 0.0123, stopped: false, model: 'm'.repeat(120),
-      surface: 'app', version: '0.19.3', os: 'Linux', arch: 'x64', $lib: 'beedazzle-app', $lib_version: '0.19.3' });
+      surface: 'app', version: '0.20.0', os: 'Linux', arch: 'x64', $lib: 'beedazzle-app', $lib_version: '0.20.0' });
     assert.equal(error.properties.type, 'request');
     assert.ok(error.properties.message.length <= 200);
     assert.match(error.properties.message, /^Could not reach <url> for <email> with <key> and <key> in <path>/);

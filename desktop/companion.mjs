@@ -28,6 +28,7 @@ import { leaveElectronNode } from './runtime.mjs';
 import { registerNativeHost, launchCommand } from './native-host.mjs';
 import { Analytics } from './analytics.mjs';
 import { HubMods } from './hub.mjs';
+import { FeaturedChanges } from './featured.mjs';
 
 leaveElectronNode();
 
@@ -35,7 +36,7 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 const dataDir = defaultDataDir();
 await fs.mkdir(path.join(dataDir, 'jobs'), { recursive: true, mode: 0o700 });
 // The /health answer; scripts/companion-version.mjs and the Linux/Windows shell read the version from it.
-const HEALTH = { name: 'BeeDazzle', version: '0.19.3' };
+const HEALTH = { name: 'BeeDazzle', version: '0.20.0' };
 const analytics = new Analytics({ dataDir, version: HEALTH.version });
 analytics.track('app_opened', { shell: { darwin: 'mac', win32: 'windows' }[process.platform] || 'linux' });
 let state = { mods: {}, history: {}, agent: 'codex', models: {}, efforts: {} };
@@ -113,6 +114,10 @@ const installed = new InstalledApps({ state, persist, runtime: await fs.readFile
 // change, applied now when the app is connected and kept for its next start otherwise.
 const hub = new HubMods({ state, persist, mods, injection, emit, modsKey: target => modsTarget(target), isNative: target => installed.isNative(target),
   save: (key, input) => mods.change(key, 'save_mod', input, installed.info[key.replace(/:installed$/, '')]?.status === 'ready' ? undefined : async () => ({ content: 'Saved for the next start.' })) });
+const featuredChanges = new FeaturedChanges({
+  browser, installed, mods, modsTarget, assertTarget, runningOn, noteChange,
+  hubLinked: (slot, id) => !!state.hub?.[slot]?.[id],
+});
 const conversations = new Map();
 const macApps = new MacApps({ state, persist, emit, host: (name, input) => requestHost('host', { name, input }) });
 const engines = new SharedEngines({ state, persist, installed, mods, macApps, injection, host: (name, input) => requestHost('host', { name, input }) });
@@ -408,6 +413,10 @@ lines.on('line', async line => {
       noteChange(m.target, m.name, { enabled: !!m.enabled });
       if (installed.info[app]) installed.status(app, installed.info[app].status, installed.info[app].message);
       if (m.requestID) emit('request-result', { id: m.requestID });
+    }
+    else if (m.type === 'featured-install') {
+      const value = await featuredChanges.install(m);
+      if (m.requestID) emit('request-result', { id: m.requestID, value });
     }
     else if (['hub-files', 'hub-install', 'hub-shared'].includes(m.type)) { const value = await hub.handle(m, assertTarget); if (m.requestID) emit('request-result', { id: m.requestID, value }); }
     else if (m.type === 'undo') { assertTarget(m.target); if (installed.isNative(m.target)) await injection.serial(() => injection.undoMods(m.target)); else await mods.undo(modsTarget(m.target)); noteChange(m.target, 'undo'); emit('reply', { target: m.target, text: 'Undid the last change.' }); }

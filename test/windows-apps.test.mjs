@@ -2,6 +2,7 @@
 // app:<slug> support. The PowerShell output is a fixture; every process, file and command is a
 // fake: nothing is listed, started, focused or closed for real.
 import test from 'node:test';
+import { allowedAppURL, captureRendererScope } from '../desktop/cdp.mjs';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import path from 'node:path';
@@ -282,7 +283,13 @@ test('launch quits a Squirrel app without /F and relaunches its newest exe with 
 
 test('launch puts the flags before a bare -- in the shortcut arguments, and finds a Chromium main process', async () => {
   const w = world({ onSpawn: (file, args, state) => state.procs.push(proc(5500, file, [file, ...args].map(quoteWindowsArg).join(' '))) });
-  assert.deepEqual(await w.adapter.launch({ app: 'app:example-browser', expectedPID: 0, port: 9444 }), { pid: 5500, path: win.dirname(P.browserExe), resources: win.dirname(P.browserExe) + '\\' });
+  const launched = await w.adapter.launch({ app: 'app:example-browser', expectedPID: 0, port: 9444 });
+  assert.deepEqual(launched, { pid: 5500, path: win.dirname(P.browserExe) });
+  const url = 'https://example.com/collection/tracks';
+  const scope = captureRendererScope(launched.path, [{ type: 'page', url }], launched.resources, 'win32');
+  assert.equal(scope.resources, null);
+  assert.equal(allowedAppURL(scope, url), true);
+  assert.equal(allowedAppURL(scope, 'file:///C:/Program%20Files/Example%20Browser/local.html'), false);
   assert.deepEqual(w.spawned.map(s => [s.file, s.args, s.opts.cwd]), [[P.browserExe, ['--new-window', ...FLAGS(9444), '--', 'https://example.com/'], win.dirname(P.browserExe)]]);
   assert.deepEqual(w.taskkills(), []);
   const meta = await w.adapter.metadata('app:example-player');

@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; img-src 'self' file:; style-src 'self' file: 'unsafe-inline'; script-src 'self' file:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>BeeDazzle · Studio</title>
+    <link rel="icon" href="./Browser/icon-32.png" />
+    <link rel="stylesheet" href="./Guide/studio.css" />
+    <script src="./Browser/changes/pollinate.js" defer></script>
+    <script src="./Guide/start.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <b><img src="./Browser/icon-48.png" width="35" height="35" alt="" />BeeDazzle</b
+      ><button type="button" id="garden-preview" aria-pressed="false" aria-label="Try Garden">Try Garden</button>
+    </header>
+    <main>
+      <section class="lead">
+        <div>
+          <h1>Make it yours.</h1>
+          <p>
+            Try Garden and the Like button on this page. Both previews run offline. Then pick the changes you want for
+            your apps.
+          </p>
+        </div>
+        <div class="sample">
+          <button id="like" data-testid="like" aria-label="Try the bee burst" type="button">
+            <svg width="42" height="42" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
+              <path
+                d="M12 21.1S2.2 14.8 2.2 8a5.47 5.47 0 0 1 9.8-3.3A5.47 5.47 0 0 1 21.8 8C21.8 14.8 12 21.1 12 21.1Z"
+              />
+            </svg>
+          </button>
+          <p id="demo-note">Try the Like effect here</p>
+        </div>
+      </section>
+      <nav aria-label="Install or edit">
+        <a href="#browser">Chrome</a><a href="#game">Minecraft</a><a href="#market">Marketplace</a>
+      </nav>
+      <noscript
+        >Open this file in a browser with JavaScript enabled to use the launcher path and the local Like
+        button.</noscript
+      >
+      <section id="browser">
+        <h2>Pick a site</h2>
+        <p>
+          Extract this entire folder before you start. Keep it somewhere permanent. Nothing here needs a BeeDazzle
+          account.
+        </p>
+        <ol>
+          <li>Open <code>chrome://extensions</code> in Chrome. Turn on <strong>Developer mode</strong>.</li>
+          <li>
+            Choose <strong>Load unpacked</strong> and select the <strong>Browser</strong> folder next to this file.
+          </li>
+          <li>
+            Open <strong>BeeDazzle • Studio</strong> from the extensions menu. Switch on a change and allow access to
+            just that site. Refresh the site if it is already open.
+          </li>
+        </ol>
+        <dl class="rows">
+          <div>
+            <dt>Pollinate <small>X</small></dt>
+            <dd>
+              Like a post for a burst of bees and pollen. Unlike stays quiet. Reduced motion keeps the native reaction.
+            </dd>
+          </div>
+          <div>
+            <dt>Garden <small>X</small></dt>
+            <dd>
+              Frame X with pixel ivy. Use the globe to see where X says an account is based. Follow and Unfollow use X’s
+              real controls when available. An arrow opens the profile instead.
+            </dd>
+          </div>
+          <div>
+            <dt>Liftoff <small>Discord</small></dt>
+            <dd>Put a SpaceX launch behind the server rail, channel list and chat. Only your view changes.</dd>
+          </div>
+          <div>
+            <dt>Last light <small>Google Calendar</small></dt>
+            <dd>
+              Set a mountain backdrop and dark glass cards. Drag a timed event in Day or Week view to see it sway over a
+              15-minute guide. Calendar handles the move. Escape cancels.
+            </dd>
+          </div>
+          <div>
+            <dt>Next up <small>Linear</small></dt>
+            <dd>
+              Open an issue list and choose Next up. Uncheck anything you want to skip, then spin. Opening the winner
+              leaves assignments alone.
+            </dd>
+          </div>
+          <div>
+            <dt>Record room <small>Spotify</small></dt>
+            <dd>
+              Go to Liked Songs or a playlist. Choose Record room, walk with WASD, drag to look, then select a sleeve.
+              Next crate loads more rows. Press Escape to leave.
+            </dd>
+          </div>
+        </dl>
+        <p class="fine">
+          Each switch works independently. Turn off both X changes to release X access. To remove everything, remove
+          Studio from Chrome and reload open pages.
+        </p>
+      </section>
+      <section id="game" hidden>
+        <h2>Gold &amp; honey</h2>
+        <p>
+          Start once with the official Minecraft Launcher. Then change both rules while playing. Tested in Java Edition
+          26.1.2 on Windows 11 and Linux. The macOS path is included and untested.
+        </p>
+        <ol>
+          <li>
+            Extract the kit. Keep its <strong>Minecraft</strong> folder in place. In the official launcher, choose
+            <strong>Minecraft: Java Edition → Installations → New installation</strong>. Select
+            <strong>release 26.1.2</strong> and name it BeeDazzle.
+          </li>
+          <li>
+            Under <strong>More options → JVM arguments</strong>, leave your existing text intact. Append one space
+            followed by the option below.
+          </li>
+        </ol>
+        <div class="arg">
+          <label for="flag">Your launcher option</label>
+          <div>
+            <input id="flag" type="text" readonly spellcheck="false" /><button type="button" id="copy">Copy</button>
+          </div>
+          <p id="notice" role="status">Calculated on your device from the location of this file.</p>
+        </div>
+        <ol start="3">
+          <li>
+            Save, select that installation and press Play. Open a <strong>copy of a private world</strong>. Gold changes
+            blocks in the save.
+          </li>
+          <li>
+            Press <kbd>F8</kbd> to turn on Gold touch and Bee arrows. Walk onto a block, tap with an empty hand, or
+            shoot at a target. Each impact sends out twelve harmless bees. The switches persist for that world and
+            dimension.
+          </li>
+        </ol>
+        <details>
+          <summary>How to undo changes</summary>
+          <p>
+            Choose <strong>Restore original blocks</strong> before removing the launcher option. Visit distant chunks
+            until the counter reaches zero. Turning off Gold touch only stops new changes. Restoration skips blocks you
+            mined or built over. Keep a backup of your world.
+          </p>
+          <p>
+            For ordinary play, select an installation without the option. If you move this kit, update the option before
+            playing again.
+          </p>
+        </details>
+        <details>
+          <summary>Supported blocks and game versions</summary>
+          <p>
+            Up to 4,096 positions per dimension. Solid blocks and paths work, as do stairs, slabs and short floor blocks
+            with headroom. Containers, fluids, bedrock, pistons and many non-solid blocks are protected. Three swarms
+            can be active together.
+          </p>
+          <p>
+            Use the plain Java Edition release, with no mod loader. The add-on stops in multiplayer and when a world is
+            open to LAN. Bedrock is unsupported. The updated BeeDazzle desktop build can also control these settings
+            from Your changes. F8 works independently.
+          </p>
+        </details>
+      </section>
+      <section id="market" hidden>
+        <h2>Ten editable changes</h2>
+        <p>
+          Each folder under <strong>Hub</strong> contains one self-contained change with its manifest, readme and
+          source. Six run in the browser, three target desktop apps and one is a Minecraft rules preset.
+        </p>
+        <dl class="rows">
+          <div>
+            <dt>Desktop</dt>
+            <dd>
+              Choose Record room for Spotify, Next up for Linear or Liftoff for Discord. The folders ending in
+              <strong>-desktop</strong> target the app when it’s connected to BeeDazzle. Use the matching web edition in
+              a browser.
+            </dd>
+          </div>
+          <div>
+            <dt>Drafts</dt>
+            <dd>Local JSON requests for the marketplace. No drafts have been submitted to the live service.</dd>
+          </div>
+          <div>
+            <dt>catalog.json</dt>
+            <dd>
+              Site scopes, intended apps, descriptions and file fingerprints. The matching Minecraft JAR is distributed
+              separately from the preset.
+            </dd>
+          </div>
+          <div id="evidence" hidden>
+            <dt>Checks</dt>
+            <dd>
+              <a href="./Checks/Results.md">Private test results</a> and screenshots. Keep these outside each
+              marketplace entry.
+            </dd>
+          </div>
+        </dl>
+        <p>
+          The final publishing form rebuilds the manifest and defaults to MIT. Select
+          <strong>All rights reserved</strong>
+          to match this kit, or choose a different license deliberately and check the new fingerprint.
+        </p>
+        <p>
+          Only enable a change through one installation at a time. The Minecraft listing requires a desktop build with
+          the Minecraft adapter. Confirm redistribution rights for the photographs and branding before listing the
+          themes.
+        </p>
+        <div id="samples" hidden>
+          <h3>Listing images</h3>
+          <p class="fine">
+            Open any image for the full 1280 × 800 JPEG. The browser and desktop effects run on sample layouts in
+            Chromium, with fictional posts, issues and albums. The Minecraft image comes from recorded gameplay.
+          </p>
+          <div class="gallery"></div>
+        </div>
+      </section>
+    </main>
+    <footer><span>Local test kit</span><a href="./Guide/SHOWCASE.md">Build and test notes</a></footer>
+  </body>
+</html>

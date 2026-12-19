@@ -622,6 +622,25 @@ button.said-text:hover { background: var(--hover); }
 .mod-text p { margin-top: 2px; max-width: 60ch; font-size: 13px; line-height: 1.45; color: var(--ink-2); overflow-wrap: anywhere; }
 .mod.off .mod-text strong { color: var(--ink-2); }
 .mod.off .mod-text p { color: var(--ink-3); }
+.featured-choose { display: flex; gap: 2px; padding: 3px; border-radius: 9px; background: var(--field); }
+.featured-choose button { font-size: 12px; font-weight: 550; line-height: 22px; padding: 0 12px; border-radius: 6px; color: var(--ink-2); }
+.featured-choose button[aria-pressed=true] { color: var(--ink); background: var(--surface); box-shadow: var(--shadow-card); }
+.featured-choose button:hover { color: var(--ink); }
+.featured-intro { display: flex; align-items: center; gap: 10px; margin: 0 4px 12px; font-size: 13px; line-height: 1.5; color: var(--ink-2); }
+.featured-intro p { flex: 1; }
+.featured-row { align-items: center; padding: 14px 16px; }
+.featured-row strong small { font-size: 12px; line-height: 1.4; font-weight: 450; color: var(--ink-2); margin-left: 9px; }
+.featured-row .feature-error { color: var(--red); margin-top: 6px; }
+.featured-row .feature-ok { color: var(--ink); margin-top: 6px; }
+.feature-done { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 550; }
+.feature-done svg { color: var(--green); }
+.featured .button { flex: none; }
+@media (max-width: 790px) {
+  .featured-row { padding: 12px; gap: 8px; flex-wrap: wrap; }
+  .featured-row .mod-text { min-width: min(190px, 80%); }
+  .featured-row .button { margin-left: auto; }
+  .featured-row strong small { display: block; margin: 0; }
+}
 .mod-when { flex: none; line-height: 20px; font-size: 12px; color: var(--ink-3); white-space: nowrap; }
 .mod-delete { margin: -4px 0; opacity: 0; transition: opacity 150ms var(--ease-out), background-color 150ms var(--ease-out), color 150ms var(--ease-out); }
 .mod:hover .mod-delete, .mod:focus-within .mod-delete, .mod-delete.confirm { opacity: 1; }

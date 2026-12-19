@@ -30,6 +30,10 @@ docs/API.md is the contract between the parts; docs/SECURITY.md is the security 
   The panel and the menu wear the site's look (white, black type, honey yellow #FFD739, a serif for headings)
   and follow the system light/dark setting; the menu's glow is honey. store/art.html (the Chrome Web Store images,
   `bash store/render.sh`, which also screenshots the extension via store/capture.mjs) follows the same look.
+- `extension/featured/`: the six built-in mods (Record room, Liftoff, Next up, Garden, Pollinate, Last light), shipped in the
+  extension and the app (featured-mods.js, desktop/featured.mjs) and published in the marketplace as @paulantir0; docs/SHOWCASE.md
+  has the details. Record room's script is built: edit script.js, space.js or the shaders, then `node scripts/build-record-room.mjs`.
+  Its 3D data (record-room.bin) is also served by the site under /mod-sets/ by its SHA-256, so old copies keep working.
 - `server/`: Node 24, no framework, SQLite through `node:sqlite`. main.js wires auth.js (email
   sign-in, sessions), google.js ("Continue with Google", run on the server; client in Google Cloud project
   beedazzle-516920, set up by ops/google/setup-google-signin.sh), tokens.js (agent/browser tokens, scopes), oauth.js (OAuth 2.1 for connectors),
