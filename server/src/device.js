@@ -1,7 +1,7 @@
-// Linking a browser, or signing in for dictation, with an OAuth-style device flow. The client asks
+// Linking a browser, or signing in the app or the panel, with an OAuth-style device flow. The client asks
 // for a code, the user approves it on beedazzle.app/link, and the client's poll then receives its
 // token, once: a browser token when the extension links its browser to the relay, or a desktop token
-// (dictation only) for the BeeDazzle app and for the extension's side panel ("Sign in").
+// for the BeeDazzle app and for the extension's side panel ("Sign in": syncing changes, dictation, BeeDazzle AI).
 import { capture } from './analytics.js';
 import { config, LIMITS } from './config.js';
 import { fail } from './http.js';
@@ -12,14 +12,14 @@ const USER_CODE_ALPHABET = 'BCDFGHJKLMNPQRSTVWXZ';
 // What each kind of client gets, and the words used for it in the log, the alert email and analytics.
 const CLIENTS = {
   browser: { kind: 'browser', name: 'Chrome', idField: 'browser_id', linked: 'browser_linked', denied: 'browser_link_denied', what: 'A browser', event: 'browser_linked' },
-  desktop: { kind: 'desktop', name: 'BeeDazzle app', idField: 'desktop_id', linked: 'desktop_linked', denied: 'desktop_link_denied', what: 'Dictation', event: 'app_linked' },
+  desktop: { kind: 'desktop', name: 'BeeDazzle app', idField: 'desktop_id', linked: 'desktop_linked', denied: 'desktop_link_denied', what: 'A computer', event: 'app_linked' },
 };
 
 const sameAddress = (a, b) => !!a && !!b && ipKey(a) === ipKey(b);
 
 export function createDevice({ h, sec, tokens, limit }) {
   // The extension's browser link sends { browser_name }; the desktop app and the extension's panel sign
-  // in for dictation with { client: 'desktop', name }.
+  // in with { client: 'desktop', name }.
   function start({ client = 'browser', name, browser_name }, ip, ua) {
     const c = typeof client === 'string' && Object.hasOwn(CLIENTS, client) ? CLIENTS[client] : fail(400, 'bad_client', 'client must be "browser" or "desktop".');
     if (!limit(`device:start:${ip}`, 10, 3600_000)) fail(429, 'rate_limited', 'Too many new codes from this IP address. Try again later.');
@@ -63,7 +63,7 @@ export function createDevice({ h, sec, tokens, limit }) {
   };
 
   // `client` says what is asking: 'browser' (the extension linking its browser) or 'desktop' (the
-  // BeeDazzle app or the extension's panel, dictation only). `browser_name` is kept for older pages.
+  // BeeDazzle app or the extension's panel). `browser_name` is kept for older pages.
   function describe(userCode) {
     const r = pending(userCode);
     return { user_code: r.user_code, client: r.client, name: r.browser_name, browser_name: r.browser_name, created_at: r.created_at, expires_at: r.expires_at, ip: r.ip };
@@ -82,16 +82,16 @@ export function createDevice({ h, sec, tokens, limit }) {
     if (approve && user.alert_new_browser && !sameAddress(r.ip, ip)) {
       const lines = c.kind === 'desktop'
         ? [
-            { text: `"${r.browser_name}" (the BeeDazzle app or the extension's panel) signed in to your account for dictation, approved from ${ip}. It asked from ${r.ip}.` },
-            { text: 'It can use dictation and install mods you pick on beedazzle.app/mods. It can\'t see or control your browsers or agents, and it can\'t publish anything. If this wasn\'t you, sign it out in Security now.' },
-            { link: `${config.webUrl}/dashboard/security`, label: 'Review dictation sign-ins' },
+            { text: `"${r.browser_name}" (the BeeDazzle app or the extension's panel) signed in to your account, approved from ${ip}. It asked from ${r.ip}.` },
+            { text: 'It can read, add, edit and delete your changes, which run in every browser signed in to your account, use dictation and BeeDazzle AI, and install mods you pick on beedazzle.app/mods. If this wasn\'t you, sign it out in Security now.' },
+            { link: `${config.webUrl}/dashboard/security`, label: 'Review where you’re signed in' },
           ]
         : [
             { text: `"${r.browser_name}" was linked to your account, approved from ${ip}. The browser asked from ${r.ip}.` },
             { text: 'If this wasn\'t you, unlink it now; agents with your tokens can control a linked browser.' },
             { link: `${config.webUrl}/dashboard/security`, label: 'Review linked browsers' },
           ];
-      const subject = c.kind === 'desktop' ? 'A dictation sign-in was added to your BeeDazzle account' : `${c.what} was linked to your BeeDazzle account`;
+      const subject = c.kind === 'desktop' ? 'A computer signed in to your BeeDazzle account' : `${c.what} was linked to your BeeDazzle account`;
       sec.alert(user, subject, lines, c.event).catch(() => {});
     }
     return { ok: true };

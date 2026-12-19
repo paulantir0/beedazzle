@@ -51,7 +51,7 @@ type State =
   | { kind: 'approved'; name: string; desktop: boolean }
   | { kind: 'denied'; desktop: boolean }
 
-/** A sign-in for dictation (a desktop token: the BeeDazzle app, or the extension's side panel) rather than a browser link. */
+/** The BeeDazzle app or the extension's side panel signing in (a desktop token), rather than a browser link. */
 const isDesktop = (req: DeviceRequest) => req.client === 'desktop'
 
 export function LinkBrowser() {
@@ -65,7 +65,7 @@ export function LinkBrowser() {
   const [attempt, setAttempt] = useState(0)
 
   const forDesktop = state.kind === 'ask' ? isDesktop(state.req) : state.kind === 'approved' || state.kind === 'denied' ? state.desktop : false
-  useEffect(() => setTitle(forDesktop ? 'Sign in for dictation' : 'Link a browser'), [forDesktop])
+  useEffect(() => setTitle(forDesktop ? 'Sign in to BeeDazzle' : 'Link a browser'), [forDesktop])
 
   useEffect(() => {
     if (!me || !code) return
@@ -134,9 +134,9 @@ export function LinkBrowser() {
     return (
       <Solo foot={foot}>
         <BeeCat mood="cheer" size={64} className="solo-bee-cat" />
-        <h1 className="solo-title">Signed in for dictation</h1>
+        <h1 className="solo-title">You're signed in</h1>
         <p className="solo-body">
-          <strong>{state.name}</strong> can use dictation now; go back to it. Sign it out any time in Security.
+          Go back to <strong>{state.name}</strong>. Your changes sync there now. Sign it out any time in Security.
         </p>
         <div className="solo-actions">
           <Link className="btn btn-primary" to="/dashboard/security">
@@ -211,9 +211,9 @@ export function LinkBrowser() {
   if (isDesktop(req)) {
     return (
       <Solo foot={foot}>
-        <h1 className="solo-title">Sign in for dictation?</h1>
+        <h1 className="solo-title">Sign in to BeeDazzle?</h1>
         <p className="solo-body">
-          This is the BeeDazzle app or the extension's panel signing in, not a browser being linked. Approve only if you just chose Sign in there and it shows this code.
+          This is the BeeDazzle app or the extension signing in. Approve only if you just chose Sign in there and it shows this code.
         </p>
         <p className="link-code mono" aria-label={`Code ${req.user_code.split('').join(' ')}`}>
           {req.user_code}
@@ -241,7 +241,7 @@ export function LinkBrowser() {
           </div>
         </dl>
         <p className="solo-meta">
-          Once approved, it can use dictation (it sends what you say to BeeDazzle to turn into text) and install mods you pick on beedazzle.app/mods. It can't see or control your browsers or agents, and it can't publish anything.
+          Once approved, it can read, add, edit and delete your changes, which run in every browser signed in to your account. It can also use dictation and BeeDazzle AI, and install mods you pick on beedazzle.app/mods. It can't read your pages, control your agents or publish anything.
         </p>
         <div className="solo-actions">
           <button className="btn btn-primary" onClick={() => void act('approve', req)} disabled={Boolean(busy)}>

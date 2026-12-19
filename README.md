@@ -51,6 +51,7 @@ Apps on disk are never modified. Web-based apps reopen once so BeeDazzle can con
 
 Sign in at [beedazzle.app](https://beedazzle.app) for:
 
+- **Sync:** your changes to websites on all your computers
 - **Other agents:** Gemini CLI, Cursor, Claude.ai, ChatGPT or anything that speaks MCP, at `https://api.beedazzle.app/mcp`
 - **BeeDazzle AI:** Claude and GPT models without your own agent ([pricing](https://beedazzle.app/pricing))
 - **Agent servers:** small Linux servers your agent can set up and run things on

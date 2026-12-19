@@ -44,10 +44,10 @@ accounts get 404 and an unavailable report returns 503. See [deployment](WEBSITE
   - `apps`: always `null` for now. Changes to apps (Discord, Slack…) live in the BeeDazzle app on each computer, and the server never sees them.
   - `requests`: agent tool calls (`tool_call` events, failed ones too), this week, and how many different agents or connectors made them.
   - `since`: where counts from the activity log start (the account's creation, or 180 days ago once the log has dropped older rows).
-  - Changes made in the extension while it talks to the BeeDazzle app on the same computer don't sync to the server, so they aren't counted; the Home says so to people who use the app.
+  - Changes to websites count once they sync (below), from any browser signed in to the account.
 - The Home also shows "AI used" from `GET /api/ai/balance` (server/src/ai.js) when that answers with `requests > 0`; a 404 (a server without it) hides the tile.
 
-### Sites (mods synced from the extension)
+### Sites (changes synced from the account's browsers)
 - `GET /api/sites` → `{ sites: [ { domain, mods: [ { id, name, description, matches: string[], enabled, kinds: ("css"|"js")[], browser: { id, name } | null, source: { repo_id, handle, slug, version } | null, created_at, updated_at } ], updated_at } ] }`, sites sorted by most recently changed. `source` is set on mods installed from the mod hub (the extension sends it with each mod: `{ type: "mods", mods: [ { …, source } ] }`).
 - `GET /api/mods/:id` → `{ mod: { …above, css, js } }` (the code, for viewing).
 
@@ -63,7 +63,7 @@ accounts get 404 and an unavailable report returns 503. See [deployment](WEBSITE
 - `DELETE /api/sessions/:id` → revoke one. `POST /api/sessions/revoke-others` → revoke every session but this one.
 - `GET /api/browsers` → `{ browsers: [ { id, name, user_agent, connected: bool, version, user_scripts: bool | null, last_ip, last_seen_at, created_at } ] }`
 - `DELETE /api/browsers/:id` → unlink a browser (its token dies and its socket is closed).
-- `GET /api/desktops` → `{ desktops: [ { id: "dsk_…", name, user_agent, dictating: bool, last_ip, last_used_at, created_at } ], dictation: { day: "YYYY-MM-DD" (UTC), seconds, streams, limit_seconds } }` (dictation sign-ins: the BeeDazzle app on a computer, or the extension's panel; `dictation` is the whole account's use today)
+- `GET /api/desktops` → `{ desktops: [ { id: "dsk_…", name, user_agent, dictating: bool, last_ip, last_used_at, created_at } ], dictation: { day: "YYYY-MM-DD" (UTC), seconds, streams, limit_seconds } }` (where the BeeDazzle app and the extension's panel are signed in; `dictation` is the whole account's use today)
 - `DELETE /api/desktops/:id` → sign one out (its token dies and an open dictation stream is closed).
 - `GET /api/tokens` → `{ tokens: [ { id, name, prefix, kind: "agent"|"oauth", client: string | null, scopes: string[], created_at, last_used_at, last_ip, expires_at } ] }` (active only)
 - `POST /api/tokens` `{ name, scopes?: string[] }` → `{ token: { …above }, secret: "bd_agent_…", setup: { claude_code, codex, gemini, cursor, generic_url, agent_prompt } }` (secret shown once). `agent_prompt` is one prompt to paste into any agent: it adds the MCP server to that agent's config, installs the launcher (`launcher/beedazzle-launcher.mjs`) as a login service so panel and menu messages are answered with no session open, asks for a restart, then calls `status`.
@@ -165,7 +165,7 @@ charged.
   the included ones, at `extra_hour_usd`, all or nothing from prepaid credits; a `ref` charged before isn't charged again.
 
 ### Linking a browser or signing in for dictation (device flow, started by the extension or the app)
-- `GET /api/device/:user_code` → `{ user_code, client: "browser"|"desktop", name, browser_name, created_at, expires_at, ip }` (for the approval page; `browser_name` equals `name`; `client: "desktop"` is a dictation sign-in). 404 `{ code: "expired" }` once used or expired.
+- `GET /api/device/:user_code` → `{ user_code, client: "browser"|"desktop", name, browser_name, created_at, expires_at, ip }` (for the approval page; `browser_name` equals `name`; `client: "desktop"` is the app or the panel signing in). 404 `{ code: "expired" }` once used or expired.
 - `POST /api/device/approve` `{ user_code }` → `{ ok: true }`. `POST /api/device/deny` `{ user_code }`.
 
 ### OAuth consent (for Claude.ai / ChatGPT connectors)
@@ -227,17 +227,30 @@ Git: `git clone https://beedazzle.app/mods/<handle>/<slug>.git` (or without `.gi
 ## Extension and BeeDazzle app endpoints (api.beedazzle.app)
 - `POST /v1/device/start`
   - the extension linking its browser: `{ browser_name }`
-  - a dictation sign-in (the BeeDazzle app, or the extension's panel): `{ client: "desktop", name: "BeeDazzle on Linux" }` (`name` up to 60 characters; default "BeeDazzle app"; the panel sends "BeeDazzle extension in Chrome on …")
+  - the BeeDazzle app, or the extension's panel, signing in: `{ client: "desktop", name: "BeeDazzle on Linux" }` (`name` up to 60 characters; default "BeeDazzle app"; the panel sends "BeeDazzle extension in Chrome on …")
   - → `{ device_code, user_code: "ABCD-EFGH", verification_uri: "https://beedazzle.app/link?code=ABCD-EFGH", interval: 3, expires_in: 900 }`. Show `user_code` and open `verification_uri` in the user's browser.
   - errors: 400 `{ code: "bad_client" }` (client isn't "browser" or "desktop"), 429 `{ code: "rate_limited" }` (10 starts per hour per IP address).
 - `POST /v1/device/poll` `{ device_code }`, every `interval` seconds →
   - `{ status: "pending" }`: keep polling.
   - `{ status: "denied" }` or `{ status: "expired" }`: stop; start again for a new code. `expired` also answers every poll after the token was handed out.
-  - `{ status: "approved", token: "bd_browser_…", browser_id }` (browser link) or `{ status: "approved", token: "bd_desktop_…", desktop_id: "dsk_…" }` (dictation sign-in). The token is returned to exactly one poll; store it.
+  - `{ status: "approved", token: "bd_browser_…", browser_id }` (browser link) or `{ status: "approved", token: "bd_desktop_…", desktop_id: "dsk_…" }` (the app's or the panel's sign-in). The token is returned to exactly one poll; store it.
   - errors: 404 `{ code: "not_found" }` (unknown device code), 429 `{ code: "slow_down" }` (over 600 polls per 10 minutes per IP address).
 - `GET /v1/me` with `Authorization: Bearer bd_browser_…` (a linked browser) or `bd_desktop_…` (a dictation sign-in: the app, or the extension's panel) → `{ user_id: "usr_…", share_analytics: bool }`. Only for usage analytics (docs/ANALYTICS.md): the extension and the app ask once per sign-in, so their events join the website's under the account id, and turn their own "Share usage analytics" off when the account's is off. 401 `{ code: "unauthorized" }` for a missing, revoked or other kind of token. Clients treat 404 (a server from before this endpoint) as "not known yet".
+### Syncing changes (server/src/sync.js, extension/sync.js)
+Every browser signed in to an account keeps the same changes to websites. It is always on while signed in.
+- `POST /v1/mods/sync` with `Authorization: Bearer bd_desktop_…` (the panel's or the app's sign-in) or `bd_browser_…` (a linked browser). Agent and OAuth tokens get 401.
+  - Anything new? `{ account, rev }`, the ids the last answer gave → `{ account, rev, unchanged: true }` or `{ …, changed: true }`.
+  - Otherwise `{ account: "usr_…" | null, rev: n | null, have: { id: updatedAt }, put: [ Change ], deleted: { id: { at, base } } }`
+    - `put`: changes made or edited here since the last sync: `{ id, name, description, matches, css, js, enabled, createdAt, updatedAt, source?, featuredKey?, base? }`. `base` is the `updatedAt` this browser last had in common with the server.
+    - `have`: every change in this browser, the `put` ones included, except ones it still has to send or the server refused.
+    - → `{ account, rev, mods: [ Change ], deleted: [ id ], want: [ id ], skipped: [ { id, reason: "too_large"|"full"|"invalid" } ], more: bool }`: what differs from `have`, what to delete, what the server has no copy of (send it), and what it wouldn't keep. `more`: ask again for the rest.
+  - `{ account, reset: true }`: this sign-in is another account's. Forget `rev`, `base` and `deleted`, and start over.
+  - Who wins: an edit or delete of the version the server has (`base`), whatever the clocks say; for two edits of the same version, the later `updatedAt`. Deleted changes are remembered for 400 days.
+  - Limits: 1,000 changes, 1,000,000 characters of CSS and JavaScript in one, 30,000,000 in an account, 7 MB a request, 120 requests a minute per sign-in.
+- The extension syncs 0.4 s after a change is saved, every 30 seconds, and when a Chrome window or the panel is opened or looked at.
+
 - `GET wss://api.beedazzle.app/v1/browser` messages (JSON text frames):
-  - extension → server: `{ type: "hello", token, version, browser_name, user_scripts }` (first message, within 10 s), `{ type: "state", user_scripts }` (when Allow User Scripts changes), `{ type: "result", id, content, isError, image? }`, `{ type: "chat", text, url, title, mods, errors }`, `{ type: "mods", mods: [ Mod ] }` (full list on connect and after each change), `{ type: "pong" }`
+  - extension → server: `{ type: "hello", token, version, browser_name, user_scripts }` (first message, within 10 s), `{ type: "state", user_scripts }` (when Allow User Scripts changes), `{ type: "result", id, content, isError, image? }`, `{ type: "chat", text, url, title, mods, errors }`, `{ type: "mods", mods: [ Mod ] }` (extensions before 0.12.0, which only send: full list on connect and after each change), `{ type: "pong" }`
   - server → extension: `{ type: "ready", browser_id, user_email }`, `{ type: "call", id, tool, input }`, `{ type: "reply", id, text }`, `{ type: "agent", listening: bool }`, `{ type: "ping" }`, `{ type: "bye", reason }`
 
 ## Stripe's webhook (server/src/billing.js)

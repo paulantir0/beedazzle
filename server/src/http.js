@@ -46,9 +46,15 @@ export async function readBody(req, limit = LIMITS.maxBodyBytes) {
 // JSON, or application/x-www-form-urlencoded (OAuth token requests use forms).
 export async function readParams(req) {
   const raw = await readBody(req);
-  if (!raw) return {};
   const type = String(req.headers['content-type'] ?? '');
   if (type.includes('application/x-www-form-urlencoded')) return Object.fromEntries(new URLSearchParams(raw));
+  return parseJson(raw);
+}
+
+export const readJson = async (req, limit) => parseJson(await readBody(req, limit));
+
+function parseJson(raw) {
+  if (!raw) return {};
   try {
     const v = JSON.parse(raw);
     return v && typeof v === 'object' && !Array.isArray(v) ? v : fail(400, 'bad_json', 'Expected a JSON object.');

@@ -22,6 +22,7 @@ import { createRelay } from './relay.js';
 import { createSecurity } from './security.js';
 import { createServers, trialPlanLimits } from './servers.js';
 import { registerStats } from './stats.js';
+import { createSync } from './sync.js';
 import { createTokens } from './tokens.js';
 import { clientIp, now, userAgent } from './util.js';
 
@@ -39,7 +40,8 @@ export function createApp({ dbFile, analytics, serversProvider, planLimits, char
   const tokens = createTokens({ h, sec });
   const device = createDevice({ h, sec, tokens, limit });
   const oauth = createOAuth({ h, sec, limit });
-  const relay = createRelay({ h, sec, tokens, limit });
+  const sync = createSync({ h, sec, tokens, limit });
+  const relay = createRelay({ h, sec, tokens, limit, sync });
   const dictation = createDictation({ h, sec, tokens, limit });
   const billing = createBilling({ h, sec, limit });
   const ai = createAi({ h, sec, tokens, limit, billing });
@@ -107,6 +109,8 @@ export function createApp({ dbFile, analytics, serversProvider, planLimits, char
 
     if (p === '/mcp' || p === '/mcp/') return mcp.handle(req, res, ip, ua);
     if (p.startsWith('/v1/hub/')) return hub.handleApi(req, res, url, ip, ua);
+    // Changes follow the account: each signed-in browser trades what changed (docs/API.md).
+    if (p === '/v1/mods/sync' && req.method === 'POST') return sync.handle(req, res, ip, ua);
     if (p.startsWith('/.well-known/oauth-protected-resource')) return sendJson(res, 200, protectedResourceMetadata(), { 'cache-control': 'public, max-age=3600' });
     if (p.startsWith('/.well-known/oauth-authorization-server') || p.startsWith('/.well-known/openid-configuration')) {
       return sendJson(res, 200, authorizationServerMetadata(), { 'cache-control': 'public, max-age=3600' });
@@ -173,6 +177,7 @@ export function createApp({ dbFile, analytics, serversProvider, planLimits, char
       h.run('DELETE FROM google_logins WHERE expires_at < ?', now());
       h.run('DELETE FROM dictation_usage WHERE day < ?', new Date(now() - 90 * 86_400_000).toISOString().slice(0, 10));
       ai.maintain();
+      sync.maintain();
       servers.maintain();
       billing.maintain();
       if (!dbFile || dbFile === ':memory:') return;

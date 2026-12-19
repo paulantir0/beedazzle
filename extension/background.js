@@ -10,6 +10,7 @@ import Anthropic from './lib/anthropic.mjs';
 import { companionLoop, companionChat, companionFetch, startApp, appRunning, shareAccount } from './companion.js';
 import { track, flushAnalytics, refreshAccount, identify } from './analytics.js';
 import { startHub } from './hub.js';
+import { syncChanges, syncIfStale, syncSoon } from './sync.js';
 import { isPackaged } from './featured-mods.js';
 import { isRecordRoomRequest, readRecordRoom } from './featured/needle/asset.js';
 
@@ -57,6 +58,7 @@ chrome.runtime.onConnect.addListener((port) => {
   panels.add(port);
   port.onDisconnect.addListener(() => panels.delete(port));
   chrome.storage.session.set({ unread: 0 }).then(badge, () => {});
+  syncIfStale();
 });
 async function badge() {
   try {
@@ -182,7 +184,6 @@ async function onCloudMessage(socket, msg) {
       backoff = 1000;
       await setStatus({ mode: 'cloud', linked: true, connected: true, email: msg.user_email, browserId: msg.browser_id, notice: null });
       if (msg.user_id) identify(msg.user_id).catch(() => {});
-      sendMods();
       return;
     case 'call': {
       const out = await handleCall(msg.id, msg.tool, msg.input);
@@ -198,18 +199,6 @@ async function onCloudMessage(socket, msg) {
     case 'bye':
       return;
   }
-}
-
-let modsTimer = null;
-function sendMods() {
-  clearTimeout(modsTimer);
-  modsTimer = setTimeout(async () => {
-    if (!ws || ws.readyState !== 1) return;
-    // Mods installed from the hub say where from, so the dashboard can show it.
-    const source = (s) => (s ? { source: { repo_id: s.repo_id, handle: s.handle, slug: s.slug, version: s.version } } : {});
-    const mods = Object.values(await getMods()).map((m) => ({ ...modSummary(m), createdAt: m.createdAt, updatedAt: m.updatedAt ?? m.createdAt, ...source(m.source) }));
-    ws.send(JSON.stringify({ type: 'mods', mods }));
-  }, 400);
 }
 
 // "Allow User Scripts" (chrome://extensions, Details) gates saved mods. Chrome doesn't announce the
@@ -268,9 +257,9 @@ async function unlink() {
   await setStatus({ mode: 'cloud', linked: false, connected: false, agentListening: false, email: null });
 }
 
-// ---------- the BeeDazzle account, for dictation in the panel ----------
-// The panel signs in like the desktop app does (device flow, client 'desktop'), so its token can only
-// dictate. It is kept apart from the browser token above, whatever mode the extension runs in.
+// ---------- the BeeDazzle account ----------
+// The panel signs in like the desktop app does (device flow, client 'desktop'): that token syncs changes
+// (sync.js), dictates and uses BeeDazzle AI. It is kept apart from the browser token above, whatever mode the extension runs in.
 let accountLinking = null;
 const DESKTOP_TOKEN = /^bd_desktop_[A-Za-z0-9]+$/;
 const setAccount = (account) => chrome.storage.session.set({ account });
@@ -602,7 +591,8 @@ async function recordError(msg, sender) {
 // ---------- wiring ----------
 
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local' && changes.mods) sendMods();
+  if (area === 'local' && changes.mods) syncSoon();
+  if (area === 'local' && (changes.accountToken || changes.cloudToken || changes.cloudApi)) syncSoon(0);
   if (area === 'local' && (changes.accountToken || changes.cloudToken)) refreshAccount().catch(() => {});
   if (area === 'local' && (changes.brain || changes.cloudToken || changes.cloudApi)) start();
   else if (area === 'local' && (changes.provider || changes.apiKeys || changes.apiKey || changes.accountToken)) settings().then((s) => s.mode === 'api' && apiStatus());
@@ -622,6 +612,7 @@ function startCompanion() {
 
 async function start() {
   flushAnalytics();
+  syncChanges();
   refreshAccount().catch(() => {});
   const s = await settings();
   await setStatus({ mode: s.mode, linked: !!s.token });
@@ -644,6 +635,7 @@ async function apiStatus() {
 chrome.alarms.create('beedazzle-keepalive', { periodInMinutes: 0.5 });
 chrome.alarms.onAlarm.addListener(start);
 chrome.runtime.onStartup.addListener(start);
+chrome.windows.onFocusChanged?.addListener((id) => { if (id !== chrome.windows.WINDOW_ID_NONE) syncIfStale(); });
 chrome.runtime.onInstalled.addListener(start);
 // First install: open the setup checklist (welcome.html), which finds the app and pairs with it by itself.
 chrome.runtime.onInstalled.addListener(async ({ reason, previousVersion }) => {

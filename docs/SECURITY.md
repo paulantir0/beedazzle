@@ -39,15 +39,14 @@ beedazzle.app, and sees the browser's name and the IP address it asked from. The
 handed out once. Linking a browser emails the owner. Unlinking it from the dashboard closes its
 connection immediately, and the extension forgets the token.
 
-## Dictation sign-ins (the BeeDazzle app and the extension's panel)
-The BeeDazzle app on Linux and Windows, and the extension's panel ("Sign in", for dictation), sign
-in with the same device flow as `client: "desktop"`. The approval page says it is a sign-in for
-dictation, not a browser link, shows its name ("BeeDazzle on Linux", "BeeDazzle extension in Chrome on Linux")
-and the IP address it asked from, and says what it gets: dictation, and installing mods picked on beedazzle.app/mods. The poll hands out a desktop
-token once, the owner gets an email like for a browser, and it then shows under Security, Dictation,
+## Sign-ins of the BeeDazzle app and the extension's panel (desktop tokens)
+The BeeDazzle app on Linux and Windows, and the extension's panel ("Sign in"), sign
+in with the same device flow as `client: "desktop"`. The approval page says what is signing in, shows its name ("BeeDazzle on Linux", "BeeDazzle extension in Chrome on Linux")
+and the IP address it asked from, and says what it gets: the account's changes, which it can add, edit and delete, dictation, BeeDazzle AI, and installing mods picked on beedazzle.app/mods. The poll hands out a desktop
+token once, the owner gets an email like for a browser, and it then shows under Security, Signed in on your computers,
 with a Sign out button. The panel's desktop token is separate from the extension's browser token.
-- A desktop token's permission is `dictation`, plus BeeDazzle AI (below), which takes browser and
-  desktop tokens. The MCP endpoint, the browser relay and the website API all refuse it, and the
+- A desktop token's permission is `dictation`, plus BeeDazzle AI and syncing changes (both below), which take
+  browser and desktop tokens. The MCP endpoint, the browser relay and the website API all refuse it, and the
   dictation endpoint refuses every other kind of token, before the WebSocket upgrade. Besides those
   it can only ask `/v1/me` for its account's id and analytics choice (usage analytics, below). The mod hub's app endpoints (below) also take it, for three things that
   can't publish or change anything public: handing over a draft, counting an install, and reading
@@ -70,13 +69,29 @@ with a Sign out button. The panel's desktop token is separate from the extension
   token's next ticket, lives only in memory and is dropped when its sign-in is signed out. So the URL
   that proxies may log never holds the token itself.
 
+## Syncing changes
+Every browser signed in to an account keeps the same changes to websites (server/src/sync.js, extension/sync.js;
+the contract is in docs/API.md).
+- What it means for a stolen sign-in: whoever holds a desktop or browser token can add a change whose JavaScript runs
+  on websites in all of that account's browsers. The approval page, the new sign-in email and the new-IP-address email
+  exist for this; signing it out in Security, or "Disconnect everything", ends it at once. Every synced save and delete
+  is in the activity log with the sign-in and IP address it came from.
+- Agent and OAuth tokens are refused here. They change pages through the tools, under the permissions their owner gave.
+- One account never sees another's: every query is by the token's own account. A browser that signs in to a second
+  account sends its changes there too, and drops what it remembered about the first (so nothing is deleted by mistake).
+- The server stores a change's code and hands it back as it was; it never runs it. The browser checks ids, match
+  patterns and types again before saving, and runs it only through chrome.userScripts, like any other change:
+  JavaScript still needs Allow User Scripts on that computer.
+- A change arriving from another computer never reloads a page.
+- Mods taken down from the hub arrive switched off and stay off.
+
 ## BeeDazzle AI (paid models, credits and own keys)
 Signed-in people can use Claude and OpenAI models without a key of their own. BeeDazzle pays for
 them through Amazon Bedrock with its own AWS account, never anyone's personal Anthropic or OpenAI
 account. server/src/ai.js; the contract is in docs/API.md.
 - Who can spend: the endpoints (`/v1/ai/*`) take only browser and desktop tokens, the extension and
   the app that the owner linked or signed in themselves. Agent and OAuth tokens are refused (403), so
-  a leaked agent token can't spend credits. Unlinking the browser, signing out the dictation sign-in, or "Disconnect
+  a leaked agent token can't spend credits. Unlinking the browser, signing out the app or the panel, or "Disconnect
   everything" stops it at once.
 - The AWS keys (an IAM user allowed only `bedrock:InvokeModel` and `bedrock:InvokeModelWithResponseStream`
   on the offered models: ops/ai/iam-policy.json) live only in /etc/beedazzle/env and sign each request
@@ -207,15 +222,15 @@ its redirect host and the permissions in plain words.
 - The first time a token, session or browser is used from a new IP address, the owner gets an email
   with the IP address, what was used and how to end it, and a link to Security. IP addresses can be marked
   as known.
-- The dashboard keeps all of it on one page, Security: sessions, browsers, dictation sign-ins,
+- The dashboard keeps all of it on one page, Security: sessions, browsers, computers signed in,
   agents and connectors, the IP addresses they came from (with "Mark as known"), the email alert
   switches, and Disconnect everything. The sidebar's Security item carries a badge with the number of
   IP addresses not marked as known, and the page opens with a note pointing to them.
 
 ## Cutting it off
 Sign out one session or every other session, revoke an agent token, disconnect a connector, unlink a
-browser, sign out a dictation sign-in, or press "Disconnect everything" (revokes every agent token and
-connector, unlinks every browser and signs out every dictation sign-in).
+browser, sign out the app or the panel on a computer, or press "Disconnect everything" (revokes every agent token and
+connector, unlinks every browser and signs out every app and panel).
 
 ## Usage analytics (PostHog)
 Product analytics go to PostHog (US Cloud) under the project's public, write-only token: it can send

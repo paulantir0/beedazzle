@@ -136,7 +136,7 @@ export interface LinkedBrowser {
   created_at: number
 }
 
-/** Something signed in for dictation only (a desktop token): the BeeDazzle app on a computer, or the extension's side panel. */
+/** The BeeDazzle app on a computer, or the extension's side panel, signed in (a desktop token). */
 export interface LinkedDesktop {
   id: string
   name: string
@@ -221,7 +221,7 @@ export interface CreatedToken {
 
 export interface DeviceRequest {
   user_code: string
-  /** What asked: the extension linking a browser ('browser'), or a sign-in for dictation only ('desktop': the BeeDazzle app or the extension's side panel). */
+  /** What asked: the extension linking a browser ('browser'), or the BeeDazzle app or the extension's side panel signing in ('desktop'). */
   client?: 'browser' | 'desktop'
   name?: string
   browser_name: string

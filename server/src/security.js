@@ -51,7 +51,7 @@ export function createSecurity(h) {
     actor.type === 'agent' ? `the agent token "${actor.name}"`
     : actor.type === 'oauth' ? `the connector "${actor.name}"`
     : actor.type === 'browser' ? `the browser "${actor.name}"`
-    : actor.type === 'desktop' ? `the dictation sign-in "${actor.name}"`
+    : actor.type === 'desktop' ? `the sign-in "${actor.name}"`
     : actor.type === 'web' ? 'a signed-in session on beedazzle.app'
     : 'your account';
 
@@ -59,8 +59,8 @@ export function createSecurity(h) {
   // the Security button that ends each kind of sign-in.
   const DOING = {
     mcp: 'using a tool', tool_call: 'using a tool', me: 'checking its sign-in', dashboard: 'opening the dashboard',
-    browser_connected: 'connecting to BeeDazzle', browser_linked: 'linking to your account', desktop_linked: 'signing in for dictation',
-    dictation: 'starting dictation', ai: 'using BeeDazzle AI', oauth_token: 'connecting', oauth_refresh: 'renewing its access',
+    browser_connected: 'connecting to BeeDazzle', browser_linked: 'linking to your account', desktop_linked: 'signing in',
+    dictation: 'starting dictation', mods_sync: 'syncing changes', ai: 'using BeeDazzle AI', oauth_token: 'connecting', oauth_refresh: 'renewing its access',
   };
   const doing = (action) => DOING[action] ?? `doing "${action.replace(/_/g, ' ')}"`;
   const END = { agent: 'revoke it', oauth: 'disconnect it', browser: 'unlink it', desktop: 'sign it out', web: 'sign it out' };

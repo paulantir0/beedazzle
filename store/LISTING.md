@@ -33,7 +33,7 @@ over by themselves. A new extension version goes out by uploading its `--store` 
 
 ## Package
 
-Upload `dist/beedazzle-0.11.2.zip`. Name, summary, version and icons come from the manifest.
+Upload `dist/beedazzle-0.12.0.zip`. Name, summary, version and icons come from the manifest.
 
 ## Store listing
 
@@ -48,7 +48,7 @@ ASK FROM ANY PAGE
 Open BeeDazzle from the toolbar and say what you want changed, by typing or dictating. Each site gets its own chat in the BeeDazzle panel, and you see every step your agent takes. Press Ctrl+Shift+K (Cmd+Shift+K on Mac) for a small menu on the page itself.
 
 CHANGES THAT STAY
-Each change is a small piece of CSS and/or JavaScript that runs on that site on every visit until you turn it off. Hide the Shorts shelf on YouTube, make Hacker News dark, widen a cramped article, add a missing keyboard shortcut. Click the site's name at the top of the panel to turn a change off, delete it, or undo the last change.
+Each change is a small piece of CSS and/or JavaScript that runs on that site on every visit until you turn it off. Hide the Shorts shelf on YouTube, make Hacker News dark, widen a cramped article, add a missing keyboard shortcut. Click the site's name at the top of the panel to turn a change off, delete it, or undo the last change. Sign in to BeeDazzle and your changes are in Chrome on all your computers.
 
 SHARE AND INSTALL MODS
 Publish a mod to beedazzle.app/mods so others can use it, or browse what others made. Every public mod shows its full code and its history, and anyone can suggest a change to it or make their own copy. Install one in a click: BeeDazzle first shows you the code and the sites it will run on, and saves nothing until you confirm.
@@ -73,7 +73,7 @@ HOW IT WORKS
 
 No app or AI subscription? Choose "Use BeeDazzle AI" in the panel. Prefer another agent through your BeeDazzle account, or a model with your own API key? Choose it in Advanced settings.
 
-Privacy: with the app, pages go from Chrome to your own computer and then only to your agent's provider. Through your BeeDazzle account, page content passes through our server on its way to the agent you connected and is not stored. With BeeDazzle AI, your conversation and the page content it needs go through our server to Amazon Bedrock, which runs the model and doesn't store it; we keep the chat's text so you can read it on your dashboard, until you delete it. BeeDazzle counts which of its features are used (never what you type or the pages you visit) to make it better; turn off "Share usage analytics" in the panel's menu to stop it. Full policy: https://beedazzle.app/privacy
+Privacy: with the app, pages go from Chrome to your own computer and then only to your agent's provider. Signed in to BeeDazzle, the changes you save are kept in your account so your other computers have them. Through your BeeDazzle account, page content passes through our server on its way to the agent you connected and is not stored. With BeeDazzle AI, your conversation and the page content it needs go through our server to Amazon Bedrock, which runs the model and doesn't store it; we keep the chat's text so you can read it on your dashboard, until you delete it. BeeDazzle counts which of its features are used (never what you type or the pages you visit) to make it better; turn off "Share usage analytics" in the panel's menu to stop it. Full policy: https://beedazzle.app/privacy
 ```
 
 - **Category:** Developer Tools
@@ -100,7 +100,7 @@ BeeDazzle lets you change and operate the websites you use by asking an AI agent
 |---|---|
 | userScripts | ```Saved mods are user scripts: the user writes them or asks their own AI agent to write them, for sites the user chooses. chrome.userScripts registers each enabled mod for its site and runs one-off scripts the user's agent sends (run_js) in the isolated USER_SCRIPT world. This is the extension's core feature.``` |
 | scripting | ```Injects the extension's own packaged functions into the tab the user's agent is working on, to read the page as an outline or text, find elements by their text, and show the Ctrl+Shift+K menu on the current page.``` |
-| storage | ```Stores the user's mods, per-site chats, the extension's settings, the token that pairs this browser with the user's BeeDazzle app or links it to their BeeDazzle account, and, if the user chooses that mode, their own API keys for Anthropic, OpenAI, Google or OpenRouter. All in chrome.storage on the user's device; each key is sent only to its own provider.``` |
+| storage | ```Stores the user's mods, per-site chats, the extension's settings, the token that pairs this browser with the user's BeeDazzle app or links it to their BeeDazzle account, and, if the user chooses that mode, their own API keys for Anthropic, OpenAI, Google or OpenRouter. All in chrome.storage on the user's device; each key is sent only to its own provider. While the user is signed in to their BeeDazzle account, their mods are also synced through it to the other browsers they are signed in on.``` |
 | sidePanel | ```The chat with the agent and the list of mods for the current site are shown in Chrome's side panel.``` |
 | alarms | ```A 30-second alarm wakes the service worker so its connection to the user's agent (the BeeDazzle app on their computer, or BeeDazzle Cloud) stays open, and requests keep working while the side panel is closed.``` |
 | debugger | ```Attached to a tab only when the user's agent asks for something that needs the DevTools protocol: real mouse and keyboard input events (many sites ignore synthetic events), screenshots of background tabs, full pages or single elements, and reading the page's network requests and console errors to debug it. It detaches after a minute without requests, and Chrome shows its debugging banner while attached.``` |
@@ -122,7 +122,7 @@ All of the extension's own logic is packaged; nothing remote runs in its service
 - Location (IP addresses in the activity log and security alerts)
 - Web history (URLs and titles of open tabs the agent lists; site domains in the activity log and, for changes saved, in usage analytics)
 - User activity (network requests the agent reads when debugging; usage analytics: which BeeDazzle features are used and when, such as the panel opening, requests sent and how long they took, changes saved and switched, settings changed, by name only)
-- Website content (page text, outlines and screenshots the agent reads)
+- Website content (page text, outlines and screenshots the agent reads; the CSS and JavaScript of the user's own changes, synced to their account while signed in)
 
 Leave unticked: Health information, Financial and payment information.
 
