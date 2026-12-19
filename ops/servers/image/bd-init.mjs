@@ -111,9 +111,18 @@ function readService() {
 function startService() {
   restartTimer = null;
   if (!svc || child || stopping) return;
+  // A folder that isn't there yet is made. Never another folder in its place: a file server started in
+  // /root would put everything in it on the web.
+  try {
+    fs.mkdirSync(svc.cwd, { recursive: true });
+  } catch (e) {
+    note(`can't use the folder ${svc.cwd}: ${e.message}`);
+    restartTimer = setTimeout(startService, Math.min(30, 2 ** backoff++) * 1000);
+    return;
+  }
   note(`starting: ${svc.command}`);
   startedAt = Date.now();
-  child = spawn('sh', ['-c', svc.command], { cwd: fs.existsSync(svc.cwd) ? svc.cwd : HOME, env: { ...baseEnv, ...svc.env }, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  child = spawn('sh', ['-c', svc.command], { cwd: svc.cwd, env: { ...baseEnv, ...svc.env }, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
   child.stdout.on('data', write);
   child.stderr.on('data', write);
   child.on('error', (e) => note(`could not start: ${e.message}`));
@@ -148,9 +157,9 @@ function stopService() {
   });
 }
 
+// Setting the same service again restarts it: that is how an agent puts new code in place.
 async function reload() {
   const next = readService();
-  if (JSON.stringify(next) === JSON.stringify(svc) && (child || restartTimer)) return;
   stopping = true;
   await stopService();
   stopping = false;
