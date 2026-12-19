@@ -2,7 +2,9 @@
 
 Change any website or desktop app by asking your AI agent. Changes stay until you turn them off.
 
-![The BeeDazzle homepage, with before-and-after cards of Discord, Spotify and Google Calendar](docs/screenshots/landing.png)
+[![The BeeDazzle homepage, with its film](docs/screenshots/landing.png)](https://www.youtube.com/watch?v=13FRU7EFRRs)
+
+[Watch the film](https://www.youtube.com/watch?v=13FRU7EFRRs) (1:30)
 
 ## Install
 
