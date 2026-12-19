@@ -61,6 +61,7 @@ setting() { sed -n "s/^$1=//p" "$E/env" | tail -1; }
 install -m 0644 "$S/sshd_config" "$E/sshd_config"
 [ -f "$E/ssh_host_ed25519_key" ] || ssh-keygen -q -t ed25519 -N '' -C ssh.run.beedazzle.app -f "$E/ssh_host_ed25519_key"
 install -m 0755 "$S/bd-enter" /usr/local/bin/bd-enter
+install -d -m 0755 /run/sshd # sshd -t wants it, and no sshd has run yet on a new instance
 /usr/sbin/sshd -t -f "$E/sshd_config"
 
 # Firewall and NAT, checked before they replace the rules in force.
@@ -70,6 +71,7 @@ nft -c -f "$S/nftables.conf"
 install -m 0644 "$S/nftables.conf" /etc/nftables.conf
 systemctl enable nftables >/dev/null 2>&1
 nft -f /etc/nftables.conf
+systemctl start nftables # the same rules again on a new instance, so the unit shows as active
 
 # Caddy: the Route 53 module finds the instance role by itself and needs only the region.
 caddy validate --config "$S/Caddyfile" --adapter caddyfile >/dev/null

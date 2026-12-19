@@ -15,7 +15,12 @@
 
 (route53) {
 	tls {
-		dns route53
+		dns route53 {
+			# Until every Route 53 server has the record: Let's Encrypt asks several and refuses if one
+			# doesn't know it yet (the module stopped waiting by default in 1.6.2).
+			wait_for_route53_sync true
+			route53_max_wait 3m
+		}
 	}
 }
 

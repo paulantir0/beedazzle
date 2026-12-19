@@ -168,6 +168,24 @@ test('an agent sees the server tools, creates a server and runs commands on it a
   assert.equal(listed.plan.hours_per_month, 100);
 });
 
+test('a service runs in its own folder, made if it is missing (never in /root instead), and setting it again restarts it', { skip }, async () => {
+  const service = { server: 'relay', command: 'echo "$$ $(pwd)" > /tmp/where; exec sleep 600', cwd: '/root/not/there/yet' };
+  const where = async (not = '') => {
+    for (let i = 0; i < 40; i++) {
+      const out = (await people.alice.ok('server_exec', { server: 'relay', command: 'cat /tmp/where 2>/dev/null || true' })).stdout.trim();
+      if (out && out !== not) return out;
+      await new Promise((res) => setTimeout(res, 150));
+    }
+    return not;
+  };
+  await people.alice.ok('server_service', service);
+  const first = await where();
+  assert.match(first, /^\d+ \/root\/not\/there\/yet$/);
+  await people.alice.ok('server_service', service);
+  assert.notEqual(await where(first), first, 'another process runs now');
+  await people.alice.ok('server_service', { server: 'relay', command: '' });
+});
+
 test('a service on the web: files, the service, an address, HTTP and WebSocket through the edge', { skip }, async () => {
   const w = await people.alice.ok('server_write_file', { server: 'relay', path: 'relay/relay.mjs', content: RELAY });
   assert.equal(w.path, '/root/relay/relay.mjs');
