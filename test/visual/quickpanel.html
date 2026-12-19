@@ -14,6 +14,8 @@
        empty: connected, a site with no chat yet (recent chats show)
        own-key / own-key-none: a model with the person's own API key (with a key / without one yet),
          no app paired and not signed in
+       cloud: BeeDazzle AI answers; the app is paired, so the model picker offers both
+       cloud-new / cloud-only: the same before the first request / with no app paired
      sessionStorage `bd-harness` (JSON { local, session }) overrides the stored data. -->
 <base href="../../extension/">
 <link rel="stylesheet" href="quickpanel.css">
@@ -39,9 +41,14 @@
     { id: 'chat-docs', title: 'make the code blocks use a bigger font', host: 'docs.example.org', at: now - 3 * 3600e3, log: [{ id: 'u', type: 'user', text: 'make the code blocks use a bigger font', host: 'docs.example.org' }, { id: 'r', type: 'reply', text: 'Done.' }] },
     { id: 'chat-mail', title: 'hide the promotions tab', host: 'mail.example.net', at: now - 2 * 86400e3, log: [{ id: 'u', type: 'user', text: 'hide the promotions tab', host: 'mail.example.net' }, { id: 'r', type: 'reply', text: 'Hidden.' }] },
   ];
-  const agents = [{ name: 'claude', label: 'Claude Code', installed: true, ready: true, models: [{ id: '', label: 'Opus 5.5', efforts: [{ id: 'low', label: 'Low' }, { id: 'high', label: 'High' }] }], model: '', effort: 'high' }];
+  const efforts = [{ id: 'low', label: 'Low' }, { id: 'medium', label: 'Medium' }, { id: 'high', label: 'High' }, { id: 'xhigh', label: 'Extra high' }];
+  const agents = [{ name: 'claude', label: 'Claude Code', installed: true, ready: true, models: [{ id: '', label: 'Opus 5.5', efforts }, { id: 'sonnet', label: 'Sonnet 5.5', efforts }, { id: 'haiku', label: 'Haiku 5.5', efforts: [] }], model: '', effort: 'high' }, { name: 'codex', label: 'Codex', installed: true, ready: true, models: [{ id: '', label: 'GPT-6.3 Codex', efforts }], model: '', effort: 'high' }];
   const connected = { mode: 'companion', linked: true, connected: true, agentListening: true, agent: 'claude', agents, runs: [] };
+  const models = [['claude-opus-5-5', 'Claude Opus 5.5', 'anthropic'], ['claude-sonnet-5-5', 'Claude Sonnet 5.5', 'anthropic'], ['claude-haiku-5-5', 'Claude Haiku 5.5', 'anthropic'], ['gpt-6.3-astra', 'GPT-6.3 Astra', 'openai'], ['gpt-6.2-sol', 'GPT-6.2 Sol', 'openai']].map(([id, label, provider]) => ({ id, label, provider, via: 'credits' }));
+  const balance = { available: true, credits: state === 'cloud-new' ? { granted: false, grant_usd: 10, left_usd: 0, spots_left: 60 } : { granted: true, grant_usd: 10, left_usd: 7.42, spots_left: 60 }, models };
+  const cloud = { mode: 'api', linked: false, connected: true, agentListening: true, provider: 'BeeDazzle', runs: [] };
   const statusFor = {
+    cloud, 'cloud-new': cloud, 'cloud-only': cloud,
     connected,
     empty: connected,
     working: { ...connected, busy: true, browserBusy: true, runs: [{ chat: 'chat-news', started: now - 12e3 }] },
@@ -53,8 +60,8 @@
   };
   const ownKey = state.startsWith('own-key');
   const store = {
-    local: { brain: ownKey ? 'api' : 'companion', ...(state === 'unpaired' || ownKey ? {} : { companionToken: 'demo' }), ...(ownKey ? {} : { accountToken: 'demo' }), mods, chats, siteChats: { 'news.example.com': 'chat-news' } },
-    session: { bridgeStatus: statusFor[state] || connected },
+    local: { brain: ownKey || state.startsWith('cloud') ? 'api' : 'companion', provider: ownKey ? 'anthropic' : 'beedazzle', ...(state === 'own-key' ? { apiKeys: { anthropic: 'demo' } } : {}), appAgents: { agent: 'claude', agents }, ...(state === 'unpaired' || state === 'cloud-only' || ownKey ? {} : { companionToken: 'demo' }), ...(ownKey ? {} : { accountToken: 'demo' }), mods, chats, siteChats: { 'news.example.com': 'chat-news' } },
+    session: { bridgeStatus: statusFor[state] || connected, aiBalance: { for: 'https://api.beedazzle.app demo', at: now, balance } },
   };
   try { Object.assign(store, JSON.parse(sessionStorage.getItem('bd-harness') || 'null') || {}); } catch {}
   const listeners = [];

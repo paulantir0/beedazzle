@@ -301,9 +301,11 @@ const server = http.createServer(async (req, res) => {
       const agent = agents.find(a => a.name === state.agent && a.ready) || agents.find(a => a.ready), choice = agent ? choiceOf(agent.name) : {};
       // Each of the panel's chats has its own memory of earlier requests; an older extension sends no chat.
       const chat = typeof body.chat === 'string' && /^[\w-]{1,64}$/.test(body.chat) ? body.chat : '';
-      if (chat && !conversations.has(`chat:${chat}`) && Array.isArray(body.earlier)) {
+      // What the panel sends along counts when the chat is new here, or went on with a cloud model since.
+      if (chat && Array.isArray(body.earlier)) {
         const earlier = body.earlier.filter(p => typeof p?.request === 'string' && typeof p?.reply === 'string').slice(-4).map(p => ({ request: p.request.slice(0, 2000), reply: p.reply.slice(0, 4000) }));
-        if (earlier.length) conversations.set(`chat:${chat}`, earlier);
+        const mine = conversations.get(`chat:${chat}`);
+        if (earlier.length && !mine?.some(p => p.reply.slice(0, 4000) === earlier.at(-1).reply)) conversations.set(`chat:${chat}`, earlier);
       }
       await ask({ kind: 'browser', key: `browser:${body.tab_id}:${origin}`, displayKey: CHROME_APP, tabId: body.tab_id, origin, title: String(body.title || '').slice(0, 200), ...(chat ? { memory: `chat:${chat}` } : {}) }, body.text, agent?.name, [], choice.model, choice.effort, 'panel');
       return json(res, 200, { ok: true });

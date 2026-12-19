@@ -7,7 +7,7 @@ import { activeTab, editable, execTool, browserTool, describeTool, describeResul
 import { PROVIDERS, API_SETTING_KEYS, apiSettings, runChat, providerErrorText, errorAction } from './providers.js';
 import { loadBalance } from './credits.js';
 import Anthropic from './lib/anthropic.mjs';
-import { companionLoop, companionChat, companionFetch, startApp, appRunning, shareAccount } from './companion.js';
+import { companionLoop, earlier, companionChat, companionFetch, startApp, appRunning, shareAccount } from './companion.js';
 import { track, flushAnalytics, refreshAccount, identify } from './analytics.js';
 import { startHub } from './hub.js';
 import { syncChanges, syncIfStale, syncSoon } from './sync.js';
@@ -94,10 +94,11 @@ async function runCommand(name, input) {
   return { ...out, meta: { tab_url: tab.url } };
 }
 
-// Runs one call, logs it for the panel, and returns { content, isError, image, meta }.
-async function handleCall(id, name, input = {}) {
+// Runs one call, logs it for the panel, and returns { content, isError, image, meta }. `chat`: the chat of
+// an API mode request, which may not be the last one started.
+async function handleCall(id, name, input = {}, chat) {
   if (name === 'reply') return runCommand(name, input);
-  await editLog((log) => log.push({ id, type: 'tool', text: describeTool(name, input), state: 'working' }));
+  await editLog((log) => log.push({ id, type: 'tool', text: describeTool(name, input), state: 'working' }), chat);
   let outcome;
   try {
     outcome = await Promise.race([
@@ -108,13 +109,13 @@ async function handleCall(id, name, input = {}) {
     outcome = { content: `Tool failed: ${e?.message || e}`, isError: true };
     track('error', { type: 'tool', message: name });
   }
-  runStep(currentRun());
+  runStep(chat ? 'api' : currentRun());
   await editLog((log) => {
     const entry = log.find((e) => e.id === id);
     if (!entry) return;
     entry.text = describeResult(name, input, outcome.content, outcome.isError);
     entry.state = outcome.isError ? 'error' : 'done';
-  });
+  }, chat);
   return outcome;
 }
 
@@ -380,7 +381,7 @@ async function sendChat(text, tab, interrupt = false, from = 'panel') {
   if (s.mode === 'companion') {
     if (!status.connected) await openApp();
     const chat = await chatFor(host);
-    if (interrupt && (status.runs || []).some((r) => r.chat === chat)) await stopRun(chat);
+    if (interrupt) await stopRun(chat);
     await editLog((log) => log.push({ id: `user-${Date.now()}`, type: 'user', text, ...(host ? { host } : {}) }), chat);
     lastAskTab = tab.id;
     const a = (status.agents || []).find((x) => x.name === status.agent);
@@ -389,6 +390,7 @@ async function sendChat(text, tab, interrupt = false, from = 'panel') {
     return sent;
   }
   const chat = await startRun(host);
+  if (interrupt) await stopRun(chat);
   await editLog((log) => log.push({ id: `user-${Date.now()}`, type: 'user', text, ...(host ? { host } : {}) }));
   lastAskTab = tab.id;
   if (s.mode === 'cloud') {
@@ -403,7 +405,6 @@ async function sendChat(text, tab, interrupt = false, from = 'panel') {
     runStarted('local', { via: 'local', from, attachments: 0 });
     return { ok: true, agentListening: !!(await res.json()).agentListening };
   }
-  if (interrupt) apiRuns.get(chat)?.stop.abort();
   apiAsk(text, tab, chat, from).catch((e) => {
     runFinished('api', { ok: false });
     if (e?.name === 'AbortError' || e instanceof Anthropic.APIUserAbortError) return showReply('Request cancelled.', true, chat);
@@ -443,9 +444,12 @@ function toolDetail(input = {}) {
 }
 
 // Stops the request the agent is working on and waits until it has: the note that it stopped lands
-// in its chat before the next message does.
+// in its chat before the next message does. The request may be another model's than the one picked now.
 async function stopRun(chat) {
-  await companionFetch('/ext/cancel', { chat });
+  const run = (status.runs || []).find((r) => r.chat === chat);
+  if (!run) return;
+  if (run.via === 'api') apiRuns.get(chat)?.stop.abort();
+  else await companionFetch('/ext/cancel', { chat });
   for (let i = 0; i < 75 && (status.runs || []).some((r) => r.chat === chat); i++) await new Promise((r) => setTimeout(r, 200));
   await new Promise((r) => setTimeout(r, 300));
 }
@@ -453,7 +457,11 @@ async function stopRun(chat) {
 // API mode from the panel and the keybind menu: one self-contained turn with the chosen provider. While it
 // works, its chat shows as a run (as the app's do), which the panel can stop.
 const apiRuns = new Map(); // chat -> { stop, started }
-const showRuns = () => setStatus({ runs: [...apiRuns].map(([chat, r]) => ({ chat, started: r.started })) });
+// Picking another model stops nothing, so requests here and in the app can run side by side: the panel gets
+// both, with who runs each. (undefined: an app from before chats ran on their own.)
+let appRuns = [];
+const allRuns = () => (appRuns || apiRuns.size ? [...(appRuns || []).map((r) => ({ ...r, via: 'app' })), ...[...apiRuns].map(([chat, r]) => ({ chat, started: r.started, via: 'api' }))] : undefined);
+const showRuns = () => setStatus({ runs: allRuns() });
 async function apiAsk(text, tab, chat, from) {
   const { provider, key, model, api } = apiSettings(await chrome.storage.local.get(API_SETTING_KEYS));
   if (!key) return showReply(provider === 'beedazzle' ? 'Sign in to BeeDazzle in the panel to use BeeDazzle AI.' : `Add your ${PROVIDERS[provider].name} API key in Advanced settings first.`, false, chat);
@@ -480,7 +488,10 @@ async function apiTurn(text, tab, chat, { provider, key, model, api, from, signa
   } catch (e) {
     page = `<page url=${JSON.stringify(tab.url)}>(could not read it: ${e.message})</page>`;
   }
-  const messages = [{ role: 'user', content: `${page}\n\n<saved_mods_for_this_page>\n${mods.map((m) => JSON.stringify(m)).join('\n') || 'none'}\n</saved_mods_for_this_page>\n\n<request>\n${text}\n</request>` }];
+  // Each request is one turn of its own: what was asked and answered before goes along, whoever answered.
+  const { chats = [] } = await chrome.storage.local.get('chats');
+  const before = earlier(chats.find((c) => c.id === chat)?.log || []);
+  const messages = [{ role: 'user', content: `${page}${before.length ? `\n\n<earlier_in_this_chat>\n${before.map((p) => JSON.stringify(p)).join('\n')}\n</earlier_in_this_chat>` : ''}\n\n<saved_mods_for_this_page>\n${mods.map((m) => JSON.stringify(m)).join('\n') || 'none'}\n</saved_mods_for_this_page>\n\n<request>\n${text}\n</request>` }];
   let reply = '';
   await runChat({
     provider,
@@ -490,7 +501,7 @@ async function apiTurn(text, tab, chat, { provider, key, model, api, from, signa
     api,
     messages,
     signal,
-    execTool: (name, input) => handleCall(`api-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, name, { ...input, tab_id: tab.id }),
+    execTool: (name, input) => handleCall(`api-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, name, { ...input, tab_id: tab.id }, chat),
     onEvent: (ev) => {
       if (ev.type === 'text') reply += ev.delta;
       if (ev.type === 'tool') reply = '';
@@ -595,8 +606,21 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && (changes.accountToken || changes.cloudToken || changes.cloudApi)) syncSoon(0);
   if (area === 'local' && (changes.accountToken || changes.cloudToken)) refreshAccount().catch(() => {});
   if (area === 'local' && (changes.brain || changes.cloudToken || changes.cloudApi)) start();
-  else if (area === 'local' && (changes.provider || changes.apiKeys || changes.apiKey || changes.accountToken)) settings().then((s) => s.mode === 'api' && apiStatus());
+  else if (area === 'local' && (changes.provider || changes.apiKeys || changes.apiKey || changes.accountToken)) settings().then(async (s) => s.mode === 'api' && setStatus(await apiReady()));
 });
+
+// What the app reports. Its agents are kept for the panel's picker, which offers them whatever answers now
+// and before the app is open. While another model is picked, only the requests it still runs count.
+let keptAgents = '';
+async function appStatus({ runs, ...patch }) {
+  appRuns = patch.connected ? runs : [];
+  if (patch.agents?.length) {
+    const appAgents = { agent: patch.agent, agents: patch.agents }, json = JSON.stringify(appAgents);
+    if (json !== keptAgents) { keptAgents = json; await chrome.storage.local.set({ appAgents }); }
+  }
+  const { mode } = await settings();
+  await setStatus({ ...(mode === 'companion' ? patch : {}), runs: allRuns() });
+}
 
 function startCompanion() {
   // Each tool call goes to its request's chat, with what it was given and, if it failed, why.
@@ -604,7 +628,7 @@ function startCompanion() {
     runFinished(chat, { ok: !error, stopped: text === 'Request cancelled.', stats });
     return showReply(text, error, chat);
   };
-  return companionLoop({ status: setStatus, reply, tool: (c, r) => (runStep(String(c.target?.memory || '').replace(/^chat:/, '')), editLog((log) => log.push({
+  return companionLoop({ status: appStatus, reply, tool: (c, r) => (runStep(String(c.target?.memory || '').replace(/^chat:/, '')), editLog((log) => log.push({
     id: c.id, type: 'tool', text: describeTool(c.name, c.input), state: r.isError ? 'error' : 'done',
     ...(toolDetail(c.input) ? { detail: toolDetail(c.input) } : {}), ...(r.isError ? { error: String(r.content ?? '').slice(0, 400) } : {}),
   }), String(c.target?.memory || '').replace(/^chat:/, '') || undefined)) });
@@ -615,21 +639,29 @@ async function start() {
   syncChanges();
   refreshAccount().catch(() => {});
   const s = await settings();
-  await setStatus({ mode: s.mode, linked: !!s.token });
-  if (s.mode === 'cloud') cloudConnect();
-  else {
-    ws?.close(1000, 'mode changed');
-    if (s.mode === 'companion') startCompanion();
-    else if (s.mode === 'local') localLoop();
-    else await apiStatus();
-  }
+  // Something else was picked to answer: what is known about the last one goes at once. (The app says
+  // right away whether it's running; the others report in by themselves.)
+  const changed = !!status.mode && status.mode !== s.mode;
+  const ready = s.mode === 'api' ? await apiReady() : changed && s.mode === 'companion' ? await appReady() : {};
+  if ((await settings()).mode !== s.mode) return; // picked again meanwhile, which starts this again
+  await setStatus({ mode: s.mode, linked: !!s.token, ...(changed ? { connected: false, agentListening: false, busy: false, notice: null, runs: allRuns() } : {}), ...ready });
+  if (s.mode === 'cloud') return cloudConnect();
+  ws?.close(1000, 'mode changed');
+  if (s.mode === 'companion') startCompanion();
+  else if (s.mode === 'local') localLoop();
+}
+
+async function appReady() {
+  const { companionToken, appAgents } = await chrome.storage.local.get(['companionToken', 'appAgents']);
+  const connected = !!companionToken && (await appRunning());
+  return { ...appAgents, connected, agentListening: connected && !!appAgents?.agents?.some((a) => a.ready) };
 }
 
 // Own-key mode is ready once the chosen provider has a key (BeeDazzle's AI: once signed in); the panel
 // says which provider it uses.
-async function apiStatus() {
+async function apiReady() {
   const { provider, key } = apiSettings(await chrome.storage.local.get(API_SETTING_KEYS));
-  await setStatus({ connected: !!key, agentListening: !!key, provider: PROVIDERS[provider].name });
+  return { connected: !!key, agentListening: !!key, provider: PROVIDERS[provider].name };
 }
 
 chrome.alarms.create('beedazzle-keepalive', { periodInMinutes: 0.5 });
