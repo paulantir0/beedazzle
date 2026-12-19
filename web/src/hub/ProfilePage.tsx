@@ -5,11 +5,13 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { ApiError } from '../api'
 import { BeeCat } from '../components/BeeCat'
+import { CopyButton } from '../components/CopyButton'
 import { Icon } from '../components/Icon'
 import { setTitle } from '../lib/title'
 import { hub, type HubUser, type Repo } from './api'
 import { HubLayout } from './HubLayout'
-import { Num, RepoCard, RepoGridSkeleton } from './RepoCard'
+import { Num, RepoCard, RepoGridSkeleton, userPath } from './RepoCard'
+import { isPublic, listings } from './platforms'
 import { useHubSession } from './session'
 
 const monthYear = new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric' })
@@ -71,9 +73,11 @@ export function ProfilePage() {
 
   const mine = session.state === 'in' && load.state === 'ready' && session.handle === load.user.handle
   const shown = load.state === 'ready' ? load.mods : []
-  const stars = shown.reduce((n, m) => n + (m.visibility === 'public' ? m.stars : 0), 0)
-  const installs = shown.reduce((n, m) => n + (m.visibility === 'public' ? m.installs : 0), 0)
-  const publicCount = shown.filter((m) => m.visibility === 'public' && !m.removed).length
+  const shared = shown.filter(isPublic)
+  const stars = shared.reduce((n, m) => n + m.stars, 0)
+  const installs = shared.reduce((n, m) => n + m.installs, 0)
+  const cards = listings(shown)
+  const publicCount = cards.filter(({ repo }) => isPublic(repo)).length
 
   return (
     <HubLayout wide>
@@ -106,6 +110,14 @@ export function ProfilePage() {
 
       <div className="profile-section-head">
         <h2 className="hub-h2">{mine ? 'Your mods' : 'Mods'}</h2>
+        {load.state === 'ready' && publicCount > 0 ? (
+          <CopyButton
+            text={new URL(userPath(load.user.handle), window.location.origin).href}
+            label="Copy collection link"
+            name={`Copy link to public mods by @${load.user.handle}`}
+            size="sm"
+          />
+        ) : null}
         {mine ? (
           <Link className="btn btn-sm" to="/dashboard/settings">
             Change your name
@@ -117,8 +129,8 @@ export function ProfilePage() {
         <RepoGridSkeleton count={3} />
       ) : (
         <div className="hub-grid">
-          {load.mods.map((m) => (
-            <RepoCard key={m.id} repo={m} showOwner={false} />
+          {cards.map(({ repo, pair }) => (
+            <RepoCard key={repo.id} repo={repo} pair={pair} showOwner={false} />
           ))}
         </div>
       )}

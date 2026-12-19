@@ -263,9 +263,15 @@ export function createHub({ h, sec, tokens, limit }) {
   const headFiles = (r) => json(versionRow(r.id, r.head)?.files, {});
 
   function list(q, user) {
-    const kind = q.get('kind') === 'app' ? 'app' : 'site';
-    const where = ["r.visibility = 'public'", 'r.removed_at IS NULL', 'r.head > 0', 'r.kind = ?'];
-    const args = [kind];
+    // Older extension clients omit kind and can only install site mods.
+    // Mixed browsing is opt-in, with one ranking and cursor across both kinds.
+    const kind = q.get('kind');
+    const where = ["r.visibility = 'public'", 'r.removed_at IS NULL', 'r.head > 0'];
+    const args = [];
+    if (kind !== 'all') {
+      where.push('r.kind = ?');
+      args.push(kind === 'app' ? 'app' : 'site');
+    }
     const app = q.get('app');
     if (app) {
       where.push('r.app = ?');

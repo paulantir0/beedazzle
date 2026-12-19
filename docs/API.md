@@ -187,7 +187,7 @@ Shapes:
 - Limits: 200 KB a file, 1 MB a version, 30 files, 1000 versions a mod, 200 mods an account, 5 open suggestions per person per mod, screenshots up to 512 KB (PNG, JPEG or WebP, checked by their first bytes). Rate limits (per account, per hour): 10 new mods (remixes count), 60 versions, 20 suggestions, 60 comments, 120 stars, 10 reports, 5 name changes a day; 30 drafts per address.
 
 Reads (both mounts; private and taken-down repos answer 404 except to their owner and the admin on the website):
-- `GET mods?kind=site|app&app=<key>&site=<domain>&q=<words>&sort=popular|new|stars&cursor=<c>` → `{ mods: [Repo], next: c|null }` (24 a page; `site` also matches subdomains).
+- `GET mods?kind=site|app|all&app=<key>&site=<domain>&q=<words>&sort=popular|new|stars&cursor=<c>` → `{ mods: [Repo], next: c|null }` (24 a page; `site` also matches subdomains; without `kind`, or with one it doesn't know, only site mods, which is all older extensions can install).
 - `GET mods/:handle/:slug` → `{ repo, version (head, with files), viewer: { signed_in, owner, starred, handle, admin } }`
 - `GET mods/:handle/:slug/versions` → `{ versions: [Version without files] }` (newest first); `GET …/versions/:n` → `{ version }` with files.
 - `GET mods/:handle/:slug/raw/:n/:path` → the file as `text/plain` with `Content-Security-Policy: sandbox` (`path` URL-encoded).

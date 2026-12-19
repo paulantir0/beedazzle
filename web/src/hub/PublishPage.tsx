@@ -644,14 +644,13 @@ function CodeWarning({ kind, appName }: { kind: HubKind; appName: string }): Rea
 
 /** A picked image as a WebP data URL: at most 1600px wide and 600 KB. */
 async function shrink(file: File): Promise<string> {
-  const url = URL.createObjectURL(file)
+  // Decode the chosen file directly. The production CSP excludes blob: image URLs.
+  let img: ImageBitmap | undefined
   try {
-    const img = new Image()
-    img.src = url
-    await img.decode()
+    img = await createImageBitmap(file, { imageOrientation: 'from-image' })
     for (const width of [1600, 1280, 960]) {
-      const w = Math.min(width, img.naturalWidth)
-      const h = Math.round((img.naturalHeight * w) / img.naturalWidth)
+      const w = Math.min(width, img.width)
+      const h = Math.max(1, Math.round((img.height * w) / img.width))
       const canvas = document.createElement('canvas')
       canvas.width = w
       canvas.height = h
@@ -669,6 +668,6 @@ async function shrink(file: File): Promise<string> {
     if (e instanceof Error && e.message.startsWith('Th')) throw e
     throw new Error('Could not read that image.')
   } finally {
-    URL.revokeObjectURL(url)
+    img?.close()
   }
 }
