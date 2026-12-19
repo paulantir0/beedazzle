@@ -52,8 +52,8 @@
 	}
 	# PostHog loads through /ph on this origin, so 'self' covers its scripts and events. us.posthog.com is
 	# for its toolbar (heatmaps on the live site, opened from PostHog), and session replay may record in a
-	# worker made from a blob.
-	header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https://us.posthog.com; connect-src 'self' https://us.posthog.com; worker-src 'self' blob: data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
+	# worker made from a blob. The homepage's film is a YouTube embed (web/src/components/Film.tsx).
+	header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https://us.posthog.com; connect-src 'self' https://us.posthog.com; worker-src 'self' blob: data:; frame-src https://www.youtube-nocookie.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
 	# Sign-in, the dashboard and browser linking are for signed-in people, not search results.
 	# (Not disallowed in robots.txt: a crawler has to fetch them to see this.)
 	@private path /signin /signin/* /dashboard /dashboard/* /link /link/* /oauth/*

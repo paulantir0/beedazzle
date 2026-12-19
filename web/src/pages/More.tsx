@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { Agents } from '../components/Agents'
-import { Examples } from '../components/Examples'
+import { Film } from '../components/Film'
 import { BeeSky } from '../components/BeeSky'
 import { DashboardButton } from '../components/DashboardButton'
 import type { BeeController } from '../components/bees/scene'
@@ -85,12 +85,12 @@ export function More() {
 
   return (
     <div className="beedazzle" ref={root} onClick={followAnchor} onKeyDown={(event) => { if (event.key === 'Escape') setMenuOpen(false) }}>
-      <a className="skip-link" href="#use-cases">Skip to content</a>
+      <a className="skip-link" href="#film">Skip to content</a>
       <header className="site-header">
         <nav className="nav-bar" aria-label="Main navigation">
           <button className="mobile-menu" aria-expanded={menuOpen} aria-controls="nav-links" onClick={() => setMenuOpen(!menuOpen)}>Explore <span aria-hidden="true">{menuOpen ? '−' : '＋'}</span></button>
           <div className={`nav-links ${menuOpen ? 'open' : ''}`} id="nav-links">
-            <Link to="/">Home</Link><a href="#use-cases">Use cases</a><a href="#agents">Agents</a><a href="#docs">Setup</a><Link to="/mods">Mods</Link>{billing ? <Link to="/pricing">Pricing</Link> : null}
+            <Link to="/">Home</Link><a href="#agents">Agents</a><a href="#docs">Setup</a><Link to="/mods">Mods</Link>{billing ? <Link to="/pricing">Pricing</Link> : null}
             <a href={REPO} target="_blank" rel="noreferrer">GitHub</a>
             <ThemeToggle className="nav-theme nav-theme-menu" />
           </div>
@@ -102,10 +102,7 @@ export function More() {
       <BeeSky paused={paused} onReady={onBeesReady} />
       <main>
         <section className="hero" aria-labelledby="hero-title"><h1 id="hero-title">BeeDazzle</h1><p className="hero-subtitle">Bee the change you want to see</p></section>
-        <section className="use-cases" id="use-cases" aria-labelledby="examples-title">
-          <div className="section-wrap carousel-heading"><h2 id="examples-title">What do you want to change?</h2></div>
-          <Examples />
-        </section>
+        <Film />
         <section className="agents section-wrap" id="agents" aria-labelledby="agents-title">
           <h2 id="agents-title">Works with the agent you already use</h2><Agents />
           <p className="works-foot"><a href="#connect">How to connect</a></p>
