@@ -34,13 +34,19 @@ export function compareVersions(a, b) {
 const versionOf = (revision) => revision?.distributionChannels?.find((c) => c.crxVersion)?.crxVersion;
 
 // What to do with `version` given the store's fetchStatus answer: { action: 'skip' | 'publish' | 'fail', reason }.
-export function decide(version, status) {
+export function decide(version, status, replacement = '') {
   if (status.takenDown) return { action: 'fail', reason: 'the item is taken down for a policy violation; see the Developer Dashboard' };
   const live = versionOf(status.publishedItemRevisionStatus);
   const submitted = status.submittedItemRevisionStatus;
   const pending = versionOf(submitted);
   if (pending && ['PENDING_REVIEW', 'STAGED'].includes(submitted.state)) {
     if (compareVersions(pending, version) === 0) return { action: 'skip', reason: `${version} is already submitted (${submitted.state})` };
+    // A push alone can never withdraw a review. Dispatch must pin BOTH versions.
+    if (replacement && submitted.state === 'PENDING_REVIEW' && replacement === pending + '->' + version &&
+        submitted.distributionChannels.every(c => c.crxVersion === pending) &&
+        compareVersions(version, pending) > 0 && (!live || compareVersions(version, live) > 0)) {
+      return { action: 'publish', replace: pending, reason: `replace pending review ${pending} with ${version}` };
+    }
     return { action: 'fail', reason: `${pending} is still ${submitted.state}; cancel that submission in the Developer Dashboard before sending ${version}` };
   }
   if (live && compareVersions(version, live) === 0) return { action: 'skip', reason: `${version} is already published` };
@@ -90,7 +96,8 @@ export async function publish({ env = process.env, args = [], fetchImpl = fetch,
   const fetchStatus = () => call(fetchImpl, `${API}/v2/${name}:fetchStatus`, { headers: auth }, 'fetchStatus');
 
   const status = await fetchStatus();
-  const plan = decide(version, status);
+  const replacement = mode === 'upload-only' ? '' : env.CWS_REPLACE_PENDING;
+  const plan = decide(version, status, replacement);
   log(`Store: published ${versionOf(status.publishedItemRevisionStatus) ?? 'none'}${status.submittedItemRevisionStatus ? `, submitted ${versionOf(status.submittedItemRevisionStatus) ?? '?'} (${status.submittedItemRevisionStatus.state})` : ''}; manifest ${version}.`);
   log(`${plan.action === 'publish' && mode === 'status' ? 'Would send' : plan.action === 'publish' ? 'Sending' : plan.action === 'skip' ? 'Nothing to do' : 'Stopped'}: ${plan.reason}.`);
   if (env.GITHUB_OUTPUT) fs.appendFileSync(env.GITHUB_OUTPUT, `action=${plan.action}\n`);
@@ -98,8 +105,19 @@ export async function publish({ env = process.env, args = [], fetchImpl = fetch,
   if (plan.action === 'skip' || mode === 'status') return { status, plan };
 
   const zip = (pack ?? packStore)(version);
+  const bytes = fs.readFileSync(zip);
+  if (plan.replace) {
+    // Finish validation and packaging first. Recheck after the build in case
+    // review finished or the dashboard changed. Never cancel a staged release.
+    const latest = decide(version, await fetchStatus(), replacement);
+    if (latest.replace !== plan.replace) throw new Error('Store status changed while packing. Inspect it before retrying.');
+    await call(fetchImpl, `${API}/v2/${name}:cancelSubmission`, { method: 'POST', headers: auth }, 'cancelSubmission');
+    log(`Withdrew the pending review of ${plan.replace}.`);
+    const next = decide(version, await fetchStatus());
+    if (next.action !== 'publish') throw new Error('After withdrawal: ' + next.reason);
+  }
   const upload = await call(fetchImpl, `${API}/upload/v2/${name}:upload`, {
-    method: 'POST', headers: { ...auth, 'Content-Type': 'application/zip' }, body: fs.readFileSync(zip),
+    method: 'POST', headers: { ...auth, 'Content-Type': 'application/zip' }, body: bytes,
   }, 'upload');
   let state = upload.uploadState;
   for (let i = 0; state === 'IN_PROGRESS' && i < 60; i++) {
