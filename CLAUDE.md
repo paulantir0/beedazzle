@@ -51,13 +51,15 @@ docs/API.md is the contract between the parts; docs/SECURITY.md is the security 
   and settles it, $10 of credits for the first 100 accounts, and people's own keys sealed with AES-256-GCM
   (ai-keys.js). ai-chats.js keeps the text of those chats for the Usage page's history until the person deletes it
   (requests grouped into chats by hashes of their messages, since the extension sends no chat id; no pictures; 1 MB a chat). Prices are one dated table in ai-models.js. Tests run against server/test/fake-ai.js, never AWS.
+  Live on AWS since 2026-12-18 (SERVERS_PROVIDER=aws) for plans that include servers and the accounts in SERVERS_ALLOW;
+  gateway code ships with `bash ops/servers/deploy-gateway.sh`, not with the site's deploy.
   billing.js is paid plans through Stripe (no SDK: stripe.js makes the REST calls and checks webhook signatures itself):
   Checkout for a plan or a pack of prepaid credits, Stripe's customer portal, and the webhook at /v1/stripe/webhook,
   each event handled once. Every price, allowance, markup and agent-server limit is in plans.js (the website reads
   it through GET /api/billing/plans; ops/stripe/setup-stripe.mjs makes the Stripe prices from it); wallet.js spends
   BeeDazzle AI's credits in order: free, then the plan's monthly credits, then prepaid. `planLimits(userId)` is
   what the agent-servers part reads. Off (404, no prices on the site) until /etc/beedazzle/env has the STRIPE_
-  lines (ops/stripe/README.md); tests run against server/test/fake-stripe.js, never Stripe.
+  lines (`bash ops/stripe/go-live.sh` asks for the key and does the rest; ops/stripe/README.md); tests run against server/test/fake-stripe.js, never Stripe.
 - `web/`: Vite + React 19 site and dashboard in BeeDazzle's look, designed by Paul's girlfriend (GitHub di4rm4d4):
   white page, black type, honey yellow #FFD739 as a fill (buttons, active rows, badges; never as text), Fraunces
   headings with Inter for UI, self-hosted as subset WOFF2 in web/public/fonts (scripts/make-fonts.py makes them from web/src/assets/beedazzle/; bump the file number when they change, since Caddy caches /fonts/ for good), and her yellow "B" tile as the mark. Light AND dark
